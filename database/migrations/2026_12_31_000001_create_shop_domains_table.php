@@ -82,14 +82,19 @@ return new class extends Migration
                     PERFORM set_config('app.user_id', person, true);
                 END $$;
 
-            REVOKE ALL ON FUNCTION shop_for_host(text), domains_due(integer), claim_domain(bigint) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION shop_for_host(text), domains_due(integer), claim_domain(bigint) TO poshora_app;
+            -- Asked before a name is closed outside. It says yes or no, never which shop.
+            CREATE OR REPLACE FUNCTION outside_id_is_used(id text) RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT EXISTS (SELECT 1 FROM public.shop_domains d WHERE d.outside_id = $1) $$;
+
+            REVOKE ALL ON FUNCTION shop_for_host(text), domains_due(integer), claim_domain(bigint), outside_id_is_used(text) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION shop_for_host(text), domains_due(integer), claim_domain(bigint), outside_id_is_used(text) TO poshora_app;
         SQL);
     }
 
     public function down(): void
     {
-        DB::statement('DROP FUNCTION IF EXISTS shop_for_host(text), domains_due(integer), claim_domain(bigint)');
+        DB::statement('DROP FUNCTION IF EXISTS shop_for_host(text), domains_due(integer), claim_domain(bigint), outside_id_is_used(text)');
         Schema::dropIfExists('shop_domains');
     }
 };

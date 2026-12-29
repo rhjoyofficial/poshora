@@ -9,6 +9,7 @@ use App\Modules\Domains\LookupFailed;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -49,10 +50,16 @@ final class CheckDomain
             }
 
             $id = $domain->outside_id ?? $this->open($domain);
-            $ready = $id !== null && $this->outside->isReady($id);
+            $ready = $id === null ? false : $this->outside->isReady($id);
+
+            // The outside service lost it, so it is opened once more.
+            if ($ready === null) {
+                $id = $this->open($domain);
+                $ready = $id !== null && $this->outside->isReady($id) === true;
+            }
         } catch (Throwable $e) {
             // Somebody did not answer. That says nothing about the domain.
-            if (! $e instanceof LookupFailed) {
+            if (! $e instanceof LookupFailed && ! $e instanceof LockTimeoutException) {
                 report($e);
             }
             $this->save($domain, ['found' => [...$domain->found ?? [], 'trouble' => true], 'next_check_at' => now()->addMinutes(5)]);
@@ -65,7 +72,11 @@ final class CheckDomain
         if ($domain->state === 'live' || ! $ready) {
             $this->save($domain, [
                 'found' => $found, 'misses' => 0, 'checked_at' => now(),
-                'next_check_at' => $domain->state === 'live' ? now()->addDay() : $this->nextLook($domain),
+                'next_check_at' => match (true) {
+                    $domain->state !== 'live' => $this->nextLook($domain),
+                    $ready => now()->addDay(),
+                    default => now()->addHour(),
+                },
             ]);
 
             return;
@@ -85,12 +96,25 @@ final class CheckDomain
 
     private function open(Domain $domain): ?string
     {
-        DB::select('select claim_domain(?)', [$domain->id]);
-        $id = $this->outside->open($domain->host);
+        [$id, $kept] = Domain::turn($domain->host)->block(10, function () use ($domain): array {
+            $id = $this->outside->open($domain->host);
 
-        if (! $this->save($domain, ['outside_id' => $id])) {
+            // Another shop loses the name only when this one really has it.
+            $kept = DB::transaction(function () use ($domain, $id): bool {
+                if (! $this->save($domain, ['outside_id' => $id])) {
+                    return false;
+                }
+                DB::select('select claim_domain(?)', [$domain->id]);
+
+                return true;
+            });
+
+            return [$id, $kept];
+        });
+
+        if (! $kept) {
             // Removed by the owner while we were asking.
-            CloseOutside::dispatch($id);
+            CloseOutside::dispatch($id, $domain->host);
 
             return null;
         }
@@ -128,7 +152,7 @@ final class CheckDomain
                 $this->audit->write('domain.lost', $domain, before: ['host' => $domain->host]);
             }
             if ($saved && $outside !== null) {
-                CloseOutside::dispatch($outside)->afterCommit();
+                CloseOutside::dispatch($outside, $domain->host)->afterCommit();
             }
         });
     }

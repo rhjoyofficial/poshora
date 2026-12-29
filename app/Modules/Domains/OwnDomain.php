@@ -56,6 +56,9 @@ final readonly class OwnDomain
         $last = count($parts) - 1;
         $ending = strlen($parts[$last]) === 2 && in_array($parts[$last - 1], self::SECOND_LEVEL, true) ? 2 : 1;
 
-        return count($parts) > $ending ? implode('.', array_slice($parts, -$ending - 1)) : null;
+        $root = array_slice($parts, -$ending - 1);
+
+        // In www.com.bd nothing was bought: it is www in front of an ending.
+        return count($parts) > $ending && $root[0] !== 'www' ? implode('.', $root) : null;
     }
 }

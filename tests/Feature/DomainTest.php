@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
+use App\Modules\Domains\Actions\AddDomain;
+use App\Modules\Domains\Actions\RemoveDomain;
 use App\Modules\Domains\Contracts\Dns;
 use App\Modules\Domains\Contracts\DomainHost;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Domains\Outside\CloudflareDomainHost;
 use App\Modules\Shops\Enums\Role;
@@ -36,6 +39,12 @@ final class DomainTest extends TestCase
         $this->app->instance(DomainHost::class, $this->outside = new FakeDomainHost);
         $this->owner = $this->person();
         $this->shop = $this->shop($this->owner);
+    }
+
+    /** A short address always means the admin site, also after a shop page was opened. */
+    protected function prepareUrlForRequest($uri): string
+    {
+        return parent::prepareUrlForRequest(str_starts_with($uri, '/') ? config('app.url').$uri : $uri);
     }
 
     private function row(?Shop $shop = null): Domain
@@ -123,7 +132,8 @@ final class DomainTest extends TestCase
         $this->assertSame('live', $this->row()->state);
         $this->get('http://www.amardokan.com/')->assertOk()->assertSee('Rongdhonu');
         $this->get('http://amardokan.com/a?b=1')->assertRedirect('http://www.amardokan.com/a?b=1');
-        $this->get('http://rongdhonu.poshora.test/a')->assertRedirect('http://www.amardokan.com/a');
+        $forward = $this->get('http://rongdhonu.poshora.test/a')->assertRedirect('http://www.amardokan.com/a');
+        $this->assertStringContainsString('private', (string) $forward->headers->get('Cache-Control'));
         $this->assertSame(1, $this->logged('domain.live'));
     }
 
@@ -173,6 +183,48 @@ final class DomainTest extends TestCase
         // The old owner cleans up. The new owner's domain must keep working.
         $this->actingAs($this->owner)->delete('/s/rongdhonu/address')->assertSessionHasNoErrors();
         $this->assertSame(['id-www.amardokan.com' => 'www.amardokan.com'], $this->outside->open);
+    }
+
+    public function test_a_late_close_does_not_switch_off_the_new_owner(): void
+    {
+        $this->goLive();
+        $new = $this->shop($this->person('+8801712000002'), 'nasrin-shop');
+        $this->dns->names['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+        app(Tenant::class)->run($new, fn () => app(AddDomain::class)('amardokan.com'));
+        $this->look($new);
+
+        // Sent when the old shop still had it, and done only now.
+        CloseOutside::dispatchSync('id-www.amardokan.com', 'www.amardokan.com');
+        $this->assertCount(1, $this->outside->open);
+        $this->get('http://www.amardokan.com/')->assertSee('Nasrin-shop');
+
+        app(Tenant::class)->run($new, fn () => app(RemoveDomain::class)($this->row($new)));
+        $this->assertSame([], $this->outside->open);
+    }
+
+    public function test_the_old_shop_keeps_its_domain_until_the_new_one_is_open_outside(): void
+    {
+        $this->goLive();
+        $new = $this->shop($this->person('+8801712000002'), 'nasrin-shop');
+        $this->dns->names['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+        app(Tenant::class)->run($new, fn () => app(AddDomain::class)('amardokan.com'));
+
+        $this->outside->down = true;
+        $this->look($new);
+        $this->assertSame(['live', 'waiting'], [$this->row()->state, $this->row($new)->state]);
+
+        $this->outside->down = false;
+        $this->look($new);
+        $this->assertSame(['failed', 'live'], [$this->row()->state, $this->row($new)->state]);
+    }
+
+    public function test_a_domain_that_the_outside_service_lost_is_opened_again(): void
+    {
+        $this->goLive();
+        $this->outside->open = [];
+        $this->look();
+        $this->assertSame('live', $this->row()->state);
+        $this->assertCount(1, $this->outside->open);
     }
 
     public function test_claiming_does_nothing_for_a_row_of_another_shop(): void
@@ -306,6 +358,7 @@ final class DomainTest extends TestCase
         $this->assertTrue($host->isReady('full'));
         $this->assertSame('new', $host->open('www.a.com'));
         $this->assertSame('old', $host->open('www.b.com'), 'a name that is there already gives its id');
+        $this->assertNull($host->isReady('lost'));
         $host->close('lost');
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer token'));
     }

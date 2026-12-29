@@ -12,7 +12,7 @@ final class LocalDomainHost implements DomainHost
         return substr("local-$host", 0, 64);
     }
 
-    public function isReady(string $id): bool
+    public function isReady(string $id): true
     {
         return true;
     }

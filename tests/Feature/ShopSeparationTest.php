@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Domains\Models\Domain;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Support\Tenancy\Tenant;
@@ -44,13 +45,19 @@ final class ShopSeparationTest extends TestCase
             $this->assertNotEmpty($rules, $table->name);
             foreach ($rules as $rule) {
                 foreach (array_filter([$rule->qual, $rule->with_check]) as $text) {
-                    $this->assertStringContainsString('current_shop()', $text, "$table->name, $rule->policyname");
+                    // Word for word, so a rule cannot be made wider by an "or".
+                    $this->assertContains($text, [
+                        '(shop_id = current_shop())',
+                        '((shop_id IS NULL) OR (shop_id = current_shop()))',
+                        '((current_shop() IS NULL) AND (user_id = current_person()))',
+                    ], "$table->name, $rule->policyname");
                 }
             }
         }
 
         // A view reads with its owner's rights and would walk around the rules.
         $this->assertSame(0, DB::table('pg_views')->where('schemaname', 'public')->count());
+        $this->assertSame(0, DB::table('pg_matviews')->where('schemaname', 'public')->count());
     }
 
     public function test_raw_sql_sees_only_the_chosen_shop_in_every_table(): void
@@ -60,6 +67,7 @@ final class ShopSeparationTest extends TestCase
         $tenant = app(Tenant::class);
 
         $tenant->run($other, fn () => Member::query()->firstOrFail()->adjustments()->create(['permission' => 'orders', 'allowed' => false]));
+        $tenant->run($other, fn () => Domain::query()->create(['host' => 'www.karim.com', 'started_at' => now()]));
 
         foreach ($this->shopTables() as $table) {
             $tenant->enter($other);
@@ -124,6 +132,20 @@ final class ShopSeparationTest extends TestCase
         $same = fn (string $text) => str_replace('rongdhonu', 'rongdhonX', $text);
         $this->assertSame($same((string) $none->getContent()), $same((string) $real->getContent()));
         $this->assertSame($none->headers->get('Vary'), $real->headers->get('Vary'));
+
+        foreach ([[], ['Accept' => 'application/json']] as $headers) {
+            foreach ([['GET', ''], ['GET', '/staff'], ['POST', '/staff'], ['PATCH', '/staff/1'], ['DELETE', '/staff/1'], ['PUT', '']] as [$method, $path]) {
+                $answers = [];
+                foreach (['rongdhonu', 'rongdhonX'] as $slug) {
+                    $answer = $this->call($method, "/s/$slug$path", server: $this->transformHeadersToServerVars($headers));
+                    $names = array_diff($answer->headers->keys(), ['x-ratelimit-remaining']);
+                    sort($names);
+                    $answers[] = [$answer->getStatusCode(), $names, $same((string) $answer->getContent())];
+                }
+                $this->assertSame(404, $answers[0][0], "$method $path");
+                $this->assertSame($answers[0], $answers[1], "$method $path");
+            }
+        }
         $this->get('/nothing-here')->assertNotFound()->assertInertia(fn (Page $page) => $page->component('problem')->has('texts.problem.404'));
     }
 

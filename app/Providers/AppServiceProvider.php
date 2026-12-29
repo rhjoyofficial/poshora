@@ -10,6 +10,7 @@ use App\Modules\Domains\Outside\SystemDns;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Shops\Models\Shop;
+use App\Support\Network;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -47,15 +48,18 @@ class AppServiceProvider extends ServiceProvider
         // Bound by name, so a page is checked even if its method does not ask for the shop.
         Route::model('shop', Shop::class);
 
+        // The visitor's address and https only. A name sent by the visitor must
+        // never decide which site this is.
+        TrustProxies::withHeaders(Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
         if (filled(config('poshora.trusted_proxies'))) {
-            TrustProxies::at(explode(',', (string) config('poshora.trusted_proxies')));
+            TrustProxies::at((string) config('poshora.trusted_proxies'));
         }
 
         // A worker lives for hours. The last job's shop must never leak into the next.
         Queue::before(fn () => $this->app->make(Tenant::class)->forget());
 
-        RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by((string) $request->ip()));
         RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
+        RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));
         RateLimiter::for('writes', fn (Request $request) => Limit::perMinute(60)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 }

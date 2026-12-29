@@ -25,9 +25,10 @@ final class OpenShopfront
         abort_if($shop === null || $shop->status === 'closed', 404);
 
         if ($name !== $main) {
-            // One hour, so browsers do not remember a domain that was removed.
+            // One hour and only in the browser, so nobody is sent for long to a
+            // domain that was removed.
             return redirect()->away(Hosts::url($main, $request->getRequestUri()), 301)
-                ->header('Cache-Control', 'public, max-age=3600');
+                ->header('Cache-Control', 'private, max-age=3600');
         }
 
         $request->attributes->set('shop', $shop);
@@ -53,7 +54,7 @@ final class OpenShopfront
             return [null, $name];
         }
 
-        $shop = Shop::query()->find($row->shop_id);
+        $shop = Shop::query()->whereKey($row->shop_id)->first();
         $this->tenant->enter($shop);
 
         return [$shop, (string) $row->host];

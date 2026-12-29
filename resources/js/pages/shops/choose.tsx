@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { CaretRightIcon, StorefrontIcon } from '@phosphor-icons/react';
+import { useState } from 'react';
 import { Button, buttonClass, Logo, Step } from '@/kit/parts';
 import { type Role, useText } from '@/kit/shared';
 
@@ -11,7 +12,8 @@ type Props = {
 export default function Choose({ shops, invites }: Props) {
     const t = useText();
     const title = t(shops.length > 0 ? 'choose_title' : 'invite_title');
-    const answer = (id: number, yes: boolean) => router.post(`/invites/${id}`, { yes });
+    const [busy, setBusy] = useState(false);
+    const answer = (id: number, yes: boolean) => router.post(`/invites/${id}`, { yes }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) });
 
     return (
         <Step actions={<Link href="/start" className={buttonClass('plain')}>{t('new_shop')}</Link>}>
@@ -24,8 +26,8 @@ export default function Choose({ shops, invites }: Props) {
                     <h2 className="text-h3 font-semibold break-words">{invite.shop}</h2>
                     <p className="text-small text-muted">{t('invite_as', { role: t(`role/${invite.role}`) })}</p>
                     <div className="mt-3 grid grid-cols-2 gap-2.5">
-                        <Button type="button" look="plain" onClick={() => answer(invite.id, false)}>{t('invite_no')}</Button>
-                        <Button type="button" onClick={() => answer(invite.id, true)}>{t('invite_yes')}</Button>
+                        <Button type="button" busy={busy} look="plain" onClick={() => answer(invite.id, false)}>{t('invite_no')}</Button>
+                        <Button type="button" busy={busy} onClick={() => answer(invite.id, true)}>{t('invite_yes')}</Button>
                     </div>
                 </section>
             ))}

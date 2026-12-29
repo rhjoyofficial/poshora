@@ -20,7 +20,7 @@ final class RemoveDomain
             $this->audit->write('domain.removed', $domain, before: ['host' => $domain->host]);
 
             if ($domain->outside_id !== null) {
-                CloseOutside::dispatch($domain->outside_id)->afterCommit();
+                CloseOutside::dispatch($domain->outside_id, $domain->host)->afterCommit();
             }
         });
     }

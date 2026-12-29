@@ -5,6 +5,7 @@ use App\Http\Middleware\CleanText;
 use App\Http\Middleware\EnterShop;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
+use App\Http\Middleware\OwnReferer;
 use App\Modules\Shopfront\Http\OpenShopfront;
 use App\Support\Hosts;
 use Illuminate\Foundation\Application;
@@ -31,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(CleanText::class);
+        $middleware->prepend([OwnReferer::class, CleanText::class]);
         $middleware->web(append: [KnowThePerson::class, HandleInertiaRequests::class]);
         // Before the shop is looked up, so an unknown shop and a stranger's shop
         // give exactly the same answer.
@@ -55,7 +56,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
             if (in_array($status, [403, 404, 429, 503], true) || ($status === 500 && ! config('app.debug'))) {
                 if ($request->expectsJson() && ! $request->inertia()) {
-                    return $response;
+                    // The framework's text would tell a real shop from a missing one.
+                    return response()->json(['message' => trans('ui.problem')[$status][0] ?? ''], $status);
                 }
 
                 if ($request->getHost() !== Hosts::admin()) {

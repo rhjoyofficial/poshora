@@ -25,6 +25,7 @@ return new class extends Migration
         Schema::create('sign_in_codes', function (Blueprint $table) {
             $table->id();
             $table->string('phone', 14);
+            $table->string('kind', 8);
             $table->string('code_hash', 64);
             $table->smallInteger('tries')->default(0);
             $table->timestampTz('ends_at');
@@ -32,6 +33,8 @@ return new class extends Migration
             $table->timestampTz('created_at');
             $table->index(['phone', 'id']);
         });
+
+        DB::statement("ALTER TABLE sign_in_codes ADD CONSTRAINT codes_kind_known CHECK (kind IN ('browser','known','long'))");
 
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();

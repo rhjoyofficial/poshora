@@ -11,6 +11,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 
 /** Tests run on real PostgreSQL, signed in with the same limited role as the website. */
 abstract class TestCase extends BaseTestCase
@@ -23,6 +24,8 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         $this->withoutVite();
+        // A call that no test expected must never leave this computer.
+        Http::preventStrayRequests();
         $this->sms = new FakeSms;
         $this->app->instance(SmsSender::class, $this->sms);
     }

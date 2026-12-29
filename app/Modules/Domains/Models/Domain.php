@@ -3,8 +3,10 @@
 namespace App\Modules\Domains\Models;
 
 use App\Support\Tenancy\BelongsToShop;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * A shop's own domain. A shop has one at most.
@@ -26,6 +28,15 @@ class Domain extends Model
     use BelongsToShop;
 
     protected $table = 'shop_domains';
+
+    /**
+     * One at a time for each name, in all shops together. A name can move from
+     * one shop to another, so opening and closing it outside must take turns.
+     */
+    public static function turn(string $host): Lock
+    {
+        return Cache::lock("domain:$host", 60);
+    }
 
     protected $fillable = [
         'host', 'bare', 'state', 'reason', 'outside_id', 'found', 'misses',
