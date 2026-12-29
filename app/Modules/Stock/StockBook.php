@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Modules\Stock;
+
+use App\Modules\Shops\Models\Member;
+use App\Modules\Stock\Enums\Kind;
+use App\Modules\Stock\Models\Hold;
+use App\Modules\Stock\Models\Move;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The only door to stock. Orders, purchases and returns come through here.
+ *
+ * The numbers themselves are kept by the database: it locks the variant, checks
+ * and changes the level in the same step as it writes the line.
+ */
+final class StockBook
+{
+    /**
+     * @param  array{string, int}|null  $ref  what caused it, such as ['order', 12]
+     * @param  int|null  $unitCost  poisha for one piece, for goods coming in
+     * @param  int|null  $seen  the number in the book that the counting person saw
+     *
+     * @throws StockRefused
+     */
+    public function move(int $variantId, Kind $kind, int $change, ?int $unitCost = null, ?string $note = null, ?array $ref = null, ?int $seen = null): Move
+    {
+        $seat = request()->attributes->get('member');
+
+        return $this->ask($variantId, fn () => Move::query()->create([
+            'variant_id' => $variantId, 'kind' => $kind->value, 'change' => $change, 'unit_cost' => $unitCost,
+            'note' => $note, 'ref_type' => $ref[0] ?? null, 'ref_id' => $ref[1] ?? null, 'seen' => $seen,
+            'by_name' => $seat instanceof Member ? $seat->name : null,
+        ])->refresh());
+    }
+
+    /** The person counted. Even an equal number is written down, as proof of the look. */
+    public function count(int $variantId, int $seen, int $found, Kind $why): Move
+    {
+        $why = $found < $seen ? $why : Kind::Corrected;
+
+        return $this->move($variantId, $why, $found - $seen, seen: $seen);
+    }
+
+    /**
+     * Keeps pieces for an order: all lines or none.
+     *
+     * @param  array{string, int}  $ref
+     * @param  array<int, int>  $lines  variant id => pieces
+     *
+     * @throws StockRefused
+     */
+    public function hold(array $ref, array $lines): void
+    {
+        // Always in the same order, so two orders cannot wait for each other.
+        ksort($lines);
+
+        DB::transaction(function () use ($ref, $lines): void {
+            foreach ($lines as $variantId => $quantity) {
+                $this->ask($variantId, fn () => Hold::query()->create([
+                    'variant_id' => $variantId, 'quantity' => $quantity, 'ref_type' => $ref[0], 'ref_id' => $ref[1],
+                ]));
+            }
+        });
+    }
+
+    /**
+     * Gives the pieces back. Safe to call twice.
+     *
+     * @param  array{string, int}  $ref
+     */
+    public function release(array $ref): void
+    {
+        DB::transaction(fn () => $this->end($ref, 'released'));
+    }
+
+    /**
+     * The parcel left: what was held is now sold. Safe to call twice.
+     *
+     * @param  array{string, int}  $ref
+     */
+    public function sell(array $ref): void
+    {
+        DB::transaction(function () use ($ref): void {
+            foreach ($this->end($ref, 'used') as $hold) {
+                $this->move($hold->variant_id, Kind::Sold, -$hold->quantity, ref: $ref);
+            }
+        });
+    }
+
+    /**
+     * @param  array{string, int}  $ref
+     * @return list<Hold> the holds this call has ended
+     */
+    private function end(array $ref, string $state): array
+    {
+        $holds = Hold::query()->where(['ref_type' => $ref[0], 'ref_id' => $ref[1], 'state' => 'held'])->orderBy('variant_id')->get();
+        $ended = [];
+
+        foreach ($holds as $hold) {
+            // Somebody else may have ended it a moment ago; then nothing is changed here.
+            if (Hold::query()->whereKey($hold->id)->where('state', 'held')->update(['state' => $state]) === 1) {
+                $ended[] = $hold;
+            }
+        }
+
+        return $ended;
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    private function ask(int $variantId, callable $work): mixed
+    {
+        try {
+            // An inner step, so a "no" does not spoil the caller's transaction.
+            return DB::transaction($work);
+        } catch (QueryException $e) {
+            throw match ($e->getCode()) {
+                'PS001' => new StockRefused('short', $variantId),
+                'PS002' => new StockRefused('changed', $variantId),
+                default => $e,
+            };
+        }
+    }
+}
