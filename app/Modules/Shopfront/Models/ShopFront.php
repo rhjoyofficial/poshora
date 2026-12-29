@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Modules\Shopfront\Models;
+
+use App\Support\Tenancy\BelongsToShop;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * How the shop looks and what buyers may see of the seller. One row per shop,
+ * made by the database together with the shop.
+ *
+ * @property int $shop_id
+ * @property string $look
+ * @property string|null $headline
+ * @property string|null $intro
+ * @property string|null $picture
+ * @property int|null $picture_width
+ * @property int|null $picture_height
+ * @property string|null $phone
+ * @property string|null $email
+ * @property string|null $address
+ * @property string|null $hours
+ * @property string|null $licence
+ * @property int|null $delivery_dhaka
+ * @property int|null $delivery_outside
+ * @property int|null $free_from
+ * @property bool $keep_unfinished
+ */
+class ShopFront extends Model
+{
+    use BelongsToShop;
+
+    public const LOOKS = ['loom', 'orchard', 'reading'];
+
+    public const CONTACTS = ['phone', 'email', 'address', 'hours', 'licence'];
+
+    protected $primaryKey = 'shop_id';
+
+    public $incrementing = false;
+
+    protected $fillable = [
+        'look', 'headline', 'intro', 'picture', 'picture_width', 'picture_height',
+        'phone', 'email', 'address', 'hours', 'licence',
+        'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
+        'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
+    ];
+
+    protected $casts = [
+        'show_phone' => 'boolean', 'show_email' => 'boolean', 'show_address' => 'boolean',
+        'show_hours' => 'boolean', 'show_licence' => 'boolean', 'keep_unfinished' => 'boolean',
+        'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
+    ];
+
+    public static function mine(): self
+    {
+        return self::query()->firstOrFail();
+    }
+
+    /** The only way contacts reach a buyer's page: what is switched on, and nothing else. */
+    public function shown(string $contact): ?string
+    {
+        return in_array($contact, self::CONTACTS, true) && $this->getAttribute("show_$contact") === true
+            ? $this->getAttribute($contact)
+            : null;
+    }
+
+    public function delivers(): bool
+    {
+        return $this->delivery_dhaka !== null && $this->delivery_outside !== null;
+    }
+}
