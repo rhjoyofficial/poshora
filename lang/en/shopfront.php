@@ -38,6 +38,7 @@ return [
     'to_bag' => 'Add to bag',
     'gone' => 'Something in your bag is no longer sold.',
     'gone_ok' => 'Remove it',
+    'bag_full' => 'The bag holds up to :most different products. Order these first.',
     'bag_empty' => 'Your bag is empty.',
     'less' => 'One less',
     'more' => 'One more',
@@ -85,6 +86,8 @@ return [
         'taken' => 'BDT :sum off',
     ],
     'refused' => [
+        'coupon' => 'To order without a code, clear this field.',
+        'new_code' => 'Your code is applied. Check the new total and send the order.',
         'closed' => 'The shop is not taking orders now. Please come back later.',
         'changed' => 'A price or the delivery charge has changed. Check the new total and send again.',
         'busy' => 'Many orders came from this number. Please try again in an hour.',

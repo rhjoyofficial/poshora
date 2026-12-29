@@ -83,16 +83,12 @@ final class SettingsController extends Controller
 
     public function open(Shop $shop, SwitchShop $switch): RedirectResponse
     {
-        $switch->open($shop);
-
-        return back()->with('note', __('seller.opened'));
+        return $switch->open($shop) ? back()->with('note', __('seller.opened')) : back();
     }
 
     public function pause(Shop $shop, SwitchShop $switch): RedirectResponse
     {
-        $switch->pause($shop);
-
-        return back()->with('note', __('seller.paused'));
+        return $switch->pause($shop) ? back()->with('note', __('seller.paused')) : back();
     }
 
     /** @return array<string, mixed> */

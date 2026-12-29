@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { useRef } from 'react';
 import { Button, Field, Switch, SwitchLine } from '@/kit/parts';
-import { toFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 
 const contacts = ['phone', 'email', 'address', 'hours', 'licence'] as const;
@@ -16,11 +16,12 @@ export default function Settings({ values }: { values: Values }) {
     const t = useText();
     const base = `/s/${shop?.slug}`;
     const form = useForm<Values>(values);
+    useFirstError(form.errors);
     const { data, processing } = form;
     const errors = form.errors as Record<string, string | undefined>;
 
     const save = () => form.post(`${base}/settings`, {
-        preserveScroll: true, onError: toFirstError,
+        preserveScroll: true,
         // From here on this page shows the newest values, so it gets their sign.
         onSuccess: (page) => form.setData((page.props as unknown as { values: Values }).values),
     });

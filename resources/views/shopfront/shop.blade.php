@@ -1,8 +1,10 @@
 @use('App\Support\Hosts')
 @use('App\Support\Phone')
 @php
-    $here = Hosts::url($main, request()->path());
-    $about = trim($__env->yieldContent('about')) ?: ($front->intro ?: $shop->name);
+    $here = Hosts::url($main, request()->path()).($query ?? '');
+    // Already made safe for the page, like every text of a section.
+    $about = trim($__env->yieldContent('about')) ?: e($front->intro ?: $shop->name);
+    $other = app()->getLocale() === 'bn' ? 'en' : 'bn';
     $phone = $front->shown('phone');
 @endphp
 <!DOCTYPE html>
@@ -11,7 +13,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title')</title>
-    <meta name="description" content="{{ $about }}">
+    <meta name="description" content="{!! $about !!}">
 @if ($hidden)
     <meta name="robots" content="noindex">
 @else
@@ -19,7 +21,7 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="{{ $shop->name }}">
     <meta property="og:title" content="@yield('title')">
-    <meta property="og:description" content="{{ $about }}">
+    <meta property="og:description" content="{!! $about !!}">
     <meta property="og:url" content="{{ $here }}">
 @isset($share)
     <meta property="og:image" content="{{ url($share->large()) }}">
@@ -38,7 +40,7 @@
 @endif
 <header class="top">
     <div class="wide flex h-15 items-center gap-2 md:h-20 md:px-14">
-        <a href="/" class="mr-auto truncate text-h3 font-semibold md:text-h2">{{ $shop->name }}</a>
+        <a href="/" class="mr-auto truncate text-h3 leading-11! font-semibold md:text-h2">{{ $shop->name }}</a>
         <nav aria-label="{{ __('shopfront.kinds') }}" class="hidden md:flex">
             @foreach ($categories->take(5) as $kind)
                 <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
@@ -65,10 +67,14 @@
         <div class="md:text-right">
             @if ($phone)<p><a href="tel:{{ $phone }}" class="inline-flex min-h-11 items-center font-semibold md:text-h3">{{ Phone::local($phone) }}</a></p>@endif
             @if ($front->shown('email'))<p><a href="mailto:{{ $front->shown('email') }}" class="inline-flex min-h-11 items-center">{{ $front->shown('email') }}</a></p>@endif
-            <form method="post" action="/language">
-                <input type="hidden" name="back" value="{{ request()->isMethod('get') ? request()->getRequestUri() : '/' }}">
-                <button name="language" value="{{ app()->getLocale() === 'bn' ? 'en' : 'bn' }}" class="min-h-11 underline" lang="{{ app()->getLocale() === 'bn' ? 'en' : 'bn' }}">{{ __('shopfront.other_language') }}</button>
-            </form>
+            @isset($form)
+                <button form="{{ $form }}" name="do" value="language" class="min-h-11 min-w-11 underline" lang="{{ $other }}">{{ __('shopfront.other_language') }}</button>
+            @else
+                <form method="post" action="/language">
+                    <input type="hidden" name="back" value="{{ request()->isMethod('get') ? request()->getRequestUri() : '/' }}">
+                    <button name="language" value="{{ $other }}" class="min-h-11 min-w-11 underline" lang="{{ $other }}">{{ __('shopfront.other_language') }}</button>
+                </form>
+            @endisset
         </div>
     </div>
 </footer>

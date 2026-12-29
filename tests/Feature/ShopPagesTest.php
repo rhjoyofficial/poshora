@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
@@ -15,9 +16,12 @@ use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
@@ -444,7 +448,7 @@ final class ShopPagesTest extends TestCase
         $try = fn (string $code) => $this->send('/checkout', $this->typed(['do' => 'code', 'code' => $code]))->assertOk();
 
         $try('eid 10')->assertSee(__('shopfront.coupon.taken', ['sum' => '185'], 'bn'));
-        foreach (range(1, 30) as $n) {
+        foreach (range(1, 60) as $n) {
             $try("WRONG$n")->assertSee(__('shopfront.coupon.unknown', [], 'bn'));
         }
         $try('EID10')->assertSee(__('shopfront.coupon.wait', [], 'bn'));
@@ -499,10 +503,128 @@ final class ShopPagesTest extends TestCase
     {
         return [
             ['GET', '/products?q[]=a&category[]=1&page[]=2', 200], ['GET', '/products?page=-1', 200], ['GET', '/products?page=99999999999999999999', 200],
-            ['GET', '/products?q=%25%5F%5C', 200], ['GET', '/products?category=99999999999999999999', 200],
+            ['GET', '/products?page=9223372036854775807', 200], ['GET', '/products?q=%25%5F%5C', 200], ['GET', '/products?category=99999999999999999999', 200],
             ['GET', '/product/999999999999999999', 404], ['GET', '/product/0', 404], ['GET', '/product/1%00', 404],
             ['POST', '/basket?variant[]=1', 303], ['POST', '/basket?variant=99999999999999999999', 303], ['POST', '/basket/change?variant=1&pieces[]=2', 303],
             ['POST', '/checkout?key[]=1&name[]=x&area[]=dhaka', 303], ['GET', '/o/'.str_repeat('0', 32), 404], ['DELETE', '/basket', 404],
         ];
+    }
+
+    public function test_an_order_takes_away_what_the_buyer_left_before(): void
+    {
+        $this->inShop(fn () => ShopFront::mine()->update(['keep_unfinished' => true]));
+        $this->carry("{$this->sari->id}.1");
+        $first = $this->typed();
+        $this->send('/checkout/keep', $first)->assertNoContent();
+        $this->send('/checkout/keep', $this->typed(['phone' => '01712345678']))->assertNoContent();
+
+        // Back to the bag and to a new page, which has a key of its own.
+        $second = $this->typed();
+        $this->send('/checkout', $second)->assertStatus(303);
+        $this->assertSame(['+8801712345678'], $this->inShop(fn () => UnfinishedOrder::query()->pluck('phone')->all()));
+
+        // The note of the same page, arriving late, also when its key is written the other way.
+        $this->send('/checkout/keep', ['key' => strtoupper($second['key'])] + $second)->assertNoContent();
+        $this->assertSame(1, $this->inShop(fn () => UnfinishedOrder::query()->count()));
+    }
+
+    public function test_an_old_page_sent_again_does_not_empty_a_new_bag(): void
+    {
+        $other = $this->inShop(fn () => $this->thing('Red sari'));
+        $typed = $this->typed();
+        $this->carry("{$this->sari->id}.1")->send('/checkout', $typed)->assertStatus(303)->assertCookieExpired('basket');
+        $this->carry("{$this->sari->id}.1")->send('/checkout', $typed)->assertStatus(303)->assertCookieExpired('basket');
+        $this->carry("$other->id.2")->send('/checkout', $typed)->assertStatus(303)->assertCookieMissing('basket');
+        $this->assertSame(1, $this->inShop(fn () => Order::query()->count()));
+    }
+
+    public function test_a_refused_code_is_explained_beside_its_field(): void
+    {
+        $this->inShop(fn () => Coupon::query()->create(['code' => 'EID100', 'kind' => 'taka', 'value' => 10000, 'least_total' => 0]));
+        $this->carry("{$this->sari->id}.1");
+        $this->send('/checkout', $this->typed(['code' => 'NOPE']))->assertStatus(422)
+            ->assertSee(__('shopfront.refused.coupon', [], 'bn'));
+        $this->assertMatchesRegularExpression('/<input id="code"[^>]*aria-describedby="code-problem"[^>]* autofocus/', (string) $this->send('/checkout', $this->typed(['code' => 'NOPE']))->getContent());
+
+        // Typed and not applied: the page says the code is in, and the next tap orders.
+        $this->send('/checkout', $this->typed(['code' => 'eid 100', 'seen_code' => '']))->assertStatus(422)
+            ->assertSee(__('shopfront.refused.new_code', [], 'bn'))->assertDontSee(__('shopfront.refused.changed', [], 'bn'))
+            ->assertSee('name="seen_code" value="EID100"', false)->assertSee('value="182000"', false);
+        $this->send('/checkout', $this->typed(['code' => 'EID100', 'seen_code' => 'EID100', 'seen_dhaka' => 182000]))->assertStatus(303);
+    }
+
+    public function test_an_ended_code_does_not_lock_out_others_and_a_wrong_one_counts_once(): void
+    {
+        $this->inShop(function (): void {
+            Coupon::query()->create(['code' => 'OVER', 'kind' => 'taka', 'value' => 10000, 'least_total' => 0, 'active' => false]);
+            Coupon::query()->create(['code' => 'EID100', 'kind' => 'taka', 'value' => 10000, 'least_total' => 0]);
+        });
+        $this->carry("{$this->sari->id}.1");
+        foreach (range(1, 65) as $ignored) {
+            $this->send('/checkout', $this->typed(['do' => 'code', 'code' => 'OVER']))->assertSee(__('shopfront.coupon.unknown', [], 'bn'));
+        }
+        foreach (range(1, 59) as $i) {
+            $this->send('/checkout', $this->typed(['code' => "NO$i"]))->assertSee(__('shopfront.coupon.unknown', [], 'bn'));
+        }
+        $this->send('/checkout', $this->typed(['do' => 'code', 'code' => 'EID100']))->assertSee(__('shopfront.coupon.taken', ['sum' => '100'], 'bn'));
+        $this->send('/checkout', $this->typed(['code' => 'NO60']));
+        $this->send('/checkout', $this->typed(['do' => 'code', 'code' => 'EID100']))->assertSee(__('shopfront.coupon.wait', [], 'bn'));
+    }
+
+    public function test_changing_the_language_keeps_what_was_typed(): void
+    {
+        $this->carry("{$this->sari->id}.1");
+        $this->send('/checkout', $this->typed(['do' => 'language']))->assertOk()->assertPlainCookie('lang', 'en')
+            ->assertSee('Send order')->assertSee('Labonee Akter')->assertSee('House 14, Road 3, Dhanmondi');
+        $this->assertSame(0, $this->inShop(fn () => Order::query()->count()));
+    }
+
+    public function test_a_full_bag_says_so(): void
+    {
+        $bag = implode('-', array_map(fn (int $id) => "$id.1", $this->inShop(fn () => array_map(fn (int $i) => $this->thing("Thing $i")->id, range(1, 20)))));
+        $this->carry($bag);
+        $this->send('/basket', ['variant' => $this->sari->id, 'now' => '1'])->assertRedirect(self::AT.'/basket?full=1');
+        $this->look('/basket?full=1')->assertOk()->assertSee(__('shopfront.bag_full', ['most' => 20], 'bn'));
+    }
+
+    public function test_search_engines_get_one_right_address_and_clean_words(): void
+    {
+        $ids = $this->inShop(function (): array {
+            $this->thing('Cup', about: 'Tea & "milk"');
+            $category = Category::query()->create(['name' => 'Cups', 'position' => 1]);
+            Product::query()->where('name', 'Cup')->update(['category_id' => $category->id]);
+            $draft = $this->thing('Draft', status: 'draft');
+            LandingPage::query()->create(['product_id' => $draft->product_id, 'slug' => 'hidden-one', 'headline' => 'Hidden', 'live' => true]);
+
+            return [Product::query()->where('name', 'Cup')->value('id'), $category->id];
+        });
+
+        $this->look("/product/$ids[0]")->assertSee('content="Tea &amp; &quot;milk&quot;"', false);
+        $this->look("/products?category=$ids[1]&junk=1")->assertSee('rel="canonical" href="'.self::AT."/products?category=$ids[1]\"", false);
+        $this->look('/products?junk=1')->assertSee('rel="canonical" href="'.self::AT.'/products"', false);
+        $this->look('/sitemap.xml')->assertOk()->assertSee("/product/$ids[0]<", false)->assertDontSee('hidden-one');
+        $this->get('http://rongdhonu.poshora.test./products?q=a')->assertStatus(301)->assertRedirect(self::AT.'/products?q=a');
+    }
+
+    public function test_a_database_error_tells_the_log_no_names(): void
+    {
+        $log = Log::spy();
+        try {
+            $this->inShop(fn () => Order::query()->create(['token' => str_repeat('a', 32), 'once_key' => (string) Str::uuid(), 'name' => 'Labonee Akter', 'phone' => '+8801819336200',
+                'address' => 'House 14', 'area' => 'dhaka', 'subtotal' => 5, 'discount' => 0, 'delivery' => 0, 'total' => 5, 'customer_id' => 999999]));
+            $this->fail('The database took it.');
+        } catch (QueryException $e) {
+            $this->assertStringContainsString('Labonee', $e->getMessage());
+            report(new RuntimeException('Around it: '.$e->getMessage(), 0, $e));
+        }
+
+        $log->shouldHaveReceived('error')->once()->withArgs(function (string $message, array $about): bool {
+            $all = $message.json_encode($about);
+            $this->assertStringContainsString('insert into', $all);
+            $this->assertStringNotContainsString('Labonee', $all);
+            $this->assertStringNotContainsString('1819336200', $all);
+
+            return true;
+        });
     }
 }

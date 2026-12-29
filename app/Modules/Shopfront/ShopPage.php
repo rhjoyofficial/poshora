@@ -14,6 +14,9 @@ final class ShopPage
 {
     public const BASKET = 'basket';
 
+    /** In minutes. */
+    public const A_YEAR = 60 * 24 * 365;
+
     public readonly Shop $shop;
 
     public readonly ShopFront $front;

@@ -37,6 +37,18 @@ final class Picture
         return (string) array_last($this->files);
     }
 
+    /**
+     * How wide the picture is shown, for the browser to choose a file. Nobody sees the
+     * difference between two and three dots on a phone, but everybody pays for the third.
+     *
+     * @param  string  $wide  width on a computer, as in CSS
+     * @param  int  $phone  part of the screen on a phone, in percent
+     */
+    public static function sizes(string $wide, int $phone): string
+    {
+        return "(min-width: 48rem) $wide, (min-resolution: 2.5dppx) ".(int) round($phone * 0.7)."vw, {$phone}vw";
+    }
+
     public function set(): string
     {
         return implode(', ', array_map(fn (string $address, int $width) => "$address {$width}w", $this->files, array_keys($this->files)));

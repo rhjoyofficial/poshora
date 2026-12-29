@@ -29,7 +29,7 @@ export default function Today({ has_products: hasProducts, ready, work }: { has_
                 <section className="rounded-box bg-brand p-4 text-on-brand">
                     <h2 className="text-h2 font-semibold">{t(live ? 'opened_title' : shop?.status === 'paused' ? 'shop_closed_title' : 'arrange_title')}</h2>
                     {live
-                        ? <a href={shop?.url} target="_blank" rel="noreferrer" className="break-all underline underline-offset-4">{shop?.address}</a>
+                        ? <a href={shop?.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center break-all underline underline-offset-4">{shop?.address}</a>
                         : <p className="wrap-anywhere">{shop?.status === 'paused' ? t('shop_closed_hint') : t('arrange_lead', { address: shop?.address ?? '' })}</p>}
                 </section>
                 <h2 className="mt-5 text-h3 font-semibold">{t('before_first_order')}</h2>

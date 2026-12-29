@@ -42,10 +42,17 @@ final class PlaceOrder
         return DB::transaction(function () use ($basket, $buyer, $onceKey, $seenTotal, $code, $landingId): Order {
             // The same page sent twice at the same moment: the second one waits
             // here, and then finds the order that the first one made.
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$onceKey]);
+            self::alone($onceKey);
 
             return $this->madeBefore($onceKey) ?? $this->save($basket, $buyer, $onceKey, $seenTotal, $code, $landingId);
         });
+    }
+
+    /** One at a time for one checkout page, until the transaction ends. */
+    public static function alone(string $onceKey): void
+    {
+        // The database reads both ways of writing a key as the same one.
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [strtolower($onceKey)]);
     }
 
     private function save(Basket $basket, Buyer $buyer, string $onceKey, int $seenTotal, ?string $code, ?int $landingId): Order
@@ -77,7 +84,8 @@ final class PlaceOrder
             throw new OrderRefused('coupon');
         }
 
-        $landing = $landingId === null ? null : LandingPage::query()->whereKey($landingId)->value('id');
+        // Locked, so the page cannot be removed between here and the end.
+        $landing = $landingId === null ? null : LandingPage::query()->whereKey($landingId)->sharedLock()->value('id');
 
         $order = Order::query()->create([
             'token' => bin2hex(random_bytes(16)),
@@ -101,7 +109,8 @@ final class PlaceOrder
         }
 
         OrderEvent::query()->create(['order_id' => $order->id, 'kind' => 'placed']);
-        UnfinishedOrder::query()->where('once_key', $onceKey)->delete();
+        // Also the ones this buyer left behind on an earlier page: nobody has to call about them now.
+        UnfinishedOrder::query()->where('once_key', $onceKey)->orWhere('phone', $buyer->phone)->delete();
 
         return $order;
     }

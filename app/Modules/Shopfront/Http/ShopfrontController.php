@@ -24,6 +24,9 @@ final class ShopfrontController extends Controller
     /** How many of the newest are looked through for them. */
     private const LOOK_THROUGH = 30;
 
+    /** One sitemap may hold 50,000 addresses. */
+    private const IN_SITEMAP = 49_000;
+
     public function home(ShopPage $page): Response
     {
         // The first thing people see is something they can buy, with a photo.
@@ -52,6 +55,8 @@ final class ShopfrontController extends Controller
 
         return $page->show('products', [
             'words' => $words, 'category' => $category, 'found' => $found,
+            // Its own address for search engines: each kind and each page, without anything else that was typed.
+            'query' => ($typed = http_build_query(array_filter(['category' => $category?->id, 'page' => $found->currentPage() > 1 ? $found->currentPage() : null]))) === '' ? '' : "?$typed",
             'cards' => array_map(Card::of(...), $found->items()),
         ]);
     }
@@ -94,7 +99,7 @@ final class ShopfrontController extends Controller
         $back = Typed::text($request, 'back');
         $back = preg_match('#^/(?![/\\\\])[^\s]*$#D', $back) === 1 ? $back : '/';
 
-        return redirect($back, 303)->withCookie(ShopPage::cookie('lang', $language === 'en' ? 'en' : 'bn', 60 * 24 * 365));
+        return redirect($back, 303)->withCookie(ShopPage::cookie('lang', $language === 'en' ? 'en' : 'bn', ShopPage::A_YEAR));
     }
 
     public function sitemap(Request $request): Response
@@ -102,11 +107,13 @@ final class ShopfrontController extends Controller
         $host = $request->getHost();
         $paths = ['/' => null, '/products' => null];
 
-        foreach (Product::query()->where('status', 'live')->whereHas('variants')->orderBy('id')->limit(5000)->get(['id', 'updated_at']) as $product) {
-            $paths["/product/$product->id"] = $product->updated_at;
+        foreach (LandingPage::query()->where('live', true)->whereHas('product', fn ($product) => $product->where('status', 'live')->whereHas('variants'))
+            ->orderByDesc('id')->limit(500)->toBase()->pluck('updated_at', 'slug') as $slug => $changed) {
+            $paths["/offer/$slug"] = substr((string) $changed, 0, 10);
         }
-        foreach (LandingPage::query()->where('live', true)->orderBy('id')->limit(500)->get() as $landing) {
-            $paths["/offer/$landing->slug"] = $landing->updated_at;
+        foreach (Product::query()->where('status', 'live')->whereHas('variants')
+            ->orderByDesc('id')->limit(self::IN_SITEMAP)->toBase()->pluck('updated_at', 'id') as $id => $changed) {
+            $paths["/product/$id"] = substr((string) $changed, 0, 10);
         }
 
         return response()->view('shopfront.sitemap', ['paths' => $paths, 'host' => $host])->header('Content-Type', 'application/xml; charset=utf-8');

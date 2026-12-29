@@ -1,6 +1,6 @@
 <{{ $card->url ? 'a' : 'div' }} @if ($card->url) href="{{ $card->url }}" @endif class="group block">
     @if ($card->picture)
-        @include('shopfront.parts.picture', ['picture' => $card->picture, 'sizes' => '(min-width: 48rem) 40vw, 60vw'])
+        @include('shopfront.parts.picture', ['picture' => $card->picture, 'wide' => $wide ?? '26vw', 'phone' => $phone ?? 46])
     @else
         <span class="blank grid place-items-center rounded-box bg-tint p-3 text-center text-small text-muted" aria-hidden="true">{{ __('shopfront.no_photo') }}</span>
     @endif

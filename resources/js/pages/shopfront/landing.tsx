@@ -1,7 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { useId, useRef } from 'react';
 import { Area, Button, Field, SwitchLine } from '@/kit/parts';
-import { toFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Editor } from '@/kit/shell';
 
 type Page = { id: number; product_id: number; slug: string; headline: string; body: string; live: boolean; seen: string };
@@ -14,6 +14,7 @@ export default function LandingPage({ page, products, start }: { page: Page | nu
     const list = `/s/${shop?.slug}/offers`;
     const here = page ? `${list}/page/${page.id}` : `${list}/page`;
     const form = useForm({ product_id: page ? String(page.product_id) : '', headline: page?.headline ?? '', body: page?.body ?? '', slug: page?.slug ?? '', live: page?.live ?? true, seen: page?.seen ?? '' });
+    useFirstError(form.errors);
     const { data, setData } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const failed = Object.keys(errors).length > 0;
@@ -22,7 +23,7 @@ export default function LandingPage({ page, products, start }: { page: Page | nu
         <>
             <Editor
                 title={page?.headline ?? t('landing_new')} back={list} problem={errors.seen ?? (failed ? t('fix_first') : undefined)} {...(errors.seen ? { reload: here } : {})}
-                onSave={() => form.post(here, { preserveScroll: true, onError: toFirstError })}
+                onSave={() => form.post(here, { preserveScroll: true })}
                 actions={(
                     <>
                         {page && <Button type="button" look="danger" onClick={() => sure.current?.showModal()}>{t('landing_remove')}</Button>}

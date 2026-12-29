@@ -3,12 +3,12 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Orders\Actions\KeepUnfinished;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
-use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
 use App\Modules\Shopfront\ShopPage;
@@ -39,14 +39,23 @@ final class CheckoutController extends Controller
         $typed = $this->typed($request);
         $basket = $page->basket();
 
+        // Changing the language here keeps what was typed.
+        if ($request->input('do') === 'language') {
+            app()->setLocale(app()->getLocale() === 'bn' ? 'en' : 'bn');
+
+            return $this->form($page, $typed)->withCookie(ShopPage::cookie('lang', app()->getLocale(), ShopPage::A_YEAR));
+        }
         if ($page->preview) {
             return $this->form($page, $typed, ['top' => __('shopfront.no_order_in_preview')], 422);
         }
 
         // The order may be made already, and the bag emptied, when the answer got lost on the way.
-        $made = Order::query()->where('once_key', $typed['key'])->first();
+        $made = Order::query()->with('lines')->where('once_key', $typed['key'])->first();
         if ($made !== null) {
-            return $this->thanks($made);
+            // An old page sent again. Things put in the bag since then stay there.
+            $same = $made->lines->pluck('quantity', 'variant_id')->all() == $basket->lines;
+
+            return $same ? $this->thanks($made) : redirect("/o/$made->token", 303);
         }
         if ($basket->isEmpty()) {
             return redirect('/basket', 303);
@@ -70,16 +79,20 @@ final class CheckoutController extends Controller
                 is_string($landing) && preg_match('/^[1-9]\d{0,17}$/D', $landing) === 1 ? (int) $landing : null,
             );
         } catch (OrderRefused $e) {
-            return $e->reason === 'basket'
-                ? redirect('/basket', 303)
-                : $this->form($page, $typed, $e->reason === 'coupon' ? [] : ['top' => __("shopfront.refused.$e->reason")], 422);
+            return match ($e->reason) {
+                'basket' => redirect('/basket', 303),
+                'coupon' => $this->form($page, $typed, ['code' => __('shopfront.refused.coupon')], 422),
+                // A code that was typed and not yet applied changes the sum too, and that is no surprise to anybody.
+                'changed' => $this->form($page, $typed, ['top' => __($typed['code'] !== '' && $typed['code'] !== $this->code($request, 'seen_code') ? 'shopfront.refused.new_code' : 'shopfront.refused.changed')], 422),
+                default => $this->form($page, $typed, ['top' => __("shopfront.refused.$e->reason")], 422),
+            };
         }
 
         return $this->thanks($order);
     }
 
     /** Called when the phone field is left with a full number. The page says so above the field. */
-    public function keep(Request $request, ShopPage $page): Response
+    public function keep(Request $request, ShopPage $page, KeepUnfinished $keep): Response
     {
         $typed = $this->typed($request);
         $phone = Phone::normalise($typed['phone']);
@@ -87,11 +100,8 @@ final class CheckoutController extends Controller
         $from = 'unfinished:'.$page->shop->id.':'.Network::of((string) $request->ip());
 
         if ($page->front->keep_unfinished && ! $page->preview && $phone !== null && ! $basket->isEmpty()
-            && Order::query()->where('once_key', $typed['key'])->doesntExist()
             && Counter::hit($from, 3600) <= self::KEEPS_AN_HOUR) {
-            UnfinishedOrder::query()->updateOrCreate(['once_key' => $typed['key']], [
-                'phone' => $phone, 'name' => $typed['name'] ?: null, 'address' => $typed['address'] ?: null, 'basket' => $basket->lines,
-            ]);
+            $keep($typed['key'], $phone, $typed['name'] ?: null, $typed['address'] ?: null, $basket);
         }
 
         return response()->noContent();
@@ -153,12 +163,17 @@ final class CheckoutController extends Controller
         $key = $text('key', 36);
 
         return [
-            'key' => Str::isUuid($key) ? $key : (string) Str::uuid(),
+            'key' => Str::isUuid($key) ? strtolower($key) : (string) Str::uuid(),
             'name' => $text('name', 80), 'phone' => $text('phone', 30), 'address' => $text('address', 300),
             'area' => in_array($request->input('area'), ['dhaka', 'outside'], true) ? (string) $request->input('area') : '',
             'note' => $text('note', 300),
-            'code' => Str::upper((string) preg_replace('/[^A-Za-z0-9]/', '', Phone::latinDigits($text('code', 20)))),
+            'code' => $this->code($request, 'code'),
         ];
+    }
+
+    private function code(Request $request, string $field): string
+    {
+        return Str::upper((string) preg_replace('/[^A-Za-z0-9]/', '', Phone::latinDigits(Str::limit(Typed::text($request, $field), 20, ''))));
     }
 
     /**

@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 export type Role = 'owner' | 'manager' | 'order_staff' | 'packer' | 'accounts';
 
@@ -33,8 +34,12 @@ export function useText() {
     };
 }
 
-/** After the page has drawn the errors: the first wrong field, so nobody has to look for it. */
-export const toFirstError = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());
+/** Once the page shows the errors: the first wrong field, so nobody has to look for it. */
+export function useFirstError(errors: object) {
+    useEffect(() => {
+        if (Object.keys(errors).length > 0) document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+    }, [errors]);
+}
 
 const months = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 

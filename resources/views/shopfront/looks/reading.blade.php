@@ -3,7 +3,7 @@
         <h1 class="text-h1 font-bold lg:text-[3.75rem] lg:leading-[4.5rem]">{{ $headline }}</h1>
         <div class="mt-4 flex items-start gap-4 md:block">
             @if ($picture)
-                @include('shopfront.parts.picture', ['sizes' => '(min-width: 48rem) 35vw, 45vw', 'first' => true, 'class' => 'aspect-[170/230] w-[170px] shrink-0 rounded-box object-cover md:aspect-[4/5] md:w-full'])
+                @include('shopfront.parts.picture', ['wide' => '35vw', 'phone' => 45, 'first' => true, 'class' => 'aspect-[170/230] w-[170px] shrink-0 rounded-box object-cover md:aspect-[4/5] md:w-full'])
             @endif
             <p class="text-muted md:mt-4">@if ($front->intro){{ $front->intro }}@else @include('shopfront.parts.delivery')@endif</p>
         </div>
