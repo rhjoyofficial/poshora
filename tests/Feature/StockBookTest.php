@@ -198,6 +198,40 @@ final class StockBookTest extends TestCase
         $this->assertSame(0, $this->book->move($id, Kind::Damaged, -1)->left_after);
     }
 
+    public function test_one_broken_piece_does_not_stop_the_other_orders(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 10);
+        foreach (range(1, 10) as $order) {
+            $this->book->hold(['order', $order], [$id => 1]);
+        }
+        $this->book->count($id, 10, 9, Kind::Damaged);
+
+        foreach (range(1, 9) as $order) {
+            $this->book->sell(['order', $order]);
+        }
+        $this->assertSame([0, 1], [$this->level($id)->on_hand, $this->level($id)->held]);
+
+        // The piece for the tenth is not there. Its hold stays until somebody decides.
+        $this->assertThrows(fn () => $this->book->sell(['order', 10]), StockRefused::class);
+        $this->assertSame([0, 1], [$this->level($id)->on_hand, $this->level($id)->held]);
+    }
+
+    public function test_an_order_sends_only_what_was_kept_for_it(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 5);
+        $this->book->hold(['order', 1], [$id => 2]);
+        $this->book->hold(['order', 2], [$id => 3]);
+        $this->book->sell(['order', 1]);
+
+        // Its two pieces have left. In its name nothing more can be taken from order 2.
+        $this->assertThrows(fn () => $this->book->move($id, Kind::Sold, -1, ref: ['order', 1]), StockRefused::class);
+        $this->assertThrows(fn () => $this->book->move($id, Kind::Sold, -1, ref: ['order', 2]), StockRefused::class);
+        $this->book->sell(['order', 2]);
+        $this->assertSame([0, 0], [$this->level($id)->on_hand, $this->level($id)->held]);
+    }
+
     public function test_the_same_order_cannot_hold_twice(): void
     {
         $id = $this->variant();

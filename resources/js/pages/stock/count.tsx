@@ -69,11 +69,9 @@ function CountOne({ variant, place, total }: Props) {
                 </div>
 
                 <div id={`${id}-note`} aria-live="polite" className="mt-5">
-                    {problem
-                        ? <p role="alert" className="rounded-box bg-bad-soft px-3.5 py-2.5 font-semibold text-bad">{problem}</p>
-                        : gap < 0
-                            ? <p className="rounded-box bg-bad-soft px-3.5 py-2.5 font-semibold text-bad">{t('fewer', { count: count(-gap) })}</p>
-                            : gap > 0 && <p className="rounded-box bg-warn-soft px-3.5 py-2.5 font-semibold text-warn">{t('more_found', { count: count(gap) })}</p>}
+                    {problem && <p role="alert" className="rounded-box bg-bad-soft px-3.5 py-2.5 font-semibold text-bad">{problem}</p>}
+                    {gap < 0 && !form.errors.why && <p className={`rounded-box bg-bad-soft px-3.5 py-2.5 font-semibold text-bad ${problem ? 'mt-2' : ''}`}>{t('fewer', { count: count(-gap) })}</p>}
+                    {gap > 0 && !problem && <p className="rounded-box bg-warn-soft px-3.5 py-2.5 font-semibold text-warn">{t('more_found', { count: count(gap) })}</p>}
                 </div>
                 {gap < 0 && (
                     <fieldset className="mt-3.5 flex flex-wrap gap-2">
