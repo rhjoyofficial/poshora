@@ -158,6 +158,18 @@ final class SignInTest extends TestCase
         $this->assertLessThanOrEqual(5, DB::table('sign_in_codes')->where('kind', 'browser')->where('created_at', '>', now()->subHour())->count());
     }
 
+    public function test_a_long_code_already_sent_works_when_no_more_sms_may_go_out(): void
+    {
+        config(['poshora.sms_limits' => ['address' => 30, 'all' => 6]]);
+        $this->strangersAsk(20);
+        $this->assertCount(6, $this->sms->sent);
+
+        $this->post('/sign-in', ['phone' => '01712448094'])->assertSessionHasErrors('phone');
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
+        $this->post('/sign-in/code', ['code' => $this->sms->lastCode()])->assertRedirect('/shops');
+        $this->assertCount(6, $this->sms->sent);
+    }
+
     public function test_one_address_and_all_together_have_a_limit(): void
     {
         config(['poshora.sms_limits' => ['address' => 3, 'all' => 5]]);

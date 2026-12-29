@@ -41,14 +41,7 @@ final class SendSignInCode
     {
         $this->limit('code:wait:'.hash('sha256', "$phone|$browser"), 1, 60, 'auth.wait');
 
-        // Every SMS costs money. A known browser has its own small number per
-        // phone below, so it does not have to share these two with strangers.
-        if (! $known) {
-            $this->limit('code:from:'.Network::of($ip), (int) config('poshora.sms_limits.address'), 3600, 'auth.busy');
-            $this->limit('code:all', (int) config('poshora.sms_limits.all'), 3600, 'auth.busy', fn () => Log::critical('The hourly limit for sign-in SMS is reached.'));
-        }
-
-        [$row, $code] = DB::transaction(function () use ($phone, $known): array {
+        [$row, $code] = DB::transaction(function () use ($phone, $ip, $known): array {
             // One at a time for each phone, so codes asked for together are counted right.
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["sign-in $phone"]);
 
@@ -56,13 +49,22 @@ final class SendSignInCode
             $kind = $known ? 'known' : 'browser';
 
             if (SignInCode::query()->where('phone', $phone)->where('kind', $kind)->count() < self::CODES_AN_HOUR) {
+                $this->countSms($ip, $known);
+
                 return $this->make($phone, $kind, 6, self::MINUTES);
             }
 
             $newest = SignInCode::query()->where('phone', $phone)->where('kind', 'long')->whereNull('used_at')
                 ->where('ends_at', '>', now()->addMinutes(self::LONG_LEFT))->latest('id')->first();
 
-            return $newest === null ? $this->make($phone, 'long', 10, self::LONG_MINUTES) : [$newest, null];
+            // No SMS goes out for this one, so it works even when no more may be sent.
+            if ($newest !== null) {
+                return [$newest, null];
+            }
+
+            $this->countSms($ip, $known);
+
+            return $this->make($phone, 'long', 10, self::LONG_MINUTES);
         });
 
         if ($code !== null) {
@@ -91,6 +93,20 @@ final class SendSignInCode
             'code_hash' => self::hash($phone, $code),
             'ends_at' => now()->addMinutes($minutes),
         ])->refresh(), $code];
+    }
+
+    /**
+     * Every SMS costs money. A known browser has its own small number per phone,
+     * so it does not have to share these two limits with strangers.
+     */
+    private function countSms(string $ip, bool $known): void
+    {
+        if ($known) {
+            return;
+        }
+
+        $this->limit('code:from:'.Network::of($ip), (int) config('poshora.sms_limits.address'), 3600, 'auth.busy');
+        $this->limit('code:all', (int) config('poshora.sms_limits.all'), 3600, 'auth.busy', fn () => Log::critical('The hourly limit for sign-in SMS is reached.'));
     }
 
     /** Counts first and asks after, so requests sent together cannot slip past. */
