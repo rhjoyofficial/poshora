@@ -36,7 +36,7 @@ final class LookController extends Controller
             'look' => $front->look,
             'first_page' => [
                 'headline' => $front->headline ?? '', 'intro' => $front->intro ?? '',
-                'picture' => $front->picture === null ? null : PhotoStore::url($front->picture, 640),
+                'picture' => $front->picture === null ? null : PhotoStore::url($front->picture, 480),
                 'seen' => Stamp::of($front, self::TEXTS),
             ],
             'addresses' => [

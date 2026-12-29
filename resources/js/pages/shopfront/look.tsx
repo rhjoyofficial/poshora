@@ -3,7 +3,7 @@ import { ImageSquareIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/kit/lists';
 import { Area, Button, buttonClass, Field } from '@/kit/parts';
-import { toFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 import { shrink } from '@/kit/shop';
 
@@ -56,7 +56,7 @@ export default function Look({ looks, look, first_page: texts, addresses }: Prop
                 <ul className="mt-2 border-t border-ink">
                     {addresses.map((address) => (
                         <li key={address.host} className="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5">
-                            <a href={address.url} target="_blank" rel="noreferrer" className="min-w-0 flex-[1_1_15rem] font-semibold wrap-anywhere underline-offset-4 hover:underline">{address.host}</a>
+                            <a href={address.url} target="_blank" rel="noreferrer" className="flex min-h-11 min-w-0 flex-[1_1_15rem] items-center font-semibold wrap-anywhere underline-offset-4 hover:underline">{address.host}</a>
                             <Badge tone={tones[address.state]}>{t(`address_state/${address.state}`)}</Badge>
                             {owner && <Link href={`${base}/address`} aria-label={`${t('address_see')}: ${address.host}`} className={small}>{t('address_see')}</Link>}
                         </li>
@@ -72,6 +72,7 @@ function TextsForm({ texts, base }: { texts: Texts; base: string }) {
     const t = useText();
     const pick = useRef<HTMLInputElement>(null);
     const form = useForm<{ headline: string; intro: string; file: File | null; drop: boolean; seen: string }>({ headline: texts.headline, intro: texts.intro, file: null, drop: false, seen: texts.seen });
+    useFirstError(form.errors);
     const [fresh, setFresh] = useState<string | null>(null);
     const [heavy, setHeavy] = useState(false);
     const [reading, setReading] = useState(false);
@@ -94,7 +95,7 @@ function TextsForm({ texts, base }: { texts: Texts; base: string }) {
     const save = () => {
         form.transform((data) => ({ ...data, drop: data.drop ? 1 : 0 }));
         form.post(`${base}/look/texts`, {
-            forceFormData: true, preserveScroll: true, onError: toFirstError,
+            forceFormData: true, preserveScroll: true,
             // From here on this page shows the newest texts, so it gets their sign.
             onSuccess: (page) => {
                 const saved = (page.props as unknown as Props).first_page;

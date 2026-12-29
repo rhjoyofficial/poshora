@@ -1,7 +1,7 @@
 <section class="{{ $picture ? 'md:grid md:min-h-[min(620px,80dvh)] md:grid-cols-[3fr_2fr]' : '' }}">
     @if ($picture)
         <div class="relative">
-            @include('shopfront.parts.picture', ['sizes' => '(min-width: 48rem) 60vw, 100vw', 'first' => true, 'class' => 'aspect-[390/440] w-full object-cover md:absolute md:inset-0 md:aspect-auto md:h-full'])
+            @include('shopfront.parts.picture', ['wide' => '60vw', 'phone' => 100, 'first' => true, 'class' => 'aspect-[390/440] w-full object-cover md:absolute md:inset-0 md:aspect-auto md:h-full'])
         </div>
     @endif
     <div class="px-4 pt-5 pb-6 md:flex md:flex-col md:justify-end md:bg-brand md:p-14 md:text-on-brand">
@@ -15,7 +15,11 @@
 <div class="wide pb-8 md:px-14 md:py-14">
     <div class="weave">
         @foreach ($cards as $card)
-            @include('shopfront.parts.card')
+            {{-- The same columns as .weave in the style sheet. A picture is not loaded larger than it is shown. --}}
+            @include('shopfront.parts.card', [
+                'wide' => $loop->iteration % 3 === 1 ? '40vw' : '26vw',
+                'phone' => match ($loop->iteration % 3) { 1 => $loop->last ? 92 : 55, 2 => 38, default => 92 },
+            ])
         @endforeach
     </div>
     @if ($more)<p class="mt-8 md:hidden"><a href="/products" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif

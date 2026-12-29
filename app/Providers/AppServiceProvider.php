@@ -16,6 +16,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -57,6 +58,13 @@ class AppServiceProvider extends ServiceProvider
 
         // A worker lives for hours. The last job's shop must never leak into the next.
         Queue::before(fn () => $this->app->make(Tenant::class)->forget());
+
+        // A page number is typed by strangers too. A giant one cannot even be counted with.
+        Paginator::currentPageResolver(function (string $name = 'page'): int {
+            $page = request()->query($name);
+
+            return is_string($page) && preg_match('/^[1-9]\d{0,5}$/D', $page) === 1 ? (int) $page : 1;
+        });
 
         RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));

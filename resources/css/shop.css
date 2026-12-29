@@ -43,7 +43,7 @@
     html { background: var(--color-page); color: var(--color-ink); color-scheme: light; }
     body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.625rem; }
     h1, h2 { text-wrap: balance; overflow-wrap: anywhere; }
-    p, a, dd { overflow-wrap: anywhere; }
+    p, a, dd, li { overflow-wrap: anywhere; }
     button, summary { cursor: pointer; }
     :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 }

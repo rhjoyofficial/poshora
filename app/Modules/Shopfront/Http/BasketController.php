@@ -15,9 +15,9 @@ final class BasketController extends Controller
 {
     public const FROM = 'from';
 
-    public function show(ShopPage $page): Response
+    public function show(Request $request, ShopPage $page): Response
     {
-        return $page->show('basket', ['quote' => Quote::make($page->basket(), $page->front)]);
+        return $page->show('basket', ['full' => $request->has('full'), 'quote' => Quote::make($page->basket(), $page->front)]);
     }
 
     /** "now" goes straight to the order; otherwise the thing waits in the bag. */
@@ -28,6 +28,10 @@ final class BasketController extends Controller
 
         if ($id < 1) {
             return redirect($this->backTo($request), 303);
+        }
+
+        if (! isset($basket->lines[$id]) && count($basket->lines) >= Basket::MOST_LINES) {
+            return redirect('/basket?full=1', 303);
         }
 
         // Tapping "order" twice must not order two.

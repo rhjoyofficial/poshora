@@ -15,7 +15,10 @@ use App\Support\Tenancy\Tenant;
  */
 final class Quote
 {
-    private const WRONG_CODES_AN_HOUR = 30;
+    // High enough for typing errors of many people behind one address of a mobile network.
+    private const WRONG_CODES_AN_HOUR = 60;
+
+    private const COUNTED = 'wrong-code-counted';
 
     /**
      * @param  list<QuoteLine>  $lines
@@ -108,7 +111,10 @@ final class Quote
 
         $coupon = Coupon::query()->usable()->where('code', $code)->first();
 
-        if ($coupon === null) {
+        // A code that has ended is not a guess: it may stand in an advert that thousands
+        // still see. And one tap counts once, however often it asks for the sum.
+        if ($coupon === null && ! request()->attributes->has(self::COUNTED) && Coupon::query()->where('code', $code)->doesntExist()) {
+            request()->attributes->set(self::COUNTED, true);
             Counter::hit($key, 3600);
         }
 

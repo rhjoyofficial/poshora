@@ -1,5 +1,5 @@
 @use('App\Support\Money')
-@extends('shopfront.shop')
+@extends('shopfront.shop', ['form' => 'checkout'])
 
 @section('title', __('shopfront.checkout').' | '.$shop->name)
 
@@ -9,12 +9,13 @@
 @endphp
 
 @section('content')
-<form method="post" action="/checkout" novalidate class="group wide max-w-3xl pt-2 md:py-10">
+<form id="checkout" method="post" action="/checkout" novalidate class="group wide max-w-3xl pt-2 md:py-10">
     {{-- Enter in a text field presses the first button of a form, and that must be "send". --}}
     <button class="hidden" tabindex="-1" aria-hidden="true"></button>
     <input type="hidden" name="key" value="{{ $typed['key'] }}">
     <input type="hidden" name="seen_dhaka" value="{{ $dhaka->total() }}">
     <input type="hidden" name="seen_outside" value="{{ $outside->total() }}">
+    <input type="hidden" name="seen_code" value="{{ $dhaka->coupon?->code }}">
     <h1 class="flex items-center gap-1 text-h3 font-semibold md:text-h2"><a href="/basket" class="-ml-2.5 grid size-11 place-items-center" aria-label="{{ __('shopfront.back_to_bag') }}">@include('icons.back')</a>{{ __('shopfront.checkout') }}</h1>
     @isset($problems['top'])<p role="alert" class="my-2 rounded-box bg-bad-soft px-4 py-3 text-bad">{{ $problems['top'] }}</p>@endisset
     <ul class="mb-4">
@@ -54,11 +55,11 @@
         <div>
             <label for="code" class="mb-1.5 block text-small font-semibold">{{ __('shopfront.field.code') }}</label>
             <div class="flex gap-2">
-                <input id="code" name="code" value="{{ $typed['code'] }}" maxlength="20" autocomplete="off" autocapitalize="characters" class="field uppercase" @if ($dhaka->couponProblem) aria-invalid="true" aria-describedby="code-problem" @endif>
-                <button name="do" value="code" class="button button-plain">{{ __('shopfront.use_code') }}</button>
+                <input id="code" name="code" value="{{ $typed['code'] }}" maxlength="20" autocomplete="off" autocapitalize="characters" class="field uppercase" @if ($dhaka->couponProblem) aria-invalid="true" aria-describedby="code-problem" @endif @if ($wrong === 'code') autofocus @endif>
+                <button name="do" value="code" formaction="/checkout#code" class="button button-plain">{{ __('shopfront.use_code') }}</button>
             </div>
             @if ($dhaka->couponProblem)
-                <p id="code-problem" class="mt-1.5 text-small text-bad">{{ __("shopfront.coupon.$dhaka->couponProblem") }}</p>
+                <p id="code-problem" class="mt-1.5 text-small text-bad">{{ __("shopfront.coupon.$dhaka->couponProblem") }}@isset($problems['code']) {{ $problems['code'] }}@endisset</p>
             @elseif ($dhaka->coupon)
                 <p class="mt-1.5 text-small font-semibold">{{ __('shopfront.coupon.taken', ['sum' => Money::show($dhaka->discount)]) }}</p>
             @endif

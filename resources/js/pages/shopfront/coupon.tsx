@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Button, Field, SwitchLine } from '@/kit/parts';
-import { toFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Editor } from '@/kit/shell';
 import { count } from '@/kit/shop';
 
@@ -15,6 +15,7 @@ export default function CouponPage({ coupon }: { coupon: Coupon | null }) {
         code: coupon?.code ?? '', kind: coupon?.kind ?? 'taka', value: coupon?.value ?? '', least_total: coupon?.least_total ?? '', use_limit: coupon?.use_limit ?? '',
         first_day: coupon?.first_day ?? '', last_day: coupon?.last_day ?? '', active: coupon?.active ?? true, seen: coupon?.seen ?? '',
     });
+    useFirstError(form.errors);
     const { data, setData } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const failed = Object.keys(errors).length > 0;
@@ -22,7 +23,7 @@ export default function CouponPage({ coupon }: { coupon: Coupon | null }) {
     return (
         <Editor
             title={coupon?.code ?? t('coupon_new')} back={list} problem={errors.seen ?? (failed ? t('fix_first') : undefined)} {...(errors.seen ? { reload: here } : {})}
-            onSave={() => form.post(here, { preserveScroll: true, onError: toFirstError })} actions={<Button busy={form.processing} className="flex-1 lg:flex-none">{t('save')}</Button>}
+            onSave={() => form.post(here, { preserveScroll: true })} actions={<Button busy={form.processing} className="flex-1 lg:flex-none">{t('save')}</Button>}
         >
             <Field label={t('coupon_code')} hint={t('coupon_code_hint')} error={errors.code} maxLength={30} autoComplete="off" autoCapitalize="characters" spellCheck={false} className="uppercase" value={data.code} onChange={(event) => setData('code', event.target.value)} />
             <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-3">
