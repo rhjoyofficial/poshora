@@ -196,6 +196,24 @@ final class SignInTest extends TestCase
         $this->assertSame(5 + 8, $this->sms->tried);
     }
 
+    public function test_a_sender_that_was_down_for_a_while_does_not_shut_the_owner_out(): void
+    {
+        $this->sms->broken = true;
+        foreach (range(1, 40) as $n) {
+            $this->flushSession();
+            $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.'.$n])->post('/sign-in', ['phone' => '01712000001']);
+        }
+        $this->assertSame(13, DB::table('sign_in_codes')->count());
+
+        $this->sms->broken = false;
+        $this->flushSession();
+        $this->post('/sign-in', ['phone' => '01712000001'])->assertSessionHasErrors(['phone' => __('auth.sms_down', ['minutes' => 5], 'bn')]);
+        $this->travel(301)->seconds();
+        $this->flushSession();
+        $this->post('/sign-in', ['phone' => '01712000001'])->assertSessionHasNoErrors()->assertRedirect('/sign-in/code');
+        $this->assertCount(1, $this->sms->sent);
+    }
+
     public function test_a_long_code_that_was_never_sent_is_replaced_after_a_minute(): void
     {
         $this->strangersAsk(6);

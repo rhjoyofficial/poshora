@@ -69,11 +69,17 @@ final class CheckDomain
             if (! $e instanceof LookupFailed && ! $e instanceof LockTimeoutException) {
                 report($e);
             }
-            $found = [...$domain->found ?? [], 'trouble' => true];
+            $before = $domain->found ?? [];
+            $found = [...$before, 'trouble' => true];
 
             // A name that the outside service refuses never gets better by itself.
-            if ($domain->state !== 'live' && $this->tooLate($domain)) {
-                $this->giveUp($domain, $found, $domain->reason ?? ($e instanceof LookupFailed ? 'late' : 'refused'));
+            // One bad look alone does not end the wait; two in a row do.
+            if ($domain->state !== 'live' && $this->tooLate($domain) && ($before['trouble'] ?? false)) {
+                $this->giveUp($domain, $found, $domain->reason ?? match (true) {
+                    $domain->outside_id !== null => 'certificate',
+                    $e instanceof LookupFailed, $e instanceof LockTimeoutException => 'late',
+                    default => 'refused',
+                });
 
                 return;
             }
