@@ -1,0 +1,104 @@
+import { Link } from '@inertiajs/react';
+import { PrinterIcon } from '@phosphor-icons/react';
+import { useEffect, useRef } from 'react';
+import { Badge, Nothing, Pages, Search } from '@/kit/lists';
+import { buttonClass } from '@/kit/parts';
+import { useShared, useText, when } from '@/kit/shared';
+import { Shell } from '@/kit/shell';
+import { count, taka } from '@/kit/shop';
+import { type Order, type Row, type State, tones } from './kinds';
+import { OneOrder } from './one';
+
+type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null };
+
+/** On a computer the list and one order stand side by side. On a phone they are two pages. */
+export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order }: Props) {
+    const { shop, seat } = useShared();
+    const t = useText();
+    const base = `/s/${shop?.slug}/orders`;
+    const writes = seat?.may.includes('orders') ?? false;
+    const ever = Object.values(counts).some((number) => number > 0);
+    const prints = !search && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
+
+    const actions = (
+        <>
+            <Search key={tab} value={search} label={t('search')} hint={t('order/search_hint')} keep={{ tab }} />
+            {writes && <Link href={`${base}/message`} className={`${buttonClass('plain')} flex-1 lg:flex-none`}>{t('order/from_message')}</Link>}
+            {writes && <Link href={`${base}/new`} className={`${buttonClass()} flex-1 lg:flex-none`}>{t('order/new')}</Link>}
+        </>
+    );
+
+    return (
+        <Shell title={t('orders')} action={actions} bare={order !== null}>
+            <div className={order ? 'hidden lg:block' : ''}>
+                <Tabs tab={search ? null : tab} counts={counts} unfinished={unfinished} base={base} />
+            </div>
+            <div className="lg:grid lg:grid-cols-[minmax(20rem,5fr)_7fr]">
+                <section aria-label={t('orders')} className={`min-w-0 lg:border-r lg:border-line ${order ? 'hidden lg:block' : ''}`}>
+                    {rows.length === 0 && (search
+                        ? <Nothing title={t('order/none_found')} />
+                        : <Nothing title={t(ever ? 'order/none' : 'order/none_ever')} {...(ever ? {} : { hint: t('order/none_ever_hint') })} />)}
+                    <ul>
+                        {rows.map((row) => <OrderRow key={row.id} row={row} href={`${base}/${row.id}?${keep}`} open={row.id === order?.id} />)}
+                    </ul>
+                    <div className="lg:pr-4">
+                        <Pages before={before} after={after} />
+                        {prints && <a href={`${base}/print?paper=label&ids=${rows.map((row) => row.id).join(',')}`} className="mt-3 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><PrinterIcon size={20} aria-hidden />{t('order/print_page')}</a>}
+                    </div>
+                </section>
+                <section className={`min-w-0 ${order ? '' : 'hidden lg:block'}`}>
+                    {order ? <OneOrder key={order.id} order={order} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
+                </section>
+            </div>
+        </Shell>
+    );
+}
+
+function Tabs({ tab, counts, unfinished, base }: { tab: State | null; counts: Partial<Record<State, number>>; unfinished: number | null; base: string }) {
+    const t = useText();
+    const line = useRef<HTMLElement>(null);
+    const look = 'flex min-h-12 shrink-0 items-center gap-1.5 border-b-[3px] border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink';
+
+    // On a phone the open tab may stand outside the screen.
+    useEffect(() => { line.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [tab]);
+
+    return (
+        <nav ref={line} aria-label={t('orders')} className="-mx-4 flex gap-5 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] lg:mx-0 lg:gap-6 lg:px-0">
+            {(Object.keys(counts) as State[]).map((state) => (
+                <Link key={state} href={`${base}?tab=${state}`} aria-current={state === tab ? 'page' : undefined} className={look}>{t(`order/tabs/${state}`)} <span className="tabular-nums">{count(counts[state] ?? 0)}</span></Link>
+            ))}
+            {unfinished !== null && unfinished > 0 && <Link href={`${base}/unfinished`} className={look}>{t('order/unfinished')} <span className="tabular-nums">{count(unfinished)}</span></Link>}
+        </nav>
+    );
+}
+
+function OrderRow({ row, href, open }: { row: Row; href: string; open: boolean }) {
+    const { locale } = useShared();
+
+    return (
+        <li className="border-b border-line">
+            <Link href={href} preserveScroll aria-current={open ? 'true' : undefined} className="grid min-h-19 grid-cols-[1fr_auto] items-center gap-x-3 py-2.5 hover:bg-sunken aria-[current=true]:bg-brand-soft lg:px-3.5">
+                <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="font-semibold wrap-anywhere">{row.name}</b><Mark row={row} /></span>
+                    <span className="block truncate text-small text-muted">{row.address}</span>
+                </span>
+                <span className="text-right whitespace-nowrap">
+                    <b className="block font-semibold tabular-nums">{taka(row.amount)}</b>
+                    <span className="text-tiny text-muted tabular-nums">{when(row.at, locale)}</span>
+                </span>
+            </Link>
+        </li>
+    );
+}
+
+/** Only the one thing worth knowing before the order is opened. */
+function Mark({ row }: { row: Row }) {
+    const t = useText();
+    const waits = row.state === 'new' || row.state === 'confirmed';
+
+    if (waits && (row.returned ?? 0) > 1) return <Badge tone="warn">{t('order/returned_times', { count: row.returned ?? 0 })}</Badge>;
+    if (waits && (row.twins ?? 0) > 0) return <Badge tone="quiet">{t('order/twice', { count: (row.twins ?? 0) + 1 })}</Badge>;
+    if (waits && row.paid) return <Badge tone="good">{t('order/advance_given')}</Badge>;
+
+    return <Badge tone={tones[row.state]}>{t(`order/tabs/${row.state}`)}</Badge>;
+}

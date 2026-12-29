@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Modules\Orders\Http;
+
+use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Catalogue\PhotoStore;
+use App\Modules\Orders\Advance;
+use App\Modules\Orders\BuyerHistory;
+use App\Modules\Orders\Enums\OrderState;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderEvent;
+use App\Modules\Orders\Models\OrderLine;
+use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\Twins;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Hosts;
+use App\Support\Money;
+use App\Support\Phone;
+
+/** What one person may see of an order. What is not for them is not sent to the page at all. */
+final class OrderView
+{
+    public function __construct(private readonly Member $member) {}
+
+    public function all(): bool
+    {
+        return $this->member->may(Permission::Orders);
+    }
+
+    public function history(): bool
+    {
+        return $this->all() && $this->member->may(Permission::Customers);
+    }
+
+    /** @return list<OrderState> the next steps this person may take */
+    public function steps(OrderState $from): array
+    {
+        return array_values(array_filter($from->next(), fn (OrderState $to) => match (true) {
+            $from->corrects($to) => $this->all() && in_array($this->member->role, [Role::Owner, Role::Manager], true),
+            $this->all() => true,
+            default => [$from, $to] === [OrderState::Confirmed, OrderState::Packed] || [$from, $to] === [OrderState::Packed, OrderState::Confirmed],
+        }));
+    }
+
+    /**
+     * @param  list<Order>  $orders
+     * @return list<array<string, mixed>>
+     */
+    public function rows(array $orders): array
+    {
+        $history = $this->history() ? BuyerHistory::of(array_values(array_unique(array_map(fn (Order $order) => $order->phone, $orders)))) : [];
+        $twins = $this->all() ? Twins::of(array_map(fn (Order $order) => $order->id, $orders)) : [];
+
+        return array_map(fn (Order $order) => [
+            'id' => $order->id, 'number' => $order->number, 'name' => $order->name, 'address' => $order->address,
+            'state' => $order->state->value, 'at' => $order->created_at->toIso8601String(),
+            'amount' => $this->all() ? $order->total : $order->toCollect(),
+            ...($this->all() ? [
+                'paid' => $order->paid > 0, 'twins' => count($twins[$order->id] ?? []),
+                'returned' => ($history[$order->phone] ?? null)->returned ?? 0,
+            ] : []),
+        ], $orders);
+    }
+
+    /** @return array<string, mixed> */
+    public function one(Order $order, Shop $shop): array
+    {
+        $order->load(['lines', ...($this->all() ? ['events', 'payments'] : [])]);
+        $steps = array_map(fn (OrderState $to) => $to->value, $this->steps($order->state));
+
+        $seen = [
+            'id' => $order->id, 'number' => $order->number, 'state' => $order->state->value, 'version' => $order->version,
+            'name' => $order->name, 'phone' => Phone::local($order->phone), 'address' => $order->address, 'area' => $order->area, 'note' => $order->note,
+            'at' => $order->created_at->toIso8601String(), 'collect' => $order->toCollect(), 'steps' => $steps,
+        ];
+        if (! $this->all()) {
+            return [...$seen, 'lines' => $order->lines->map(fn (OrderLine $line) => $this->line($line))->all()];
+        }
+
+        $waits = in_array($order->state, [OrderState::New, OrderState::Confirmed, OrderState::Packed], true);
+        $free = $order->state === OrderState::New ? $this->free($order) : [];
+        $history = BuyerHistory::of([$order->phone])[$order->phone];
+        $ask = Advance::due($order, ShopFront::mine(), $history);
+
+        return [
+            ...$seen,
+            'source' => $order->source, 'subtotal' => $order->subtotal, 'discount' => $order->discount, 'coupon' => $order->coupon_code,
+            'lowered' => $order->lowered, 'delivery' => $order->delivery, 'total' => $order->total, 'paid' => $order->paid,
+            'open' => $order->state->isOpen(), 'may_pay' => $waits && $order->toCollect() > 0,
+            'lines' => $order->lines->map(fn (OrderLine $line) => [
+                ...$this->line($line), 'price' => $line->price,
+                ...(array_key_exists($line->variant_id, $free) ? ['free' => $free[$line->variant_id]] : []),
+            ])->all(),
+            'payments' => $order->payments->map(fn (OrderPayment $pay) => [
+                'id' => $pay->id, 'amount' => $pay->amount, 'how' => $pay->how, 'reference' => $pay->reference, 'by' => $pay->by_name, 'at' => $pay->created_at->toIso8601String(),
+            ])->all(),
+            'events' => $order->events->reverse()->values()->map(fn (OrderEvent $event) => [
+                'id' => $event->id, 'kind' => $event->kind, 'by' => $event->by_name, 'note' => $event->note, 'at' => $event->created_at->toIso8601String(),
+            ])->all(),
+            'twins' => Twins::of([$order->id])[$order->id] ?? [],
+            'track' => Hosts::url($shop->address()).'/o/'.$order->token,
+            'ask' => $ask,
+            'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),
+            ...($this->history() ? ['customer_id' => $order->customer_id, 'history' => $waits ? self::said($history, ShopFront::mine()) : null] : []),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function said(BuyerHistory $history, ShopFront $front): array
+    {
+        return [
+            'took' => $history->took, 'returned' => $history->returned, 'last' => $history->lastReturn?->toIso8601String(),
+            'weak' => $history->isUnder($front->advance_under, min($front->advance_after, 3)),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function line(OrderLine $line): array
+    {
+        return [
+            'id' => $line->id, 'name' => $line->name, 'label' => $line->label, 'quantity' => $line->quantity,
+            'photo' => $line->photo === null ? null : PhotoStore::url($line->photo, 320),
+        ];
+    }
+
+    /** @return array<int, int|null> variant id => pieces that can be sold now */
+    private function free(Order $order): array
+    {
+        return Variant::query()->with('level')->whereKey(array_keys($order->pieces()))->get()
+            ->mapWithKeys(fn (Variant $variant) => [$variant->id => $variant->free()])->all();
+    }
+}

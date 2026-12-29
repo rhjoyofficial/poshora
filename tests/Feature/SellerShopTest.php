@@ -87,6 +87,7 @@ final class SellerShopTest extends TestCase
 
         return $this->post('/s/rongdhonu/settings', [
             ...$off, 'delivery_dhaka' => '60', 'delivery_outside' => '120', 'keep_unfinished' => true,
+            'advance_on' => false, 'advance_under' => '60', 'advance_after' => '3',
             'seen' => $seen ?? $this->sign('/s/rongdhonu/settings', 'values.seen'), ...$change,
         ]);
     }

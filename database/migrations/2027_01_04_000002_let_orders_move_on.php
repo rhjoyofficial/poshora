@@ -31,6 +31,8 @@ return new class extends Migration
             $table->string('bill_foot', 120)->nullable();
         });
 
+        Schema::table('customers', fn (Blueprint $table) => $table->index(['shop_id', 'updated_at']));
+
         Schema::create('order_payments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
@@ -236,6 +238,7 @@ return new class extends Migration
         Schema::table('orders', fn (Blueprint $table) => $table->dropColumn([
             'lowered', 'asked_advance', 'paid', 'version', 'confirmed_at', 'sent_at', 'delivered_at', 'ended_at',
         ]));
+        Schema::table('customers', fn (Blueprint $table) => $table->dropIndex(['shop_id', 'updated_at']));
         Schema::table('shop_fronts', fn (Blueprint $table) => $table->dropColumn(['advance_on', 'advance_under', 'advance_after', 'bill_foot']));
         DB::unprepared(<<<'SQL'
             ALTER TABLE orders ADD CONSTRAINT orders_state CHECK (state IN ('new'));

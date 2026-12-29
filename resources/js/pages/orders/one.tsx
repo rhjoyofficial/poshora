@@ -1,0 +1,240 @@
+import { Link, router, useForm } from '@inertiajs/react';
+import { ArrowLeftIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
+import { type ReactNode, useRef, useState } from 'react';
+import { Ask } from '@/kit/ask';
+import { Badge, Thumb } from '@/kit/lists';
+import { Area, Button, Field, buttonClass } from '@/kit/parts';
+import { useShared, useText, when } from '@/kit/shared';
+import { Stale } from '@/kit/shell';
+import { count, taka } from '@/kit/shop';
+import { type Line, type Order, type Said, type State, tones } from './kinds';
+
+const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
+const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
+
+export function OneOrder({ order, keep, base }: { order: Order; keep: string; base: string }) {
+    const { shop } = useShared();
+    const t = useText();
+    const here = `${base}/${order.id}`;
+    const all = order.total !== undefined;
+    const tel = `+88${order.phone}`;
+
+    return (
+        <article className="flex min-h-dvh flex-col lg:min-h-[calc(100dvh-10rem)]">
+            <header className="flex min-h-16 items-center gap-1 px-0 pt-2 lg:hidden">
+                <Link href={`${base}?${keep}`} aria-label={t('back')} className="-ml-3 grid size-12 shrink-0 place-items-center rounded-box hover:bg-sunken"><ArrowLeftIcon size={24} aria-hidden /></Link>
+                <p className="min-w-0 flex-1 text-h3 font-semibold">{t('order/number', { number: order.number })}</p>
+                <a href={`${base}/print?paper=label&ids=${order.id}`} aria-label={t('order/print')} className="-mr-3 grid size-12 place-items-center rounded-box hover:bg-sunken"><PrinterIcon size={24} aria-hidden /></a>
+            </header>
+
+            <div className="grid min-w-0 flex-1 content-start gap-4 pb-6 lg:gap-5 lg:py-5 lg:pl-8">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-h2 font-semibold wrap-anywhere">{order.name}</h2>
+                        <p className="text-muted wrap-anywhere"><span className="hidden lg:inline">{t('order/number', { number: order.number })}, </span>{order.address}</p>
+                    </div>
+                    <span className="mt-1.5 shrink-0"><Badge tone={tones[order.state]}>{t(`order/tabs/${order.state}`)}</Badge></span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-5">
+                    <a href={`tel:${tel}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-box bg-bar px-5 font-semibold text-on-bar tabular-nums lg:bg-transparent lg:px-0 lg:text-h3 lg:text-ink">
+                        <PhoneIcon size={20} aria-hidden /><span className="lg:hidden">{t('order/call')}</span><span className="hidden lg:inline">{order.phone.replace(/^(\d{5})/, '$1-')}</span>
+                    </a>
+                    <a href={`sms:${tel}`} className={`${buttonClass('plain')} lg:hidden`}><ChatTextIcon size={20} aria-hidden />{t('order/message')}</a>
+                    <a href={`${base}/print?paper=label&ids=${order.id}`} className={`${quiet} hidden lg:inline-flex`}><PrinterIcon size={18} aria-hidden />{t('order/print')}</a>
+                    {order.open && <Link href={`${here}/change`} className={`${quiet} hidden lg:inline-flex`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
+                </div>
+
+                {order.history && <Before said={order.history} {...(order.customer_id ? { href: `/s/${shop?.slug}/customers/${order.customer_id}` } : {})} />}
+                {(order.twins?.length ?? 0) > 0 && (
+                    <p className="flex items-start gap-3 rounded-box bg-sunken px-3.5 py-3">
+                        <WarningIcon size={20} className="mt-0.5 shrink-0" aria-hidden />
+                        <span><b className="block font-semibold">{t('order/twin_title')}</b>{order.twins?.map((twin) => <Link key={twin.id} href={`${base}/${twin.id}?${keep}`} className="mr-4 inline-flex min-h-11 items-center underline underline-offset-4">{t('order/twin_open', { number: twin.number })}</Link>)}</span>
+                    </p>
+                )}
+
+                <Goods lines={order.lines} />
+                <div className="grid gap-5 lg:grid-cols-2 lg:gap-12">
+                    <div className="grid content-start gap-4 lg:order-none">
+                        {order.note && <div><h3 className="text-small text-muted">{t('order/note')}</h3><p className="wrap-anywhere">{order.note}</p></div>}
+                        {all && <Payments order={order} here={here} keep={keep} />}
+                    </div>
+                    <div className="order-first lg:order-none"><Sums order={order} /></div>
+                </div>
+                {all && <Story order={order} />}
+                {order.open && <Link href={`${here}/change`} className={`${quiet} justify-self-start lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
+            </div>
+            <Steps order={order} here={here} keep={keep} />
+        </article>
+    );
+}
+
+/** How earlier parcels to this phone ended. Numbers only, never a name for the person. */
+export function Before({ said, href }: { said: Said; href?: string }) {
+    const { locale } = useShared();
+    const t = useText();
+    const parcels = said.took + said.returned;
+    const more = href && <Link href={href} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t('order/see_customer')}</Link>;
+
+    if (parcels === 0) return <p className="text-small text-muted">{t('order/took_first')}</p>;
+    if (said.returned === 0) return <p className="flex flex-wrap items-center gap-x-4 text-good"><span className="font-semibold">{t('order/took_all', { all: parcels })}</span>{more}</p>;
+
+    return (
+        <div className={`flex flex-wrap items-center justify-between gap-x-4 rounded-box px-3.5 py-3 ${said.weak ? 'bg-warn-soft' : 'bg-sunken'}`}>
+            <p>
+                <b className={`block font-semibold ${said.weak ? 'text-warn' : ''}`}>{t('order/took', { all: parcels, took: said.took })}</b>
+                <span className="text-small">{said.last && t('order/last_return', { count: said.returned, when: when(said.last, locale).split(',')[0] ?? '' })} {t('order/own_only')}</span>
+            </p>
+            {more}
+        </div>
+    );
+}
+
+function Goods({ lines }: { lines: Line[] }) {
+    const t = useText();
+
+    return (
+        <ul className="border-t border-ink">
+            {lines.map((line) => (
+                <li key={line.id} className="flex items-center gap-3 border-b border-line py-2.5">
+                    <Thumb src={line.photo} className="h-14 w-11" />
+                    <span className="min-w-0 flex-1">
+                        <b className="block font-semibold wrap-anywhere">{line.name}</b>
+                        <span className="text-small text-muted">{[line.label, t('order/pieces_of', { count: count(line.quantity) })].filter(Boolean).join(', ')}</span>
+                        {line.free !== undefined && line.free !== null && <span className={`block text-small ${line.free < line.quantity ? 'font-semibold text-bad' : 'text-good'}`}>{t(line.free < line.quantity ? 'order/short' : 'order/free', { count: count(line.free) })}</span>}
+                    </span>
+                    {line.price !== undefined && <span className="font-semibold tabular-nums">{taka(line.price * line.quantity)}</span>}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function Sums({ order }: { order: Order }) {
+    const t = useText();
+    const line = (label: string, amount: number, off = false) => <div className="flex justify-between gap-3 py-1.5"><dt>{label}</dt><dd className="whitespace-nowrap tabular-nums">{off ? '- ' : ''}{taka(amount)}</dd></div>;
+
+    return (
+        <dl>
+            {order.subtotal !== undefined && line(t('order/goods'), order.subtotal)}
+            {(order.discount ?? 0) > 0 && line(t('order/coupon', { code: order.coupon ?? '' }), order.discount ?? 0, true)}
+            {(order.lowered ?? 0) > 0 && line(t('order/lowered'), order.lowered ?? 0, true)}
+            {order.delivery !== undefined && line(t(`order/delivery_in/${order.area}`), order.delivery)}
+            {(order.paid ?? 0) > 0 && line(t('order/paid'), order.paid ?? 0, true)}
+            <div className="flex items-baseline justify-between gap-3 border-t border-ink pt-2.5 text-h3 font-semibold"><dt>{t('order/collect')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(order.collect)}</dd></div>
+        </dl>
+    );
+}
+
+function Payments({ order, here, keep }: { order: Order; here: string; keep: string }) {
+    const { locale } = useShared();
+    const t = useText();
+    const box = useRef<HTMLDialogElement>(null);
+    const fresh = (back: boolean) => ({ amount: !back && order.ask ? taka(order.ask) : '', how: 'bkash', reference: '', back, key: crypto.randomUUID(), keep });
+    const form = useForm(fresh(false));
+    const open = (back: boolean) => { form.setData(fresh(back)); form.clearErrors(); box.current?.showModal(); };
+    const back = form.data.back;
+
+    return (
+        <div>
+            {order.payments?.map((pay) => (
+                <p key={pay.id} className="flex justify-between gap-3 border-b border-line py-2">
+                    <span className="min-w-0"><span className="wrap-anywhere">{t(pay.amount > 0 ? 'order/gave' : 'order/gave_back', { how: t(`order/ways/${pay.how}`), amount: taka(Math.abs(pay.amount)) })}</span><span className="block text-tiny text-muted wrap-anywhere">{[pay.reference, pay.by, when(pay.at, locale)].filter(Boolean).join(', ')}</span></span>
+                </p>
+            ))}
+            <p className="flex flex-wrap gap-x-5">
+                {order.may_pay && <button type="button" onClick={() => open(false)} className={quiet}>{t('order/pay_add')}</button>}
+                {(order.paid ?? 0) > 0 && <button type="button" onClick={() => open(true)} className={quiet}>{t('order/pay_back')}</button>}
+            </p>
+            <Ask box={box} title={t(back ? 'order/pay_back' : 'order/pay_add')} go={t('save')} busy={form.processing} onGo={() => form.post(`${here}/pay`, { preserveScroll: true, onSuccess: () => box.current?.close() })}>
+                <Field label={t('order/amount')} error={form.errors.amount} after={t('taka')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={form.data.amount} onChange={(event) => form.setData('amount', event.target.value)} />
+                <fieldset>
+                    <legend className="mb-1.5 text-small font-semibold">{t('order/how')}</legend>
+                    <div className="flex flex-wrap gap-2">{ways.map((way) => <Choice key={way} name="how" on={form.data.how === way} onChoose={() => form.setData('how', way)}>{t(`order/ways/${way}`)}</Choice>)}</div>
+                </fieldset>
+                <Field label={t('order/reference')} hint={t('order/reference_hint')} error={form.errors.reference} maxLength={60} autoComplete="off" value={form.data.reference} onChange={(event) => form.setData('reference', event.target.value)} />
+            </Ask>
+        </div>
+    );
+}
+
+export function Choice({ name, on, wrong = false, onChoose, children }: { name: string; on: boolean; wrong?: boolean; onChoose: () => void; children: ReactNode }) {
+    return (
+        <label className="inline-flex min-h-11 cursor-pointer items-center rounded-box border border-line bg-surface px-3.5 has-aria-invalid:border-bad has-checked:border-ink has-checked:bg-brand-soft has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
+            <input type="radio" name={name} checked={on} aria-invalid={wrong} onChange={onChoose} className="sr-only" />{children}
+        </label>
+    );
+}
+
+function Story({ order }: { order: Order }) {
+    const { locale } = useShared();
+    const t = useText();
+    const [copied, setCopied] = useState(false);
+
+    return (
+        <section>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-ink">
+                <h3 className="py-2 font-semibold">{t('order/happened')}</h3>
+                {order.track && <button type="button" className={quiet} onClick={() => navigator.clipboard.writeText(order.track ?? '').then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); })}><CopyIcon size={18} aria-hidden />{t(copied ? 'copied' : 'order/track')}</button>}
+            </div>
+            <ol>
+                {order.events?.map((event, i) => (
+                    <li key={event.id} className="flex flex-wrap justify-between gap-x-4 border-b border-line py-2">
+                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}</span>}</span>
+                        <span className="text-small text-muted">{[event.by, when(event.at, locale)].filter(Boolean).join(', ')}</span>
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+}
+
+const forward: Partial<Record<State, State>> = { new: 'confirmed', confirmed: 'packed', packed: 'sent', sent: 'delivered', cancelled: 'new' };
+
+/** The buttons of this moment, always within reach. The usual next step is the yellow one. */
+function Steps({ order, here, keep }: { order: Order; here: string; keep: string }) {
+    const t = useText();
+    const cancel = useRef<HTMLDialogElement>(null);
+    const comeBack = useRef<HTMLDialogElement>(null);
+    const form = useForm({ to: '', seen: order.version, without: false, note: '', keep });
+    const errors = form.errors as Record<string, string | undefined>;
+    const ask = order.state === 'new' ? order.ask ?? 0 : 0;
+    const next = forward[order.state];
+    const main = next && order.steps.includes(next) ? next : null;
+
+    const go = (to: State, more: { without?: boolean; note?: string } = {}) => {
+        form.transform((data) => ({ ...data, to, seen: order.version, ...more }));
+        form.post(`${here}/move`, { preserveScroll: true, onFinish: () => { cancel.current?.close(); comeBack.current?.close(); } });
+    };
+    const tell = (what: 'no_answer' | 'asked') => router.post(`${here}/happened`, { what, keep }, { preserveScroll: true });
+    const small = (to: State, label: string, look: 'plain' | 'danger', onClick: () => void) => order.steps.includes(to) && <Button key={to + label} type="button" look={look} busy={form.processing} onClick={onClick} className="flex-1 lg:flex-none">{label}</Button>;
+
+    if (order.steps.length === 0) return null;
+
+    return (
+        <footer className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mx-0 lg:bg-bg lg:pl-8">
+            {(errors.seen || errors.order) && <Stale text={errors.seen ?? errors.order ?? ''} {...(errors.seen ? { reload: `${here}?${keep}` } : {})} />}
+            {ask > 0 && <p className="mb-2 font-semibold lg:text-right">{t('order/ask_title', { amount: taka(ask) })}</p>}
+            <div className="flex flex-wrap gap-2.5 lg:justify-end">
+                {ask > 0
+                    ? <a href={`sms:+88${order.phone}?&body=${encodeURIComponent(order.ask_text ?? '')}`} onClick={() => tell('asked')} className={`${buttonClass()} w-full lg:order-last lg:w-auto`}>{t('order/ask_go')}</a>
+                    : main && <Button type="button" busy={form.processing} onClick={() => go(main)} className="w-full lg:order-last lg:w-auto">{t(`order/go/${main}`)}</Button>}
+                {ask > 0 && small('confirmed', t('order/without'), 'plain', () => go('confirmed', { without: true }))}
+                {order.state === 'new' && order.total !== undefined && <Button type="button" look="plain" onClick={() => tell('no_answer')} className="flex-1 lg:flex-none">{t('order/no_answer')}</Button>}
+                {order.state === 'packed' && small('confirmed', t('order/unpack'), 'plain', () => go('confirmed'))}
+                {(order.state === 'delivered' || order.state === 'returned') && small('sent', t('order/correct'), 'plain', () => go('sent'))}
+                {small('returned', t('order/go/returned'), 'plain', () => comeBack.current?.showModal())}
+                {small('cancelled', t('order/go/cancelled'), 'danger', () => cancel.current?.showModal())}
+            </div>
+
+            <Ask box={cancel} title={t('order/cancel_sure', { number: order.number })} go={t('order/go/cancelled')} danger busy={form.processing} onGo={() => go('cancelled', { note: form.data.note })}>
+                {order.state !== 'new' && <p className="text-muted">{t('order/cancel_hint')}</p>}
+                {(order.paid ?? 0) > 0 && <p className="text-warn">{t('order/cancel_paid', { amount: taka(order.paid ?? 0) })}</p>}
+                <Area label={t('order/cancel_why')} maxLength={200} rows={2} error={errors.note} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
+            </Ask>
+            <Ask box={comeBack} title={t('order/return_sure', { number: order.number })} go={t('order/sure_go')} busy={form.processing} onGo={() => go('returned')}>
+                <p className="text-muted">{t('order/return_hint')}</p>
+            </Ask>
+        </footer>
+    );
+}

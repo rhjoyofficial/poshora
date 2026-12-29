@@ -1,26 +1,31 @@
 import { Link, useForm } from '@inertiajs/react';
-import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, type Icon, PackageIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
+import { count } from '@/kit/shop';
 
-export default function Today({ has_products: hasProducts, ready }: { has_products: boolean; ready: { product: boolean; delivery: boolean } }) {
+type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number };
+
+export default function Today({ has_products: hasProducts, ready, work }: { has_products: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
     const { shop, seat } = useShared();
     const t = useText();
     const form = useForm({});
     const base = `/s/${shop?.slug}`;
     const problem = (form.errors as Record<string, string | undefined>).open;
 
-    if (!seat?.may.includes('staff')) {
-        return <Shell title={t('today')}><p className="border-t border-line py-6 text-muted">{t('nothing_yet')}</p></Shell>;
+    const live = shop?.status === 'live';
+    // Once orders come in, the day starts with them and not with the list for a new shop.
+    if (!seat?.may.includes('staff') || (live && work?.any)) {
+        return <Shell title={t('today')}>{work ? <Work work={work} base={base} /> : <p className="border-t border-line py-6 text-muted">{t('nothing_yet')}</p>}</Shell>;
     }
 
-    const live = shop?.status === 'live';
     const canOpen = ready.product && ready.delivery;
 
     return (
         <Shell title={t('today')}>
             <div className="max-w-xl">
+                {work?.any && <div className="mb-8"><Work work={work} base={base} /></div>}
                 <section className="rounded-box bg-brand p-4 text-on-brand">
                     <h2 className="text-h2 font-semibold">{t(live ? 'opened_title' : shop?.status === 'paused' ? 'shop_closed_title' : 'arrange_title')}</h2>
                     {live
@@ -47,6 +52,32 @@ export default function Today({ has_products: hasProducts, ready }: { has_produc
                 )}
             </div>
         </Shell>
+    );
+}
+
+/** What waits for this person now, the oldest first. */
+function Work({ work, base }: { work: Waiting; base: string }) {
+    const t = useText();
+    const orders = `${base}/orders`;
+    const age = (since: string | null | undefined) => {
+        if (!since) return undefined;
+        const minutes = Math.max(1, Math.floor((Date.now() - new Date(since).getTime()) / 60_000));
+
+        return minutes < 60 ? t('oldest/minutes', { count: minutes }) : minutes < 48 * 60 ? t('oldest/hours', { count: Math.floor(minutes / 60) }) : t('oldest/days', { count: Math.floor(minutes / 1440) });
+    };
+    const lines = [
+        { Icon: PhoneIcon, number: work.call ?? 0, text: 'work_call', hint: age(work.call_since), href: `${orders}?tab=new` },
+        { Icon: PackageIcon, number: work.pack, text: 'work_pack', hint: age(work.pack_since), href: `${orders}?tab=confirmed` },
+        { Icon: TruckIcon, number: work.packed, text: 'work_send', hint: t('work_send_hint'), href: `${orders}?tab=packed` },
+        { Icon: HandWavingIcon, number: work.unfinished ?? 0, text: 'work_left', hint: t('work_left_hint'), href: `${orders}/unfinished` },
+    ].filter((line) => line.number > 0);
+
+    return (
+        <section className="max-w-xl">
+            <h2 className="border-b border-ink pb-2 text-h3 font-semibold">{t(lines.length > 0 ? 'work_title' : 'work_none')}</h2>
+            {lines.length === 0 && <p className="py-3 text-muted">{t('work_none_hint')}</p>}
+            <ul>{lines.map(({ Icon, number, text, hint, href }) => <Task key={text} Icon={Icon} title={t(text, { count: count(number) })} {...(hint ? { hint } : {})} href={href} />)}</ul>
+        </section>
     );
 }
 

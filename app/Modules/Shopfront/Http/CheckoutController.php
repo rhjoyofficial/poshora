@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
+use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderRefused;
@@ -18,6 +19,7 @@ use App\Support\Typed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 final class CheckoutController extends Controller
@@ -97,9 +99,26 @@ final class CheckoutController extends Controller
 
     public function track(ShopPage $page, string $token): Response
     {
-        $order = Order::query()->with(['lines', 'events'])->where('token', $token)->first() ?? abort(404);
+        $order = Order::query()->with('lines')->where('token', $token)->first() ?? abort(404);
 
-        return $page->show('track', ['order' => $order, 'hidden' => true]);
+        return $page->show('track', ['order' => $order, 'steps' => $this->steps($order), 'hidden' => true]);
+    }
+
+    /**
+     * What the buyer needs to know. Calls, notes and corrections stay in the shop.
+     *
+     * @return array<string, Carbon>
+     */
+    private function steps(Order $order): array
+    {
+        return array_filter([
+            'placed' => $order->created_at,
+            'confirmed' => $order->confirmed_at,
+            'sent' => $order->sent_at,
+            'delivered' => $order->state === OrderState::Delivered ? $order->delivered_at : null,
+            'returned' => $order->state === OrderState::Returned ? $order->ended_at : null,
+            'cancelled' => $order->state === OrderState::Cancelled ? $order->ended_at : null,
+        ]);
     }
 
     /**

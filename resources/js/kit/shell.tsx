@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HouseIcon, PackageIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HouseIcon, PackageIcon, ReceiptIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
@@ -68,8 +68,11 @@ export function Stale({ text, reload }: { text: string; reload?: string }) {
     return <p role="alert" className="mb-2 text-small text-bad">{text} {reload && <a href={reload} className="font-semibold underline underline-offset-4">{t('open_new')}</a>}</p>;
 }
 
-/** The frame around every page of a shop: side menu on a computer, bottom bar on a phone. */
-export function Shell({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+/**
+ * The frame around every page of a shop: side menu on a computer, bottom bar on a phone.
+ * A bare page has its own top and bottom on a phone.
+ */
+export function Shell({ title, action, bare = false, children }: { title: string; action?: ReactNode; bare?: boolean; children: ReactNode }) {
     const { shop, seat } = useShared();
     const { url } = { url: window.location.pathname };
     const t = useText();
@@ -77,8 +80,10 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
 
     const links = [
         { href: home, label: t('today'), Icon: HouseIcon, show: true },
+        { href: `${home}/orders`, label: t('orders'), Icon: ReceiptIcon, show: seat?.may.includes('orders') || seat?.may.includes('packing') },
         { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
         { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
+        { href: `${home}/customers`, label: t('customer/title'), Icon: UsersThreeIcon, show: seat?.may.includes('customers') },
         { href: `${home}/offers`, label: t('offers'), Icon: TagIcon, show: seat?.may.includes('products') },
         { href: `${home}/look`, label: t('look'), Icon: StorefrontIcon, show: seat?.may.includes('design') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
@@ -115,21 +120,21 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
                 </div>
             </aside>
 
-            <div className="min-w-0 pb-24 lg:pb-8">
-                <header className="flex min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8">
+            <div className={`min-w-0 lg:pb-8 ${bare ? '' : 'pb-24'}`}>
+                <header className={`${bare ? 'hidden lg:flex' : 'flex'} min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8`}>
                     <h1 className="min-w-0 text-h2 font-semibold wrap-anywhere">{title}</h1>
                     {action}
                 </header>
                 <main className="px-4 lg:px-8">{children}</main>
-                <footer className="mt-10 flex justify-between px-2 lg:hidden">
+                {!bare && <footer className="mt-10 flex justify-between px-2 lg:hidden">
                     <LanguageSwitch />
                     <Link href="/sign-out" method="post" as="button" className="inline-flex min-h-11 items-center gap-2 px-2 text-small text-muted">
                         <SignOutIcon size={20} aria-hidden />{t('sign_out')}
                     </Link>
-                </footer>
+                </footer>}
             </div>
 
-            <nav aria-label={t('menu')} className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+            <nav aria-label={t('menu')} className={`fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden ${bare ? 'hidden' : 'flex'}`}>
                 {inBar.map(({ href, label, Icon }) => (
                     <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined} className={barItem}>
                         <Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}

@@ -1,0 +1,37 @@
+<article class="sheet {{ $paper }}">
+    <header>
+        <h1>{{ $shop->name }}</h1>
+        @if ($front->shown('address'))<p>{{ $front->shown('address') }}</p>@endif
+        @if ($front->shown('phone'))<p>{{ Phone::local($front->shown('phone')) }}</p>@endif
+        @if ($front->shown('licence'))<p>{{ __('ui.contact.licence') }}: {{ $front->shown('licence') }}</p>@endif
+    </header>
+    <section class="who">
+        <p><span>{{ __('ui.order.number', ['number' => $order->number]) }}</span><span>{{ Clock::day($order->created_at) }}</span></p>
+        <p><span>{{ $order->name }}</span><span>{{ Phone::local($order->phone) }}</span></p>
+        @if ($paper === 'a4')<p><span>{{ $order->address }}</span></p>@endif
+    </section>
+    <table>
+        <thead><tr><th>{{ __('ui.order.goods') }}</th><th>{{ __('ui.order.pieces') }}</th><th>{{ __('ui.col_price') }}</th><th>{{ __('ui.order.total') }}</th></tr></thead>
+        <tbody>
+            @foreach ($order->lines as $line)
+                <tr>
+                    <td>{{ implode(', ', array_filter([$line->name, $line->label])) }}</td>
+                    <td>{{ $line->quantity }}</td>
+                    <td>{{ Money::show($line->price) }}</td>
+                    <td>{{ Money::show($line->price * $line->quantity) }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+    <dl>
+        @if ($order->discount > 0)<div><dt>{{ __('ui.order.coupon', ['code' => $order->coupon_code]) }}</dt><dd>- {{ Money::show($order->discount) }}</dd></div>@endif
+        @if ($order->lowered > 0)<div><dt>{{ __('ui.order.lowered') }}</dt><dd>- {{ Money::show($order->lowered) }}</dd></div>@endif
+        <div><dt>{{ __('ui.order.delivery') }}</dt><dd>{{ Money::show($order->delivery) }}</dd></div>
+        <div class="total"><dt>{{ __('ui.order.total') }}</dt><dd>৳ {{ Money::show($order->total) }}</dd></div>
+        @if ($order->paid > 0)
+            <div><dt>{{ __('ui.order.paid') }}</dt><dd>- {{ Money::show($order->paid) }}</dd></div>
+            <div class="total"><dt>{{ __('ui.order.collect') }}</dt><dd>৳ {{ Money::show($order->toCollect()) }}</dd></div>
+        @endif
+    </dl>
+    @if ($front->bill_foot)<footer>{{ $front->bill_foot }}</footer>@endif
+</article>

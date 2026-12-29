@@ -24,4 +24,5 @@ return [
     'slug_taken' => 'You already have a page at this address.',
     'product_gone' => 'Choose a product.',
     'page_removed' => 'The page is gone. Its orders are still here.',
+    'number_to' => 'Write a whole number from 1 to :most.',
 ];

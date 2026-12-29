@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Modules\Orders\Http;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Http\ProductController;
+use App\Modules\Orders\Actions\History;
+use App\Modules\Orders\Actions\MoveOrder;
+use App\Modules\Orders\Actions\TakePayment;
+use App\Modules\Orders\Advance;
+use App\Modules\Orders\BuyerHistory;
+use App\Modules\Orders\Enums\OrderState;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\OrderList;
+use App\Modules\Orders\OrderRefused;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Money;
+use App\Support\Typed;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The list of orders and one order beside it. */
+final class OrderController extends Controller
+{
+    public function index(Request $request, Shop $shop, OrderList $list): Response
+    {
+        return $this->page($request, $shop, $list, null);
+    }
+
+    public function show(Request $request, Shop $shop, int $order, OrderList $list): Response
+    {
+        return $this->page($request, $shop, $list, $this->find($request, $order));
+    }
+
+    public function move(Request $request, Shop $shop, int $order, MoveOrder $move): RedirectResponse
+    {
+        $data = $request->validate([
+            'to' => ['required', Rule::enum(OrderState::class)], 'seen' => ['required', 'integer'],
+            'without' => ['boolean'], 'note' => ['nullable', 'string', 'max:200'],
+        ]);
+        $found = $this->find($request, $order);
+        $to = OrderState::from($data['to']);
+
+        // A step that is not theirs is refused. One that is no longer possible is only an old page.
+        if ((int) $data['seen'] === $found->version && in_array($to, $found->state->next(), true)) {
+            abort_unless(in_array($to, self::view($request)->steps($found->state), true), 403);
+        }
+
+        try {
+            $moved = $move($found->id, $to, (int) $data['seen'], $request->boolean('without'), $data['note'] ?? null);
+        } catch (OrderRefused $e) {
+            throw ValidationException::withMessages([$e->reason === 'old_page' || $e->reason === 'step' ? 'seen' : 'order' => Refusal::text($e)]);
+        }
+
+        return $this->backTo($request, $shop, $moved)->with('note', __("orders.moved.$to->value", ['number' => $moved->number]));
+    }
+
+    /** Things that happened around an order and change nothing in it. */
+    public function happened(Request $request, Shop $shop, int $order): RedirectResponse
+    {
+        $what = $request->validate(['what' => ['required', Rule::in(['no_answer', 'asked'])]])['what'];
+
+        $found = DB::transaction(function () use ($order, $what): Order {
+            $found = Order::query()->lockForUpdate()->findOrFail($order);
+            if ($what === 'asked') {
+                $found->update(['asked_advance' => Advance::due($found, ShopFront::mine(), BuyerHistory::of([$found->phone])[$found->phone])]);
+            }
+            History::add($found, $what);
+
+            return $found;
+        });
+
+        return $this->backTo($request, $shop, $found);
+    }
+
+    public function pay(Request $request, Shop $shop, int $order, TakePayment $take): RedirectResponse
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'string', 'max:20'], 'how' => ['required', Rule::in(OrderPayment::WAYS)],
+            'reference' => ['nullable', 'string', 'max:60'], 'back' => ['boolean'], 'key' => ['required', 'uuid'],
+        ]);
+        $amount = Money::read($data['amount']);
+        if ($amount === null || $amount === 0) {
+            throw ValidationException::withMessages(['amount' => __('products.money_wrong')]);
+        }
+
+        try {
+            $paid = $take($order, $request->boolean('back') ? -$amount : $amount, $data['how'], $data['reference'] ?? null, $data['key']);
+        } catch (OrderRefused $e) {
+            throw ValidationException::withMessages(['amount' => Refusal::text($e)]);
+        }
+
+        return $this->backTo($request, $shop, $paid)->with('note', __('orders.payment_saved'));
+    }
+
+    private function page(Request $request, Shop $shop, OrderList $list, ?Order $order): Response
+    {
+        $view = self::view($request);
+        $search = ProductController::searched($request);
+        $states = $view->all() ? OrderState::cases() : OrderList::TO_PACK;
+        $tab = OrderState::tryFrom(Typed::text($request, 'tab')) ?? $order?->state;
+        $tab = $tab !== null && in_array($tab, $states, true) ? $tab : $states[0];
+
+        $page = $list->page($search === '' ? [$tab] : $states, $search);
+        $keep = array_filter(['tab' => $tab->value, 'q' => $search, 'page' => $page->currentPage() > 1 ? $page->currentPage() : null]);
+        $page->setPath(route('orders', $shop, false))->appends(array_diff_key($keep, ['page' => 0]));
+
+        return Inertia::render('orders/index', [
+            'tab' => $tab->value, 'search' => $search, 'keep' => http_build_query($keep),
+            'counts' => array_intersect_key($list->counts(), array_flip(array_map(fn (OrderState $state) => $state->value, $states))),
+            'unfinished' => $view->all() ? OrderList::unfinished()->count() : null,
+            'rows' => $view->rows(array_values($page->items())),
+            'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
+            'order' => $order === null ? null : $view->one($order, $shop),
+        ]);
+    }
+
+    private function backTo(Request $request, Shop $shop, Order $order): RedirectResponse
+    {
+        // The list beside the order stays where it was.
+        parse_str(Typed::text($request, 'keep'), $keep);
+
+        return redirect()->route('orders.show', ['shop' => $shop, 'order' => $order->id, ...array_filter(array_intersect_key($keep, ['tab' => 0, 'q' => 0, 'page' => 0]), is_string(...))]);
+    }
+
+    /** Somebody who only packs does not learn that other orders exist. */
+    private function find(Request $request, int $id): Order
+    {
+        return Order::query()->when(! self::view($request)->all(), fn ($query) => $query->whereIn('state', OrderList::TO_PACK))->findOrFail($id);
+    }
+
+    public static function view(Request $request): OrderView
+    {
+        $member = $request->attributes->get('member');
+        abort_unless($member instanceof Member, 403);
+
+        return new OrderView($member);
+    }
+}

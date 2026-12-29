@@ -43,6 +43,12 @@ enum OrderState: string
         };
     }
 
+    /** The buyer still waits for it and will pay at the door. */
+    public function isUnderWay(): bool
+    {
+        return in_array($this, [self::New, self::Confirmed, self::Packed, self::Sent], true);
+    }
+
     /** Goods, price and address can still be changed. */
     public function isOpen(): bool
     {
