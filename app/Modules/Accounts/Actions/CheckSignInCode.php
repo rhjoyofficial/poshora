@@ -23,10 +23,11 @@ final class CheckSignInCode
             // code that is still good will do: a newer message may have come since
             // this browser asked.
             if ($row?->kind === 'long') {
-                $row = SignInCode::query()->where('phone', $phone)->where('kind', 'long')->whereNull('used_at')
-                    ->where('ends_at', '>', now())->where('code_hash', SendSignInCode::hash($phone, $code))->first();
-
-                return $row !== null && $row->update(['used_at' => now()]);
+                // Found and used in one step. The lock above is on the code this
+                // browser asked for, which can be another row.
+                return SignInCode::query()->where('phone', $phone)->where('kind', 'long')->whereNull('used_at')
+                    ->where('ends_at', '>', now())->where('code_hash', SendSignInCode::hash($phone, $code))
+                    ->update(['used_at' => now()]) === 1;
             }
 
             if ($row === null || $row->used_at !== null || $row->ends_at->isPast() || $row->tries >= self::MAX_TRIES) {
