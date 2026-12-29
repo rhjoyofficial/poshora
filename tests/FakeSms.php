@@ -12,8 +12,13 @@ final class FakeSms implements SmsSender
 
     public bool $broken = false;
 
+    /** Also the ones that ended in an error. */
+    public int $tried = 0;
+
     public function send(string $phone, string $text): void
     {
+        $this->tried++;
+
         if ($this->broken) {
             throw new RuntimeException('The gateway is down.');
         }

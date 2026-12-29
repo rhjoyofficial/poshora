@@ -77,6 +77,7 @@ return [
     'domain_failed' => [
         'certificate' => 'The domain is right, but the safe lock (https) could not be made in 7 days. Ask the company you bought the domain from to remove any CAA record, then look again.',
         'late' => 'The domain did not point here within 7 days. Compare the lines below and look again.',
+        'refused' => 'This domain could not be switched on. Check the spelling. If it is right, tell us.',
         'gone' => 'The domain no longer points to this shop, so it was switched off. The free address works.',
         'moved' => 'The domain now points to another shop. The free address works.',
     ],

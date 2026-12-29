@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('state', 8)->default('waiting');
             $table->string('reason', 12)->nullable();
             $table->string('outside_id', 64)->nullable();
+            $table->boolean('went_outside')->default(false);
             $table->jsonb('found')->nullable();
             $table->smallInteger('misses')->default(0);
             $table->timestampTz('missed_at')->nullable();

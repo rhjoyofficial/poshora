@@ -14,8 +14,8 @@ interface Dns
     public function cname(string $host): ?string;
 
     /**
-     * The same question, asked of all the domain's own name servers and never of
-     * a cache. Null if they do not all say the same. Slower, so only for a name
+     * The same question, asked of all the domain's own name servers. Who they are
+     * is asked from the top down, so no cache can give the old ones. Null if they do not all say the same. Slower, so only for a name
      * that would be taken from another shop.
      *
      * @throws LookupFailed

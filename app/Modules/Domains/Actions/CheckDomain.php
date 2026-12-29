@@ -69,7 +69,15 @@ final class CheckDomain
             if (! $e instanceof LookupFailed && ! $e instanceof LockTimeoutException) {
                 report($e);
             }
-            $this->save($domain, ['found' => [...$domain->found ?? [], 'trouble' => true], 'next_check_at' => now()->addMinutes(5)]);
+            $found = [...$domain->found ?? [], 'trouble' => true];
+
+            // A name that the outside service refuses never gets better by itself.
+            if ($domain->state !== 'live' && $this->tooLate($domain)) {
+                $this->giveUp($domain, $found, $domain->reason ?? ($e instanceof LookupFailed ? 'late' : 'refused'));
+
+                return;
+            }
+            $this->save($domain, ['found' => $found, 'next_check_at' => $domain->state === 'live' ? now()->addMinutes(5) : $this->nextLook($domain)]);
 
             return;
         }
@@ -77,9 +85,10 @@ final class CheckDomain
         $found['certificate'] = $ready;
 
         // The record is right but the certificate never came, for example because
-        // the domain allows certificates from one other company only.
+        // the domain allows certificates from one other company only. Without an id
+        // the domain's own servers never agreed, so it did not get that far.
         if ($domain->state !== 'live' && ! $ready && $this->tooLate($domain)) {
-            $this->giveUp($domain, $found, 'certificate');
+            $this->giveUp($domain, $found, $id === null ? 'late' : 'certificate');
 
             return;
         }
@@ -119,6 +128,12 @@ final class CheckDomain
                 : $this->dns->cname($domain->host);
 
             if ($seen !== $shop->domainTarget()) {
+                return [null, true];
+            }
+
+            // Written down first. If the server stops in the middle, we still know
+            // that this name may be open outside because of us.
+            if (! $this->save($domain, ['went_outside' => true])) {
                 return [null, true];
             }
 
@@ -190,7 +205,7 @@ final class CheckDomain
             if ($saved && $was === 'live') {
                 $this->audit->write('domain.lost', $domain, before: ['host' => $domain->host]);
             }
-            if ($saved && $outside !== null) {
+            if ($saved && ($outside !== null || $domain->went_outside)) {
                 CloseOutside::dispatch($outside, $domain->host)->afterCommit();
             }
         });
