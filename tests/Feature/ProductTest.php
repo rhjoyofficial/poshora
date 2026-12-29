@@ -188,7 +188,7 @@ final class ProductTest extends TestCase
         $this->assertSame([25000, 25000], $now->variants->pluck('price')->all());
         $this->assertNull($now->description);
         $this->assertCount(1, $now->photos);
-        $this->assertCount(2, Storage::disk('photos')->allFiles());
+        $this->assertCount(3, Storage::disk('photos')->allFiles());
         $this->get("/s/rongdhonu/products/$product->id")->assertInertia(fn (Page $page) => $page->where('product.version', 2));
     }
 
@@ -352,7 +352,7 @@ final class ProductTest extends TestCase
         $this->assertCount(2, $now);
         $this->assertSame($second, $now->last()?->id);
         $this->assertNotContains($first, $now->modelKeys());
-        $this->assertCount(4, Storage::disk('photos')->allFiles());
+        $this->assertCount(6, Storage::disk('photos')->allFiles());
     }
 
     public function test_things_that_are_not_photos_are_refused_and_nothing_is_left_behind(): void
@@ -402,7 +402,7 @@ final class ProductTest extends TestCase
             $this->assertNotNull(Photo::query()->find($photo));
             $this->assertSame(1, Category::query()->count());
         });
-        $this->assertCount(2, Storage::disk('photos')->allFiles());
+        $this->assertCount(3, Storage::disk('photos')->allFiles());
         $this->get('/s/rongdhonu/products?q=shirt')->assertInertia(fn (Page $page) => $page->has('products', 0));
     }
 

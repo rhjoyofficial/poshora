@@ -11,6 +11,7 @@ use App\Modules\Shopfront\Preview;
 use App\Modules\Shopfront\Samples;
 use App\Modules\Shopfront\ShopPage;
 use App\Support\Hosts;
+use App\Support\Typed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -39,7 +40,7 @@ final class ShopfrontController extends Controller
 
     public function products(Request $request, ShopPage $page): Response
     {
-        $words = Str::limit(trim($request->string('q')->toString()), 60, '');
+        $words = Str::limit(Typed::text($request, 'q'), 60, '');
         $category = $page->shelf->categories()->firstWhere('id', $request->integer('category'));
         $found = $page->shelf->search($words, $category?->id);
 
@@ -81,7 +82,7 @@ final class ShopfrontController extends Controller
     {
         $language = $request->input('language');
         // Only a path on this shop, never an address that somebody else has typed.
-        $back = $request->string('back')->toString();
+        $back = Typed::text($request, 'back');
         $back = preg_match('#^/(?![/\\\\])[^\s]*$#D', $back) === 1 ? $back : '/';
 
         return redirect($back, 303)->withCookie(ShopPage::cookie('lang', $language === 'en' ? 'en' : 'bn', 60 * 24 * 365));

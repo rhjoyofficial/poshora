@@ -14,6 +14,7 @@ use App\Modules\Shopfront\ShopPage;
 use App\Support\Counter;
 use App\Support\Network;
 use App\Support\Phone;
+use App\Support\Typed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -129,7 +130,7 @@ final class CheckoutController extends Controller
     /** @return array{key: string, name: string, phone: string, address: string, area: string, note: string, code: string} */
     private function typed(Request $request): array
     {
-        $text = fn (string $name, int $most) => Str::limit(trim($request->string($name)->toString()), $most, '');
+        $text = fn (string $name, int $most) => Str::limit(Typed::text($request, $name), $most, '');
         $key = $text('key', 36);
 
         return [

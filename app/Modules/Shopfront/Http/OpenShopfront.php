@@ -32,6 +32,8 @@ final class OpenShopfront
         }
 
         $request->attributes->set('shop', $shop);
+        // The name has done its work. Left here, a page would get it in place of its own id.
+        $request->route()?->forgetParameter('host');
 
         return $next($request);
     }
