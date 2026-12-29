@@ -45,7 +45,10 @@ final class OpenShopfront
             $shop = Shop::query()->where('slug', substr($name, 0, -strlen($ending)))->first();
             $this->tenant->enter($shop);
 
-            return [$shop, $shop === null ? $name : Domain::query()->where('state', 'live')->value('host') ?? $name];
+            $own = $shop === null ? null : Domain::query()->where('state', 'live')->first();
+
+            // Nobody is sent to a domain that shows a warning or goes elsewhere just now.
+            return [$shop, $own !== null && ($own->found['certificate'] ?? false) ? $own->host : $name];
         }
 
         $row = DB::selectOne('select * from shop_for_host(?)', [$name]);

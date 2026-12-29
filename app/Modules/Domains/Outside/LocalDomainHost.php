@@ -12,6 +12,11 @@ final class LocalDomainHost implements DomainHost
         return substr("local-$host", 0, 64);
     }
 
+    public function find(string $host): string
+    {
+        return $this->open($host);
+    }
+
     public function isReady(string $id): true
     {
         return true;

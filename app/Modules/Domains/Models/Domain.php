@@ -20,7 +20,9 @@ use Illuminate\Support\Facades\Cache;
  * @property string|null $outside_id
  * @property array{cname?: string|null, hidden?: bool, bare?: list<string>, certificate?: bool, trouble?: bool}|null $found
  * @property int $misses
+ * @property Carbon|null $missed_at
  * @property Carbon $started_at
+ * @property Carbon|null $next_check_at
  * @property Carbon|null $checked_at
  */
 class Domain extends Model
@@ -40,11 +42,11 @@ class Domain extends Model
 
     protected $fillable = [
         'host', 'bare', 'state', 'reason', 'outside_id', 'found', 'misses',
-        'started_at', 'next_check_at', 'checked_at', 'live_at',
+        'missed_at', 'started_at', 'next_check_at', 'checked_at', 'live_at',
     ];
 
     protected $casts = [
         'found' => 'array', 'started_at' => 'datetime', 'next_check_at' => 'datetime',
-        'checked_at' => 'datetime', 'live_at' => 'datetime',
+        'checked_at' => 'datetime', 'live_at' => 'datetime', 'missed_at' => 'datetime',
     ];
 }

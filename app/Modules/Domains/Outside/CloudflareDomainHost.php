@@ -13,6 +13,8 @@ final class CloudflareDomainHost implements DomainHost
 {
     private const PATH = 'custom_hostnames';
 
+    private const CERTIFICATE = ['method' => 'http', 'type' => 'dv', 'settings' => ['min_tls_version' => '1.2']];
+
     public function __construct(
         #[\SensitiveParameter] private readonly string $token,
         private readonly string $zone,
@@ -20,13 +22,12 @@ final class CloudflareDomainHost implements DomainHost
 
     public function open(string $host): string
     {
-        $answer = $this->http()->post(self::PATH, [
-            'hostname' => $host,
-            'ssl' => ['method' => 'http', 'type' => 'dv', 'settings' => ['min_tls_version' => '1.2']],
-        ]);
+        $answer = $this->http()->post(self::PATH, ['hostname' => $host, 'ssl' => self::CERTIFICATE]);
 
-        // 409: this name is already in our zone, for example after a lost answer.
-        $id = $answer->status() === 409 ? $this->find($host) : $answer->throw()->json('result.id');
+        // Refused: maybe the name is in our zone already, for example after a
+        // lost answer. The documents do not say which number that gives.
+        $id = $answer->clientError() ? $this->find($host) : null;
+        $id ??= $answer->throw()->json('result.id');
 
         return is_string($id) ? $id : throw new RuntimeException("No id came back for $host");
     }
@@ -39,8 +40,14 @@ final class CloudflareDomainHost implements DomainHost
             return null;
         }
         $answer->throw();
+        [$name, $certificate] = [$answer->json('result.status'), $answer->json('result.ssl.status')];
 
-        return $answer->json('result.status') === 'active' && $answer->json('result.ssl.status') === 'active';
+        // It stopped trying by itself. Sending the same settings starts it again.
+        if ($name === 'moved' || $certificate === 'validation_timed_out') {
+            $this->http()->patch(self::PATH."/$id", ['ssl' => self::CERTIFICATE])->throw();
+        }
+
+        return $name === 'active' && $certificate === 'active';
     }
 
     public function close(string $id): void
@@ -53,11 +60,12 @@ final class CloudflareDomainHost implements DomainHost
     }
 
     /** @throws RequestException */
-    private function find(string $host): mixed
+    public function find(string $host): ?string
     {
         $rows = $this->http()->get(self::PATH, ['hostname' => $host])->throw()->json('result');
+        $id = collect(is_array($rows) ? $rows : [])->firstWhere('hostname', $host)['id'] ?? null;
 
-        return collect(is_array($rows) ? $rows : [])->firstWhere('hostname', $host)['id'] ?? null;
+        return is_string($id) ? $id : null;
     }
 
     private function http(): PendingRequest

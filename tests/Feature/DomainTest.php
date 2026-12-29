@@ -11,6 +11,7 @@ use App\Modules\Domains\Jobs\CheckOneDomain;
 use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Domains\Outside\CloudflareDomainHost;
+use App\Modules\Shops\Actions\SuggestAddresses;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
@@ -251,15 +252,151 @@ final class DomainTest extends TestCase
         $this->goLive();
         $this->dns->names = [];
 
-        $this->look();
+        for ($i = 0; $i < 5; $i++) {
+            $this->look();
+        }
+        $this->assertSame(['live', 1], [$this->row()->state, $this->row()->misses], 'five looks in one moment are one miss');
+        $this->get('http://rongdhonu.poshora.test/')->assertOk();
+
+        $this->travel(1)->hours();
         $this->look();
         $this->assertSame('live', $this->row()->state);
+        $this->travel(1)->hours();
         $this->look();
         $this->assertSame(['failed', 'gone'], [$this->row()->state, $this->row()->reason]);
         $this->assertSame([], $this->outside->open);
         $this->get('http://www.amardokan.com/')->assertNotFound();
         $this->get('http://rongdhonu.poshora.test/')->assertOk();
         $this->assertSame(1, $this->logged('domain.lost'));
+
+        // The record comes back, and nobody has to press anything.
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->assertNotNull($this->row()->next_check_at);
+        $this->look();
+        $this->assertSame(['live', null], [$this->row()->state, $this->row()->reason]);
+        $this->get('http://www.amardokan.com/')->assertOk();
+    }
+
+    /** @return array{Shop, User} a second shop that also typed amardokan.com */
+    private function rival(): array
+    {
+        $user = $this->person('+8801712000002', 'Nasrin');
+        $shop = $this->shop($user, 'nasrin-shop');
+        app(Tenant::class)->run($shop, fn () => app(AddDomain::class)('amardokan.com'));
+
+        return [$shop, $user];
+    }
+
+    public function test_an_old_answer_does_not_take_the_name_back(): void
+    {
+        $this->goLive();
+        [$new] = $this->rival();
+        $this->dns->names['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+        $this->look($new);
+        $this->assertSame(['failed', 'live'], [$this->row()->state, $this->row($new)->state]);
+
+        // The old owner presses the button while a cache still says the old thing.
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->dns->settled['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address/check')->assertRedirect();
+        $this->assertSame(['waiting', 'live'], [$this->row()->state, $this->row($new)->state]);
+
+        // The domain's own servers do not agree yet: nothing moves.
+        $this->dns->settled['www.amardokan.com'] = null;
+        $this->post('/s/rongdhonu/address/check');
+        $this->assertSame(0, $this->logged('domain.lost', $new));
+        $this->get('http://www.amardokan.com/')->assertSee('Nasrin-shop');
+    }
+
+    public function test_a_slow_check_does_not_take_the_name_from_a_newer_one(): void
+    {
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
+        [$new] = $this->rival();
+
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->dns->then = function () use ($new): void {
+            $this->dns->names['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+            $this->look($new);
+            app(Tenant::class)->enter($this->shop);
+        };
+        $this->look();
+
+        $this->assertSame(['waiting', 'live'], [$this->row()->state, $this->row($new)->state]);
+        $this->assertSame(0, $this->logged('domain.lost', $new));
+    }
+
+    public function test_a_name_that_was_lost_by_mistake_comes_back_by_itself(): void
+    {
+        $this->goLive();
+        [$new] = $this->rival();
+        $this->dns->names['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+        $this->look($new);
+        $this->assertSame('failed', $this->row()->state);
+        $this->assertTrue($this->row()->next_check_at?->isFuture());
+
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->look();
+        $this->assertSame(['live', 'failed'], [$this->row()->state, $this->row($new)->state]);
+
+        // Not for ever: after seven days without the record it is given up, and still says why.
+        $this->travel(8)->days();
+        $this->look($new);
+        $this->assertSame(['failed', 'moved', null], [$this->row($new)->state, $this->row($new)->reason, $this->row($new)->next_check_at]);
+    }
+
+    public function test_a_certificate_that_never_comes_ends_the_wait(): void
+    {
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->outside->ready = false;
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
+        $this->assertCount(1, $this->outside->open);
+
+        $this->travel(8)->days();
+        $this->look();
+        $this->assertSame(['failed', 'certificate', null], [$this->row()->state, $this->row()->reason, $this->row()->next_check_at]);
+        $this->assertSame([], $this->outside->open);
+    }
+
+    public function test_buyers_are_not_sent_to_a_domain_whose_certificate_broke(): void
+    {
+        $this->goLive();
+        $this->get('http://rongdhonu.poshora.test/')->assertRedirect();
+        $this->outside->ready = false;
+        $this->look();
+        $this->get('http://rongdhonu.poshora.test/')->assertOk();
+        $this->assertSame('live', $this->row()->state);
+    }
+
+    public function test_a_name_opened_outside_but_never_written_down_is_closed_too(): void
+    {
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
+        $this->outside->open('www.amardokan.com');
+        $this->delete('/s/rongdhonu/address')->assertSessionHasNoErrors();
+        $this->assertSame([], $this->outside->open);
+    }
+
+    public function test_removing_a_name_that_was_only_typed_leaves_the_real_owner_alone(): void
+    {
+        $this->goLive();
+        [$new, $user] = $this->rival();
+        $this->actingAs($user)->delete('/s/nasrin-shop/address')->assertSessionHasNoErrors();
+        $this->assertCount(1, $this->outside->open);
+        $this->get('http://www.amardokan.com/')->assertSee('Rongdhonu');
+    }
+
+    public function test_a_name_that_was_not_opened_outside_cannot_be_claimed(): void
+    {
+        $this->goLive();
+        [$new] = $this->rival();
+        app(Tenant::class)->run($new, fn () => DB::select('select claim_domain(?)', [Domain::query()->sole()->id]));
+        $this->assertSame('live', $this->row()->state);
+    }
+
+    public function test_the_first_part_of_our_own_target_is_not_a_shop_address(): void
+    {
+        config(['poshora.domains.target' => 'connect.poshora.test']);
+        $this->assertFalse(SuggestAddresses::isAllowed('connect'));
+        $this->assertTrue(SuggestAddresses::isAllowed('connected'));
     }
 
     public function test_silence_is_not_a_miss(): void
@@ -356,15 +493,19 @@ final class DomainTest extends TestCase
         Http::fake([
             "$base/half" => Http::response(['result' => ['status' => 'active', 'ssl' => ['status' => 'pending_validation']]]),
             "$base/full" => Http::response(['result' => ['status' => 'active', 'ssl' => ['status' => 'active']]]),
+            "$base/stuck" => Http::response(['result' => ['status' => 'active', 'ssl' => ['status' => 'validation_timed_out']]]),
             "$base/lost" => Http::response([], 404),
             "$base?hostname=www.b.com" => Http::response(['result' => [['id' => 'old', 'hostname' => 'www.b.com']]]),
             $base => fn ($request) => $request['hostname'] === 'www.b.com'
-                ? Http::response(['errors' => [['code' => 1406]]], 409)
+                ? Http::response(['errors' => [['code' => 1406]]], 400)
                 : Http::response(['result' => ['id' => 'new']], 201),
         ]);
 
         $this->assertFalse($host->isReady('half'));
         $this->assertTrue($host->isReady('full'));
+        Http::assertNotSent(fn ($request) => $request->method() === 'PATCH');
+        $this->assertFalse($host->isReady('stuck'));
+        Http::assertSent(fn ($request) => $request->method() === 'PATCH' && $request['ssl']['method'] === 'http');
         $this->assertSame('new', $host->open('www.a.com'));
         $this->assertSame('old', $host->open('www.b.com'), 'a name that is there already gives its id');
         $this->assertNull($host->isReady('lost'));

@@ -40,6 +40,8 @@ final class SuggestAddresses
     {
         return preg_match('/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/D', $slug) === 1
             && ! in_array($slug, self::RESERVED, true)
+            // Own domains point to names under this one.
+            && $slug !== Str::before((string) config('poshora.domains.target'), '.')
             && ! str_starts_with($slug, 'xn--');
     }
 }

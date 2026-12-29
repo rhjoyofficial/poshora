@@ -64,7 +64,7 @@ export default function Domain({ free, domain }: Props) {
                         <Copy text={free.url} label={free.host} />
                         <a href={free.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-box px-2 text-small text-muted hover:bg-sunken hover:text-ink"><ArrowSquareOutIcon size={18} aria-hidden />{t('open_shop')}</a>
                     </div>
-                    {domain?.state === 'live' && <p className="text-small text-muted">{t('address_forwards', { host: domain.host })}</p>}
+                    {domain?.state === 'live' && domain.certificate && <p className="text-small text-muted">{t('address_forwards', { host: domain.host })}</p>}
                 </section>
 
                 <section className="mt-7 border-t-2 border-ink pt-4">
@@ -83,7 +83,7 @@ export default function Domain({ free, domain }: Props) {
                     {domain && (
                         <>
                             <p className="text-h3 font-semibold break-all">{domain.host}</p>
-                            {domain.state === 'live' && <State look="good">{t('domain_live')}</State>}
+                            {domain.state === 'live' && <State look={domain.certificate ? 'good' : 'bad'}>{t(domain.certificate ? 'domain_live' : 'domain_shaky')}</State>}
                             {domain.state === 'failed' && <State look="bad">{t(`domain_failed/${domain.reason ?? 'late'}`)}</State>}
                             {domain.state === 'waiting' && <p className="mt-1 max-w-prose text-muted">{t('domain_how')}</p>}
 
@@ -108,7 +108,7 @@ export default function Domain({ free, domain }: Props) {
                             </ul>
 
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
-                                {domain.state === 'live'
+                                {domain.state === 'live' && domain.certificate
                                     ? <a href={domain.url} target="_blank" rel="noreferrer" className={buttonClass('plain')}>{t('open_shop')}</a>
                                     : <Button type="button" busy={looking} onClick={look}>{t(looking ? 'looking' : 'look_now')}</Button>}
                                 <button type="button" onClick={() => removeBox.current?.showModal()} className="min-h-11 text-small text-bad underline-offset-4 hover:underline">{t('domain_remove')}</button>

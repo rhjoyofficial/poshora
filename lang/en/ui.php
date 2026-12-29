@@ -73,7 +73,9 @@ return [
     'domain_hint' => 'For example myshop.com',
     'domain_how' => 'Open the DNS settings where you bought the domain and enter these lines exactly. It usually takes a few minutes, sometimes a day.',
     'domain_live' => 'Working. The shop opens on this address.',
+    'domain_shaky' => 'This address does not open properly just now. We keep looking. The free address works.',
     'domain_failed' => [
+        'certificate' => 'The domain is right, but the safe lock (https) could not be made in 7 days. Ask the company you bought the domain from to remove any CAA record, then look again.',
         'late' => 'The domain did not point here within 7 days. Compare the lines below and look again.',
         'gone' => 'The domain no longer points to this shop, so it was switched off. The free address works.',
         'moved' => 'The domain now points to another shop. The free address works.',
