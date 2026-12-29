@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { GlobeSimpleIcon, HouseIcon, SignOutIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
+import { BarcodeIcon, GlobeSimpleIcon, HouseIcon, PackageIcon, SignOutIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
@@ -47,9 +47,13 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
 
     const links = [
         { href: home, label: t('today'), Icon: HouseIcon, show: true },
+        { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
+        { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
         { href: `${home}/address`, label: t('address'), Icon: GlobeSimpleIcon, show: seat?.may.includes('domain') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
     ].filter((link) => link.show);
+    // A page under a menu item keeps that item lit.
+    const here = (href: string) => url === href || (href !== home && url.startsWith(`${href}/`));
 
     return (
         <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
@@ -59,7 +63,7 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
                 <nav aria-label={t('menu')} className="grid gap-0.5">
                     {links.map(({ href, label, Icon }) => (
                         <Link
-                            key={href} href={href} aria-current={url === href ? 'page' : undefined}
+                            key={href} href={href} aria-current={here(href) ? 'page' : undefined}
                             className="flex min-h-11 items-center gap-3 rounded-box px-3 text-on-bar hover:bg-white/8 aria-[current=page]:bg-brand aria-[current=page]:font-semibold aria-[current=page]:text-on-brand"
                         >
                             <Icon size={20} aria-hidden />{label}
@@ -78,7 +82,7 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
 
             <div className="min-w-0 pb-24 lg:pb-8">
                 <header className="flex min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8">
-                    <h1 className="text-h2 font-semibold">{title}</h1>
+                    <h1 className="min-w-0 text-h2 font-semibold wrap-anywhere">{title}</h1>
                     {action}
                 </header>
                 <main className="px-4 lg:px-8">{children}</main>
@@ -93,10 +97,10 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
             <nav aria-label={t('menu')} className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
                 {links.map(({ href, label, Icon }) => (
                     <Link
-                        key={href} href={href} aria-current={url === href ? 'page' : undefined}
+                        key={href} href={href} aria-current={here(href) ? 'page' : undefined}
                         className="flex min-h-15 flex-1 flex-col items-center justify-center text-tiny text-muted aria-[current=page]:font-semibold aria-[current=page]:text-ink"
                     >
-                        <Icon size={24} weight={url === href ? 'fill' : 'regular'} aria-hidden />{label}
+                        <Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}
                     </Link>
                 ))}
             </nav>

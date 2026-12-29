@@ -2,9 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Catalogue\Models\Category;
+use App\Modules\Catalogue\Models\Photo;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
+use App\Modules\Stock\Enums\Kind;
+use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +74,14 @@ final class ShopSeparationTest extends TestCase
 
         $tenant->run($other, fn () => Member::query()->firstOrFail()->adjustments()->create(['permission' => 'orders', 'allowed' => false]));
         $tenant->run($other, fn () => Domain::query()->create(['host' => 'www.karim.com', 'started_at' => now()]));
+
+        $tenant->run($other, function (): void {
+            $product = Product::query()->create(['name' => 'Shirt', 'category_id' => Category::query()->create(['name' => 'Men'])->id]);
+            Photo::query()->create(['product_id' => $product->id, 'path' => 'x', 'width' => 1, 'height' => 1]);
+            $variant = Variant::query()->create(['product_id' => $product->id, 'price' => 100]);
+            app(StockBook::class)->move($variant->id, Kind::Opening, 2);
+            app(StockBook::class)->hold(['order', 1], [$variant->id => 1]);
+        });
 
         foreach ($this->shopTables() as $table) {
             $tenant->enter($other);

@@ -4,6 +4,7 @@ namespace App\Modules\Shops\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
+use App\Modules\Catalogue\Models\Product;
 use App\Modules\Shops\Actions\CreateShop;
 use App\Modules\Shops\Actions\SuggestAddresses;
 use App\Modules\Shops\Models\Shop;
@@ -104,6 +105,6 @@ final class ShopController extends Controller
 
     public function today(): Response
     {
-        return Inertia::render('shops/today');
+        return Inertia::render('shops/today', ['has_products' => Product::query()->exists()]);
     }
 }
