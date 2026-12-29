@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Accounts\Actions\SendSignInCode;
 use App\Modules\Accounts\Models\User;
 use App\Providers\AppServiceProvider;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -9,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
 use Laravel\Socialite\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
@@ -172,13 +174,40 @@ final class SignInTest extends TestCase
         $this->strangersAsk(5);
         $this->sms->broken = true;
         $this->post('/sign-in', ['phone' => '01712448093'])->assertSessionHasErrors('phone');
-        $this->assertSame(0, DB::table('sign_in_codes')->where('kind', 'long')->count());
+        $this->assertSame(0, DB::table('sign_in_codes')->where('kind', 'long')->whereNull('used_at')->count());
 
         $this->sms->broken = false;
         $this->travel(61)->seconds();
         $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
         $this->assertCount(6, $this->sms->sent);
         $this->post('/sign-in/code', ['code' => $this->sms->lastCode()])->assertRedirect('/shops');
+    }
+
+    public function test_a_sender_that_answers_with_an_error_does_not_open_the_limit(): void
+    {
+        // The message may have gone out all the same, and each one costs money.
+        $this->sms->broken = true;
+        for ($i = 0; $i < 40; $i++) {
+            try {
+                app(SendSignInCode::class)('+8801712448093', '203.0.113.9', "browser $i", true);
+            } catch (ValidationException) {
+            }
+        }
+        $this->assertSame(5 + 8, $this->sms->tried);
+    }
+
+    public function test_a_long_code_that_was_never_sent_is_replaced_after_a_minute(): void
+    {
+        $this->strangersAsk(6);
+        $this->assertCount(6, $this->sms->sent);
+        // As if the server had stopped between saving and sending.
+        DB::table('sign_in_codes')->where('kind', 'long')->update(['sent_at' => null]);
+
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
+        $this->assertCount(6, $this->sms->sent, 'it may still be on its way');
+        $this->travel(61)->seconds();
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
+        $this->assertCount(7, $this->sms->sent);
     }
 
     public function test_one_phone_gets_few_sms_and_few_guesses_an_hour(): void

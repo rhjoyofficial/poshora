@@ -15,6 +15,7 @@ enum Permission: string
     case Costs = 'costs';
     case Reports = 'reports';
     case Design = 'design';
+    case Domain = 'domain';
     case Staff = 'staff';
     case Billing = 'billing';
     case CloseShop = 'close_shop';
@@ -22,7 +23,7 @@ enum Permission: string
     /** These stay with the owner. They cannot be given to anybody else. */
     public function isOwnerOnly(): bool
     {
-        return in_array($this, [self::Staff, self::Billing, self::CloseShop], true);
+        return in_array($this, [self::Domain, self::Staff, self::Billing, self::CloseShop], true);
     }
 
     /** @return list<self> */

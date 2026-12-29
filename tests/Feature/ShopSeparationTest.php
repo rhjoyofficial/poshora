@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Domains\Models\Domain;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Support\Tenancy\Tenant;
@@ -66,6 +67,7 @@ final class ShopSeparationTest extends TestCase
         $tenant = app(Tenant::class);
 
         $tenant->run($other, fn () => Member::query()->firstOrFail()->adjustments()->create(['permission' => 'orders', 'allowed' => false]));
+        $tenant->run($other, fn () => Domain::query()->create(['host' => 'www.karim.com', 'started_at' => now()]));
 
         foreach ($this->shopTables() as $table) {
             $tenant->enter($other);

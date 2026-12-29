@@ -6,6 +6,7 @@ use App\Modules\Accounts\Models\SignInCode;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Support\Counter;
 use App\Support\Network;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -32,6 +33,9 @@ final class SendSignInCode
 
     private const CODES_AN_HOUR = 5;
 
+    /** More than a phone can need while messages arrive. Reached only when they do not. */
+    private const LONG_AN_HOUR = 8;
+
     public function __construct(private readonly SmsSender $sms) {}
 
     /**
@@ -55,14 +59,21 @@ final class SendSignInCode
                 return $this->make($phone, $kind, 6, self::MINUTES);
             }
 
+            // One that is still on its way counts for a minute. After that the server
+            // must have stopped before it was sent.
             $newest = SignInCode::query()->where('phone', $phone)->where('kind', 'long')->whereNull('used_at')
-                ->where('ends_at', '>', now()->addMinutes(self::LONG_LEFT))->latest('id')->first();
+                ->where('ends_at', '>', now()->addMinutes(self::LONG_LEFT))
+                ->where(fn (Builder $q) => $q->whereNotNull('sent_at')->orWhere('created_at', '>', now()->subMinute()))
+                ->latest('id')->first();
 
             // No SMS goes out for this one, so it works even when no more may be sent.
             if ($newest !== null) {
                 return [$newest, null];
             }
 
+            if (SignInCode::query()->where('phone', $phone)->where('kind', 'long')->count() >= self::LONG_AN_HOUR) {
+                throw ValidationException::withMessages(['phone' => __('auth.sms_failed')]);
+            }
             $this->countSms($ip, $known);
 
             return $this->make($phone, 'long', 10, self::LONG_MINUTES);
@@ -82,10 +93,11 @@ final class SendSignInCode
                 'code' => $code,
                 'minutes' => $row->kind === 'long' ? self::LONG_MINUTES : self::MINUTES,
             ]));
+            $row->update(['sent_at' => now()]);
         } catch (Throwable $e) {
-            // Nobody has this code. If it stayed, the next person to ask would be
-            // told to look for a message that never came.
-            $row->delete();
+            // Nobody is told to look for this one. The row stays, because the message
+            // may have gone out and cost money all the same, so it must be counted.
+            $row->update(['used_at' => now()]);
             report($e);
 
             throw ValidationException::withMessages(['phone' => __('auth.sms_failed')]);

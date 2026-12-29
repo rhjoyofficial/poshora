@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="{{ app()->getLocale() }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title')</title>
+    @vite('resources/css/app.css')
+</head>
+<body>
+    <main class="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-10">
+        @yield('page')
+    </main>
+</body>
+</html>
