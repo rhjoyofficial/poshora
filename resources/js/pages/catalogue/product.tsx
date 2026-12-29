@@ -72,6 +72,7 @@ export default function ProductPage({ product, categories, isOwner }: { product:
         setReading(false);
     };
     const save = (status: 'draft' | 'live') => {
+        setHeavy(false);
         const fresh = shots.filter((shot) => shot.file);
         form.transform(({ rows, ...about }) => ({
             ...about, status, sell_without_stock: about.sell_without_stock ? 1 : 0,
@@ -171,7 +172,7 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                     {photoError && <p role="alert" className="mt-1 text-small text-bad">{photoError}</p>}
                 </section>
 
-                <div className="grid content-start gap-5">
+                <div className="grid min-w-0 content-start gap-5">
                     <Field label={t('staff_name')} hint={t('p_name_hint')} error={errors.name} maxLength={120} value={data.name} onChange={(event) => setData('name', event.target.value)} />
 
                     {!many && data.rows[0] && <div className="grid grid-cols-2 gap-x-3 gap-y-5">{fields(data.rows[0], 0)}</div>}
@@ -219,7 +220,7 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                     </div>
                     <div>
                         <label htmlFor={textId} className="mb-1.5 block text-small font-semibold">{t('p_text')}</label>
-                        <textarea id={textId} rows={5} maxLength={5000} aria-invalid={!!errors.description} value={data.description} onChange={(event) => setData('description', event.target.value)} className="field-sizing-content min-h-32 w-full rounded-box border border-line bg-surface px-3.5 py-2.5 outline-none focus:border-ink focus:ring-1 focus:ring-ink" />
+                        <textarea id={textId} rows={5} maxLength={5000} aria-invalid={!!errors.description} value={data.description} onChange={(event) => setData('description', event.target.value)} className="field-sizing-content min-h-32 w-full rounded-box wrap-anywhere border border-line bg-surface px-3.5 py-2.5 outline-none focus:border-ink focus:ring-1 focus:ring-ink" />
                         {errors.description && <p role="alert" className="mt-1 text-small text-bad">{errors.description}</p>}
                     </div>
                     {isOwner && (

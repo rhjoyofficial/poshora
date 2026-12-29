@@ -16,15 +16,20 @@ final class CleanText extends TransformsRequest
 {
     private const LONG_TEXTS = ['description'];
 
+    /** The standard form writes these three as two signs, so a name would count as longer than it looks. */
+    private const ONE_LETTER = ["\u{09A1}\u{09BC}" => "\u{09DC}", "\u{09A2}\u{09BC}" => "\u{09DD}", "\u{09AF}\u{09BC}" => "\u{09DF}"];
+
     protected function transform($key, $value): mixed
     {
         if (! is_string($value)) {
             return $value;
         }
 
-        $value = mb_scrub($value, 'UTF-8');
+        // No word has this many marks on one letter. Putting a very long run of them
+        // in order would keep the server busy for many seconds.
+        $value = preg_replace('/([\p{M}\p{Cn}]{16})[\p{M}\p{Cn}]++/u', '$1', mb_scrub($value, 'UTF-8')) ?? '';
         $same = Normalizer::normalize($value, Normalizer::FORM_C);
-        $value = $same === false ? $value : $same;
+        $value = strtr($same === false ? $value : $same, self::ONE_LETTER);
         // Every text is one line, except the ones named here.
         $value = in_array($key, self::LONG_TEXTS, true)
             ? preg_replace(['/\r\n?|[\x{85}\x{2028}\x{2029}]/u', '/\t/', '/\n{3,}/'], ["\n", ' ', "\n\n"], $value) ?? ''

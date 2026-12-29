@@ -126,6 +126,7 @@ return new class extends Migration
             -- Only the link is cleared when a category goes, never the shop.
             ALTER TABLE products ADD CONSTRAINT products_category_fk FOREIGN KEY (shop_id, category_id)
                 REFERENCES categories (shop_id, id) ON DELETE SET NULL (category_id);
+            CREATE INDEX moves_ref ON stock_moves (shop_id, ref_type, ref_id) WHERE ref_type IS NOT NULL;
             CREATE UNIQUE INDEX holds_once ON stock_holds (ref_type, ref_id, variant_id) WHERE state = 'held';
 
             -- Only among those in use: a retired size does not block its name. Checked
@@ -201,8 +202,17 @@ return new class extends Migration
                     END IF;
                     -- Pieces kept for an order are not sold to somebody else. Broken or
                     -- lost ones are gone all the same, so those may be written down.
+                    -- An order that sends its own kept pieces takes nothing from the others.
                     IF NEW.kind = 'sold' AND level.on_hand - level.held + NEW.change < 0
-                       AND NOT (SELECT v.sell_without_stock FROM public.variants v WHERE v.id = NEW.variant_id) THEN
+                       AND NOT (SELECT v.sell_without_stock FROM public.variants v WHERE v.id = NEW.variant_id)
+                       AND NOT coalesce(
+                           (SELECT sum(h.quantity) FROM public.stock_holds h
+                             WHERE h.shop_id = NEW.shop_id AND h.ref_type = NEW.ref_type AND h.ref_id = NEW.ref_id
+                               AND h.variant_id = NEW.variant_id AND h.state = 'used')
+                           + coalesce((SELECT sum(m.change) FROM public.stock_moves m
+                             WHERE m.shop_id = NEW.shop_id AND m.ref_type = NEW.ref_type AND m.ref_id = NEW.ref_id
+                               AND m.variant_id = NEW.variant_id AND m.kind = 'sold'), 0)
+                           + NEW.change >= 0, false) THEN
                         RAISE EXCEPTION 'Not enough free stock' USING ERRCODE = 'PS001';
                     END IF;
 

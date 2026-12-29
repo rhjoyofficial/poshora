@@ -70,7 +70,7 @@ export default function Products({ tab, search, counts, products, before, after 
                                 <td className="py-2.5 text-left">
                                     <Link href={`${base}/${row.id}`} className="flex items-center gap-3 after:absolute after:inset-0">
                                         <Thumb src={row.photo} className="h-14 w-11" />
-                                        <span className="min-w-0"><b className="block font-semibold wrap-anywhere">{row.name}</b><span className="text-small text-muted">{kinds(row)}</span></span>
+                                        <span className="min-w-0"><b className="block font-semibold wrap-anywhere">{row.name}</b><span className="text-small text-muted wrap-anywhere">{kinds(row)}</span></span>
                                     </Link>
                                 </td>
                                 <td className="pl-4">{range(row.price)}</td>
@@ -93,7 +93,7 @@ export default function Products({ tab, search, counts, products, before, after 
                             <span className="min-w-0 flex-1">
                                 <b className="block font-semibold wrap-anywhere">{row.name}</b>
                                 <span className="block">৳ {range(row.price)}</span>
-                                <span className={`block text-small ${{ good: 'text-muted', quiet: 'text-muted', warn: 'text-warn', bad: 'text-bad' }[tones[row.state]]}`}>
+                                <span className={`block text-small wrap-anywhere ${{ good: 'text-muted', quiet: 'text-muted', warn: 'text-warn', bad: 'text-bad' }[tones[row.state]]}`}>
                                     {[stock(row), row.state === 'low' ? t('state/low') : kinds(row)].filter(Boolean).join(', ')}
                                 </span>
                             </span>

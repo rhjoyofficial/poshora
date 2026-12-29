@@ -39,7 +39,7 @@ export default function Stock({ search, variants, before, after }: { search: str
                                 <td className="py-2.5 text-left">
                                     <Link href={`${base}/${line.id}`} className="flex items-center gap-3 after:absolute after:inset-0">
                                         <Thumb src={line.photo} className="h-14 w-11" />
-                                        <span className="min-w-0"><b className="block font-semibold wrap-anywhere">{line.name}</b><span className="text-small text-muted">{[line.label, line.sku].filter(Boolean).join(', ')}</span></span>
+                                        <span className="min-w-0"><b className="block font-semibold wrap-anywhere">{line.name}</b><span className="text-small text-muted wrap-anywhere">{[line.label, line.sku].filter(Boolean).join(', ')}</span></span>
                                     </Link>
                                 </td>
                                 <td className="hidden pl-4 sm:table-cell">{line.counted ? count(line.on_hand) : ''}</td>
