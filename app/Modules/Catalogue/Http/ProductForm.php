@@ -27,6 +27,7 @@ final class ProductForm extends FormRequest
             'option1_name' => ['nullable', 'string', 'max:30', 'required_with:option2_name'],
             'option2_name' => ['nullable', 'string', 'max:30'],
             'sell_without_stock' => ['boolean'],
+            'version' => ['nullable', 'integer'],
             'variants' => ['required', 'array', 'list', 'min:1', 'max:'.($this->filled('option1_name') ? self::MOST_VARIANTS : 1)],
             'variants.*' => ['array'],
             'variants.*.id' => ['nullable', 'integer', 'min:1', 'max:999999999999999999', 'distinct'],
@@ -40,7 +41,7 @@ final class ProductForm extends FormRequest
             'variants.*.stock' => ['nullable', 'string', 'max:12'],
             'photos' => ['array', 'list', 'max:'.self::MOST_PHOTOS],
             // An id of a photo that is there, or "new0" for the first new file.
-            'photos.*' => ['string', 'regex:/^(?:[1-9][0-9]{0,17}|new[0-9]{1,2})$/D', 'distinct'],
+            'photos.*' => ['string', 'regex:/^(?:[1-9][0-9]{0,17}|new(?:0|[1-9][0-9]?))$/D', 'distinct'],
             'files' => ['array', 'list', 'max:'.self::MOST_PHOTOS],
             'files.*' => ['file', 'max:12288'],
         ];
@@ -62,6 +63,16 @@ final class ProductForm extends FormRequest
                     if ($row[$field] !== null && Money::read($row[$field]) === null) {
                         $check->errors()->add("variants.$i.$field", __('products.money_wrong'));
                     }
+                }
+
+                foreach (['price', 'offer_price'] as $field) {
+                    if ($row[$field] !== null && Money::read($row[$field]) === 0) {
+                        $check->errors()->add("variants.$i.$field", __($field === 'price' ? 'products.price_zero' : 'products.offer_zero'));
+                    }
+                }
+
+                if ($row['id'] !== null && $row['cost'] === null && $row['cost_was'] !== null) {
+                    $check->errors()->add("variants.$i.cost", __('products.cost_stays'));
                 }
 
                 if ($row['offer_price'] !== null && Money::read($row['offer_price']) >= Money::read($row['price'])) {

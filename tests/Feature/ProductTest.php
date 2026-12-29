@@ -43,6 +43,8 @@ final class ProductTest extends TestCase
         return [
             'name' => 'Tangail saree', 'status' => 'live',
             'variants' => [['price' => '1,850', 'cost' => '1120', 'stock' => '23']],
+            // As if the page was opened just now.
+            'version' => $this->inShop(fn () => Product::query()->latest('id')->first()?->version),
             ...$change,
         ];
     }
@@ -168,6 +170,88 @@ final class ProductTest extends TestCase
         $this->assertStringContainsString('190000', $log->after);
     }
 
+    public function test_an_old_page_cannot_undo_what_somebody_else_saved(): void
+    {
+        $this->post('/s/rongdhonu/products', $this->form(['option1_name' => 'Size', 'variants' => [['option1' => '40', 'price' => '100']]]));
+        $product = $this->product();
+        $row = ['id' => $product->variants->sole()->id, 'option1' => '40', 'price' => '100'];
+        $old = $this->form(['option1_name' => 'Size', 'variants' => [$row], 'description' => 'Soft cotton']);
+
+        $this->post("/s/rongdhonu/products/$product->id", $this->form([
+            'option1_name' => 'Size', 'variants' => [[...$row, 'price' => '250'], ['option1' => '42', 'price' => '250']],
+            'photos' => ['new0'], 'files' => [$this->photo()],
+        ]))->assertSessionHasNoErrors();
+        $this->post("/s/rongdhonu/products/$product->id", $old)->assertSessionHasErrors('version');
+        $this->post("/s/rongdhonu/products/$product->id", [...$old, 'version' => null])->assertSessionHasErrors('version');
+
+        $now = $this->product();
+        $this->assertSame([25000, 25000], $now->variants->pluck('price')->all());
+        $this->assertNull($now->description);
+        $this->assertCount(1, $now->photos);
+        $this->assertCount(2, Storage::disk('photos')->allFiles());
+        $this->get("/s/rongdhonu/products/$product->id")->assertInertia(fn (Page $page) => $page->where('product.version', 2));
+    }
+
+    public function test_a_new_size_follows_the_owners_choice_to_sell_without_stock(): void
+    {
+        $sizes = fn (array $rows, array $more = []) => $this->form(['option1_name' => 'Size', 'variants' => $rows, ...$more]);
+        $this->post('/s/rongdhonu/products', $sizes([['option1' => '40', 'price' => '100']], ['sell_without_stock' => 1]));
+        $product = $this->product();
+        $manager = $this->person('+8801712000009', 'Mina');
+        $this->seat($this->mine, $manager, Role::Manager);
+
+        $this->actingAs($manager)->post("/s/rongdhonu/products/$product->id", $sizes([['id' => $product->variants->sole()->id, 'option1' => '40', 'price' => '100'], ['option1' => 'Black', 'price' => '100']]))->assertSessionHasNoErrors();
+        $this->assertSame([true, true], $this->product()->variants->pluck('sell_without_stock')->all());
+    }
+
+    public function test_changes_that_matter_later_are_written_down(): void
+    {
+        $sizes = fn (array $rows, array $more = []) => $this->form(['option1_name' => 'Size', 'variants' => $rows, ...$more]);
+        $this->post('/s/rongdhonu/products', $sizes([['option1' => '40', 'price' => '100']]));
+        $product = $this->product();
+        $id = $product->variants->sole()->id;
+        $this->post("/s/rongdhonu/products/$product->id", $sizes([['id' => $id, 'option1' => '40', 'price' => '100'], ['option1' => '42', 'price' => '120']], ['sell_without_stock' => 1]));
+        $this->post("/s/rongdhonu/products/$product->id", $sizes([['id' => $id, 'option1' => '40', 'price' => '100']], ['sell_without_stock' => 1]));
+        $this->patch("/s/rongdhonu/stock/$id", ['low_at' => '5']);
+        $this->patch("/s/rongdhonu/stock/$id", ['low_at' => '5']);
+
+        $this->assertSame(
+            ['product.added', 'product.kind_added', 'product.free_sell_changed', 'product.kind_removed', 'stock.low_changed'],
+            $this->inShop(fn () => DB::table('audit_entries')->where('action', 'like', 'product.%')->orWhere('action', 'like', 'stock.%')->orderBy('id')->pluck('action')->all()),
+        );
+    }
+
+    public function test_one_bangla_letter_typed_in_two_ways_is_the_same(): void
+    {
+        [$one, $two] = ["\u{09DC}", "\u{09A1}\u{09BC}"];
+        $this->post('/s/rongdhonu/products', $this->form(['name' => "শা{$two}ি", 'category' => "শা{$two}ি"]));
+        $this->post('/s/rongdhonu/products', $this->form(['name' => 'Another', 'category' => "শা{$one}ি"]));
+
+        $this->assertSame(1, $this->inShop(fn () => Category::query()->count()));
+        $this->get('/s/rongdhonu/products?q='.rawurlencode("শা{$one}ি"))->assertInertia(fn (Page $page) => $page->has('products', 1));
+        $this->post('/s/rongdhonu/products', $this->form(['option1_name' => 'Size', 'variants' => [['option1' => "ব$one", 'price' => '1'], ['option1' => "ব$two", 'price' => '1']]]))->assertSessionHasErrors('variants.1.option1');
+    }
+
+    public function test_an_amount_of_nothing_is_refused_with_its_own_words(): void
+    {
+        $this->post('/s/rongdhonu/products', $this->form());
+        $product = $this->product();
+        $id = $product->variants->sole()->id;
+
+        foreach ([['price', ['price' => '0']], ['offer_price', ['offer_price' => '0']], ['cost', ['cost' => '', 'cost_was' => 112000]]] as [$field, $change]) {
+            $this->post("/s/rongdhonu/products/$product->id", $this->form(['variants' => [['id' => $id, 'price' => '1850', ...$change]]]))->assertSessionHasErrors("variants.0.$field");
+        }
+        $this->assertSame(112000, $this->product()->variants->sole()->level->cost());
+    }
+
+    public function test_an_english_seller_reads_no_field_names(): void
+    {
+        $this->owner->forceFill(['locale' => 'en'])->save();
+        $this->post('/s/rongdhonu/products', $this->form(['name' => '', 'variants' => [['price' => '']]]))
+            ->assertSessionHasErrors(['name' => 'Fill in the name.', 'variants.0.price' => 'Fill in the price.']);
+        $this->assertSame(array_keys(require lang_path('bn/validation.php')), array_keys(require lang_path('en/validation.php')));
+    }
+
     public function test_stock_typed_on_an_old_product_changes_nothing(): void
     {
         $this->post('/s/rongdhonu/products', $this->form());
@@ -231,6 +315,30 @@ final class ProductTest extends TestCase
         }
     }
 
+    public function test_a_photo_taken_standing_is_stored_standing(): void
+    {
+        // A lying picture, red on the left and blue on the right, with each mark a phone can give.
+        $picture = imagecreatetruecolor(200, 100);
+        imagefilledrectangle($picture, 0, 0, 99, 99, 0xFF0000);
+        imagefilledrectangle($picture, 100, 0, 199, 99, 0x0000FF);
+        ob_start();
+        imagejpeg($picture, null, 95);
+        $plain = (string) ob_get_clean();
+
+        foreach ([1 => 'left', 2 => 'right', 3 => 'right', 4 => 'left', 5 => 'top', 6 => 'top', 7 => 'bottom', 8 => 'bottom'] as $mark => $red) {
+            $exif = "Exif\0\0II*\0".pack('VvvvVvvV', 8, 1, 0x0112, 3, 1, $mark, 0, 0);
+            $file = UploadedFile::fake()->createWithContent('p.jpg', substr($plain, 0, 2)."\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($plain, 2));
+            $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0'], 'files' => [$file]]))->assertSessionHasNoErrors();
+
+            $photo = $this->product()->photos->sole();
+            $this->assertSame($mark < 5 ? [200, 100] : [100, 200], [$photo->width, $photo->height], "mark $mark");
+            $stored = imagecreatefromstring((string) Storage::disk('photos')->get("$photo->path-1200.webp"));
+            $this->assertNotFalse($stored);
+            [$x, $y] = ['left' => [20, 50], 'right' => [180, 50], 'top' => [50, 20], 'bottom' => [50, 180]][$red];
+            $this->assertGreaterThan(200, imagecolorat($stored, $x, $y) >> 16 & 0xFF, "mark $mark: red is not $red");
+        }
+    }
+
     public function test_photos_can_be_moved_added_and_dropped(): void
     {
         $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0', 'new1'], 'files' => [$this->photo(), $this->photo()]]));
@@ -254,6 +362,7 @@ final class ProductTest extends TestCase
             'svg' => UploadedFile::fake()->createWithContent('a.png', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
             'gif' => UploadedFile::fake()->createWithContent('a.gif', base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')),
             'giant' => UploadedFile::fake()->createWithContent('a.png', $this->giantHeader()),
+            'half sent' => UploadedFile::fake()->createWithContent('a.jpg', substr($this->jpeg(600, 400), 0, (int) (strlen($this->jpeg(600, 400)) * 0.6))),
             'cut' => UploadedFile::fake()->createWithContent('a.jpg', substr($this->jpeg(60, 40), 0, 200)),
         ];
 
@@ -348,7 +457,11 @@ final class ProductTest extends TestCase
         $this->post("/s/rongdhonu/stock/$old/count", ['found' => '22', 'seen' => 23])->assertSessionHasErrors('why');
         $this->post("/s/rongdhonu/stock/$old/count", ['found' => '22', 'seen' => 20, 'why' => 'lost'])->assertSessionHasErrors('found');
         $this->post("/s/rongdhonu/stock/$old/count", ['found' => '22', 'seen' => 23, 'why' => 'damaged'])->assertRedirect("/s/rongdhonu/stock/count?after=$old");
-        $this->get("/s/rongdhonu/stock/count?after=$old")->assertRedirect('/s/rongdhonu/stock');
+        $this->get("/s/rongdhonu/stock/count?after=$old")->assertRedirect('/s/rongdhonu/stock')->assertSessionHas('note', __('products.count_done'));
+
+        $this->post('/s/rongdhonu/products', $this->form(['name' => 'Third', 'variants' => [['price' => '10']]]));
+        $last = $this->product()->variants->sole()->id;
+        $this->get("/s/rongdhonu/stock/count?after=$last")->assertSessionHas('note', __('products.count_left', ['count' => 1]));
 
         $this->get("/s/rongdhonu/stock/$new")->assertInertia(fn (Page $page) => $page->where('moves.0.kind', 'opening')->where('moves.0.left', 6)->where('variant.on_hand', 6));
         $this->get("/s/rongdhonu/stock/$old")->assertInertia(fn (Page $page) => $page->where('moves.0.kind', 'damaged')->where('moves.0.change', -1)->where('moves.0.by', 'Sabrina'));

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $status
  * @property string|null $option1_name
  * @property string|null $option2_name
+ * @property int $version
  * @property-read Collection<int, Variant> $variants
  * @property-read Collection<int, Photo> $photos
  * @property-read Category|null $category
@@ -25,6 +26,8 @@ class Product extends Model
     use BelongsToShop;
 
     protected $fillable = ['category_id', 'name', 'description', 'status', 'option1_name', 'option2_name'];
+
+    protected $casts = ['version' => 'integer'];
 
     /** @return HasMany<Variant, $this> the ones in use */
     public function variants(): HasMany

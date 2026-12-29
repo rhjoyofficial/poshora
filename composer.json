@@ -12,6 +12,8 @@
     "license": "proprietary",
     "require": {
         "php": "^8.5",
+        "ext-exif": "*",
+        "ext-gd": "*",
         "ext-intl": "*",
         "ext-pdo_pgsql": "*",
         "ext-redis": "*",

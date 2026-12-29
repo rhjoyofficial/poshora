@@ -13,6 +13,7 @@ use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Move;
 use App\Modules\Stock\StockBook;
 use App\Modules\Stock\StockRefused;
+use App\Support\Audit\AuditLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,7 +78,10 @@ final class StockController extends Controller
             : $this->variants()->where('id', '>', $after)->orderBy('id')->first();
 
         if ($next === null) {
-            return redirect()->route('stock', $shop)->with('note', __('products.count_done'));
+            $left = $this->variants()->whereHas('level', fn (Builder $q) => $q->where('counted', false))->count();
+
+            return redirect()->route('stock', $shop)
+                ->with('note', $left === 0 ? __('products.count_done') : __('products.count_left', ['count' => $left]));
         }
 
         return Inertia::render('stock/count', [
@@ -114,7 +118,7 @@ final class StockController extends Controller
             : redirect()->route('stock.count', ['shop' => $shop, 'after' => $row->id]);
     }
 
-    public function warnAt(Request $request, Shop $shop, int $variant): RedirectResponse
+    public function warnAt(Request $request, Shop $shop, int $variant, AuditLog $audit): RedirectResponse
     {
         $data = $request->validate(['low_at' => ['nullable', 'string', 'max:12']]);
         $typed = $data['low_at'] ?? null;
@@ -124,7 +128,13 @@ final class StockController extends Controller
             throw ValidationException::withMessages(['low_at' => __('products.pieces_wrong')]);
         }
 
-        $this->variants()->findOrFail($variant)->update(['low_at' => $level === 0 ? null : $level]);
+        $row = $this->variants()->findOrFail($variant);
+        $before = $row->low_at;
+        $row->update(['low_at' => $level === 0 ? null : $level]);
+
+        if ($before !== $row->low_at) {
+            $audit->write('stock.low_changed', $row, ['low_at' => $before], ['low_at' => $row->low_at, 'name' => trim("{$row->product->name} {$row->label()}")]);
+        }
 
         return back();
     }

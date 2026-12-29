@@ -18,7 +18,7 @@ function pieces(typed: string): number | null {
 
 /** One question on the screen: how many do you see? A new variant starts the page afresh. */
 export default function Count(props: Props) {
-    return <CountOne key={`${props.variant.id}-${props.variant.on_hand}`} {...props} />;
+    return <CountOne key={props.variant.id} {...props} />;
 }
 
 function CountOne({ variant, place, total }: Props) {
@@ -27,17 +27,23 @@ function CountOne({ variant, place, total }: Props) {
     const id = useId();
     const base = `/s/${shop?.slug}/stock`;
     const one = place === null;
-    const form = useForm<{ found: string; seen: number; why: string | null; one: boolean }>({ found: variant.counted ? String(Math.max(0, variant.on_hand)) : '', seen: variant.on_hand, why: null, one });
+    const form = useForm<{ found: string; why: string | null; one: boolean }>({ found: variant.counted ? String(Math.max(0, variant.on_hand)) : '', why: null, one });
 
     const found = pieces(form.data.found);
     const gap = found === null || !variant.counted ? 0 : found - variant.on_hand;
     // From the newest number, not the one on the screen: thumbs are faster than a slow phone.
     const step = (by: number) => form.setData((now) => ({ ...now, found: String(Math.max(0, (pieces(now.found) ?? 0) + by)) }));
+    // "seen" is the number that stands on the screen now. If somebody else counted
+    // meanwhile, the page shows the new one and keeps what was typed.
+    const send = (address: string) => {
+        form.transform((data) => ({ ...data, seen: variant.on_hand }));
+        form.post(address);
+    };
     const round = 'grid size-14 shrink-0 place-items-center rounded-box border border-line bg-surface hover:bg-sunken active:translate-y-px disabled:opacity-50';
     const problem = form.errors.found ?? form.errors.why;
 
     return (
-        <form noValidate onSubmit={(event) => { event.preventDefault(); form.post(`${base}/${variant.id}/count`); }} className="mx-auto flex min-h-dvh max-w-xl flex-col">
+        <form noValidate onSubmit={(event) => { event.preventDefault(); send(`${base}/${variant.id}/count`); }} className="mx-auto flex min-h-dvh max-w-xl flex-col">
             <Head title={t('stock_counting')} />
             <header className="flex min-h-16 items-center gap-1 bg-bar px-2 text-on-bar lg:mt-6 lg:rounded-t-box">
                 <Link href={one ? `${base}/${variant.id}` : base} aria-label={t('back')} className="grid size-12 place-items-center rounded-box hover:bg-white/8"><ArrowLeftIcon size={24} aria-hidden /></Link>
@@ -47,8 +53,9 @@ function CountOne({ variant, place, total }: Props) {
             <Thumb src={variant.photo} className="aspect-[6/5] max-h-[38dvh] w-full rounded-none!" />
 
             <main className="flex-1 px-4 pt-4 pb-6">
-                <h2 className="text-h3 font-semibold">{[variant.name, variant.label].filter(Boolean).join(', ')}</h2>
+                <h2 className="text-h3 font-semibold wrap-anywhere">{[variant.name, variant.label].filter(Boolean).join(', ')}</h2>
                 <p className="text-muted">{variant.counted ? t('book_says', { count: count(variant.on_hand) }) : t('book_empty')}</p>
+                {variant.held > 0 && <p className="text-muted">{t('book_held', { count: count(variant.held) })}</p>}
 
                 <div className="mt-4 flex items-center gap-3">
                     <button type="button" aria-label={t('one_less')} disabled={found === 0} onClick={() => step(-1)} className={round}><MinusIcon size={24} aria-hidden /></button>

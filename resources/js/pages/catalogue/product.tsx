@@ -7,7 +7,7 @@ import { count, poisha, shrink, taka } from '@/kit/shop';
 
 type Variant = { id: number; option1: string; option2: string; sku: string | null; price: number; offer_price: number | null; cost?: number | null; on_hand: number; counted: boolean };
 type Product = {
-    id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'live'; option1_name: string | null; option2_name: string | null;
+    id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'live'; version: number; option1_name: string | null; option2_name: string | null;
     sell_without_stock: boolean; photos: { id: number; url: string }[]; variants: Variant[];
 };
 type Row = { key: number; id: number | null; option1: string; option2: string; sku: string; price: string; offer_price: string; cost: string; cost_was: number | null; stock: string; on_hand: number | null };
@@ -29,8 +29,11 @@ export default function ProductPage({ product, categories, isOwner }: { product:
     const textId = useId();
     const pick = useRef<HTMLInputElement>(null);
     const [reading, setReading] = useState(false);
+    const [heavy, setHeavy] = useState(false);
     const [shots, setShots] = useState<Shot[]>(() => (product?.photos ?? []).map((photo) => ({ key: ++lastKey, id: photo.id, url: photo.url, file: null })));
     const form = useForm({
+        // As it was when this page was opened, also after a failed save.
+        version: product?.version ?? null,
         name: product?.name ?? '', description: product?.description ?? '', category: product?.category ?? '',
         option1_name: product?.option1_name ?? '', option2_name: product?.option2_name ?? '', sell_without_stock: product?.sell_without_stock ?? false,
         rows: product
@@ -41,23 +44,26 @@ export default function ProductPage({ product, categories, isOwner }: { product:
     const errors = form.errors as Record<string, string | undefined>;
     const many = data.option1_name !== '';
     const failed = Object.keys(errors).length > 0;
+    const photoError = heavy ? t('photo_heavy') : Object.entries(errors).find(([field]) => /^(files|photos)/.test(field))?.[1];
 
     // The browser keeps a chosen file in memory until its address is given back.
     const made = useRef<string[]>([]);
     useEffect(() => () => made.current.forEach((url) => URL.revokeObjectURL(url)), []);
-    useEffect(() => {
-        if (failed) document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
-    }, [failed]);
 
     const change = (key: number, part: Partial<Row>) => setData('rows', data.rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
     const take = async (files: FileList | null) => {
         const chosen = [...(files ?? [])].slice(0, MOST_PHOTOS - shots.length);
         if (chosen.length === 0) return;
         setReading(true);
+        setHeavy(false);
         const small: Shot[] = [];
         // One after the other: a cheap phone runs out of memory with eight at once.
         for (const file of chosen) {
             const ready = await shrink(file);
+            if (!ready) {
+                setHeavy(true);
+                continue;
+            }
             const url = URL.createObjectURL(ready);
             made.current.push(url);
             small.push({ key: ++lastKey, id: null, url, file: ready });
@@ -73,7 +79,17 @@ export default function ProductPage({ product, categories, isOwner }: { product:
             photos: shots.map((shot) => (shot.id ? String(shot.id) : `new${fresh.indexOf(shot)}`)),
             files: fresh.map((shot) => shot.file),
         }));
-        form.post(product ? `${list}/${product.id}` : list, { forceFormData: true, preserveScroll: true });
+        form.post(product ? `${list}/${product.id}` : list, {
+            forceFormData: true, preserveScroll: true,
+            // After the page has drawn the errors, and again after every failed save.
+            onError: () => requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()),
+        });
+    };
+
+    // The errors are kept by row number, and the numbers have just changed.
+    const drop = (row: Row) => {
+        form.clearErrors();
+        setData('rows', data.rows.filter((one) => one !== row));
     };
 
     const gain = (row: Row) => {
@@ -114,7 +130,7 @@ export default function ProductPage({ product, categories, isOwner }: { product:
     const cover = shots[0];
 
     return (
-        <form noValidate onSubmit={(event) => { event.preventDefault(); save('live'); }} className="mx-auto flex min-h-dvh max-w-5xl flex-col">
+        <form noValidate onSubmit={(event) => event.preventDefault()} className="mx-auto flex min-h-dvh max-w-5xl flex-col">
             <Head title={title} />
             <header className="flex min-h-16 items-center gap-1 px-2 pt-2 lg:px-6">
                 <Link href={list} aria-label={t('back')} className="grid size-12 shrink-0 place-items-center rounded-box hover:bg-sunken"><ArrowLeftIcon size={24} aria-hidden /></Link>
@@ -152,7 +168,7 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                     )}
                     <input ref={pick} type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void take(event.target.files); event.target.value = ''; }} />
                     <p role="status" className="mt-2 text-small text-muted">{reading ? t('photo_reading') : shots.length >= MOST_PHOTOS ? t('photo_full') : t('photo_note')}</p>
-                    {(errors.files ?? errors.photos) && <p role="alert" className="mt-1 text-small text-bad">{errors.files ?? errors.photos}</p>}
+                    {photoError && <p role="alert" className="mt-1 text-small text-bad">{photoError}</p>}
                 </section>
 
                 <div className="grid content-start gap-5">
@@ -183,7 +199,7 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                                             <div className="flex-1"><Field label={data.option1_name.trim()} error={errors[`variants.${i}.option1`]} maxLength={40} value={row.option1} onChange={(event) => change(row.key, { option1: event.target.value })} /></div>
                                             {data.option2_name && <div className="flex-1"><Field label={data.option2_name.trim()} error={errors[`variants.${i}.option2`]} maxLength={40} value={row.option2} onChange={(event) => change(row.key, { option2: event.target.value })} /></div>}
                                             {data.rows.length > 1 && (
-                                                <button type="button" aria-label={t('kind_drop', { name: row.option1 })} onClick={() => setData('rows', data.rows.filter((one) => one !== row))} className="mt-7.5 grid size-12 shrink-0 place-items-center rounded-box text-bad hover:bg-bad-soft"><TrashIcon size={22} aria-hidden /></button>
+                                                <button type="button" aria-label={t('kind_drop', { name: row.option1 })} onClick={() => drop(row)} className="mt-7.5 grid size-12 shrink-0 place-items-center rounded-box text-bad hover:bg-bad-soft"><TrashIcon size={22} aria-hidden /></button>
                                             )}
                                         </div>
                                         <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">{fields(row, i)}</div>
@@ -216,10 +232,13 @@ export default function ProductPage({ product, categories, isOwner }: { product:
             </main>
 
             <footer className="sticky bottom-0 z-10 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-8">
-                {failed && <p role="alert" className="mb-2 text-small text-bad">{t('fix_first')}</p>}
+                {errors.version
+                    ? <p role="alert" className="mb-2 text-small text-bad">{errors.version} <a href={`${list}/${product?.id}`} className="font-semibold underline underline-offset-4">{t('open_new')}</a></p>
+                    : failed && <p role="alert" className="mb-2 text-small text-bad">{t('fix_first')}</p>}
                 <div className="flex gap-3 lg:justify-end">
                     <Button type="button" look="plain" className="flex-1 lg:flex-none" busy={processing || reading} onClick={() => save('draft')}>{live ? t('to_draft') : t('keep_draft')}</Button>
-                    <Button className="flex-[2] lg:flex-none" busy={processing || reading}>{live ? t('save') : t('to_shop')}</Button>
+                    {/* Not a submit button: Enter in a field must not put a draft in the shop. */}
+                    <Button type="button" className="flex-[2] lg:flex-none" busy={processing || reading} onClick={() => save('live')}>{live ? t('save') : t('to_shop')}</Button>
                 </div>
             </footer>
         </form>
