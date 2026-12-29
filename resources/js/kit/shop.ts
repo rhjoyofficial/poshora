@@ -15,12 +15,16 @@ export function poisha(typed: string): number | null {
 export const latin = (text: string) => text.replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
 
 const LONGEST = 1600;
+/** Eight of these still fit into what the server takes at once. */
+const HEAVIEST = 4 * 1024 * 1024;
 
 /**
  * Makes a photo small on the phone, before it is sent. A 5 MB photo becomes
  * about 300 KB, which matters on a slow line. Also turns it the right way up.
+ * If this phone cannot open it, the server may try, unless it is too heavy: then null.
  */
-export async function shrink(file: File): Promise<File> {
+export async function shrink(file: File): Promise<File | null> {
+    const untouched = file.size <= HEAVIEST ? file : null;
     try {
         const picture = await createImageBitmap(file);
         const scale = Math.min(1, LONGEST / Math.max(picture.width, picture.height));
@@ -28,16 +32,15 @@ export async function shrink(file: File): Promise<File> {
         canvas.width = Math.max(1, Math.round(picture.width * scale));
         canvas.height = Math.max(1, Math.round(picture.height * scale));
         const pen = canvas.getContext('2d');
-        if (!pen) return file;
+        if (!pen) return untouched;
         pen.fillStyle = '#fff';
         pen.fillRect(0, 0, canvas.width, canvas.height);
         pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
         picture.close();
         const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
 
-        return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+        return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : untouched;
     } catch {
-        // The server looks at it again and says what is wrong.
-        return file;
+        return untouched;
     }
 }

@@ -32,6 +32,8 @@ return new class extends Migration
             $table->string('status', 8)->default('draft');
             $table->string('option1_name', 30)->nullable();
             $table->string('option2_name', 30)->nullable();
+            // Goes up with every save, so a page opened before it can be told.
+            $table->integer('version')->default(1);
             $table->timestampsTz();
             $table->unique(['shop_id', 'id']);
             $table->index(['shop_id', 'status', 'id']);
@@ -197,6 +199,12 @@ return new class extends Migration
                        AND NOT (SELECT v.sell_without_stock FROM public.variants v WHERE v.id = NEW.variant_id) THEN
                         RAISE EXCEPTION 'Not enough stock' USING ERRCODE = 'PS001';
                     END IF;
+                    -- Pieces kept for an order are not sold to somebody else. Broken or
+                    -- lost ones are gone all the same, so those may be written down.
+                    IF NEW.kind = 'sold' AND level.on_hand - level.held + NEW.change < 0
+                       AND NOT (SELECT v.sell_without_stock FROM public.variants v WHERE v.id = NEW.variant_id) THEN
+                        RAISE EXCEPTION 'Not enough free stock' USING ERRCODE = 'PS001';
+                    END IF;
 
                     cost := CASE
                         WHEN NEW.unit_cost IS NULL THEN level.unit_cost
@@ -208,6 +216,9 @@ return new class extends Migration
                            counted = l.counted OR NEW.kind = 'opening' OR NEW.seen IS NOT NULL
                      WHERE l.variant_id = NEW.variant_id;
 
+                    -- A new number, taken under the lock. The first one was given before
+                    -- it, so two moves at once could stand in the wrong order.
+                    NEW.id := nextval('public.stock_moves_id_seq');
                     NEW.left_after := level.on_hand + NEW.change;
                     NEW.user_id := public.current_person();
                     -- The real moment, not the start of the transaction, so the

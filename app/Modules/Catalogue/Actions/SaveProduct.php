@@ -14,6 +14,7 @@ use App\Modules\Shops\Models\Member;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
 use App\Support\Audit\AuditLog;
+use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +67,13 @@ final class SaveProduct
         $product = $id === null ? new Product : Product::query()->lockForUpdate()->findOrFail($id);
         $before = $product->exists ? $product->status : null;
 
+        // The form holds the whole product. From an older page it would take away
+        // what somebody else has added since.
+        if ($product->exists && $form->integer('version') !== $product->version) {
+            throw ValidationException::withMessages(['version' => __('products.changed_by_other')]);
+        }
+        $product->version = $product->exists ? $product->version + 1 : 1;
+
         $product->fill([
             'name' => $about['name'], 'description' => $about['description'], 'status' => $about['status'],
             'option1_name' => $about['option1_name'], 'option2_name' => $about['option2_name'],
@@ -104,10 +112,17 @@ final class SaveProduct
     {
         $old = Variant::query()->with('level')->where('product_id', $product->id)->where('active', true)->get()->keyBy('id');
         $rows = $form->variants();
-        $kept = array_filter(array_column($rows, 'id'));
+        $first = $old->isEmpty();
+        $free = $old->contains('sell_without_stock', true);
+        $freeNow = $by->role === Role::Owner ? $form->boolean('sell_without_stock') : $free;
+        /** @var array<int, Closure(): void> $stock what touches the stock, by variant */
+        $stock = [];
 
-        foreach ($old->except($kept) as $variant) {
-            $this->retire($variant);
+        foreach ($old->except(array_filter(array_column($rows, 'id'))) as $variant) {
+            $stock[$variant->id] = function () use ($product, $variant): void {
+                $this->retire($variant);
+                $this->audit->write('product.kind_removed', $variant, ['name' => $this->named($product, $variant)]);
+            };
         }
 
         foreach ($rows as $i => $row) {
@@ -118,24 +133,39 @@ final class SaveProduct
             }
 
             $before = $variant->exists ? $variant->only('price', 'offer_price') : null;
+            $variant->sell_without_stock = $freeNow;
             $variant->fill([
                 'option1' => $row['option1'], 'option2' => $row['option2'], 'sku' => $row['sku'],
                 'price' => $row['price'], 'offer_price' => $row['offer_price'], 'position' => $i,
             ]);
 
-            if ($by->role === Role::Owner) {
-                $variant->sell_without_stock = $form->boolean('sell_without_stock');
-            }
-
             $variant->save();
             $after = $variant->only('price', 'offer_price');
 
             if ($before !== null && $before !== $after) {
-                $this->audit->write('product.price_changed', $variant, $before, [...$after, 'name' => trim("$product->name {$variant->label()}")]);
+                $this->audit->write('product.price_changed', $variant, $before, [...$after, 'name' => $this->named($product, $variant)]);
+            }
+            if ($before === null && ! $first) {
+                $this->audit->write('product.kind_added', $variant, null, [...$after, 'name' => $this->named($product, $variant)]);
             }
 
-            $this->stock($variant, $row, $before === null, $by->may(Permission::Costs));
+            $stock[$variant->id] = fn () => $this->stock($variant, $row, $before === null, $by->may(Permission::Costs));
         }
+
+        // In the same order as an order takes them, so the two never wait for each other.
+        ksort($stock);
+        foreach ($stock as $step) {
+            $step();
+        }
+
+        if ($free !== $freeNow) {
+            $this->audit->write('product.free_sell_changed', $product, ['on' => $free], ['on' => $freeNow, 'name' => $product->name]);
+        }
+    }
+
+    private function named(Product $product, Variant $variant): string
+    {
+        return trim("$product->name {$variant->label()}");
     }
 
     /** @param array{cost: int|null, cost_was: int|null, stock: int|null} $row */

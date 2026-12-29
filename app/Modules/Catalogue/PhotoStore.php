@@ -24,6 +24,7 @@ final class PhotoStore
     public function put(UploadedFile $file): ?array
     {
         $picture = $this->read($file);
+        $turn = $this->turned($file);
 
         if ($picture === null) {
             return null;
@@ -33,7 +34,7 @@ final class PhotoStore
         $size = [];
 
         foreach (self::SIZES as $side) {
-            $small = $this->fit($picture, $side);
+            $small = $this->upright($this->fit($picture, $side), $turn);
             $size[] = [imagesx($small), imagesy($small)];
             ob_start();
             imagewebp($small, null, 80);
@@ -65,7 +66,51 @@ final class PhotoStore
             return null;
         }
 
-        return @imagecreatefromstring((string) file_get_contents((string) $name)) ?: null;
+        $bytes = (string) file_get_contents((string) $name);
+
+        if ($about[2] === IMAGETYPE_JPEG && ! self::isWhole($bytes)) {
+            return null;
+        }
+
+        return @imagecreatefromstring($bytes) ?: null;
+    }
+
+    /**
+     * A JPEG that broke off on the way still opens, with a grey lower part and no
+     * warning. A whole one has an end mark after the picture. Small pictures in
+     * the head of the file have such a mark too, so the head is skipped first.
+     */
+    private static function isWhole(string $jpeg): bool
+    {
+        for ($at = 2; $at + 4 <= strlen($jpeg) && $jpeg[$at] === "\xFF"; $at += $length + 2) {
+            if ($jpeg[$at + 1] === "\xDA") {
+                return strpos($jpeg, "\xFF\xD9", $at) !== false;
+            }
+            $length = $jpeg[$at + 1] === "\xFF" ? -1 : (ord($jpeg[$at + 2]) << 8) + ord($jpeg[$at + 3]);
+        }
+
+        return false;
+    }
+
+    /** Phones store a standing photo lying down, with a mark (1 to 8) that says how to turn it. */
+    private function turned(UploadedFile $file): int
+    {
+        $about = @exif_read_data((string) $file->getRealPath());
+        $mark = is_array($about) ? ($about['Orientation'] ?? 1) : 1;
+
+        return is_int($mark) ? $mark : 1;
+    }
+
+    private function upright(GdImage $picture, int $mark): GdImage
+    {
+        $angle = [3 => 180, 4 => 180, 5 => -90, 6 => -90, 7 => 90, 8 => 90][$mark] ?? 0;
+        $turned = $angle === 0 ? $picture : (imagerotate($picture, $angle, 0) ?: $picture);
+
+        if (in_array($mark, [2, 4, 5, 7], true)) {
+            imageflip($turned, IMG_FLIP_HORIZONTAL);
+        }
+
+        return $turned;
     }
 
     private function fit(GdImage $picture, int $side): GdImage

@@ -82,7 +82,7 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
 
             <div className="min-w-0 pb-24 lg:pb-8">
                 <header className="flex min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8">
-                    <h1 className="text-h2 font-semibold">{title}</h1>
+                    <h1 className="min-w-0 text-h2 font-semibold wrap-anywhere">{title}</h1>
                     {action}
                 </header>
                 <main className="px-4 lg:px-8">{children}</main>

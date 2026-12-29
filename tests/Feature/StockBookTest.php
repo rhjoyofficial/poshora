@@ -177,6 +177,27 @@ final class StockBookTest extends TestCase
         $this->assertSame(1, DB::table('stock_moves')->where(['kind' => 'sold', 'ref_type' => 'order', 'ref_id' => 1])->count());
     }
 
+    public function test_a_direct_sale_cannot_take_what_is_kept_for_an_order(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 4);
+        $this->book->hold(['order', 1], [$id => 2]);
+        $this->book->move($id, Kind::Sold, -2);
+
+        try {
+            $this->book->move($id, Kind::Sold, -1);
+            $this->fail('It was kept for the order.');
+        } catch (StockRefused $e) {
+            $this->assertSame('short', $e->reason);
+        }
+        // The order itself can still leave, and a broken piece can still be written down.
+        $this->book->sell(['order', 1]);
+        $this->assertSame([0, 0], [$this->level($id)->on_hand, $this->level($id)->held]);
+        $this->book->move($id, Kind::Returned, 1);
+        $this->book->hold(['order', 2], [$id => 1]);
+        $this->assertSame(0, $this->book->move($id, Kind::Damaged, -1)->left_after);
+    }
+
     public function test_the_same_order_cannot_hold_twice(): void
     {
         $id = $this->variant();

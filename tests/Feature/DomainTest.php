@@ -369,10 +369,60 @@ final class DomainTest extends TestCase
 
     public function test_a_name_opened_outside_but_never_written_down_is_closed_too(): void
     {
-        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
-        $this->outside->open('www.amardokan.com');
+        $this->diesAfterOpening();
         $this->delete('/s/rongdhonu/address')->assertSessionHasNoErrors();
         $this->assertSame([], $this->outside->open);
+    }
+
+    public function test_a_name_never_written_down_is_also_closed_when_the_wait_ends(): void
+    {
+        $this->diesAfterOpening();
+        unset($this->dns->names['www.amardokan.com']);
+        $this->travel(8)->days();
+        $this->look();
+        $this->assertSame(['failed', 'late'], [$this->row()->state, $this->row()->reason]);
+        $this->assertSame([], $this->outside->open);
+    }
+
+    /** The name is open outside, but the server stopped before the id was saved. */
+    private function diesAfterOpening(): void
+    {
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->outside->down = true;
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
+        $this->outside->down = false;
+        $this->outside->open('www.amardokan.com');
+        $this->assertNull($this->row()->outside_id);
+    }
+
+    public function test_typing_and_removing_a_name_does_not_close_one_that_is_not_ours(): void
+    {
+        $this->outside->open('www.our-other-site.com');
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'our-other-site.com']);
+        $this->delete('/s/rongdhonu/address')->assertSessionHasNoErrors();
+        $this->assertCount(1, $this->outside->open);
+    }
+
+    public function test_a_name_the_outside_service_refuses_ends_the_wait(): void
+    {
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->outside->down = true;
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
+        $this->travel(8)->days();
+        $this->look();
+        $this->assertSame(['failed', 'refused'], [$this->row()->state, $this->row()->reason]);
+        $this->assertNull($this->row()->next_check_at);
+    }
+
+    public function test_servers_that_never_agree_are_not_called_a_certificate_problem(): void
+    {
+        $this->goLive();
+        [$new] = $this->rival();
+        $this->dns->names['www.amardokan.com'] = 'nasrin-shop.go.poshora.test';
+        $this->dns->settled['www.amardokan.com'] = null;
+        $this->travel(8)->days();
+        $this->look($new);
+        $this->assertSame(['failed', 'late'], [$this->row($new)->state, $this->row($new)->reason]);
     }
 
     public function test_removing_a_name_that_was_only_typed_leaves_the_real_owner_alone(): void
