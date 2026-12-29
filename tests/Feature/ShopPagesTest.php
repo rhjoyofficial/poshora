@@ -205,6 +205,26 @@ final class ShopPagesTest extends TestCase
         $this->assertStringNotContainsString('bbb-', Str::before((string) $page->getContent(), 'With photo'));
     }
 
+    public function test_the_list_shows_what_can_be_bought_before_what_is_sold_out(): void
+    {
+        $this->inShop(function (): void {
+            $this->thing('Newest but gone', pieces: 0);
+            $kept = $this->thing('Newer but all kept', pieces: 2);
+            app(StockBook::class)->hold(['order', 71], [$kept->id => 2]);
+            $this->thing('Made to order', pieces: 0)->update(['sell_without_stock' => true]);
+        });
+
+        $this->look('/products')->assertOk()->assertSeeInOrder(['Made to order', 'Blue sari', 'Newer but all kept', 'Newest but gone']);
+    }
+
+    public function test_a_missing_page_leads_back_to_an_open_shop_only(): void
+    {
+        $this->look('/product/999999')->assertNotFound()->assertSee('href="/"', false);
+        $this->inShop(fn () => $this->shop->update(['status' => 'draft']));
+        $this->look('/product/999999')->assertNotFound()->assertDontSee('href="/"', false);
+        $this->get('http://nobody-here.poshora.localhost/x')->assertNotFound()->assertDontSee('href="/"', false);
+    }
+
     public function test_drafts_and_sold_out_things(): void
     {
         $draft = $this->inShop(fn () => $this->thing('Secret plan', status: 'draft'));

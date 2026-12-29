@@ -151,6 +151,16 @@ final class SellerShopTest extends TestCase
         $this->post('/s/rongdhonu/settings')->assertNotFound();
     }
 
+    /** A page that names its own data like something every page gets would hide it: labels vanish, or the menu. */
+    public function test_no_page_hides_what_every_page_needs(): void
+    {
+        $product = $this->product();
+        foreach (['', '/look', '/settings', '/offers', '/offers/coupon/new', '/offers/page/new', '/products', '/products/new', "/products/$product->id", '/stock', '/stock/count', '/staff', '/address'] as $page) {
+            $this->get("/s/rongdhonu$page")->assertOk()->assertInertia(fn (Page $view) => $view
+                ->where('texts.save', __('ui.save'))->where('locale', 'bn')->where('shop.slug', 'rongdhonu')->where('seat.role', 'owner')->where('person.name', 'Sabrina'));
+        }
+    }
+
     // Looks and the first page
 
     public function test_the_look_is_changed_and_written_down_once(): void
@@ -166,7 +176,7 @@ final class SellerShopTest extends TestCase
 
     public function test_the_picture_is_kept_replaced_and_taken_away(): void
     {
-        $send = fn (array $more) => $this->post('/s/rongdhonu/look/texts', ['headline' => 'Woven in Tangail', 'intro' => 'Sent in two days', 'seen' => $this->sign('/s/rongdhonu/look', 'texts.seen'), ...$more]);
+        $send = fn (array $more) => $this->post('/s/rongdhonu/look/texts', ['headline' => 'Woven in Tangail', 'intro' => 'Sent in two days', 'seen' => $this->sign('/s/rongdhonu/look', 'first_page.seen'), ...$more]);
 
         $send(['file' => UploadedFile::fake()->image('a.jpg', 900, 600)])->assertSessionHasNoErrors();
         $first = $this->front();
@@ -189,7 +199,7 @@ final class SellerShopTest extends TestCase
 
     public function test_a_bad_file_or_an_old_page_leaves_nothing_behind(): void
     {
-        $seen = $this->sign('/s/rongdhonu/look', 'texts.seen');
+        $seen = $this->sign('/s/rongdhonu/look', 'first_page.seen');
         $this->post('/s/rongdhonu/look/texts', ['seen' => $seen, 'file' => UploadedFile::fake()->createWithContent('x.jpg', '<?php echo 1;')])->assertSessionHasErrors('file');
         $this->post('/s/rongdhonu/look/texts', ['seen' => $seen, 'headline' => 'First'])->assertSessionHasNoErrors();
 

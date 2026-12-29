@@ -75,16 +75,16 @@
     /* Two uneven pictures, then a wide one. A last one that stands alone gets the whole row. */
     .weave { display: grid; grid-template-columns: 204fr 140fr; gap: 1.5rem 0.875rem; }
     .weave > * { min-width: 0; }
-    .weave img { width: 100%; object-fit: cover; border-radius: var(--radius-box); aspect-ratio: 204 / 260; }
+    .weave :is(img, .blank) { width: 100%; object-fit: cover; border-radius: var(--radius-box); aspect-ratio: 204 / 260; }
     .weave > :nth-child(3n + 2) { padding-top: 2.5rem; }
-    .weave > :nth-child(3n + 2) img { aspect-ratio: 140 / 220; }
+    .weave > :nth-child(3n + 2) :is(img, .blank) { aspect-ratio: 140 / 220; }
     .weave > :nth-child(3n), .weave > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
-    .weave > :nth-child(3n) img, .weave > :last-child:nth-child(3n + 1) img { aspect-ratio: 358 / 250; }
+    .weave > :nth-child(3n) :is(img, .blank), .weave > :last-child:nth-child(3n + 1) :is(img, .blank) { aspect-ratio: 358 / 250; }
     @media (width >= 48rem) {
         .weave { grid-template-columns: 14fr 9fr 9fr; gap: 2.5rem 1.5rem; }
         .weave > :nth-child(n) { grid-column: auto; padding-top: 0; }
-        .weave > :nth-child(n) img { aspect-ratio: 360 / 380; }
-        .weave > :nth-child(3n + 1) img { aspect-ratio: 560 / 520; }
+        .weave > :nth-child(n) :is(img, .blank) { aspect-ratio: 360 / 380; }
+        .weave > :nth-child(3n + 1) :is(img, .blank) { aspect-ratio: 560 / 520; }
         .weave > :nth-child(3n) { padding-top: 6rem; }
     }
 }

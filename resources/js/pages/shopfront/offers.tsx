@@ -18,7 +18,7 @@ export default function Offers({ coupons, pages, more }: { coupons: Coupon[]; pa
     const { shop, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/offers`;
-    const off = (coupon: Coupon) => (coupon.kind === 'percent' ? `${coupon.value}%` : taka(coupon.value));
+    const off = (coupon: Coupon) => (coupon.kind === 'percent' ? `${coupon.value}%` : `${taka(coupon.value)} ${t('taka')}`);
     const used = (coupon: Coupon) => (coupon.use_limit === null ? count(coupon.used) : t('used_of', { used: count(coupon.used), limit: count(coupon.use_limit) }));
 
     return (

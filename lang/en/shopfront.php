@@ -27,6 +27,7 @@ return [
     'free_from' => 'Free delivery from BDT :sum.',
     'nothing_yet' => 'No products here yet.',
     'not_found' => 'Nothing found for ":words". Try another word.',
+    'to_shop' => 'Back to the shop',
     'see_all' => 'See all products',
     'all_products' => 'All products',
     'all' => 'All',

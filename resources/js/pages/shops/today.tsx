@@ -62,7 +62,7 @@ function Task({ Icon, title, hint, href, done = false }: { Icon: Icon; title: st
 
     return (
         <li className="border-b border-line">
-            {href ? <Link href={href} className="flex min-h-19 items-center gap-3.5 hover:bg-sunken">{line}</Link> : <div className="flex min-h-19 items-center gap-3.5">{line}</div>}
+            {href ? <Link href={href} className="flex min-h-19 items-center gap-3.5 py-2.5 hover:bg-sunken">{line}</Link> : <div className="flex min-h-19 items-center gap-3.5 py-2.5">{line}</div>}
         </li>
     );
 }

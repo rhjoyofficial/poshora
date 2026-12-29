@@ -16,7 +16,7 @@ final class Shelf
     /** @return Collection<int, Product> */
     public function newest(int $most): Collection
     {
-        return $this->products()->orderByDesc('id')->limit($most)->get();
+        return $this->inOrder()->limit($most)->get();
     }
 
     public function find(int $id): ?Product
@@ -27,7 +27,7 @@ final class Shelf
     /** @return Paginator<int, Product> */
     public function search(string $words, ?int $category): Paginator
     {
-        $query = $this->products()->orderByDesc('id');
+        $query = $this->inOrder();
 
         if ($words !== '') {
             $query->where('name', 'ilike', '%'.addcslashes($words, '%_\\').'%');
@@ -45,6 +45,16 @@ final class Shelf
         return Category::query()
             ->whereIn('id', Product::query()->select('category_id')->where('status', 'live')->whereHas('variants'))
             ->orderBy('position')->orderBy('id')->limit(30)->get();
+    }
+
+    /** @return Builder<Product> what can be bought first, then the newest; the same rule as Variant::free() */
+    private function inOrder(): Builder
+    {
+        return $this->products()
+            ->withExists(['variants as can_buy' => fn (Builder $sizes) => $sizes->where(fn (Builder $size) => $size
+                ->where('sell_without_stock', true)
+                ->orWhereHas('level', fn (Builder $level) => $level->where('counted', true)->whereColumn('on_hand', '>', 'held')))])
+            ->orderByDesc('can_buy')->orderByDesc('id');
     }
 
     /** @return Builder<Product> */

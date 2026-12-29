@@ -22,7 +22,7 @@
     @if ($cards === [])
         <p class="mt-10 text-h3">{{ $words === '' ? __('shopfront.nothing_yet') : __('shopfront.not_found', ['words' => $words]) }}</p>
     @else
-        <div class="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 lg:grid-cols-4 [&_img]:aspect-[4/5] [&_img]:w-full [&_img]:rounded-box [&_img]:object-cover">
+        <div class="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 lg:grid-cols-4 [&_.blank]:aspect-[4/5] [&_img]:aspect-[4/5] [&_img]:w-full [&_img]:rounded-box [&_img]:object-cover">
             @foreach ($cards as $card)
                 @include('shopfront.parts.card')
             @endforeach

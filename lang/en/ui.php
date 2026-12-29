@@ -279,7 +279,7 @@ return [
     'coupon_new' => 'New coupon',
     'coupons_none' => 'No coupons yet',
     'coupons_none_hint' => 'A buyer types the code at checkout and pays less.',
-    'coupon_over' => 'over :amount taka',
+    'coupon_over' => 'orders from :amount taka',
     'col_off' => 'Discount',
     'col_used' => 'Used',
     'col_ends' => 'Last day',

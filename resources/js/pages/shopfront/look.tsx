@@ -9,12 +9,12 @@ import { shrink } from '@/kit/shop';
 
 type Texts = { headline: string; intro: string; picture: string | null; seen: string };
 type Address = { host: string; url: string; state: 'live' | 'waiting' | 'failed'; own: boolean };
-type Props = { looks: string[]; look: string; texts: Texts; addresses: Address[] };
+type Props = { looks: string[]; look: string; first_page: Texts; addresses: Address[] };
 
 const small = 'inline-flex min-h-11 items-center rounded-box border border-line bg-surface px-3.5 text-small font-semibold hover:bg-sunken';
 const tones = { live: 'good', waiting: 'warn', failed: 'bad' } as const;
 
-export default function Look({ looks, look, texts, addresses }: Props) {
+export default function Look({ looks, look, first_page: texts, addresses }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
@@ -56,7 +56,7 @@ export default function Look({ looks, look, texts, addresses }: Props) {
                 <ul className="mt-2 border-t border-ink">
                     {addresses.map((address) => (
                         <li key={address.host} className="flex min-h-15 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5">
-                            <a href={address.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 font-semibold wrap-anywhere underline-offset-4 hover:underline">{address.host}</a>
+                            <a href={address.url} target="_blank" rel="noreferrer" className="min-w-0 flex-[1_1_15rem] font-semibold wrap-anywhere underline-offset-4 hover:underline">{address.host}</a>
                             <Badge tone={tones[address.state]}>{t(`address_state/${address.state}`)}</Badge>
                             {owner && <Link href={`${base}/address`} aria-label={`${t('address_see')}: ${address.host}`} className={small}>{t('address_see')}</Link>}
                         </li>
@@ -97,7 +97,7 @@ function TextsForm({ texts, base }: { texts: Texts; base: string }) {
             forceFormData: true, preserveScroll: true, onError: toFirstError,
             // From here on this page shows the newest texts, so it gets their sign.
             onSuccess: (page) => {
-                const saved = (page.props as unknown as Props).texts;
+                const saved = (page.props as unknown as Props).first_page;
                 form.setData({ headline: saved.headline, intro: saved.intro, file: null, drop: false, seen: saved.seen });
                 setFresh(null);
             },

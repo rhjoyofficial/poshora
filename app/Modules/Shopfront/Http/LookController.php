@@ -34,7 +34,7 @@ final class LookController extends Controller
         return Inertia::render('shopfront/look', [
             'looks' => ShopFront::LOOKS,
             'look' => $front->look,
-            'texts' => [
+            'first_page' => [
                 'headline' => $front->headline ?? '', 'intro' => $front->intro ?? '',
                 'picture' => $front->picture === null ? null : PhotoStore::url($front->picture, 640),
                 'seen' => Stamp::of($front, self::TEXTS),
