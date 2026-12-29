@@ -6,6 +6,7 @@ use App\Modules\Accounts\Models\SignInCode;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Support\Counter;
 use App\Support\Network;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,6 +36,9 @@ final class SendSignInCode
 
     /** More than a phone can need while messages arrive. Reached only when they do not. */
     private const LONG_AN_HOUR = 8;
+
+    /** After that many, one more each time these minutes pass, so a sender that broke down for a while shuts nobody out for an hour. */
+    private const THEN_EVERY = 5;
 
     public function __construct(private readonly SmsSender $sms) {}
 
@@ -71,8 +75,12 @@ final class SendSignInCode
                 return [$newest, null];
             }
 
-            if (SignInCode::query()->where('phone', $phone)->where('kind', 'long')->count() >= self::LONG_AN_HOUR) {
-                throw ValidationException::withMessages(['phone' => __('auth.sms_failed')]);
+            $long = SignInCode::query()->where('phone', $phone)->where('kind', 'long');
+            $next = $long->max('created_at');
+            $next = is_string($next) ? CarbonImmutable::parse($next)->addMinutes(self::THEN_EVERY) : now();
+
+            if ($next->isFuture() && $long->count() >= self::LONG_AN_HOUR) {
+                throw ValidationException::withMessages(['phone' => __('auth.sms_down', ['minutes' => max(1, (int) ceil(now()->diffInSeconds($next) / 60))])]);
             }
             $this->countSms($ip, $known);
 

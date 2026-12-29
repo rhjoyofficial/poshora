@@ -357,6 +357,21 @@ final class DomainTest extends TestCase
         $this->assertSame([], $this->outside->open);
     }
 
+    public function test_one_bad_look_does_not_end_the_wait_and_the_reason_stays_right(): void
+    {
+        $this->dns->names['www.amardokan.com'] = 'rongdhonu.go.poshora.test';
+        $this->outside->ready = false;
+        $this->actingAs($this->owner)->post('/s/rongdhonu/address', ['domain' => 'amardokan.com']);
+
+        $this->travel(8)->days();
+        $this->dns->silent = true;
+        $this->look();
+        $this->assertSame('waiting', $this->row()->state);
+        $this->assertCount(1, $this->outside->open);
+        $this->look();
+        $this->assertSame(['failed', 'certificate'], [$this->row()->state, $this->row()->reason]);
+    }
+
     public function test_buyers_are_not_sent_to_a_domain_whose_certificate_broke(): void
     {
         $this->goLive();

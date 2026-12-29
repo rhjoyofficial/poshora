@@ -4,6 +4,7 @@ namespace App\Modules\Domains\Outside;
 
 use App\Modules\Domains\Contracts\Dns;
 use App\Modules\Domains\LookupFailed;
+use ValueError;
 
 final class SystemDns implements Dns
 {
@@ -28,10 +29,15 @@ final class SystemDns implements Dns
     private function ask(string $host, int $type, string $field): array
     {
         // The dot at the end stops the system from trying its own search names.
-        $rows = @dns_get_record("$host.", $type);
+        try {
+            $rows = @dns_get_record("$host.", $type);
+        } catch (ValueError) {
+            // A name from outside can hold signs that no name may have.
+            $rows = false;
+        }
 
         if ($rows === false) {
-            throw new LookupFailed("No answer for $host");
+            throw new LookupFailed('No answer for '.addcslashes($host, "\0..\37\177..\377"));
         }
 
         return array_values(array_filter(array_column($rows, $field), is_string(...)));
