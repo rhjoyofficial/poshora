@@ -28,7 +28,7 @@ class Move extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['variant_id', 'kind', 'change', 'unit_cost', 'seen', 'note', 'ref_type', 'ref_id', 'by_name'];
+    protected $fillable = ['variant_id', 'kind', 'change', 'unit_cost', 'seen', 'note', 'ref_type', 'ref_id', 'hold_id', 'by_name'];
 
     protected $casts = ['change' => 'integer', 'left_after' => 'integer', 'unit_cost' => 'integer', 'created_at' => 'datetime'];
 }

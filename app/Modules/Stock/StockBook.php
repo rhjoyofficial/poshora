@@ -28,13 +28,10 @@ final class StockBook
      */
     public function move(int $variantId, Kind $kind, int $change, ?int $unitCost = null, ?string $note = null, ?array $ref = null, ?int $seen = null): Move
     {
-        $seat = request()->attributes->get('member');
-
-        return $this->ask($variantId, fn () => Move::query()->create([
-            'variant_id' => $variantId, 'kind' => $kind->value, 'change' => $change, 'unit_cost' => $unitCost,
+        return $this->write($variantId, [
+            'kind' => $kind->value, 'change' => $change, 'unit_cost' => $unitCost,
             'note' => $note, 'ref_type' => $ref[0] ?? null, 'ref_id' => $ref[1] ?? null, 'seen' => $seen,
-            'by_name' => $seat instanceof Member ? $seat->name : null,
-        ])->refresh());
+        ]);
     }
 
     /** The person counted. Even an equal number is written down, as proof of the look. */
@@ -91,7 +88,10 @@ final class StockBook
     {
         DB::transaction(function () use ($ref): void {
             foreach ($this->end($ref, 'used') as $hold) {
-                $this->move($hold->variant_id, Kind::Sold, -$hold->quantity, ref: $ref);
+                $this->write($hold->variant_id, [
+                    'kind' => Kind::Sold->value, 'change' => -$hold->quantity,
+                    'ref_type' => $ref[0], 'ref_id' => $ref[1], 'hold_id' => $hold->id,
+                ]);
             }
         });
     }
@@ -113,6 +113,16 @@ final class StockBook
         }
 
         return $ended;
+    }
+
+    /** @param array<string, mixed> $line */
+    private function write(int $variantId, array $line): Move
+    {
+        $seat = request()->attributes->get('member');
+
+        return $this->ask($variantId, fn () => Move::query()->create([
+            'variant_id' => $variantId, 'by_name' => $seat instanceof Member ? $seat->name : null, ...$line,
+        ])->refresh());
     }
 
     /**
