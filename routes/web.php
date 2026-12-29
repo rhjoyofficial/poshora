@@ -11,6 +11,8 @@ use App\Modules\Stock\Http\StockController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/shops');
+// Not a file in public/: that would also answer for every shop.
+Route::get('/robots.txt', fn () => response("User-agent: *\nDisallow:\n")->header('Content-Type', 'text/plain; charset=utf-8'));
 Route::post('/language', LanguageController::class)->middleware('throttle:writes')->name('language');
 
 Route::middleware('guest')->group(function () {

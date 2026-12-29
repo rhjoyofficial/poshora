@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string $pay_by
  * @property string $state
  * @property string $source
+ * @property int|null $landing_page_id
  * @property Carbon $created_at
  * @property-read Collection<int, OrderLine> $lines
  * @property-read Collection<int, OrderEvent> $events
@@ -38,7 +39,7 @@ class Order extends Model
 
     protected $fillable = [
         'token', 'once_key', 'customer_id', 'name', 'phone', 'address', 'area', 'note',
-        'subtotal', 'discount', 'delivery', 'total', 'coupon_id', 'coupon_code', 'source',
+        'subtotal', 'discount', 'delivery', 'total', 'coupon_id', 'coupon_code', 'source', 'landing_page_id',
     ];
 
     protected $casts = [

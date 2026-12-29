@@ -106,6 +106,7 @@ return new class extends Migration
             $table->string('pay_by', 10)->default('cod');
             $table->string('state', 12)->default('new');
             $table->string('source', 10)->default('shop');
+            $table->unsignedBigInteger('landing_page_id')->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
             $table->foreign(['shop_id', 'customer_id'])->references(['shop_id', 'id'])->on('customers')->restrictOnDelete();
@@ -176,6 +177,10 @@ return new class extends Migration
             ALTER TABLE coupons ADD CONSTRAINT coupons_days CHECK (starts_at IS NULL OR ends_at IS NULL OR starts_at < ends_at);
             ALTER TABLE landing_pages ADD CONSTRAINT landing_slug CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$');
 
+            -- Only the link is cleared when a landing page goes, never the shop.
+            ALTER TABLE orders ADD CONSTRAINT orders_landing_fk FOREIGN KEY (shop_id, landing_page_id)
+                REFERENCES landing_pages (shop_id, id) ON DELETE SET NULL (landing_page_id);
+            CREATE INDEX orders_landing ON orders (landing_page_id) WHERE landing_page_id IS NOT NULL;
             ALTER TABLE orders ADD CONSTRAINT orders_money CHECK (
                 subtotal >= 0 AND delivery >= 0 AND discount >= 0 AND discount <= subtotal
                 AND total = subtotal - discount + delivery);

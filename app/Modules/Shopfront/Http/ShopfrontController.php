@@ -3,14 +3,118 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Shopfront\Card;
+use App\Modules\Shopfront\Models\LandingPage;
+use App\Modules\Shopfront\Picture;
+use App\Modules\Shopfront\Preview;
+use App\Modules\Shopfront\Samples;
+use App\Modules\Shopfront\ShopPage;
+use App\Support\Hosts;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 
 final class ShopfrontController extends Controller
 {
-    public function home(Request $request): Response
+    private const ON_HOME = 9;
+
+    public function home(ShopPage $page): Response
     {
-        return response()->view('shopfront.soon', ['shop' => $request->attributes->get('shop')])
-            ->header('X-Robots-Tag', 'noindex');
+        $products = $page->shelf->newest(self::ON_HOME + 1);
+        $cards = $products->isEmpty() && $page->preview ? Samples::cards() : $products->map(Card::of(...))->all();
+        $front = $page->front;
+
+        return $page->show('home', [
+            'cards' => array_slice($cards, 0, self::ON_HOME),
+            'more' => count($cards) > self::ON_HOME,
+            // In the orchard look the newest product can be ordered on the first page.
+            'first' => $products->first(),
+            'picture' => $front->picture === null
+                ? (collect($cards)->first(fn (Card $card) => $card->picture !== null)?->picture)
+                : Picture::of($front->picture, (int) $front->picture_width, (int) $front->picture_height),
+        ]);
+    }
+
+    public function products(Request $request, ShopPage $page): Response
+    {
+        $words = Str::limit(trim($request->string('q')->toString()), 60, '');
+        $category = $page->shelf->categories()->firstWhere('id', $request->integer('category'));
+        $found = $page->shelf->search($words, $category?->id);
+
+        return $page->show('products', [
+            'words' => $words, 'category' => $category, 'found' => $found,
+            'cards' => array_map(Card::of(...), $found->items()),
+        ]);
+    }
+
+    public function product(ShopPage $page, string $id): Response
+    {
+        $product = $page->shelf->find((int) $id) ?? abort(404);
+
+        return $page->show('product', ['product' => $product, 'card' => Card::of($product), 'pictures' => $this->pictures($product)]);
+    }
+
+    public function landing(ShopPage $page, string $slug): Response
+    {
+        $landing = LandingPage::query()->where('slug', $slug)->when(! $page->preview, fn ($query) => $query->where('live', true))->first() ?? abort(404);
+        $product = $page->shelf->find($landing->product_id) ?? abort(404);
+
+        return $page->show('landing', ['landing' => $landing, 'product' => $product, 'card' => Card::of($product), 'pictures' => $this->pictures($product)]);
+    }
+
+    public function preview(Request $request): RedirectResponse
+    {
+        $pass = $request->query('pass');
+        abort_if(Preview::read($request->attributes->get('shop'), $pass) === null, 404);
+
+        return redirect('/')->withCookie(ShopPage::cookie(Preview::COOKIE, (string) $pass, 60));
+    }
+
+    public function endPreview(): RedirectResponse
+    {
+        return redirect('/', 303)->withCookie(ShopPage::cookie(Preview::COOKIE, '', -1));
+    }
+
+    public function language(Request $request): RedirectResponse
+    {
+        $language = $request->input('language');
+        // Only a path on this shop, never an address that somebody else has typed.
+        $back = $request->string('back')->toString();
+        $back = preg_match('#^/(?![/\\\\])[^\s]*$#D', $back) === 1 ? $back : '/';
+
+        return redirect($back, 303)->withCookie(ShopPage::cookie('lang', $language === 'en' ? 'en' : 'bn', 60 * 24 * 365));
+    }
+
+    public function sitemap(Request $request): Response
+    {
+        $host = $request->getHost();
+        $paths = ['/' => null, '/products' => null];
+
+        foreach (Product::query()->where('status', 'live')->whereHas('variants')->orderBy('id')->limit(5000)->get(['id', 'updated_at']) as $product) {
+            $paths["/product/$product->id"] = $product->updated_at;
+        }
+        foreach (LandingPage::query()->where('live', true)->orderBy('id')->limit(500)->get() as $landing) {
+            $paths["/offer/$landing->slug"] = $landing->updated_at;
+        }
+
+        return response()->view('shopfront.sitemap', ['paths' => $paths, 'host' => $host])->header('Content-Type', 'application/xml; charset=utf-8');
+    }
+
+    public function robots(Request $request): Response
+    {
+        $open = $request->attributes->get('shop')->status === 'live';
+        $lines = $open
+            ? ['User-agent: *', 'Disallow: /basket', 'Disallow: /checkout', 'Disallow: /o/', 'Sitemap: '.Hosts::url($request->getHost(), '/sitemap.xml')]
+            : ['User-agent: *', 'Disallow: /'];
+
+        return response(implode("\n", $lines)."\n")->header('Content-Type', 'text/plain; charset=utf-8');
+    }
+
+    /** @return list<Picture> */
+    private function pictures(Product $product): array
+    {
+        return array_values($product->photos->map(fn ($photo) => Picture::of($photo->path, $photo->width, $photo->height))->all());
     }
 }

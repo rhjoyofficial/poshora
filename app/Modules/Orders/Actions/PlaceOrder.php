@@ -12,6 +12,7 @@ use App\Modules\Orders\Models\OrderLine;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
+use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Counter;
@@ -36,18 +37,18 @@ final class PlaceOrder
      *
      * @throws OrderRefused
      */
-    public function __invoke(Basket $basket, Buyer $buyer, string $onceKey, int $seenTotal, ?string $code = null, string $source = 'shop'): Order
+    public function __invoke(Basket $basket, Buyer $buyer, string $onceKey, int $seenTotal, ?string $code = null, ?int $landingId = null): Order
     {
-        return DB::transaction(function () use ($basket, $buyer, $onceKey, $seenTotal, $code, $source): Order {
+        return DB::transaction(function () use ($basket, $buyer, $onceKey, $seenTotal, $code, $landingId): Order {
             // The same page sent twice at the same moment: the second one waits
             // here, and then finds the order that the first one made.
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$onceKey]);
 
-            return $this->madeBefore($onceKey) ?? $this->save($basket, $buyer, $onceKey, $seenTotal, $code, $source);
+            return $this->madeBefore($onceKey) ?? $this->save($basket, $buyer, $onceKey, $seenTotal, $code, $landingId);
         });
     }
 
-    private function save(Basket $basket, Buyer $buyer, string $onceKey, int $seenTotal, ?string $code, string $source): Order
+    private function save(Basket $basket, Buyer $buyer, string $onceKey, int $seenTotal, ?string $code, ?int $landingId): Order
     {
         $shop = Shop::query()->whereKey($this->tenant->requireShopId())->firstOrFail();
         $front = ShopFront::mine();
@@ -76,6 +77,8 @@ final class PlaceOrder
             throw new OrderRefused('coupon');
         }
 
+        $landing = $landingId === null ? null : LandingPage::query()->whereKey($landingId)->value('id');
+
         $order = Order::query()->create([
             'token' => bin2hex(random_bytes(16)),
             'once_key' => $onceKey,
@@ -85,7 +88,7 @@ final class PlaceOrder
             'subtotal' => $quote->subtotal, 'discount' => $quote->discount,
             'delivery' => (int) $quote->delivery, 'total' => $quote->total(),
             'coupon_id' => $quote->coupon?->id, 'coupon_code' => $quote->coupon?->code,
-            'source' => $source,
+            'source' => $landing === null ? 'shop' : 'landing', 'landing_page_id' => $landing,
         ])->refresh();
 
         foreach ($quote->lines as $line) {

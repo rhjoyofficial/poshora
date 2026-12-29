@@ -29,6 +29,12 @@ final class Counter
         return $count;
     }
 
+    /** How many so far, without adding one. */
+    public static function now(string $key): int
+    {
+        return (int) Cache::get($key);
+    }
+
     public static function secondsLeft(string $key, int $seconds): int
     {
         $ends = Cache::get("$key:ends");

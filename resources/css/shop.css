@@ -1,0 +1,94 @@
+@import 'tailwindcss' source(none);
+@import '@fontsource-variable/anek-bangla';
+@import './type.css';
+@source '../views/shopfront';
+@source '../views/icons';
+
+/* One look is one set of colours and a few layout rules. The pages are the same. */
+@theme {
+    --color-page: #fdfefd;
+    --color-ink: #19203f;
+    --color-muted: #555b75;
+    --color-brand: #25357f;
+    --color-on-brand: #fdfefd;
+    --color-tint: #e6e9f4;
+    --color-line: #d3d8e2;
+    --color-field: #7c8496;
+    --color-bad: #b02d26;
+    --color-bad-soft: #fae2df;
+}
+
+[data-look='orchard'] {
+    --color-page: #f5faeb;
+    --color-ink: #17301f;
+    --color-muted: #4c6152;
+    --color-brand: #1f6b3a;
+    --color-tint: #dcebc6;
+    --color-line: #c9d8b8;
+    --color-field: #6f8272;
+}
+
+[data-look='reading'] {
+    --color-page: #eef1f2;
+    --color-ink: #1c2226;
+    --color-muted: #566068;
+    --color-brand: #1c2226;
+    --color-on-brand: #f2f4f5;
+    --color-tint: #dde3e6;
+    --color-line: #c6ced2;
+    --color-field: #747e85;
+}
+
+@layer base {
+    html { background: var(--color-page); color: var(--color-ink); color-scheme: light; }
+    body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.625rem; }
+    h1, h2 { text-wrap: balance; overflow-wrap: anywhere; }
+    p, a, dd { overflow-wrap: anywhere; }
+    button, summary { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+}
+
+@layer components {
+    .wide { width: 100%; max-width: 1440px; margin-inline: auto; padding-inline: 1rem; }
+    .button { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: 0.5rem; border-radius: var(--radius-box); padding-inline: 1.5rem; background: var(--color-brand); color: var(--color-on-brand); font-weight: 600; }
+    .button:active { transform: translateY(1px); }
+    .button-plain { background: transparent; color: var(--color-ink); border: 1px solid var(--color-field); }
+    .field { display: block; width: 100%; min-height: 48px; border: 1px solid var(--color-field); border-radius: var(--radius-box); padding: 0.625rem 0.875rem; background: transparent; color: var(--color-ink); }
+    .field[aria-invalid] { border: 2px solid var(--color-bad); }
+    .choice { display: flex; min-height: 52px; align-items: center; gap: 0.75rem; border: 1px solid var(--color-field); border-radius: var(--radius-box); padding: 0.625rem 1rem; cursor: pointer; }
+    .choice:has(:checked) { box-shadow: inset 0 0 0 2px var(--color-ink); border-color: var(--color-ink); font-weight: 600; }
+    .choice:has(:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+    .choice:has(:disabled) { cursor: not-allowed; border-color: var(--color-line); color: var(--color-muted); }
+    .choice input { accent-color: var(--color-ink); width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
+
+    [data-look='orchard'] .top { background: var(--color-brand); color: var(--color-on-brand); }
+    [data-look='orchard'] .top :focus-visible { outline-color: var(--color-on-brand); }
+    [data-look='orchard'] .choice { background: var(--color-tint); border-color: var(--color-tint); }
+    [data-look='orchard'] .choice:has(:disabled) { background: transparent; border-color: var(--color-line); }
+
+    .foot { background: var(--color-tint); }
+    @media (width < 48rem) {
+        [data-look='loom'] .foot { background: var(--color-brand); color: var(--color-on-brand); }
+        [data-look='loom'] .foot :focus-visible { outline-color: var(--color-on-brand); }
+    }
+
+    /* Two uneven pictures, then a wide one. A last one that stands alone gets the whole row. */
+    .weave { display: grid; grid-template-columns: 204fr 140fr; gap: 1.5rem 0.875rem; }
+    .weave > * { min-width: 0; }
+    .weave img { width: 100%; object-fit: cover; border-radius: var(--radius-box); aspect-ratio: 204 / 260; }
+    .weave > :nth-child(3n + 2) { padding-top: 2.5rem; }
+    .weave > :nth-child(3n + 2) img { aspect-ratio: 140 / 220; }
+    .weave > :nth-child(3n), .weave > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+    .weave > :nth-child(3n) img, .weave > :last-child:nth-child(3n + 1) img { aspect-ratio: 358 / 250; }
+    @media (width >= 48rem) {
+        .weave { grid-template-columns: 14fr 9fr 9fr; gap: 2.5rem 1.5rem; }
+        .weave > :nth-child(n) { grid-column: auto; padding-top: 0; }
+        .weave > :nth-child(n) img { aspect-ratio: 360 / 380; }
+        .weave > :nth-child(3n + 1) img { aspect-ratio: 560 / 520; }
+        .weave > :nth-child(3n) { padding-top: 6rem; }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

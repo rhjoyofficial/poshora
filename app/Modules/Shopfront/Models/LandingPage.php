@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One product, one message and the order form on the same page.
+ * One product and one message, for an advert. The order starts right there.
  *
  * @property int $id
  * @property int $product_id

@@ -5,6 +5,9 @@ namespace App\Modules\Orders;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Support\Counter;
+use App\Support\Network;
+use App\Support\Tenancy\Tenant;
 
 /**
  * The price of a basket, worked out here from the saved records. The page and
@@ -12,6 +15,8 @@ use App\Modules\Shopfront\Models\ShopFront;
  */
 final class Quote
 {
+    private const WRONG_CODES_AN_HOUR = 30;
+
     /**
      * @param  list<QuoteLine>  $lines
      * @param  bool  $gone  something in the basket is no longer sold
@@ -47,16 +52,27 @@ final class Quote
         [$coupon, $problem] = self::coupon($code, $subtotal);
         $discount = $coupon?->takesOff($subtotal) ?? 0;
 
+        return new self($lines, count($lines) < count($basket->lines), $subtotal, $discount,
+            self::charge($front, $area, $subtotal - $discount), $coupon, $problem);
+    }
+
+    /** @param int $goods what the buyer really pays for the goods; the free limit looks at that */
+    private static function charge(ShopFront $front, ?string $area, int $goods): ?int
+    {
         $charge = match ($area) {
             'dhaka' => $front->delivery_dhaka,
             'outside' => $front->delivery_outside,
             default => null,
         };
-        // The free limit looks at what the buyer really pays for the goods.
-        $free = $front->free_from !== null && $subtotal - $discount >= $front->free_from;
 
-        return new self($lines, count($lines) < count($basket->lines), $subtotal, $discount,
-            $charge !== null && $free ? 0 : $charge, $coupon, $problem);
+        return $charge !== null && $front->free_from !== null && $goods >= $front->free_from ? 0 : $charge;
+    }
+
+    /** The same basket and the same code, sent to another area. */
+    public function to(ShopFront $front, string $area): self
+    {
+        return new self($this->lines, $this->gone, $this->subtotal, $this->discount,
+            self::charge($front, $area, $this->subtotal - $this->discount), $this->coupon, $this->couponProblem);
     }
 
     public function total(): int
@@ -82,7 +98,19 @@ final class Quote
             return [null, null];
         }
 
+        // Every page that takes a code comes through here, so nobody can try
+        // thousands of them until one works.
+        $key = 'wrong-codes:'.app(Tenant::class)->requireShopId().':'.Network::of((string) request()->ip());
+
+        if (Counter::now($key) >= self::WRONG_CODES_AN_HOUR) {
+            return [null, 'wait'];
+        }
+
         $coupon = Coupon::query()->usable()->where('code', $code)->first();
+
+        if ($coupon === null) {
+            Counter::hit($key, 3600);
+        }
 
         return match (true) {
             $coupon === null => [null, 'unknown'],
