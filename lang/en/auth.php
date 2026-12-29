@@ -1,0 +1,8 @@
+<?php
+
+return [
+    'phone_wrong' => 'That number is not right. Use an 11 digit mobile number that starts with 01.',
+    'wait' => 'A code was asked for a moment ago. Try again in :seconds seconds.',
+    'code_wrong' => 'The code does not match, or its time is over. Check it, or get a new one.',
+    'google_failed' => 'Google sign-in did not work. Please use your phone number.',
+];

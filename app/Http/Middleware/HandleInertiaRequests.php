@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
+use Illuminate\Http\Request;
+use Inertia\Middleware;
+
+final class HandleInertiaRequests extends Middleware
+{
+    protected $rootView = 'app';
+
+    /** @return array<string, mixed> */
+    public function share(Request $request): array
+    {
+        return [
+            ...parent::share($request),
+            'locale' => app()->getLocale(),
+            'texts' => fn () => trans('ui'),
+            'note' => fn () => $request->session()->get('note'),
+            'person' => fn () => $request->user()?->only('name', 'phone'),
+            // Read late: the shop is opened after this middleware has started.
+            'shop' => fn () => $this->shop($request->attributes->get('shop')),
+            'seat' => fn () => $this->seat($request->attributes->get('member')),
+        ];
+    }
+
+    /** @return array<string, string>|null */
+    private function shop(mixed $shop): ?array
+    {
+        return $shop instanceof Shop
+            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'status' => $shop->status]
+            : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function seat(mixed $member): ?array
+    {
+        return $member instanceof Member
+            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions()]
+            : null;
+    }
+}
