@@ -42,19 +42,24 @@ final class Trail
         [$zone, $servers] = ['', self::ROOT];
 
         for ($step = 0; $step < self::STEPS; $step++) {
-            [$said, $next] = $this->askAll($servers, $host, $zone, $end);
+            $said = $this->askAll($servers, $host, $zone, $end);
 
-            if ($next !== null) {
-                [$zone, $servers] = [(string) $next->zone, $next->servers];
-
-                continue;
+            if ($said === []) {
+                throw new LookupFailed("No name server answered for $host");
+            }
+            // Also when one gives an answer and another sends us on: an old server
+            // alone must not choose the way.
+            if (count($said) > 1) {
+                return null;
             }
 
-            return match (count(array_unique($said))) {
-                0 => throw new LookupFailed("No name server answered for $host"),
-                1 => $said[0],
-                default => null,
-            };
+            $reply = reset($said);
+
+            if ($reply->zone === null) {
+                return $reply->cname;
+            }
+
+            [$zone, $servers] = [$reply->zone, $reply->servers];
         }
 
         throw new LookupFailed("Sent on too many times for $host");
@@ -62,7 +67,7 @@ final class Trail
 
     /**
      * @param  list<string>  $servers
-     * @return array{list<string|null>, Reply|null}
+     * @return array<string, Reply> the different things they said
      */
     private function askAll(array $servers, string $host, string $zone, float $end): array
     {
@@ -82,18 +87,28 @@ final class Trail
                 continue;
             }
 
-            if ($reply === null) {
+            if ($reply === null || ! self::isFurtherDown($reply, $zone, $host)) {
                 continue;
             }
-            if ($reply->zone === null) {
-                $said[] = $reply->cname;
-            } elseif (($zone === '' || str_ends_with($reply->zone, ".$zone")) && str_ends_with(".$host", ".$reply->zone")) {
-                // Always further down, so it cannot go round in a circle.
-                return [[], $reply];
+
+            $names = array_map(strtolower(...), $reply->servers);
+            sort($names);
+            $said[json_encode([$reply->cname, $reply->zone, $names], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)] = $reply;
+
+            // The root servers all hold the same list, so one of them is enough.
+            if ($zone === '') {
+                break;
             }
         }
 
-        return [$said, null];
+        return $said;
+    }
+
+    /** An answer, or a step closer to the name. So the search cannot go round in a circle. */
+    private static function isFurtherDown(Reply $reply, string $zone, string $host): bool
+    {
+        return $reply->zone === null
+            || (($zone === '' || str_ends_with($reply->zone, ".$zone")) && str_ends_with(".$host", ".$reply->zone"));
     }
 
     /** The domain's owner chooses these servers. They must not lead into our own network. */

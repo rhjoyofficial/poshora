@@ -57,6 +57,27 @@ final class TrailTest extends TestCase
         $this->assertNull($this->follow());
     }
 
+    public function test_one_server_alone_cannot_send_us_somewhere_else(): void
+    {
+        $this->addresses['evil'] = '8.6.6.6';
+        $this->says['8.6.6.6'] = new Reply('shop-a.go');
+
+        foreach (['8.1.1.3', '8.1.1.4'] as $one) {
+            $before = $this->says[$one];
+            $this->says[$one] = new Reply(null, 'www.sold.com', ['evil']);
+            $this->assertNull($this->follow(), 'one answers, the other sends us on');
+            $this->says[$one] = $before;
+        }
+        $this->says['8.1.1.3'] = new Reply(null, 'www.sold.com', ['new1']);
+        $this->says['8.1.1.4'] = new Reply(null, 'www.sold.com', ['evil']);
+        $this->assertNull($this->follow(), 'they send us to different places');
+        $this->assertNotContains('8.6.6.6', $this->asked);
+
+        $this->says['8.1.1.3'] = new Reply(null, 'www.sold.com', ['evil', 'old']);
+        $this->says['8.1.1.4'] = new Reply(null, 'www.sold.com', ['OLD', 'evil']);
+        $this->assertSame('shop-a.go', $this->follow(), 'the same list in another order is the same');
+    }
+
     public function test_one_bad_server_does_not_spoil_the_others(): void
     {
         $this->says['8.1.1.3'] = null;
