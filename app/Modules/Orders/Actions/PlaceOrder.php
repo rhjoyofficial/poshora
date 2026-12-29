@@ -82,7 +82,7 @@ final class PlaceOrder
         $order = Order::query()->create([
             'token' => bin2hex(random_bytes(16)),
             'once_key' => $onceKey,
-            'customer_id' => $this->customer($buyer),
+            'customer_id' => Customer::keep($buyer),
             'name' => $buyer->name, 'phone' => $buyer->phone, 'address' => $buyer->address,
             'area' => $buyer->area, 'note' => $buyer->note,
             'subtotal' => $quote->subtotal, 'discount' => $quote->discount,
@@ -104,17 +104,6 @@ final class PlaceOrder
         UnfinishedOrder::query()->where('once_key', $onceKey)->delete();
 
         return $order;
-    }
-
-    /** One row per phone. The newest name wins. */
-    private function customer(Buyer $buyer): int
-    {
-        Customer::query()->upsert(
-            [['shop_id' => $this->tenant->requireShopId(), 'phone' => $buyer->phone, 'name' => $buyer->name]],
-            ['shop_id', 'phone'], ['name', 'updated_at'],
-        );
-
-        return (int) Customer::query()->where('phone', $buyer->phone)->value('id');
     }
 
     private function madeBefore(string $onceKey): ?Order

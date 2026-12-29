@@ -30,6 +30,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $delivery_outside
  * @property int|null $free_from
  * @property bool $keep_unfinished
+ * @property bool $advance_on
+ * @property int $advance_under
+ * @property int $advance_after
+ * @property string|null $bill_foot
  */
 class ShopFront extends Model
 {
@@ -48,12 +52,14 @@ class ShopFront extends Model
         'phone', 'email', 'address', 'hours', 'licence',
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
+        'advance_on', 'advance_under', 'advance_after', 'bill_foot',
     ];
 
     protected $casts = [
         'show_phone' => 'boolean', 'show_email' => 'boolean', 'show_address' => 'boolean',
         'show_hours' => 'boolean', 'show_licence' => 'boolean', 'keep_unfinished' => 'boolean',
         'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
+        'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer',
     ];
 
     public static function mine(): self
