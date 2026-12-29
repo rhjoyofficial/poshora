@@ -16,6 +16,12 @@ return [
     'phone_private' => 'নম্বরটি ক্রেতারা দেখবেন না, আপনি নিজে চালু না করলে।',
     'send_code' => 'কোড পাঠান',
     'google' => 'Google দিয়ে ঢুকুন',
+    'google_open' => 'Google: :email',
+    'google_not_me' => 'এটা আমি না',
+    'google_title' => 'এই Google কি আপনার?',
+    'google_lead' => 'হ্যাঁ বললে পরের বার :email দিয়েও এই অ্যাকাউন্টে ঢোকা যাবে।',
+    'google_yes' => 'হ্যাঁ, এটা আমার',
+    'google_no' => 'না, আমার না',
 
     'code_title' => 'কোডটি লিখুন',
     'code_label' => '6 সংখ্যার কোড',

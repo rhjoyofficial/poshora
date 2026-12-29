@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Page;
 use Laravel\Socialite\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
 use Tests\TestCase;
@@ -109,7 +110,7 @@ final class SignInTest extends TestCase
         $this->get('/auth/google/back')->assertNotFound();
     }
 
-    public function test_google_asks_for_the_phone_once_and_makes_one_account(): void
+    private function openGoogle(): void
     {
         config(['services.google.client_id' => 'id', 'services.google.client_secret' => 'secret']);
         $google = (new GoogleUser)->map(['id' => 'g-1', 'name' => 'Sabrina Haque', 'email' => 'sabrina@example.com']);
@@ -117,15 +118,53 @@ final class SignInTest extends TestCase
 
         $this->get('/auth/google/back')->assertRedirect('/sign-in');
         $this->assertGuest();
+    }
+
+    public function test_google_asks_for_the_phone_once_and_makes_one_account(): void
+    {
+        $this->openGoogle();
         $this->assertSame(0, User::query()->count());
 
-        $this->post('/sign-in/code', ['code' => $this->askForCode()])->assertRedirect('/shops');
+        $this->post('/sign-in/code', ['code' => $this->askForCode()])->assertRedirect('/auth/google/join');
+        $this->assertNull(User::query()->sole()->google_id);
+        $this->get('/auth/google/join')->assertInertia(fn (Page $page) => $page->component('accounts/google')->where('email', 'sabrina@example.com'));
+        $this->post('/auth/google/join', ['yes' => true])->assertRedirect('/shops');
         $this->assertSame('g-1', User::query()->sole()->google_id);
+        $this->assertSame('Sabrina Haque', User::query()->sole()->name);
 
         $this->post('/sign-out');
         $this->get('/auth/google/back')->assertRedirect('/shops');
         $this->assertAuthenticated();
         $this->assertSame(1, User::query()->count());
+    }
+
+    /** Two people, one computer: the second must not get the first one's Google. */
+    public function test_a_google_left_open_is_never_joined_without_a_yes(): void
+    {
+        $owner = $this->person('+8801712448093', 'Karim');
+        $this->openGoogle();
+
+        $this->post('/sign-in/code', ['code' => $this->askForCode()])->assertRedirect('/auth/google/join');
+        $this->assertNull($owner->refresh()->google_id);
+
+        $this->post('/auth/google/join', ['yes' => false])->assertRedirect('/shops');
+        $this->assertNull($owner->refresh()->google_id);
+
+        // The offer is gone, so a later yes changes nothing.
+        $this->post('/auth/google/join', ['yes' => true]);
+        $this->assertNull($owner->refresh()->google_id);
+    }
+
+    public function test_a_google_left_open_ends_after_ten_minutes_or_by_not_me(): void
+    {
+        $this->openGoogle();
+        $this->get('/sign-in')->assertInertia(fn (Page $page) => $page->where('googleEmail', 'sabrina@example.com'));
+        $this->post('/auth/google/forget')->assertRedirect('/sign-in');
+        $this->get('/sign-in')->assertInertia(fn (Page $page) => $page->where('googleEmail', null));
+
+        $this->withSession(['google' => ['id' => 'g-1', 'email' => 'sabrina@example.com', 'name' => null, 'at' => time() - 601]])
+            ->post('/sign-in/code', ['code' => $this->askForCode()])->assertRedirect('/shops');
+        $this->assertNull(User::query()->sole()->google_id);
     }
 
     public function test_the_language_is_remembered(): void

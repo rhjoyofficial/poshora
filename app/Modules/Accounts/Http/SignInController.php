@@ -21,7 +21,7 @@ final class SignInController extends Controller
     {
         return Inertia::render('accounts/phone', [
             'google' => GoogleController::isReady(),
-            'fromGoogle' => $request->session()->has('google.id'),
+            'googleEmail' => GoogleController::pending($request)['email'] ?? null,
             'phone' => Phone::local($request->session()->get('sign_in.phone')),
         ]);
     }
@@ -65,10 +65,15 @@ final class SignInController extends Controller
         $check($phone, Phone::latinDigits($request->string('code')->toString()));
 
         $user = User::query()->firstOrCreate(['phone' => $phone], ['locale' => app()->getLocale()]);
-        $this->linkGoogle($request, $user);
 
-        $request->session()->forget(['sign_in', 'google']);
+        $request->session()->forget('sign_in');
         $signIn($user, $request, 'phone');
+
+        if ($user->google_id === null && GoogleController::pending($request) !== null) {
+            return to_route('google.ask');
+        }
+
+        $request->session()->forget('google');
 
         return redirect()->intended(route('shops'));
     }
@@ -80,19 +85,5 @@ final class SignInController extends Controller
         $request->session()->regenerateToken();
 
         return to_route('sign-in');
-    }
-
-    /** Google was opened first and the phone has now been proved as well. */
-    private function linkGoogle(Request $request, User $user): void
-    {
-        $google = $request->session()->get('google');
-
-        if (is_array($google) && isset($google['id']) && $user->google_id === null) {
-            $user->update([
-                'google_id' => $google['id'],
-                'email' => $user->email ?? $google['email'],
-                'name' => $user->name ?? $google['name'],
-            ]);
-        }
     }
 }

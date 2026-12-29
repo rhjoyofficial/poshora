@@ -16,6 +16,12 @@ return [
     'phone_private' => 'Buyers will not see this number unless you turn it on.',
     'send_code' => 'Send code',
     'google' => 'Continue with Google',
+    'google_open' => 'Google: :email',
+    'google_not_me' => 'This is not me',
+    'google_title' => 'Is this Google account yours?',
+    'google_lead' => 'If you say yes, :email can also open this account next time.',
+    'google_yes' => 'Yes, it is mine',
+    'google_no' => 'No, it is not',
 
     'code_title' => 'Enter the code',
     'code_label' => '6 digit code',

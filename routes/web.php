@@ -19,11 +19,14 @@ Route::middleware('guest')->group(function () {
         Route::post('/sign-in/code', [SignInController::class, 'check'])->name('sign-in.check');
         Route::get('/auth/google', [GoogleController::class, 'go'])->name('google');
         Route::get('/auth/google/back', [GoogleController::class, 'back']);
+        Route::post('/auth/google/forget', [GoogleController::class, 'forget'])->name('google.forget');
     });
 });
 
 Route::middleware('auth')->group(function () {
     Route::post('/sign-out', [SignInController::class, 'out'])->name('sign-out');
+    Route::get('/auth/google/join', [GoogleController::class, 'ask'])->name('google.ask');
+    Route::post('/auth/google/join', [GoogleController::class, 'answer'])->middleware('throttle:writes')->name('google.answer');
     Route::get('/shops', [ShopController::class, 'index'])->name('shops');
 
     Route::get('/start', [ShopController::class, 'name'])->name('start.name');
