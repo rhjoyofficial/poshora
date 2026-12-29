@@ -1,0 +1,43 @@
+# Poshora (পসরা)
+
+A shop builder and back office for people who sell online in Bangladesh. One system holds many shops: each seller gets a shop page, orders, stock, courier work and a clear answer to "what was left today?".
+
+**Status:** in development. Not ready for use.
+
+## What works now
+- Sign in with a phone code, or with Google once its keys are set
+- Open a shop and pick a free address
+- Add staff by phone and set what each person may do
+- A change log that the website itself cannot edit
+- Bangla first, with an English switch
+
+## Built with
+Laravel 13 on PHP 8.5, PostgreSQL 18, Valkey, React 19 with Inertia, Tailwind CSS 4.
+
+## How shops are kept apart
+Two locks, tested separately:
+1. Every query for shop data is limited to the current shop in the application.
+2. PostgreSQL row rules check it again. The website signs in with a role that owns no tables, so it cannot switch the rules off. If no shop is chosen, the database returns nothing.
+
+## Run it on your computer
+You need Docker and Node 24.
+
+```sh
+cp .env.example .env
+docker compose run --rm --no-deps app composer install
+docker compose run --rm --no-deps app php artisan key:generate
+docker compose up -d
+docker compose exec app composer migrate
+npm install && npm run build
+```
+
+Open http://localhost:43500. Sign-in codes are written to `storage/logs/sms.log`.
+
+## Check it
+```sh
+docker compose exec app composer check
+npm run check
+```
+
+## Rights
+Copyright Rakibul Hasan Joy. All rights reserved. The code is public to read; it is not open source.
