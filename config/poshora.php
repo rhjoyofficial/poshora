@@ -21,7 +21,7 @@ return [
 
     // Sign-in SMS in one hour. "address" is high because mobile networks put many
     // people behind one address. "all" protects the SMS balance.
-    'sms_limits' => ['address' => 30, 'all' => (int) env('SMS_PER_HOUR', 300)],
+    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 100), 'all' => (int) env('SMS_PER_HOUR', 300)],
 
     // log = write messages to storage/logs/sms.log (local work only)
     'sms' => env('SMS_DRIVER', 'log'),

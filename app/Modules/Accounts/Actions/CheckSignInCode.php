@@ -18,13 +18,19 @@ final class CheckSignInCode
         $right = DB::transaction(function () use ($id, $phone, $code): bool {
             $row = SignInCode::query()->where('phone', $phone)->lockForUpdate()->find($id);
 
-            if ($row === null || $row->used_at !== null || $row->ends_at->isPast()) {
-                return false;
+            // A long code is shared by every browser that asks, so counted tries
+            // would let a stranger use it up. It has ten digits instead. Any long
+            // code that is still good will do: a newer message may have come since
+            // this browser asked.
+            if ($row?->kind === 'long') {
+                // Found and used in one step. The lock above is on the code this
+                // browser asked for, which can be another row.
+                return SignInCode::query()->where('phone', $phone)->where('kind', 'long')->whereNull('used_at')
+                    ->where('ends_at', '>', now())->where('code_hash', SendSignInCode::hash($phone, $code))
+                    ->update(['used_at' => now()]) === 1;
             }
 
-            // A long code is shared by every browser that asks, so counted tries
-            // would let a stranger use it up. It has ten digits instead.
-            if ($row->kind !== 'long' && $row->tries >= self::MAX_TRIES) {
+            if ($row === null || $row->used_at !== null || $row->ends_at->isPast() || $row->tries >= self::MAX_TRIES) {
                 return false;
             }
 
