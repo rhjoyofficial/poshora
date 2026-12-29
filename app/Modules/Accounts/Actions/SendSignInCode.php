@@ -9,6 +9,7 @@ use App\Support\Network;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Sends a code by SMS.
@@ -68,13 +69,27 @@ final class SendSignInCode
         });
 
         if ($code !== null) {
-            $this->sms->send($phone, __('sms.sign_in_code', [
-                'code' => $code,
-                'minutes' => $row->kind === 'long' ? self::LONG_MINUTES : self::MINUTES,
-            ]));
+            $this->deliver($row, $code);
         }
 
         return $row;
+    }
+
+    private function deliver(SignInCode $row, string $code): void
+    {
+        try {
+            $this->sms->send($row->phone, __('sms.sign_in_code', [
+                'code' => $code,
+                'minutes' => $row->kind === 'long' ? self::LONG_MINUTES : self::MINUTES,
+            ]));
+        } catch (Throwable $e) {
+            // Nobody has this code. If it stayed, the next person to ask would be
+            // told to look for a message that never came.
+            $row->delete();
+            report($e);
+
+            throw ValidationException::withMessages(['phone' => __('auth.sms_failed')]);
+        }
     }
 
     public static function hash(string $phone, string $code): string
