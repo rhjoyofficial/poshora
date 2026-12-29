@@ -3,7 +3,12 @@
 namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
+use App\Providers\AppServiceProvider;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Page;
 use Laravel\Socialite\Socialite;
 use Laravel\Socialite\Two\User as GoogleUser;
@@ -85,16 +90,92 @@ final class SignInTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_a_second_sms_must_wait_a_minute_and_five_an_hour_is_the_most(): void
+    public function test_a_second_sms_must_wait_a_minute(): void
     {
         $this->askForCode();
         $this->post('/sign-in', ['phone' => '01712448093'])->assertSessionHasErrors('phone');
         $this->assertCount(1, $this->sms->sent);
 
-        for ($i = 0; $i < 6; $i++) {
-            $this->travel(61)->seconds();
-            $this->post('/sign-in', ['phone' => '01712448093']);
+        // A wrong number that is corrected does not have to wait.
+        $this->post('/sign-in', ['phone' => '01712448094'])->assertSessionHasNoErrors();
+
+        $this->travel(61)->seconds();
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertSessionHasNoErrors();
+        $this->assertCount(3, $this->sms->sent);
+    }
+
+    /** Other people, other browsers, each on its own address. */
+    private function strangersAsk(int $times, string $phone = '01712448093'): void
+    {
+        for ($i = 1; $i <= $times; $i++) {
+            $this->flushSession();
+            $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.'.$i])->post('/sign-in', ['phone' => $phone]);
         }
+        $this->flushSession();
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7']);
+    }
+
+    public function test_strangers_cannot_keep_a_new_owner_out(): void
+    {
+        $this->strangersAsk(25);
+        $this->assertCount(6, $this->sms->sent, 'five short codes and one long one');
+        $newest = $this->sms->lastCode();
+        $this->assertSame(10, strlen($newest));
+
+        // The owner gets no new SMS, but holds the phone with the newest one.
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
+        $this->assertCount(6, $this->sms->sent);
+        $this->get('/sign-in/code')->assertInertia(fn (Page $page) => $page->where('long', true));
+        $this->post('/sign-in/code', ['code' => $newest])->assertRedirect('/shops');
+        $this->assertAuthenticated();
+    }
+
+    public function test_wrong_guesses_cannot_use_up_a_long_code(): void
+    {
+        $this->strangersAsk(6);
+        $newest = $this->sms->lastCode();
+        $this->post('/sign-in', ['phone' => '01712448093']);
+        for ($i = 0; $i < 12; $i++) {
+            $this->post('/sign-in/code', ['code' => '1000000000'])->assertSessionHasErrors('code');
+        }
+        $this->post('/sign-in/code', ['code' => $newest])->assertRedirect('/shops');
+
+        // Once only, also for the others who asked.
+        $this->post('/sign-out');
+        $row = (int) DB::table('sign_in_codes')->where('kind', 'long')->value('id');
+        $this->withSession(['sign_in' => ['phone' => '+8801712448093', 'code' => $row]])
+            ->post('/sign-in/code', ['code' => $newest])->assertSessionHasErrors('code');
+    }
+
+    public function test_one_phone_gets_few_sms_and_few_guesses_an_hour(): void
+    {
+        for ($i = 0; $i < 12; $i++) {
+            $this->strangersAsk(8);
+            $this->travel(5)->minutes();
+        }
+        $this->assertLessThanOrEqual(11 + 1, count($this->sms->sent));
+        // Only short codes can be guessed: five of them, five tries each.
+        $this->assertLessThanOrEqual(5, DB::table('sign_in_codes')->where('kind', 'browser')->where('created_at', '>', now()->subHour())->count());
+    }
+
+    public function test_one_address_and_all_together_have_a_limit(): void
+    {
+        config(['poshora.sms_limits' => ['address' => 3, 'all' => 5]]);
+        $ask = function (string $ip, int $n) {
+            $this->flushSession();
+
+            return $this->withServerVariables(['REMOTE_ADDR' => $ip])->post('/sign-in', ['phone' => '0171200000'.$n]);
+        };
+
+        foreach ([1, 2, 3] as $n) {
+            $ask("2001:db8:1:2::$n", $n)->assertSessionHasNoErrors();
+        }
+        $ask('2001:db8:1:2:ffff::1', 4)->assertSessionHasErrors('phone');
+        $this->assertCount(3, $this->sms->sent, 'one IPv6 block counts as one address');
+
+        $ask('203.0.113.1', 5)->assertSessionHasNoErrors();
+        $ask('203.0.113.2', 6)->assertSessionHasNoErrors();
+        $ask('203.0.113.3', 7)->assertSessionHasErrors('phone');
         $this->assertCount(5, $this->sms->sent);
     }
 
@@ -116,26 +197,53 @@ final class SignInTest extends TestCase
         $this->withSession(['sign_in' => $mine])->post('/sign-in/code', ['code' => $code])->assertRedirect('/shops');
     }
 
-    public function test_strangers_cannot_lock_out_a_browser_that_signed_in_before(): void
+    public function test_a_browser_that_signed_in_before_gets_a_short_code_for_each_of_its_phones(): void
     {
-        $this->post('/sign-in', ['phone' => '01712448093']);
-        $done = $this->post('/sign-in/code', ['code' => $this->sms->lastCode()]);
-        $known = $done->getCookie('known_phone')?->getValue();
-        $this->post('/sign-out');
-
-        for ($i = 1; $i <= 12; $i++) {
-            $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.$i"])->post('/sign-in', ['phone' => '01712448093']);
+        $cookie = '';
+        foreach (['01712448093', '01712448094'] as $phone) {
+            $this->withCookie('known_phone', $cookie)->post('/sign-in', ['phone' => $phone]);
+            $cookie = (string) $this->post('/sign-in/code', ['code' => $this->sms->lastCode()])->getCookie('known_phone')?->getValue();
+            $this->post('/sign-out');
         }
-        $this->assertCount(10, $this->sms->sent, 'one phone gets ten SMS an hour from strangers at most');
 
-        $this->withCookie('known_phone', (string) $known)->post('/sign-in', ['phone' => '01712448093'])->assertSessionHasNoErrors();
-        $this->assertCount(11, $this->sms->sent);
+        foreach (['01712448093', '01712448094'] as $phone) {
+            $this->withCookie('known_phone', '')->strangersAsk(9, $phone);
+            $before = count($this->sms->sent);
+            $this->withCookie('known_phone', $cookie)->post('/sign-in', ['phone' => $phone])->assertSessionHasNoErrors();
+            $this->assertCount($before + 1, $this->sms->sent);
+            $this->assertSame(6, strlen($this->sms->lastCode()));
+        }
     }
 
-    public function test_the_language_switch_never_leads_to_another_site(): void
+    public function test_nothing_sends_a_person_back_to_another_site(): void
     {
-        $this->from('https://evil.example/page')->post('/language', ['locale' => 'en'])->assertRedirect('/');
-        $this->from(url('/sign-in'))->post('/language', ['locale' => 'en'])->assertRedirect('/sign-in');
+        $evil = 'https://evil.example/page';
+        $this->withHeader('referer', $evil)->post('/language', ['locale' => 'en'])->assertRedirect('/');
+        $this->withHeader('referer', $evil)->post('/language', ['locale' => 'xx'])->assertRedirect('/');
+        $this->withHeader('referer', $evil)->post('/sign-in', ['phone' => 'x'])->assertRedirect('/');
+        $this->withHeader('referer', 'https://localhost.evil.example/')->post('/language', ['locale' => 'en'])->assertRedirect('/');
+        $this->withHeader('referer', url('/sign-in'))->post('/language', ['locale' => 'en'])->assertRedirect('/sign-in');
+
+        // An expired page goes back too.
+        Route::middleware('web')->post('/test-expired', fn () => throw new TokenMismatchException);
+        $this->withHeader('referer', $evil)->post('/test-expired')->assertRedirect('/');
+    }
+
+    public function test_only_our_own_proxy_is_believed_and_never_about_the_site_name(): void
+    {
+        Route::middleware('web')->get('/test-who', fn (Request $request) => [$request->ip(), $request->getHost(), $request->isSecure()]);
+        $sent = ['X-Forwarded-For' => '203.0.113.50', 'X-Forwarded-Host' => 'evil.example', 'X-Forwarded-Proto' => 'https'];
+
+        TrustProxies::flushState();
+        config(['poshora.trusted_proxies' => null]);
+        (new AppServiceProvider($this->app))->boot();
+        $this->get('/test-who', $sent)->assertExactJson(['127.0.0.1', 'localhost', false]);
+
+        config(['poshora.trusted_proxies' => '10.0.0.1, 127.0.0.1']);
+        (new AppServiceProvider($this->app))->boot();
+        $this->get('/test-who', $sent)->assertExactJson(['203.0.113.50', 'localhost', true]);
+        TrustProxies::flushState();
+        Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
     }
 
     public function test_a_wrong_number_gets_no_sms(): void

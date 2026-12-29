@@ -18,7 +18,7 @@ use Inertia\Response;
 
 final class SignInController extends Controller
 {
-    /** Encrypted cookie of a browser that has proved a phone before. */
+    /** Encrypted cookie: the last five phones that this browser has proved. */
     private const KNOWN = 'known_phone';
 
     public function phone(Request $request): Response
@@ -37,10 +37,11 @@ final class SignInController extends Controller
         $phone = Phone::normalise($request->string('phone')->toString())
             ?? throw ValidationException::withMessages(['phone' => __('auth.phone_wrong')]);
 
-        $mark = $request->cookie(self::KNOWN);
-        $known = is_string($mark) && hash_equals(self::mark($phone), $mark);
-        $id = $send($phone, (string) $request->ip(), $known);
-        $request->session()->put(['sign_in.phone' => $phone, 'sign_in.code' => $id, 'sign_in.sent_at' => time()]);
+        $known = in_array(self::mark($phone), self::marks($request), true);
+        $code = $send($phone, (string) $request->ip(), $request->session()->token(), $known);
+        $request->session()->put(['sign_in' => [
+            'phone' => $phone, 'code' => $code->id, 'long' => $code->kind === 'long', 'sent_at' => time(),
+        ]]);
 
         return to_route('sign-in.code');
     }
@@ -55,6 +56,7 @@ final class SignInController extends Controller
 
         return Inertia::render('accounts/code', [
             'phone' => Phone::local($phone),
+            'long' => (bool) $request->session()->get('sign_in.long', false),
             'wait' => max(0, 60 - (time() - (int) $request->session()->get('sign_in.sent_at', 0))),
         ]);
     }
@@ -70,13 +72,13 @@ final class SignInController extends Controller
             return to_route('sign-in');
         }
 
-        $check($id, $phone, Phone::latinDigits($request->string('code')->toString()));
+        $check($id, $phone, (string) preg_replace('/\D/', '', Phone::latinDigits($request->string('code')->toString())));
 
         $user = User::query()->firstOrCreate(['phone' => $phone], ['locale' => app()->getLocale()]);
 
         $request->session()->forget('sign_in');
         $signIn($user, $request, 'phone');
-        Cookie::queue(self::KNOWN, self::mark($phone), 60 * 24 * 365);
+        Cookie::queue(self::KNOWN, implode('.', array_slice(array_unique([self::mark($phone), ...self::marks($request)]), 0, 5)), 60 * 24 * 365);
 
         if ($user->google_id === null && GoogleController::pending($request) !== null) {
             return to_route('google.ask');
@@ -94,6 +96,14 @@ final class SignInController extends Controller
         $request->session()->regenerateToken();
 
         return to_route('sign-in');
+    }
+
+    /** @return list<string> */
+    private static function marks(Request $request): array
+    {
+        $cookie = $request->cookie(self::KNOWN);
+
+        return is_string($cookie) && $cookie !== '' ? explode('.', $cookie) : [];
     }
 
     private static function mark(string $phone): string

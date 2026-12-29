@@ -8,6 +8,7 @@ use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * One person's seat in one shop.
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $name
  * @property Role $role
  * @property string $status
+ * @property int $times_declined
+ * @property Carbon|null $declined_at
  * @property Collection<int, MemberPermission> $adjustments
  */
 class Member extends Model
@@ -29,7 +32,7 @@ class Member extends Model
 
     protected $fillable = ['user_id', 'phone', 'name', 'role', 'status', 'joined_at'];
 
-    protected $casts = ['role' => Role::class, 'joined_at' => 'datetime'];
+    protected $casts = ['role' => Role::class, 'joined_at' => 'datetime', 'declined_at' => 'datetime'];
 
     /** @return HasMany<MemberPermission, $this> */
     public function adjustments(): HasMany

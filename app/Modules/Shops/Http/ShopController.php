@@ -42,7 +42,8 @@ final class ShopController extends Controller
         $yes = (bool) $request->validate(['yes' => ['required', 'boolean']])['yes'];
         $slug = DB::scalar('select answer_invite(?, ?)', [(int) $seat, $yes ? 'true' : 'false']);
 
-        abort_if($slug === null, 404);
+        // A no to an invitation that is gone has nothing left to do.
+        abort_if($yes && $slug === null, 404);
 
         return $yes ? to_route('today', $slug) : to_route('shops');
     }

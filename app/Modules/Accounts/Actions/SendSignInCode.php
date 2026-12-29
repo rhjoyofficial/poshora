@@ -4,48 +4,75 @@ namespace App\Modules\Accounts\Actions;
 
 use App\Modules\Accounts\Models\SignInCode;
 use App\Modules\Messages\Contracts\SmsSender;
-use Illuminate\Support\Facades\RateLimiter;
+use App\Support\Counter;
+use App\Support\Network;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Sends a code and returns its id. The browser that asked keeps the id, so a
- * stranger who asks for the same phone can neither use up the tries nor
- * replace the code of its real owner.
+ * Sends a code by SMS.
+ *
+ * Normally a code belongs to the browser that asked, so a stranger who asks for
+ * the same phone can neither use up its tries nor replace it. A stranger can
+ * still use up the number of codes a phone gets. From then on the phone gets
+ * one long code now and then, and every browser may use the newest one. It is
+ * too long to guess, so it needs no limit on tries, and whoever holds the phone
+ * can always sign in.
  */
 final class SendSignInCode
 {
     public const MINUTES = 5;
 
+    public const LONG_MINUTES = 15;
+
+    /** A new long code is sent when the old one has less than this left. */
+    private const LONG_LEFT = 5;
+
+    private const CODES_AN_HOUR = 5;
+
     public function __construct(private readonly SmsSender $sms) {}
 
-    /** @param bool $known this browser has signed in with this phone before */
-    public function __invoke(string $phone, string $ip, bool $known = false): int
+    /**
+     * @param  string  $browser  something that stays the same in one browser
+     * @param  bool  $known  this browser has signed in with this phone before
+     */
+    public function __invoke(string $phone, string $ip, string $browser, bool $known = false): SignInCode
     {
-        // Every SMS costs money, so the limits also protect the balance.
-        if ($known) {
-            // Its own counters: strangers cannot lock out a returning owner.
-            $this->limit("code:known-wait:$phone", 1, 60);
-            $this->limit("code:known:$phone", 5, 3600);
-        } else {
-            $this->limit("code:wait:$phone|$ip", 1, 60);
-            $this->limit("code:pair:$phone|$ip", 5, 3600);
-            $this->limit("code:phone:$phone", 10, 3600);
-            // High on purpose: mobile networks put many people behind one address.
-            $this->limit("code:ip:$ip", 100, 3600);
+        $this->limit('code:wait:'.hash('sha256', "$phone|$browser"), 1, 60, 'auth.wait');
+
+        // Every SMS costs money. A known browser has its own small number per
+        // phone below, so it does not have to share these two with strangers.
+        if (! $known) {
+            $this->limit('code:from:'.Network::of($ip), (int) config('poshora.sms_limits.address'), 3600, 'auth.busy');
+            $this->limit('code:all', (int) config('poshora.sms_limits.all'), 3600, 'auth.busy', fn () => Log::critical('The hourly limit for sign-in SMS is reached.'));
         }
 
-        $code = (string) random_int(100000, 999999);
+        [$row, $code] = DB::transaction(function () use ($phone, $known): array {
+            // One at a time for each phone, so codes asked for together are counted right.
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["sign-in $phone"]);
 
-        SignInCode::query()->where('phone', $phone)->where('ends_at', '<', now())->delete();
-        $row = SignInCode::query()->create([
-            'phone' => $phone,
-            'code_hash' => self::hash($phone, $code),
-            'ends_at' => now()->addMinutes(self::MINUTES),
-        ]);
+            SignInCode::query()->where('phone', $phone)->where('created_at', '<', now()->subHour())->delete();
+            $kind = $known ? 'known' : 'browser';
 
-        $this->sms->send($phone, __('sms.sign_in_code', ['code' => $code, 'minutes' => self::MINUTES]));
+            if (SignInCode::query()->where('phone', $phone)->where('kind', $kind)->count() < self::CODES_AN_HOUR) {
+                return $this->make($phone, $kind, 6, self::MINUTES);
+            }
 
-        return $row->id;
+            $newest = SignInCode::query()->where('phone', $phone)->where('kind', 'long')->whereNull('used_at')
+                ->where('ends_at', '>', now()->addMinutes(self::LONG_LEFT))->latest('id')->first();
+
+            return $newest === null ? $this->make($phone, 'long', 10, self::LONG_MINUTES) : [$newest, null];
+        });
+
+        if ($code !== null) {
+            $this->sms->send($phone, __('sms.sign_in_code', [
+                'code' => $code,
+                'minutes' => $row->kind === 'long' ? self::LONG_MINUTES : self::MINUTES,
+            ]));
+        }
+
+        return $row;
     }
 
     public static function hash(string $phone, string $code): string
@@ -53,13 +80,36 @@ final class SendSignInCode
         return hash_hmac('sha256', "$phone|$code", (string) config('app.key'));
     }
 
-    /** Counts first and asks after, so requests sent together cannot slip past. */
-    private function limit(string $key, int $times, int $seconds): void
+    /** @return array{SignInCode, string} */
+    private function make(string $phone, string $kind, int $digits, int $minutes): array
     {
-        if (RateLimiter::hit($key, $seconds) > $times) {
-            throw ValidationException::withMessages([
-                'phone' => __('auth.wait', ['seconds' => max(1, RateLimiter::availableIn($key))]),
-            ]);
+        $code = (string) random_int(10 ** ($digits - 1), 10 ** $digits - 1);
+
+        return [SignInCode::query()->create([
+            'phone' => $phone,
+            'kind' => $kind,
+            'code_hash' => self::hash($phone, $code),
+            'ends_at' => now()->addMinutes($minutes),
+        ])->refresh(), $code];
+    }
+
+    /** Counts first and asks after, so requests sent together cannot slip past. */
+    private function limit(string $key, int $times, int $seconds, string $text, ?callable $reached = null): void
+    {
+        $count = Counter::hit($key, $seconds);
+
+        if ($count <= $times) {
+            return;
         }
+
+        if ($count === $times + 1 && $reached !== null) {
+            $reached();
+        }
+
+        $left = Counter::secondsLeft($key, $seconds);
+
+        throw ValidationException::withMessages([
+            'phone' => __($text, ['seconds' => $left, 'minutes' => (int) ceil($left / 60)]),
+        ]);
     }
 }

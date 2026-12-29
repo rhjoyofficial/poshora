@@ -16,7 +16,7 @@ final class FakeSms implements SmsSender
 
     public function lastCode(): string
     {
-        preg_match('/\d{6}/', end($this->sent)['text'] ?? '', $found);
+        preg_match('/\d{6,10}/', end($this->sent)['text'] ?? '', $found);
 
         return $found[0] ?? '';
     }

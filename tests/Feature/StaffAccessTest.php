@@ -48,6 +48,7 @@ final class StaffAccessTest extends TestCase
         $this->get('/s/rongdhonu')->assertNotFound();
         $this->get('/shops')->assertInertia(fn (Page $page) => $page->component('shops/choose')->where('invites.0.shop', 'Rongdhonu'));
         $this->post("/invites/$seat", ['yes' => true])->assertRedirect('/s/rongdhonu');
+        $this->post("/invites/$seat", ['yes' => true])->assertRedirect('/s/rongdhonu');
         $this->get('/s/rongdhonu')->assertOk();
         $this->assertSame('active', $this->member('+8801812000001')->status);
         $this->assertSame(1, $this->logged('staff.joined'));
@@ -64,6 +65,51 @@ final class StaffAccessTest extends TestCase
         $this->get('/s/rongdhonu')->assertNotFound();
         $this->post("/invites/$seat", ['yes' => true])->assertNotFound();
         $this->assertSame(1, $this->logged('staff.declined'));
+    }
+
+    public function test_a_no_lasts(): void
+    {
+        $friend = $this->person('+8801812000001');
+        $ask = fn () => $this->actingAs($this->owner)->post('/s/rongdhonu/staff', ['name' => 'Imran', 'phone' => '01812000001', 'role' => 'packer']);
+        $no = fn () => $this->actingAs($friend)->post('/invites/'.$this->member('+8801812000001')->id, ['yes' => false])->assertRedirect('/shops');
+
+        $ask()->assertSessionHasNoErrors();
+        $no();
+        $no();
+        $ask()->assertSessionHasErrors('phone');
+        $this->travel(29)->days();
+        $ask()->assertSessionHasErrors('phone');
+        $this->travel(2)->days();
+        $ask()->assertSessionHasNoErrors();
+        $no();
+        $this->travel(400)->days();
+        $ask()->assertSessionHasErrors('phone');
+        $this->assertSame(2, $this->logged('staff.declined'));
+    }
+
+    public function test_new_invitations_cannot_hide_an_old_one(): void
+    {
+        $friend = $this->person('+8801812000001');
+        $invite = fn (Shop $shop) => app(Tenant::class)->run($shop, fn () => Member::query()->create(['phone' => $friend->phone, 'role' => Role::Packer, 'status' => 'invited']));
+        $invite($this->shop);
+        config(['poshora.shops_per_person' => 30]);
+        for ($i = 0; $i < 22; $i++) {
+            $this->travel(1)->seconds();
+            $invite($this->shop($this->owner, "pile-$i"));
+        }
+
+        $this->actingAs($friend)->get('/shops')->assertInertia(fn (Page $page) => $page->where('invites.0.shop', 'Rongdhonu'));
+    }
+
+    public function test_an_invitation_taken_back_cannot_be_joined(): void
+    {
+        $friend = $this->person('+8801812000001');
+        $this->actingAs($this->owner)->post('/s/rongdhonu/staff', ['name' => 'Imran', 'phone' => '01812000001', 'role' => 'packer']);
+        $seat = $this->member('+8801812000001')->id;
+        $this->actingAs($friend)->get('/shops')->assertOk();
+        $this->actingAs($this->owner)->delete("/s/rongdhonu/staff/$seat");
+        $this->actingAs($friend)->post("/invites/$seat", ['yes' => true])->assertNotFound();
+        $this->actingAs($friend)->get('/s/rongdhonu')->assertNotFound();
     }
 
     private function logged(string $action): int
@@ -178,9 +224,8 @@ final class StaffAccessTest extends TestCase
     public function test_strange_input_is_cleaned_and_never_breaks_the_page(): void
     {
         $this->actingAs($this->owner);
-        $this->post('/s/rongdhonu/staff', ['name' => "Im\0ran\u{202E}\xC3", 'phone' => '01812000001', 'role' => 'packer'])->assertSessionHasNoErrors();
-        $this->assertStringStartsWith('Imran', (string) $this->member('+8801812000001')->name);
-        $this->assertStringNotContainsString("\u{202E}", (string) $this->member('+8801812000001')->name);
+        $this->post('/s/rongdhonu/staff', ['name' => "Im\0ran\u{202E}\u{9B}\r\nKhan\u{2028}\u{200F}\xC3", 'phone' => '01812000001', 'role' => 'packer'])->assertSessionHasNoErrors();
+        $this->assertSame('Imran Khan ?', $this->member('+8801812000001')->name);
 
         $this->delete('/s/rongdhonu/staff/99999999999999999999')->assertNotFound();
         $this->delete('/s/rongdhonu/staff/999999999999999999')->assertNotFound();

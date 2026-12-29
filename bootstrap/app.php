@@ -5,6 +5,7 @@ use App\Http\Middleware\CleanText;
 use App\Http\Middleware\EnterShop;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
+use App\Http\Middleware\OwnReferer;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(CleanText::class);
+        $middleware->prepend([OwnReferer::class, CleanText::class]);
         $middleware->web(append: [KnowThePerson::class, HandleInertiaRequests::class]);
         // Before the shop is looked up, so an unknown shop and a stranger's shop
         // give exactly the same answer.
@@ -45,7 +46,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
             if (in_array($status, [403, 404, 429, 503], true) || ($status === 500 && ! config('app.debug'))) {
                 if ($request->expectsJson() && ! $request->inertia()) {
-                    return $response;
+                    // The framework's text would tell a real shop from a missing one.
+                    return response()->json(['message' => trans('ui.problem')[$status][0] ?? ''], $status);
                 }
 
                 // An error can come before anything is shared, so the page brings its own texts.

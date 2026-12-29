@@ -18,7 +18,13 @@ final class CheckSignInCode
         $right = DB::transaction(function () use ($id, $phone, $code): bool {
             $row = SignInCode::query()->where('phone', $phone)->lockForUpdate()->find($id);
 
-            if ($row === null || $row->used_at !== null || $row->ends_at->isPast() || $row->tries >= self::MAX_TRIES) {
+            if ($row === null || $row->used_at !== null || $row->ends_at->isPast()) {
+                return false;
+            }
+
+            // A long code is shared by every browser that asks, so counted tries
+            // would let a stranger use it up. It has ten digits instead.
+            if ($row->kind !== 'long' && $row->tries >= self::MAX_TRIES) {
                 return false;
             }
 

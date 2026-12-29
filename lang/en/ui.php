@@ -25,6 +25,8 @@ return [
 
     'code_title' => 'Enter the code',
     'code_label' => '6 digit code',
+    'code_long_label' => '10 digit code',
+    'code_long_why' => 'Many codes were asked for this number. Enter the 10 digit code from the newest message. It may have come a few minutes ago.',
     'code_sent' => 'Sent to :phone',
     'code_wait' => 'No code yet? You can send it again in :time',
     'code_again' => 'Send the code again',

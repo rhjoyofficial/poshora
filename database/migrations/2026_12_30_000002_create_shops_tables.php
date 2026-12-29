@@ -29,6 +29,8 @@ return new class extends Migration
             $table->string('role', 12);
             $table->string('status', 10)->default('invited');
             $table->timestampTz('joined_at')->nullable();
+            $table->smallInteger('times_declined')->default(0);
+            $table->timestampTz('declined_at')->nullable();
             $table->timestampsTz();
             $table->unique(['shop_id', 'phone']);
             $table->unique(['shop_id', 'user_id']);
@@ -115,7 +117,8 @@ return new class extends Migration
                       JOIN public.users u ON u.phone = m.phone
                       JOIN public.shops s ON s.id = m.shop_id
                      WHERE u.id = public.current_person() AND m.status = 'invited'
-                     ORDER BY m.id DESC LIMIT 20
+                     -- Oldest first: a pile of new ones cannot hide an old one.
+                     ORDER BY m.updated_at, m.id LIMIT 20
                 $$;
 
             -- Gives back the address of the shop, or nothing if there was no such invite.
@@ -124,17 +127,30 @@ return new class extends Migration
                 AS $$
                 DECLARE done record;
                 BEGIN
+                    -- A second tap on the same button is not an error.
+                    IF yes THEN
+                        SELECT s.slug INTO done FROM public.shop_members m JOIN public.shops s ON s.id = m.shop_id
+                         WHERE m.id = seat AND m.status = 'active' AND m.user_id = public.current_person();
+                        IF FOUND THEN RETURN done.slug; END IF;
+                    END IF;
+
                     UPDATE public.shop_members m
                        SET user_id = CASE WHEN yes THEN u.id END,
                            status = CASE WHEN yes THEN 'active' ELSE 'removed' END,
                            joined_at = CASE WHEN yes THEN now() END,
+                           times_declined = CASE WHEN yes THEN 0 ELSE m.times_declined + 1 END,
+                           declined_at = CASE WHEN yes THEN NULL ELSE now() END,
                            updated_at = now(),
                            name = coalesce(m.name, u.name)
                       FROM public.users u
                      WHERE m.id = seat AND m.status = 'invited'
                        AND u.id = public.current_person() AND m.phone = u.phone
                     RETURNING m.shop_id, m.name INTO done;
-                    IF NOT FOUND THEN RETURN NULL; END IF;
+                    IF NOT FOUND THEN
+                        -- Two taps at once: the other one has just finished.
+                        RETURN (SELECT s.slug FROM public.shop_members m JOIN public.shops s ON s.id = m.shop_id
+                                 WHERE yes AND m.id = seat AND m.status = 'active' AND m.user_id = public.current_person());
+                    END IF;
 
                     INSERT INTO public.audit_entries (shop_id, action, subject_type, subject_id, by_name, after)
                     VALUES (done.shop_id, CASE WHEN yes THEN 'staff.joined' ELSE 'staff.declined' END,

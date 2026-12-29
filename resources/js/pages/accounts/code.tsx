@@ -1,11 +1,10 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { Button, buttonClass, Logo, Step } from '@/kit/parts';
+import { Button, buttonClass, Field, Logo, Step } from '@/kit/parts';
 import { useText } from '@/kit/shared';
 
-const LENGTH = 6;
-
-export default function Code({ phone, wait }: { phone: string; wait: number }) {
+export default function Code({ phone, wait, long }: { phone: string; wait: number; long: boolean }) {
+    const LENGTH = long ? 10 : 6;
     const t = useText();
     const form = useForm({ code: '' });
     const [left, setLeft] = useState(wait);
@@ -21,6 +20,9 @@ export default function Code({ phone, wait }: { phone: string; wait: number }) {
 
     const submit = () => form.post('/sign-in/code', { onError: () => form.setData('code', '') });
     const again = () => router.post('/sign-in', { phone }, { onError: (errors) => setResendError(errors.phone), onSuccess: () => setResendError(undefined) });
+    const type = (text: string) => form.setData('code', text
+        .replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6))
+        .replace(/\D/g, '').slice(0, LENGTH));
     const active = Math.min(form.data.code.length, LENGTH - 1);
 
     return (
@@ -34,15 +36,20 @@ export default function Code({ phone, wait }: { phone: string; wait: number }) {
                 <h1 className="mt-6 text-h1 font-bold">{t('code_title')}</h1>
                 <p className="mb-4 text-small text-muted">{t('code_sent', { phone })}</p>
 
+                {long && (
+                    <>
+                        <p className="mb-4">{t('code_long_why')}</p>
+                        <Field label={t('code_long_label')} aria-describedby="code-error" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={20} value={form.data.code} onChange={(event) => type(event.target.value)} className="text-h3 font-semibold tracking-wider" />
+                    </>
+                )}
+
                 {/* One real input lies over six drawn boxes, so paste and the phone's own code filling keep working. */}
-                <div className="relative">
+                {!long && <div className="relative">
                     <input
                         aria-label={t('code_label')} aria-invalid={!!form.errors.code} aria-describedby="code-error"
                         autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12}
                         value={form.data.code}
-                        onChange={(event) => form.setData('code', event.target.value
-                            .replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6))
-                            .replace(/\D/g, '').slice(0, LENGTH))}
+                        onChange={(event) => type(event.target.value)}
                         className="peer absolute inset-0 z-1 w-full opacity-0"
                     />
                     <div aria-hidden className="group grid grid-cols-6 gap-2">
@@ -52,7 +59,7 @@ export default function Code({ phone, wait }: { phone: string; wait: number }) {
                             </span>
                         ))}
                     </div>
-                </div>
+                </div>}
 
                 <p id="code-error" role="alert" className="mt-2 text-small text-bad">{form.errors.code ?? resendError}</p>
                 <p className="mt-2 text-small text-muted">

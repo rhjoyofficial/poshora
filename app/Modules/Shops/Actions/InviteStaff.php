@@ -10,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 final class InviteStaff
 {
+    private const DAYS_AFTER_NO = 30;
+
     public function __construct(private readonly AuditLog $audit) {}
 
     public function __invoke(string $name, string $phone, Role $role): Member
@@ -23,6 +25,10 @@ final class InviteStaff
                 throw ValidationException::withMessages(['phone' => __('staff.already_here')]);
             }
 
+            if ($member !== null) {
+                $this->respectANo($member);
+            }
+
             // Somebody who comes back starts clean: old extra rights are dropped
             // and they confirm the phone again.
             $member?->adjustments()->delete();
@@ -33,5 +39,19 @@ final class InviteStaff
 
             return $member;
         });
+    }
+
+    /** After one no the shop may ask once more, later. After two it may not. */
+    private function respectANo(Member $member): void
+    {
+        $again = $member->declined_at?->addDays(self::DAYS_AFTER_NO);
+
+        if ($member->times_declined >= 2) {
+            throw ValidationException::withMessages(['phone' => __('staff.said_no_twice')]);
+        }
+
+        if ($again !== null && $again->isFuture()) {
+            throw ValidationException::withMessages(['phone' => __('staff.said_no', ['days' => (int) ceil(now()->diffInDays($again))])]);
+        }
     }
 }
