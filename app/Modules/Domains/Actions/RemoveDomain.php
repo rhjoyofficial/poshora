@@ -18,7 +18,12 @@ final class RemoveDomain
             $domain = Domain::query()->lockForUpdate()->findOrFail($domain->id);
             $domain->delete();
             $this->audit->write('domain.removed', $domain, before: ['host' => $domain->host]);
-            CloseOutside::dispatch($domain->outside_id, $domain->host)->afterCommit();
+
+            // A name that was only typed was never opened by us. It may belong to
+            // somebody else in the same zone, so it is left alone.
+            if ($domain->went_outside) {
+                CloseOutside::dispatch($domain->outside_id, $domain->host)->afterCommit();
+            }
         });
     }
 }

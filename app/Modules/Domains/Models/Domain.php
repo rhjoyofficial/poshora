@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Cache;
  * @property string $state
  * @property string|null $reason
  * @property string|null $outside_id
+ * @property bool $went_outside we asked to open it outside, also if no id was saved
  * @property array{cname?: string|null, hidden?: bool, bare?: list<string>, certificate?: bool, trouble?: bool}|null $found
  * @property int $misses
  * @property Carbon|null $missed_at
@@ -41,12 +42,12 @@ class Domain extends Model
     }
 
     protected $fillable = [
-        'host', 'bare', 'state', 'reason', 'outside_id', 'found', 'misses',
+        'host', 'bare', 'state', 'reason', 'outside_id', 'went_outside', 'found', 'misses',
         'missed_at', 'started_at', 'next_check_at', 'checked_at', 'live_at',
     ];
 
     protected $casts = [
-        'found' => 'array', 'started_at' => 'datetime', 'next_check_at' => 'datetime',
+        'found' => 'array', 'went_outside' => 'boolean', 'started_at' => 'datetime', 'next_check_at' => 'datetime',
         'checked_at' => 'datetime', 'live_at' => 'datetime', 'missed_at' => 'datetime',
     ];
 }

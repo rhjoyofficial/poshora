@@ -8,16 +8,19 @@ use App\Modules\Domains\LookupFailed;
  * Asks one name server directly where a name points. The system's own lookup
  * may give an old answer from a cache, and cannot be told not to.
  *
- * RFC 1035, UDP, one question, CNAME only.
+ * RFC 1035, UDP, one question for a CNAME. A server further up answers with the
+ * names of the servers that know.
  */
 final class NameServer
 {
+    private const NS = 2;
+
     private const CNAME = 5;
 
     private const NO_SUCH_NAME = 3;
 
     /** @throws LookupFailed */
-    public static function cname(string $ip, string $host, int $port = 53, float $wait = 2): ?string
+    public static function cname(string $ip, string $host, int $port = 53, float $wait = 2): Reply
     {
         $id = random_bytes(2);
         $question = self::pack($host).pack('nn', self::CNAME, 1);
@@ -47,10 +50,15 @@ final class NameServer
         return $ours ? self::read($answer, 12 + strlen($question), $host, $ip) : throw new LookupFailed("$ip did not answer");
     }
 
-    private static function read(string $packet, int $at, string $host, string $ip): ?string
+    private static function read(string $packet, int $at, string $host, string $ip): Reply
     {
-        ['flags' => $flags, 'answers' => $answers] = self::numbers('nflags/nquestions/nanswers', $packet, 2);
+        ['flags' => $flags, 'answers' => $answers, 'others' => $others] = self::numbers('nflags/nquestions/nanswers/nothers', $packet, 2);
         $result = $flags & 0xF;
+
+        // Not in charge (0x0400 is missing) and no answer: it may name the servers that are.
+        if (($flags & 0x8400) === 0x8000 && $result === 0 && $answers === 0) {
+            return self::sentOn($packet, $at, $others) ?? throw new LookupFailed("$ip knows nothing about $host");
+        }
 
         // It must be an answer (0x8000), from the server in charge (0x0400), and whole (0x0200).
         if (($flags & 0x8600) !== 0x8400 || ! in_array($result, [0, self::NO_SUCH_NAME], true)) {
@@ -58,23 +66,48 @@ final class NameServer
         }
 
         for ($i = 0; $i < $answers; $i++) {
-            $owner = self::name($packet, $at);
-            ['type' => $type, 'length' => $length] = self::numbers('ntype/nclass/Nttl/nlength', $packet, $at);
-            $at += 10;
+            [$owner, $type, $data] = self::record($packet, $at);
 
             if ($type === self::CNAME && $owner === strtolower($host)) {
-                return self::name($packet, $at);
+                return new Reply(self::name($packet, $data));
             }
-            $at += $length;
         }
 
-        return null;
+        return new Reply(null);
+    }
+
+    private static function sentOn(string $packet, int $at, int $records): ?Reply
+    {
+        $zone = null;
+        $servers = [];
+
+        for ($i = 0; $i < $records; $i++) {
+            [$owner, $type, $data] = self::record($packet, $at);
+
+            if ($type === self::NS && $owner === ($zone ??= $owner)) {
+                $servers[] = self::name($packet, $data);
+            }
+        }
+
+        return $zone === null || $zone === '' ? null : new Reply(null, $zone, $servers);
+    }
+
+    /** @return array{string, int, int} whose record, its type, and where its data starts */
+    private static function record(string $packet, int &$at): array
+    {
+        $owner = self::name($packet, $at);
+        ['type' => $type, 'length' => $length] = self::numbers('ntype/nclass/Nttl/nlength', $packet, $at);
+        $data = $at + 10;
+        $at = $data + $length;
+
+        return [$owner, $type, $data];
     }
 
     /** @return array<string, int> */
     private static function numbers(string $format, string $packet, int $at): array
     {
-        $numbers = @unpack($format, $packet, $at);
+        // unpack() stops the program, not only warns, when it starts behind the end.
+        $numbers = $at > strlen($packet) ? false : @unpack($format, $packet, $at);
 
         return $numbers === false ? throw new LookupFailed('The answer was cut off') : $numbers;
     }
