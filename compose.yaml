@@ -1,0 +1,49 @@
+# Local development only. Every port is bound to this computer.
+name: poshora
+
+x-app: &app
+  build: { context: ., dockerfile: docker/php/Dockerfile }
+  image: poshora-php:8.5
+  volumes:
+    - .:/app
+    - vendor:/app/vendor
+  depends_on:
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_started }
+
+services:
+  app:
+    <<: *app
+    ports: ["127.0.0.1:43500:8000"]
+    environment: { PHP_CLI_SERVER_WORKERS: 4 }
+    command: php artisan serve --host=0.0.0.0 --port=8000 --no-reload
+
+  worker:
+    <<: *app
+    profiles: [worker]
+    command: php artisan queue:work --tries=3 --max-time=3600
+
+  postgres:
+    image: postgres:18.7
+    ports: ["127.0.0.1:45433:5432"]
+    environment:
+      POSTGRES_PASSWORD: ${DB_SUPER_PASSWORD:-local_only}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-local_only}
+      DB_APP_PASSWORD: ${DB_PASSWORD:-local_only}
+    volumes:
+      - pg:/var/lib/postgresql
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d poshora_test -c 'select 1' || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+  valkey:
+    image: valkey/valkey:9.2.2
+    mem_limit: 128m
+
+volumes:
+  vendor:
+  pg:

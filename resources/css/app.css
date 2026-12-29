@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/anek-bangla';
+
+@theme {
+    --font-sans: 'Anek Bangla Variable', system-ui, sans-serif;
+    --radius-box: 6px;
+
+    --color-bg: #f3f5f4;
+    --color-surface: #fdfefd;
+    --color-sunken: #e8ecea;
+    --color-ink: #15201b;
+    --color-muted: #57635c;
+    --color-line: #d3dad6;
+    --color-brand: #f6b21b;
+    --color-brand-soft: #fdebc2;
+    --color-on-brand: #15201b;
+    --color-good: #0f7046;
+    --color-good-soft: #dcf0e4;
+    --color-bad: #b02d26;
+    --color-bad-soft: #fae2df;
+    --color-warn: #8f4a08;
+    --color-warn-soft: #fbe8d3;
+    --color-bar: #15201b;
+    --color-on-bar: #f3f5f4;
+    --color-on-bar-muted: #a9b8b0;
+
+    --text-h1: 2.75rem;
+    --text-h1--line-height: 3.5rem;
+    --text-h2: 1.875rem;
+    --text-h2--line-height: 2.5625rem;
+    --text-h3: 1.25rem;
+    --text-h3--line-height: 1.8125rem;
+    --text-body: 1rem;
+    --text-body--line-height: 1.625rem;
+    --text-small: 0.875rem;
+    --text-small--line-height: 1.375rem;
+    --text-tiny: 0.75rem;
+    --text-tiny--line-height: 1.125rem;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-bg: #121412;
+        --color-surface: #1b1e1c;
+        --color-sunken: #262a27;
+        --color-ink: #f0f4f1;
+        --color-muted: #a3afa8;
+        --color-line: #363c38;
+        --color-brand-soft: #3d3013;
+        --color-good: #5ccb94;
+        --color-good-soft: #173326;
+        --color-bad: #f08a7f;
+        --color-bad-soft: #3f1e1b;
+        --color-warn: #f0a860;
+        --color-warn-soft: #3b2814;
+        --color-bar: #0b0d0c;
+        --color-on-bar: #f0f4f1;
+        --color-on-bar-muted: #a3afa8;
+        color-scheme: dark;
+    }
+}
+
+@layer base {
+    html { background: var(--color-bg); color: var(--color-ink); }
+    body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.625rem; }
+    h1, h2 { text-wrap: balance; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

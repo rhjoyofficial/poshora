@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Tenancy\Tenant;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Opens the shop named in the address, but only for its own people. */
+final class EnterShop
+{
+    public function __construct(private readonly Tenant $tenant) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $shop = $request->route('shop');
+        abort_unless($shop instanceof Shop, 404);
+
+        $this->tenant->enter($shop);
+
+        $member = Member::query()
+            ->with('adjustments')
+            ->where('user_id', $request->user()?->getAuthIdentifier())
+            ->where('status', 'active')
+            ->first();
+
+        if ($member === null) {
+            $this->tenant->enter(null);
+            // The same answer as for a shop that does not exist.
+            abort(404);
+        }
+
+        $request->attributes->set('shop', $shop);
+        $request->attributes->set('member', $member);
+
+        return $next($request);
+    }
+}

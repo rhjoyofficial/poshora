@@ -19,6 +19,8 @@ Two locks, tested separately:
 1. Every query for shop data is limited to the current shop in the application.
 2. PostgreSQL row rules check it again. The website signs in with a role that owns no tables, so it cannot switch the rules off. If no shop is chosen, the database returns nothing.
 
+What this does not do: the website tells the database which shop is open, so the row rules guard against a forgotten filter in our code. They do not replace safe queries, and they do not help if the database password is stolen. The setting lives on the connection, so do not put a pooler in transaction mode in between.
+
 ## Run it on your computer
 You need Docker and Node 24.
 

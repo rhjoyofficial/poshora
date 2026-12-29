@@ -1,0 +1,51 @@
+import { usePage } from '@inertiajs/react';
+
+export type Role = 'owner' | 'manager' | 'order_staff' | 'packer' | 'accounts';
+
+type Texts = { [key: string]: string | string[] | Texts };
+
+export type Shared = {
+    locale: 'bn' | 'en';
+    texts: Texts;
+    note: string | null;
+    person: { name: string | null; phone: string } | null;
+    shop: { name: string; slug: string; address: string; status: string } | null;
+    seat: { name: string | null; role: Role; may: string[] } | null;
+};
+
+export const useShared = () => usePage().props as unknown as Shared;
+
+/** Finds a text by its path, such as `role.owner`, and fills in `:name` parts. */
+export function useText() {
+    const { texts } = useShared();
+
+    return (path: string, fill: Record<string, string | number> = {}): string => {
+        // Change-log keys contain a dot themselves ("staff.invited").
+        const [group, ...rest] = path.split('/');
+        let found: unknown = texts[group ?? ''];
+        for (const part of rest) {
+            found = (found as Record<string, unknown> | undefined)?.[part];
+        }
+
+        return typeof found === 'string'
+            ? Object.entries(fill).reduce((text, [key, value]) => text.replaceAll(`:${key}`, String(value)), found)
+            : path;
+    };
+}
+
+const months = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+
+/** Dhaka time, 12-hour clock, Latin digits in both languages. */
+export function when(iso: string, locale: 'bn' | 'en'): string {
+    const date = new Date(iso);
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Dhaka', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
+    }).formatToParts(date);
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+    const month = Number(get('month')) - 1;
+    const name = locale === 'bn'
+        ? months[month]
+        : new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'Asia/Dhaka' }).format(date);
+
+    return `${get('day')} ${name}, ${get('hour')}:${get('minute')} ${get('dayPeriod')}`;
+}
