@@ -21,9 +21,14 @@ final class ShopfrontController extends Controller
 {
     private const ON_HOME = 9;
 
+    /** How many of the newest are looked through for them. */
+    private const LOOK_THROUGH = 30;
+
     public function home(ShopPage $page): Response
     {
-        $products = $page->shelf->newest(self::ON_HOME + 1);
+        // The first thing people see is something they can buy, with a photo.
+        $rank = fn (Product $product): int => (Card::of($product)->out ? 2 : 0) + ($product->photos->isEmpty() ? 1 : 0);
+        $products = $page->shelf->newest(self::LOOK_THROUGH)->sortBy($rank)->values();
         $cards = $products->isEmpty() && $page->preview ? Samples::cards() : $products->map(Card::of(...))->all();
         $front = $page->front;
 
@@ -33,7 +38,8 @@ final class ShopfrontController extends Controller
             // In the orchard look the newest product can be ordered on the first page.
             'first' => $products->first(),
             'picture' => $front->picture === null
-                ? (collect($cards)->first(fn (Card $card) => $card->picture !== null)?->picture)
+                // There the big picture stands above the first product, so it must be of that one.
+                ? ($front->look === 'orchard' ? ($cards[0] ?? null)?->picture : collect($cards)->first(fn (Card $card) => $card->picture !== null)?->picture)
                 : Picture::of($front->picture, (int) $front->picture_width, (int) $front->picture_height),
         ]);
     }

@@ -189,6 +189,22 @@ final class ShopPagesTest extends TestCase
         $this->get("http://karim-store.poshora.test/o/$mine")->assertNotFound();
     }
 
+    public function test_the_first_page_begins_with_something_to_buy(): void
+    {
+        $this->inShop(function (): void {
+            $photo = fn (Variant $thing, string $path) => Photo::query()->create(['product_id' => $thing->product_id, 'path' => $path, 'width' => 10, 'height' => 10, 'position' => 0]);
+            $photo($this->thing('With photo'), 'aaa');
+            $photo($this->thing('Sold out', pieces: 0), 'bbb');
+            $this->thing('No photo');
+            ShopFront::mine()->update(['look' => 'orchard']);
+        });
+
+        $page = $this->look('/')->assertOk()->assertSeeInOrder(['With photo', 'No photo', 'Blue sari', 'Sold out']);
+        // The big picture is of the product whose name and price stand below it.
+        $this->assertStringContainsString('aaa-', Str::before((string) $page->getContent(), 'With photo'));
+        $this->assertStringNotContainsString('bbb-', Str::before((string) $page->getContent(), 'With photo'));
+    }
+
     public function test_drafts_and_sold_out_things(): void
     {
         $draft = $this->inShop(fn () => $this->thing('Secret plan', status: 'draft'));

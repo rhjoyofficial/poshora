@@ -11,6 +11,9 @@
     @if ($first)
         <form method="post" action="/basket" class="grid content-start gap-3">
             <input type="hidden" name="product" value="{{ $first->id }}">
+            @if ($front->picture && $cards[0]->picture)
+                @include('shopfront.parts.picture', ['picture' => $cards[0]->picture, 'sizes' => '(min-width: 48rem) 45vw, 100vw', 'first' => false, 'class' => 'aspect-[4/5] w-full rounded-box object-cover'])
+            @endif
             <h2 class="text-h2 font-semibold"><a href="/product/{{ $first->id }}" class="hover:underline">{{ $first->name }}</a></h2>
             <p class="flex flex-wrap items-baseline gap-x-2 text-h3">@include('shopfront.parts.price', ['card' => $cards[0]])</p>
             @include('shopfront.parts.choose', ['product' => $first])

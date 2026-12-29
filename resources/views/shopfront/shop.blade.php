@@ -31,7 +31,7 @@
 <body class="flex min-h-dvh flex-col">
 <a href="#content" class="sr-only focus:not-sr-only focus:p-4">{{ __('shopfront.skip') }}</a>
 @if ($preview)
-    <form method="post" action="/preview/end" class="wide flex flex-wrap items-center justify-between gap-x-4 bg-tint py-2 text-small">
+    <form method="post" action="/preview/end" class="wide flex flex-wrap items-center justify-between gap-x-4 bg-tint py-2 text-small md:px-14">
         <span>{{ __('shopfront.preview_on') }}</span>
         <button class="min-h-11 font-semibold underline">{{ __('shopfront.preview_end') }}</button>
     </form>
