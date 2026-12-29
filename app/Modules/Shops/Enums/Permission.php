@@ -15,6 +15,7 @@ enum Permission: string
     case Costs = 'costs';
     case Reports = 'reports';
     case Design = 'design';
+    case Settings = 'settings';
     case Domain = 'domain';
     case Staff = 'staff';
     case Billing = 'billing';

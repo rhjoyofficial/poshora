@@ -21,6 +21,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $address
  * @property string|null $hours
  * @property string|null $licence
+ * @property bool $show_phone
+ * @property bool $show_email
+ * @property bool $show_address
+ * @property bool $show_hours
+ * @property bool $show_licence
  * @property int|null $delivery_dhaka
  * @property int|null $delivery_outside
  * @property int|null $free_from

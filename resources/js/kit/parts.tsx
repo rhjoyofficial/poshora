@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, useId } from 'react';
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, useId } from 'react';
 import { useText } from './shared';
 
 const looks = {
@@ -36,6 +36,33 @@ export function Field({ label, hint, error, after, className = '', ...rest }: Fi
             {error
                 ? <p id={`${id}-error`} role="alert" className="mt-1.5 text-small text-bad">{error}</p>
                 : hint && <p id={`${id}-hint`} className="mt-1.5 text-small text-muted">{hint}</p>}
+        </div>
+    );
+}
+
+type AreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; error?: string };
+
+export function Area({ label, hint, error, className = '', ...rest }: AreaProps) {
+    const id = useId();
+    const notes = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+
+    return (
+        <div className="min-w-0">
+            <label htmlFor={id} className="mb-1.5 block text-small font-semibold">{label}</label>
+            <textarea id={id} aria-invalid={!!error} aria-describedby={notes} className={`field-sizing-content w-full rounded-box border bg-surface px-3.5 py-2.5 outline-none wrap-anywhere focus:border-ink focus:ring-1 focus:ring-ink ${error ? 'border-bad' : 'border-line'} ${className}`} {...rest} />
+            {error
+                ? <p id={`${id}-error`} role="alert" className="mt-1 text-small text-bad">{error}</p>
+                : hint && <p id={`${id}-hint`} className="mt-1 text-small text-muted">{hint}</p>}
+        </div>
+    );
+}
+
+/** One yes or no with its explanation, the switch at the end of the line. */
+export function SwitchLine({ title, hint, on, onChange }: { title: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {
+    return (
+        <div className="flex min-h-12 items-center justify-between gap-4 border-y border-line py-3">
+            <span><b className="block font-semibold">{title}</b>{hint && <span className="text-small text-muted">{hint}</span>}</span>
+            <Switch on={on} label={title} onChange={onChange} />
         </div>
     );
 }

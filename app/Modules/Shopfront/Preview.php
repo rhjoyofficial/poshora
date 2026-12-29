@@ -18,9 +18,10 @@ final class Preview
 
     private const SECONDS = 3600;
 
-    public static function link(Shop $shop, string $look): string
+    /** @param string|null $offer an advert page to begin with, instead of the first page */
+    public static function link(Shop $shop, string $look, ?string $offer = null): string
     {
-        return Hosts::url($shop->address(), '/preview?pass='.self::pass($shop, $look, now()->getTimestamp() + self::SECONDS));
+        return Hosts::url($shop->address(), '/preview?pass='.self::pass($shop, $look, now()->getTimestamp() + self::SECONDS).($offer === null ? '' : '&offer='.rawurlencode($offer)));
     }
 
     /** The look this browser may preview, or null for an ordinary visitor. */

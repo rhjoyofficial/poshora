@@ -76,7 +76,10 @@ final class ShopfrontController extends Controller
         $pass = $request->query('pass');
         abort_if(Preview::read($request->attributes->get('shop'), $pass) === null, 404);
 
-        return redirect('/')->withCookie(ShopPage::cookie(Preview::COOKIE, (string) $pass, 60));
+        $offer = $request->query('offer');
+        $to = is_string($offer) && preg_match('/^[a-z0-9-]{1,60}$/D', $offer) === 1 ? "/offer/$offer" : '/';
+
+        return redirect($to)->withCookie(ShopPage::cookie(Preview::COOKIE, (string) $pass, 60));
     }
 
     public function endPreview(): RedirectResponse

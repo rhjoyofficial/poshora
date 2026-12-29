@@ -43,6 +43,18 @@ class Coupon extends Model
             ->whereRaw('(use_limit is null or used < use_limit)');
     }
 
+    /** The same rules as above, for the list the seller sees. */
+    public function state(): string
+    {
+        return match (true) {
+            ! $this->active => 'off',
+            $this->ends_at !== null && $this->ends_at->isPast() => 'over',
+            $this->use_limit !== null && $this->used >= $this->use_limit => 'used_up',
+            $this->starts_at !== null && $this->starts_at->isFuture() => 'later',
+            default => 'on',
+        };
+    }
+
     /** What it takes off, in poisha. A percent is cut to whole taka, as the rider takes cash. */
     public function takesOff(int $subtotal): int
     {

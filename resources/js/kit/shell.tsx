@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { BarcodeIcon, GlobeSimpleIcon, HouseIcon, PackageIcon, SignOutIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HouseIcon, PackageIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
 
@@ -38,6 +38,36 @@ export function LanguageSwitch({ onBar = false }: { onBar?: boolean }) {
     );
 }
 
+const IN_BAR = 4;
+const barItem = 'flex min-h-15 flex-1 flex-col items-center justify-center text-tiny text-muted aria-[current=page]:font-semibold aria-[current=page]:text-ink';
+
+/** A page where one thing is changed: the way back on top, the buttons always in reach. */
+export function Editor({ title, back, problem, reload, onSave, actions, children }: { title: string; back: string; problem?: string | undefined; reload?: string; onSave: () => void; actions: ReactNode; children: ReactNode }) {
+    const t = useText();
+
+    return (
+        <form noValidate onSubmit={(event) => { event.preventDefault(); onSave(); }} className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+            <Head title={title} />
+            <header className="flex min-h-16 items-center gap-1 px-2 pt-2 lg:px-6">
+                <Link href={back} aria-label={t('back')} className="grid size-12 shrink-0 place-items-center rounded-box hover:bg-sunken"><ArrowLeftIcon size={24} aria-hidden /></Link>
+                <h1 className="min-w-0 truncate text-h3 font-semibold lg:text-h2">{title}</h1>
+            </header>
+            <main className="grid min-w-0 flex-1 content-start gap-5 px-4 pt-1 pb-8 lg:px-8">{children}</main>
+            <footer className="sticky bottom-0 z-10 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-8">
+                {problem && <Stale text={problem} {...(reload ? { reload } : {})} />}
+                <div className="flex flex-wrap items-center gap-3 lg:justify-end">{actions}</div>
+            </footer>
+        </form>
+    );
+}
+
+/** Says that nothing was saved. With an address, also how to get the newest page. */
+export function Stale({ text, reload }: { text: string; reload?: string }) {
+    const t = useText();
+
+    return <p role="alert" className="mb-2 text-small text-bad">{text} {reload && <a href={reload} className="font-semibold underline underline-offset-4">{t('open_new')}</a>}</p>;
+}
+
 /** The frame around every page of a shop: side menu on a computer, bottom bar on a phone. */
 export function Shell({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
     const { shop, seat } = useShared();
@@ -49,11 +79,16 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
         { href: home, label: t('today'), Icon: HouseIcon, show: true },
         { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
         { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
-        { href: `${home}/address`, label: t('address'), Icon: GlobeSimpleIcon, show: seat?.may.includes('domain') },
+        { href: `${home}/offers`, label: t('offers'), Icon: TagIcon, show: seat?.may.includes('products') },
+        { href: `${home}/look`, label: t('look'), Icon: StorefrontIcon, show: seat?.may.includes('design') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
+        { href: `${home}/settings`, label: t('settings'), Icon: GearIcon, show: seat?.may.includes('settings') },
     ].filter((link) => link.show);
-    // A page under a menu item keeps that item lit.
-    const here = (href: string) => url === href || (href !== home && url.startsWith(`${href}/`));
+    // A page under a menu item keeps that item lit. The address belongs to the look of the shop.
+    const here = (href: string) => url === href || (href !== home && url.startsWith(`${href}/`)) || (href === `${home}/look` && url === `${home}/address`);
+    // A thumb can reach five things in the bar. The rest opens above it.
+    const [inBar, inMore] = links.length <= IN_BAR ? [links, []] : [links.slice(0, IN_BAR - 1), links.slice(IN_BAR - 1)];
+    const more = useRef<HTMLDialogElement>(null);
 
     return (
         <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
@@ -95,15 +130,28 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
             </div>
 
             <nav aria-label={t('menu')} className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
-                {links.map(({ href, label, Icon }) => (
-                    <Link
-                        key={href} href={href} aria-current={here(href) ? 'page' : undefined}
-                        className="flex min-h-15 flex-1 flex-col items-center justify-center text-tiny text-muted aria-[current=page]:font-semibold aria-[current=page]:text-ink"
-                    >
+                {inBar.map(({ href, label, Icon }) => (
+                    <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined} className={barItem}>
                         <Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}
                     </Link>
                 ))}
+                {inMore.length > 0 && (
+                    <button type="button" aria-haspopup="dialog" aria-current={inMore.some((link) => here(link.href)) ? 'page' : undefined} onClick={() => more.current?.showModal()} className={barItem}>
+                        <DotsThreeIcon size={24} weight="bold" aria-hidden />{t('more')}
+                    </button>
+                )}
             </nav>
+            {/* A tap beside the sheet closes it, as people expect. */}
+            <dialog ref={more} aria-label={t('more')} onClick={() => more.current?.close()} className="mx-0 mt-auto mb-0 w-full max-w-none rounded-t-box bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-black/50 lg:hidden">
+                <ul>
+                    {inMore.map(({ href, label, Icon }) => (
+                        <li key={href} className="border-b border-line">
+                            <Link href={href} aria-current={here(href) ? 'page' : undefined} className="flex min-h-14 items-center gap-3.5 aria-[current=page]:font-semibold"><Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}</Link>
+                        </li>
+                    ))}
+                </ul>
+                <button type="button" className="mt-2 min-h-12 w-full text-muted">{t('close')}</button>
+            </dialog>
             <Note />
         </div>
     );

@@ -5,6 +5,11 @@ use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Domains\Http\DomainController;
+use App\Modules\Orders\Http\CouponController;
+use App\Modules\Shopfront\Http\LandingController;
+use App\Modules\Shopfront\Http\LookController;
+use App\Modules\Shopfront\Http\OfferController;
+use App\Modules\Shopfront\Http\SettingsController;
 use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use App\Modules\Stock\Http\StockController;
@@ -52,6 +57,44 @@ Route::middleware('auth')->group(function () {
                 Route::post('/address', [DomainController::class, 'add'])->name('domain.add');
                 Route::post('/address/check', [DomainController::class, 'check'])->name('domain.check');
                 Route::delete('/address', [DomainController::class, 'remove'])->name('domain.remove');
+            });
+        });
+
+        Route::get('/preview', [LookController::class, 'preview'])->name('preview');
+
+        Route::middleware('allow:design')->group(function () {
+            Route::get('/look', [LookController::class, 'show'])->name('look');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/look', [LookController::class, 'choose'])->name('look.choose');
+                Route::post('/look/texts', [LookController::class, 'texts'])->name('look.texts');
+            });
+        });
+
+        Route::middleware('allow:settings')->group(function () {
+            Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
+            Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
+        });
+
+        // Opening and closing the shop is for the owner alone.
+        Route::middleware(['allow:close_shop', 'throttle:writes'])->group(function () {
+            Route::post('/open', [SettingsController::class, 'open'])->name('shop.open');
+            Route::post('/pause', [SettingsController::class, 'pause'])->name('shop.pause');
+        });
+
+        Route::middleware('allow:products')->group(function () {
+            Route::pattern('coupon', '[0-9]{1,18}');
+            Route::pattern('landing', '[0-9]{1,18}');
+            Route::get('/offers', OfferController::class)->name('offers');
+            Route::get('/offers/coupon/new', [CouponController::class, 'create'])->name('coupons.new');
+            Route::get('/offers/coupon/{coupon}', [CouponController::class, 'edit'])->name('coupons.edit');
+            Route::get('/offers/page/new', [LandingController::class, 'create'])->name('landing.new');
+            Route::get('/offers/page/{landing}', [LandingController::class, 'edit'])->name('landing.edit');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/offers/coupon', [CouponController::class, 'store'])->name('coupons.store');
+                Route::post('/offers/coupon/{coupon}', [CouponController::class, 'update'])->name('coupons.update');
+                Route::post('/offers/page', [LandingController::class, 'store'])->name('landing.store');
+                Route::post('/offers/page/{landing}', [LandingController::class, 'update'])->name('landing.update');
+                Route::delete('/offers/page/{landing}', [LandingController::class, 'remove'])->name('landing.remove');
             });
         });
 
