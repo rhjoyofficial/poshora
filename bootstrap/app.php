@@ -5,20 +5,30 @@ use App\Http\Middleware\CleanText;
 use App\Http\Middleware\EnterShop;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
+use App\Modules\Shopfront\Http\OpenShopfront;
+use App\Support\Hosts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function (): void {
+            $admin = Hosts::admin();
+
+            Route::middleware('web')->domain($admin)->group(base_path('routes/web.php'));
+            // Every other name belongs to a shop, or to nobody.
+            Route::middleware('shopfront')->domain('{host}')->where(['host' => '(?!'.preg_quote($admin).'$).+'])
+                ->group(base_path('routes/shopfront.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(CleanText::class);
@@ -27,7 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // give exactly the same answer.
         $middleware->prependToPriorityList(SubstituteBindings::class, KnowThePerson::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, HandleInertiaRequests::class);
-        $middleware->trustHosts(at: fn () => ['^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST)).'$'], subdomains: false);
+        $middleware->group('shopfront', [OpenShopfront::class]);
         $middleware->alias(['in.shop' => EnterShop::class, 'allow' => Allow::class]);
         $middleware->redirectGuestsTo('/sign-in');
         $middleware->redirectUsersTo('/shops');
@@ -46,6 +56,10 @@ return Application::configure(basePath: dirname(__DIR__))
             if (in_array($status, [403, 404, 429, 503], true) || ($status === 500 && ! config('app.debug'))) {
                 if ($request->expectsJson() && ! $request->inertia()) {
                     return $response;
+                }
+
+                if ($request->getHost() !== Hosts::admin()) {
+                    return response()->view('shopfront.problem', ['status' => $status], $status);
                 }
 
                 // An error can come before anything is shared, so the page brings its own texts.

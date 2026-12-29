@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Modules\Domains\Models;
+
+use App\Support\Tenancy\BelongsToShop;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+
+/**
+ * A shop's own domain. A shop has one at most.
+ *
+ * @property int $id
+ * @property int $shop_id
+ * @property string $host
+ * @property string|null $bare
+ * @property string $state
+ * @property string|null $reason
+ * @property string|null $outside_id
+ * @property array{cname?: string|null, hidden?: bool, bare?: list<string>, certificate?: bool, trouble?: bool}|null $found
+ * @property int $misses
+ * @property Carbon $started_at
+ * @property Carbon|null $checked_at
+ */
+class Domain extends Model
+{
+    use BelongsToShop;
+
+    protected $table = 'shop_domains';
+
+    protected $fillable = [
+        'host', 'bare', 'state', 'reason', 'outside_id', 'found', 'misses',
+        'started_at', 'next_check_at', 'checked_at', 'live_at',
+    ];
+
+    protected $casts = [
+        'found' => 'array', 'started_at' => 'datetime', 'next_check_at' => 'datetime',
+        'checked_at' => 'datetime', 'live_at' => 'datetime',
+    ];
+}

@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { HouseIcon, SignOutIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
+import { GlobeSimpleIcon, HouseIcon, SignOutIcon, TranslateIcon, UsersIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
@@ -47,6 +47,7 @@ export function Shell({ title, action, children }: { title: string; action?: Rea
 
     const links = [
         { href: home, label: t('today'), Icon: HouseIcon, show: true },
+        { href: `${home}/address`, label: t('address'), Icon: GlobeSimpleIcon, show: seat?.may.includes('domain') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
     ].filter((link) => link.show);
 

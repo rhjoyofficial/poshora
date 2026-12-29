@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Modules\Domains\Contracts\Dns;
+use App\Modules\Domains\Contracts\DomainHost;
+use App\Modules\Domains\Outside\CloudflareDomainHost;
+use App\Modules\Domains\Outside\LocalDomainHost;
+use App\Modules\Domains\Outside\SystemDns;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Shops\Models\Shop;
@@ -26,6 +31,13 @@ class AppServiceProvider extends ServiceProvider
             config('poshora.sms') === 'log' && ! $this->app->isProduction() => new LogSmsSender,
             default => throw new RuntimeException('No SMS sender is set up.'),
         });
+
+        $this->app->bind(Dns::class, SystemDns::class);
+        $this->app->bind(DomainHost::class, fn () => match (true) {
+            config('poshora.domains.driver') === 'local' && ! $this->app->isProduction() => new LocalDomainHost,
+            config('poshora.domains.driver') === 'cloudflare' && filled(config('services.cloudflare.token')) && filled(config('services.cloudflare.zone')) => new CloudflareDomainHost((string) config('services.cloudflare.token'), (string) config('services.cloudflare.zone')),
+            default => throw new RuntimeException('No domain service is set up.'),
+        });
     }
 
     public function boot(): void
@@ -43,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Queue::before(fn () => $this->app->make(Tenant::class)->forget());
 
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by((string) $request->ip()));
+        RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('writes', fn (Request $request) => Limit::perMinute(60)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 }

@@ -23,4 +23,10 @@ class Shop extends Model
     {
         return $this->slug.'.'.config('poshora.shop_domain');
     }
+
+    /** The name an own domain must point to. Different for every shop, so it proves the choice. */
+    public function domainTarget(): string
+    {
+        return $this->slug.'.'.config('poshora.domains.target');
+    }
 }

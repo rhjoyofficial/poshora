@@ -3,6 +3,7 @@
 use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
+use App\Modules\Domains\Http\DomainController;
 use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,15 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('/s/{shop}')->middleware('in.shop')->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
+
+        Route::middleware('allow:domain')->group(function () {
+            Route::get('/address', [DomainController::class, 'show'])->name('domain');
+            Route::middleware('throttle:looks')->group(function () {
+                Route::post('/address', [DomainController::class, 'add'])->name('domain.add');
+                Route::post('/address/check', [DomainController::class, 'check'])->name('domain.check');
+                Route::delete('/address', [DomainController::class, 'remove'])->name('domain.remove');
+            });
+        });
 
         Route::middleware('allow:staff')->group(function () {
             Route::get('/staff', [StaffController::class, 'index'])->name('staff');

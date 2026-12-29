@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Support\Hosts;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -30,7 +31,7 @@ final class HandleInertiaRequests extends Middleware
     private function shop(mixed $shop): ?array
     {
         return $shop instanceof Shop
-            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'status' => $shop->status]
+            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status]
             : null;
     }
 
