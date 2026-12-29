@@ -29,6 +29,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/auth/google/join', [GoogleController::class, 'answer'])->middleware('throttle:writes')->name('google.answer');
     Route::get('/shops', [ShopController::class, 'index'])->name('shops');
 
+    Route::post('/invites/{seat}', [ShopController::class, 'answer'])->where('seat', '[0-9]{1,18}')->middleware('throttle:writes')->name('invite.answer');
+
     Route::get('/start', [ShopController::class, 'name'])->name('start.name');
     Route::get('/start/address', [ShopController::class, 'address'])->name('start.address');
     Route::middleware('throttle:writes')->group(function () {
@@ -43,9 +45,12 @@ Route::middleware('auth')->group(function () {
             Route::get('/staff', [StaffController::class, 'index'])->name('staff');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/staff', [StaffController::class, 'invite'])->name('staff.invite');
-                Route::patch('/staff/{member}', [StaffController::class, 'change'])->whereNumber('member')->name('staff.change');
-                Route::delete('/staff/{member}', [StaffController::class, 'remove'])->whereNumber('member')->name('staff.remove');
+                Route::patch('/staff/{member}', [StaffController::class, 'change'])->where('member', '[0-9]{1,18}')->name('staff.change');
+                Route::delete('/staff/{member}', [StaffController::class, 'remove'])->where('member', '[0-9]{1,18}')->name('staff.remove');
             });
         });
     });
 });
+
+// Unknown addresses pass through the same steps, so the page knows the language.
+Route::fallback(fn () => abort(404));

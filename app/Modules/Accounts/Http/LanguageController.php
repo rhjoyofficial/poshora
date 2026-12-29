@@ -19,6 +19,9 @@ final class LanguageController extends Controller
             $user->update(['locale' => $locale]);
         }
 
-        return back();
+        // Only back to our own pages.
+        $from = parse_url((string) $request->headers->get('referer'), PHP_URL_HOST);
+
+        return $from === $request->getHost() ? back() : redirect('/');
     }
 }

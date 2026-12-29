@@ -7,7 +7,7 @@ import { Shell } from '@/kit/shell';
 
 type Person = { id: number; name: string | null; phone: string; role: Role; status: 'active' | 'invited'; on: string[] };
 type RoleInfo = { value: Role; on: string[] };
-type Change = { id: number; action: string; at: string; who: string | null; by: string | null; by_role: Role | null };
+type Change = { id: number; action: string; at: string; who: string | null; by: string | null };
 type Props = { permissions: string[]; roles: RoleInfo[]; people: Person[]; history: Change[] };
 
 export default function Staff({ permissions, roles, people, history }: Props) {
@@ -113,7 +113,7 @@ export default function Staff({ permissions, roles, people, history }: Props) {
                         {history.map((change) => (
                             <li key={change.id} className="grid gap-x-4 border-b border-line py-2.5 lg:grid-cols-[200px_1fr]">
                                 <time dateTime={change.at} className="text-small text-muted lg:text-body">{when(change.at, locale)}</time>
-                                <span>{t(`did/${change.action}`, { by: change.by ?? t(`role/${change.by_role ?? 'owner'}`), who: change.who ?? '' })}</span>
+                                <span>{t(`did/${change.action}`, { by: change.by ?? t('role/owner'), who: change.who ?? '' })}</span>
                             </li>
                         ))}
                     </ul>

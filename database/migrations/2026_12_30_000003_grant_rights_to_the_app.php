@@ -18,7 +18,7 @@ return new class extends Migration
             GRANT SELECT, INSERT ON audit_entries TO poshora_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON jobs, job_batches, failed_jobs, cache, cache_locks TO poshora_app;
             GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO poshora_app;
-            GRANT EXECUTE ON FUNCTION accept_invites() TO poshora_app;
+            GRANT EXECUTE ON FUNCTION my_invites(), answer_invite(bigint, boolean) TO poshora_app;
         SQL);
     }
 
@@ -27,7 +27,7 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             REVOKE ALL ON ALL TABLES IN SCHEMA public FROM poshora_app;
             REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM poshora_app;
-            REVOKE ALL ON FUNCTION accept_invites() FROM poshora_app;
+            REVOKE ALL ON FUNCTION my_invites(), answer_invite(bigint, boolean) FROM poshora_app;
         SQL);
     }
 };

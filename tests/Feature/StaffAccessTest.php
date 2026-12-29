@@ -44,17 +44,41 @@ final class StaffAccessTest extends TestCase
         $this->assertSame('invited', $this->member('+8801812000001')->status);
 
         $this->signIn('01812000001');
-        $this->get('/shops')->assertRedirect('/s/rongdhonu');
+        $seat = $this->member('+8801812000001')->id;
+        $this->get('/s/rongdhonu')->assertNotFound();
+        $this->get('/shops')->assertInertia(fn (Page $page) => $page->component('shops/choose')->where('invites.0.shop', 'Rongdhonu'));
+        $this->post("/invites/$seat", ['yes' => true])->assertRedirect('/s/rongdhonu');
         $this->get('/s/rongdhonu')->assertOk();
         $this->assertSame('active', $this->member('+8801812000001')->status);
+        $this->assertSame(1, $this->logged('staff.joined'));
+    }
+
+    public function test_a_person_can_say_no_to_an_invitation(): void
+    {
+        $this->actingAs($this->owner)->post('/s/rongdhonu/staff', ['name' => 'Imran', 'phone' => '01812000001', 'role' => 'packer']);
+        $seat = $this->member('+8801812000001')->id;
+
+        $this->signIn('01812000001');
+        $this->post("/invites/$seat", ['yes' => false])->assertRedirect('/shops');
+        $this->get('/shops')->assertRedirect('/start');
+        $this->get('/s/rongdhonu')->assertNotFound();
+        $this->post("/invites/$seat", ['yes' => true])->assertNotFound();
+        $this->assertSame(1, $this->logged('staff.declined'));
+    }
+
+    private function logged(string $action): int
+    {
+        return app(Tenant::class)->run($this->shop, fn () => DB::table('audit_entries')->where('action', $action)->count());
     }
 
     public function test_another_phone_does_not_get_the_invitation(): void
     {
         $this->actingAs($this->owner)->post('/s/rongdhonu/staff', ['name' => 'Imran', 'phone' => '01812000001', 'role' => 'manager']);
 
+        $seat = $this->member('+8801812000001')->id;
         $this->signIn('01812000002');
         $this->get('/shops')->assertRedirect('/start');
+        $this->post("/invites/$seat", ['yes' => true])->assertNotFound();
         $this->get('/s/rongdhonu')->assertNotFound();
         $this->assertSame('invited', $this->member('+8801812000001')->status);
     }
@@ -135,8 +159,31 @@ final class StaffAccessTest extends TestCase
         $this->actingAs($user)->get('/shops')->assertRedirect('/start');
 
         $this->actingAs($this->owner)->post('/s/rongdhonu/staff', ['name' => 'Imran', 'phone' => '01812000001', 'role' => 'packer'])->assertSessionHasNoErrors();
-        $this->actingAs($user)->get('/shops')->assertRedirect('/s/rongdhonu');
+        $this->actingAs($user)->post("/invites/$seat->id", ['yes' => true])->assertRedirect('/s/rongdhonu');
         $this->assertFalse($this->member('+8801812000001')->may(Permission::Costs));
+    }
+
+    public function test_history_keeps_the_names_of_that_day(): void
+    {
+        $this->actingAs($this->owner);
+        $this->post('/s/rongdhonu/staff', ['name' => 'Imran', 'phone' => '01812000001', 'role' => 'packer']);
+        $this->delete('/s/rongdhonu/staff/'.$this->member('+8801812000001')->id);
+        $this->post('/s/rongdhonu/staff', ['name' => 'Nasrin', 'phone' => '01812000001', 'role' => 'packer']);
+
+        $this->get('/s/rongdhonu/staff')->assertInertia(fn (Page $page) => $page
+            ->where('history.0.who', 'Nasrin')->where('history.0.by', 'Sabrina')
+            ->where('history.1.who', 'Imran')->where('history.2.who', 'Imran'));
+    }
+
+    public function test_strange_input_is_cleaned_and_never_breaks_the_page(): void
+    {
+        $this->actingAs($this->owner);
+        $this->post('/s/rongdhonu/staff', ['name' => "Im\0ran\u{202E}\xC3", 'phone' => '01812000001', 'role' => 'packer'])->assertSessionHasNoErrors();
+        $this->assertStringStartsWith('Imran', (string) $this->member('+8801812000001')->name);
+        $this->assertStringNotContainsString("\u{202E}", (string) $this->member('+8801812000001')->name);
+
+        $this->delete('/s/rongdhonu/staff/99999999999999999999')->assertNotFound();
+        $this->delete('/s/rongdhonu/staff/999999999999999999')->assertNotFound();
     }
 
     public function test_the_same_phone_cannot_be_added_twice(): void

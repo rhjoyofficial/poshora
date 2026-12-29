@@ -1,16 +1,34 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { CaretRightIcon, StorefrontIcon } from '@phosphor-icons/react';
-import { buttonClass, Logo, Step } from '@/kit/parts';
+import { Button, buttonClass, Logo, Step } from '@/kit/parts';
 import { type Role, useText } from '@/kit/shared';
 
-export default function Choose({ shops }: { shops: { name: string; slug: string; role: Role }[] }) {
+type Props = {
+    shops: { name: string; slug: string; role: Role }[];
+    invites: { id: number; shop: string; role: Role }[];
+};
+
+export default function Choose({ shops, invites }: Props) {
     const t = useText();
+    const title = t(shops.length > 0 ? 'choose_title' : 'invite_title');
+    const answer = (id: number, yes: boolean) => router.post(`/invites/${id}`, { yes });
 
     return (
         <Step actions={<Link href="/start" className={buttonClass('plain')}>{t('new_shop')}</Link>}>
-            <Head title={t('choose_title')} />
+            <Head title={title} />
             <Logo />
-            <h1 className="mt-6 mb-4 text-h1 font-bold">{t('choose_title')}</h1>
+            <h1 className="mt-6 mb-4 text-h1 font-bold">{title}</h1>
+            {invites.map((invite) => (
+                <section key={invite.id} className="mb-3 rounded-box bg-brand-soft p-4">
+                    {shops.length > 0 && <p className="text-small text-muted">{t('invite_title')}</p>}
+                    <h2 className="text-h3 font-semibold break-words">{invite.shop}</h2>
+                    <p className="text-small text-muted">{t('invite_as', { role: t(`role/${invite.role}`) })}</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                        <Button type="button" look="plain" onClick={() => answer(invite.id, false)}>{t('invite_no')}</Button>
+                        <Button type="button" onClick={() => answer(invite.id, true)}>{t('invite_yes')}</Button>
+                    </div>
+                </section>
+            ))}
             <ul>
                 {shops.map((shop) => (
                     <li key={shop.slug} className="border-b border-line">

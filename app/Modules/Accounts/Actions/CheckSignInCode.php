@@ -11,12 +11,12 @@ final class CheckSignInCode
 {
     public const MAX_TRIES = 5;
 
-    public function __invoke(string $phone, string $code): void
+    public function __invoke(int $id, string $phone, string $code): void
     {
         // The row is locked so that many guesses sent at the same moment are
         // still counted one by one.
-        $right = DB::transaction(function () use ($phone, $code): bool {
-            $row = SignInCode::query()->where('phone', $phone)->latest('id')->lockForUpdate()->first();
+        $right = DB::transaction(function () use ($id, $phone, $code): bool {
+            $row = SignInCode::query()->where('phone', $phone)->lockForUpdate()->find($id);
 
             if ($row === null || $row->used_at !== null || $row->ends_at->isPast() || $row->tries >= self::MAX_TRIES) {
                 return false;

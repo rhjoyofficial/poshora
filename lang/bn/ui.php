@@ -32,6 +32,10 @@ return [
     'change_number' => 'নম্বর বদলান',
 
     'choose_title' => 'কোন দোকানে ঢুকবেন?',
+    'invite_title' => 'আপনাকে কাজে ডেকেছে',
+    'invite_as' => 'দায়িত্ব: :role',
+    'invite_yes' => 'যোগ দিন',
+    'invite_no' => 'না',
     'new_shop' => 'নতুন দোকান খুলুন',
 
     'name_title' => 'দোকানের নাম কী?',
@@ -60,7 +64,7 @@ return [
     'staff_name' => 'নাম',
     'staff_role' => 'দায়িত্ব',
     'staff_waiting' => 'এখনো ঢোকেনি',
-    'staff_waiting_hint' => 'এই নম্বর দিয়ে ঢুকলেই দোকানটা পেয়ে যাবে।',
+    'staff_waiting_hint' => 'এই নম্বর দিয়ে ঢুকলে যোগ দেওয়ার প্রশ্ন আসবে।',
     'staff_remove' => 'বাদ দিন',
     'staff_remove_sure' => ':name আর এই দোকানে ঢুকতে পারবে না। পুরোনো হিসাব থেকে যাবে।',
     'staff_only_you' => 'এখন শুধু আপনি আছেন। কাউকে যোগ করলে তার নাম এখানে আসবে।',
@@ -92,6 +96,8 @@ return [
     'did' => [
         'staff.invited' => ':by :who-কে যোগ করেছেন',
         'staff.access_changed' => ':by :who-এর কাজ বদলেছেন',
+        'staff.joined' => ':who দোকানে যোগ দিয়েছেন',
+        'staff.declined' => ':who যোগ দেননি',
         'staff.removed' => ':by :who-কে বাদ দিয়েছেন',
     ],
 

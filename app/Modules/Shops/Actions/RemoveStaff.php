@@ -17,7 +17,7 @@ final class RemoveStaff
         abort_if($member->role === Role::Owner, 403);
 
         DB::transaction(function () use ($member): void {
-            $member->update(['status' => 'removed', 'user_id' => null]);
+            $member->update(['status' => 'removed']);
             $this->audit->write('staff.removed', $member, before: ['name' => $member->name, 'role' => $member->role->value]);
         });
     }

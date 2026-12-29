@@ -32,6 +32,10 @@ return [
     'change_number' => 'Change number',
 
     'choose_title' => 'Which shop do you want to open?',
+    'invite_title' => 'You are invited to work here',
+    'invite_as' => 'Role: :role',
+    'invite_yes' => 'Join',
+    'invite_no' => 'No',
     'new_shop' => 'Open a new shop',
 
     'name_title' => 'What is your shop called?',
@@ -60,7 +64,7 @@ return [
     'staff_name' => 'Name',
     'staff_role' => 'Role',
     'staff_waiting' => 'Not signed in yet',
-    'staff_waiting_hint' => 'They get the shop as soon as they sign in with this number.',
+    'staff_waiting_hint' => 'When they sign in with this number, they are asked to join.',
     'staff_remove' => 'Remove',
     'staff_remove_sure' => ':name will not be able to open this shop any more. Old records stay.',
     'staff_only_you' => 'You are the only one here. People you add will show up in this list.',
@@ -92,6 +96,8 @@ return [
     'did' => [
         'staff.invited' => ':by added :who',
         'staff.access_changed' => ':by changed what :who can do',
+        'staff.joined' => ':who joined the shop',
+        'staff.declined' => ':who did not join',
         'staff.removed' => ':by removed :who',
     ],
 

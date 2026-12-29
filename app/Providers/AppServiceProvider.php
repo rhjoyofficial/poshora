@@ -8,6 +8,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
@@ -33,6 +34,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Bound by name, so a page is checked even if its method does not ask for the shop.
         Route::model('shop', Shop::class);
+
+        if (filled(config('poshora.trusted_proxies'))) {
+            TrustProxies::at(explode(',', (string) config('poshora.trusted_proxies')));
+        }
 
         // A worker lives for hours. The last job's shop must never leak into the next.
         Queue::before(fn () => $this->app->make(Tenant::class)->forget());

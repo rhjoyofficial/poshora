@@ -59,6 +59,8 @@ return new class extends Migration
             // No cascade: the record of what happened outlives everything else.
             $table->foreignId('shop_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignId('user_id')->nullable()->constrained()->restrictOnDelete();
+            // The name at that moment. Later changes must not rewrite history.
+            $table->string('by_name', 80)->nullable();
             $table->string('action', 60);
             $table->string('subject_type', 40)->nullable();
             $table->unsignedBigInteger('subject_id')->nullable();
@@ -70,9 +72,9 @@ return new class extends Migration
         });
 
         DB::unprepared(<<<'SQL'
-            CREATE FUNCTION current_shop() RETURNS bigint LANGUAGE sql STABLE
+            CREATE OR REPLACE FUNCTION current_shop() RETURNS bigint LANGUAGE sql STABLE
                 AS $$ SELECT nullif(current_setting('app.shop_id', true), '')::bigint $$;
-            CREATE FUNCTION current_person() RETURNS bigint LANGUAGE sql STABLE
+            CREATE OR REPLACE FUNCTION current_person() RETURNS bigint LANGUAGE sql STABLE
                 AS $$ SELECT nullif(current_setting('app.user_id', true), '')::bigint $$;
 
             ALTER TABLE shops ENABLE ROW LEVEL SECURITY;
@@ -83,7 +85,8 @@ return new class extends Migration
             ALTER TABLE shop_members ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON shop_members USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             -- A person may see their own seats before a shop is chosen.
-            CREATE POLICY own_seats ON shop_members FOR SELECT USING (user_id = current_person());
+            CREATE POLICY own_seats ON shop_members FOR SELECT
+                USING (current_shop() IS NULL AND user_id = current_person());
 
             ALTER TABLE member_permissions ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON member_permissions USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
@@ -92,33 +95,62 @@ return new class extends Migration
             CREATE POLICY own_shop_read ON audit_entries FOR SELECT USING (shop_id = current_shop());
             CREATE POLICY own_shop_add  ON audit_entries FOR INSERT WITH CHECK (shop_id IS NULL OR shop_id = current_shop());
 
-            -- Joins a signed-in person to every shop that invited their phone.
-            -- It runs as the table owner because no single shop is chosen yet,
-            -- and it only ever touches the caller's own verified phone.
-            CREATE FUNCTION accept_invites() RETURNS integer
+            -- The database itself stamps who and when, so the website cannot
+            -- write a line in another person's name or with an old date.
+            CREATE OR REPLACE FUNCTION stamp_audit_entry() RETURNS trigger LANGUAGE plpgsql
+                AS $$ BEGIN
+                    NEW.user_id := public.current_person();
+                    NEW.created_at := now();
+                    RETURN NEW;
+                END $$;
+            CREATE TRIGGER stamp BEFORE INSERT ON audit_entries FOR EACH ROW EXECUTE FUNCTION stamp_audit_entry();
+
+            -- The two functions below run as the table owner because no shop is
+            -- chosen yet. They only ever touch the caller's own proved phone.
+            CREATE OR REPLACE FUNCTION my_invites() RETURNS TABLE (id bigint, shop varchar, role varchar)
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$
+                    SELECT m.id, s.name, m.role
+                      FROM public.shop_members m
+                      JOIN public.users u ON u.phone = m.phone
+                      JOIN public.shops s ON s.id = m.shop_id
+                     WHERE u.id = public.current_person() AND m.status = 'invited'
+                     ORDER BY m.id DESC LIMIT 20
+                $$;
+
+            -- Gives back the address of the shop, or nothing if there was no such invite.
+            CREATE OR REPLACE FUNCTION answer_invite(seat bigint, yes boolean) RETURNS varchar
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$
-                DECLARE joined integer;
+                DECLARE done record;
                 BEGIN
                     UPDATE public.shop_members m
-                       SET user_id = u.id, status = 'active', joined_at = now(), updated_at = now(),
+                       SET user_id = CASE WHEN yes THEN u.id END,
+                           status = CASE WHEN yes THEN 'active' ELSE 'removed' END,
+                           joined_at = CASE WHEN yes THEN now() END,
+                           updated_at = now(),
                            name = coalesce(m.name, u.name)
                       FROM public.users u
-                     WHERE u.id = public.current_person()
-                       AND m.phone = u.phone
-                       AND m.status = 'invited'
-                       AND m.user_id IS NULL;
-                    GET DIAGNOSTICS joined = ROW_COUNT;
-                    RETURN joined;
+                     WHERE m.id = seat AND m.status = 'invited'
+                       AND u.id = public.current_person() AND m.phone = u.phone
+                    RETURNING m.shop_id, m.name INTO done;
+                    IF NOT FOUND THEN RETURN NULL; END IF;
+
+                    INSERT INTO public.audit_entries (shop_id, action, subject_type, subject_id, by_name, after)
+                    VALUES (done.shop_id, CASE WHEN yes THEN 'staff.joined' ELSE 'staff.declined' END,
+                            'shop_members', seat, done.name, jsonb_build_object('name', done.name));
+
+                    RETURN (SELECT slug FROM public.shops WHERE id = done.shop_id);
                 END $$;
-            REVOKE ALL ON FUNCTION accept_invites() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION my_invites(), answer_invite(bigint, boolean) FROM PUBLIC;
         SQL);
     }
 
     public function down(): void
     {
-        DB::statement('DROP FUNCTION IF EXISTS accept_invites()');
+        DB::statement('DROP FUNCTION IF EXISTS my_invites(), answer_invite(bigint, boolean)');
         Schema::dropIfExists('audit_entries');
+        DB::statement('DROP FUNCTION IF EXISTS stamp_audit_entry()');
         Schema::dropIfExists('member_permissions');
         Schema::dropIfExists('shop_members');
         Schema::dropIfExists('shops');

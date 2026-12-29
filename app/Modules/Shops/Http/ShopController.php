@@ -4,7 +4,6 @@ namespace App\Modules\Shops\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
-use App\Modules\Shops\Actions\AcceptInvites;
 use App\Modules\Shops\Actions\CreateShop;
 use App\Modules\Shops\Actions\SuggestAddresses;
 use App\Modules\Shops\Models\Shop;
@@ -17,9 +16,9 @@ use Inertia\Response;
 
 final class ShopController extends Controller
 {
-    public function index(Request $request, AcceptInvites $acceptInvites): Response|RedirectResponse
+    public function index(Request $request): Response|RedirectResponse
     {
-        $acceptInvites();
+        $invites = DB::select('select * from my_invites()');
 
         // No shop is chosen here, so this reads the person's own seats. The
         // database shows nothing else.
@@ -30,11 +29,22 @@ final class ShopController extends Controller
             ->orderBy('shops.name')
             ->get(['shops.name', 'shops.slug', 'shop_members.role']);
 
-        return match ($shops->count()) {
-            0 => to_route('start.name'),
-            1 => to_route('today', $shops->firstOrFail()->slug),
-            default => Inertia::render('shops/choose', ['shops' => $shops]),
+        return match (true) {
+            $invites !== [] => Inertia::render('shops/choose', ['shops' => $shops, 'invites' => $invites]),
+            $shops->isEmpty() => to_route('start.name'),
+            $shops->count() === 1 => to_route('today', $shops->firstOrFail()->slug),
+            default => Inertia::render('shops/choose', ['shops' => $shops, 'invites' => []]),
         };
+    }
+
+    public function answer(Request $request, string $seat): RedirectResponse
+    {
+        $yes = (bool) $request->validate(['yes' => ['required', 'boolean']])['yes'];
+        $slug = DB::scalar('select answer_invite(?, ?)', [(int) $seat, $yes ? 'true' : 'false']);
+
+        abort_if($slug === null, 404);
+
+        return $yes ? to_route('today', $slug) : to_route('shops');
     }
 
     public function name(Request $request): Response

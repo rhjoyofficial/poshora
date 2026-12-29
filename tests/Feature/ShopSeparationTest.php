@@ -8,7 +8,9 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Page;
 use LogicException;
+use stdClass;
 use Tests\TestCase;
 
 final class ShopSeparationTest extends TestCase
@@ -37,7 +39,18 @@ final class ShopSeparationTest extends TestCase
         $this->assertGreaterThanOrEqual(3, count($tables));
         foreach ($tables as $table) {
             $this->assertTrue($table->rules, "$table->name has no row rules");
+
+            $rules = DB::table('pg_policies')->where('tablename', $table->name)->get(['policyname', 'qual', 'with_check']);
+            $this->assertNotEmpty($rules, $table->name);
+            foreach ($rules as $rule) {
+                foreach (array_filter([$rule->qual, $rule->with_check]) as $text) {
+                    $this->assertStringContainsString('current_shop()', $text, "$table->name, $rule->policyname");
+                }
+            }
         }
+
+        // A view reads with its owner's rights and would walk around the rules.
+        $this->assertSame(0, DB::table('pg_views')->where('schemaname', 'public')->count());
     }
 
     public function test_raw_sql_sees_only_the_chosen_shop_in_every_table(): void
@@ -48,7 +61,7 @@ final class ShopSeparationTest extends TestCase
 
         $tenant->run($other, fn () => Member::query()->firstOrFail()->adjustments()->create(['permission' => 'orders', 'allowed' => false]));
 
-        foreach (['shop_members', 'audit_entries', 'member_permissions'] as $table) {
+        foreach ($this->shopTables() as $table) {
             $tenant->enter($other);
             $this->assertGreaterThan(0, DB::table($table)->count(), "$table should have a row to protect");
 
@@ -58,6 +71,60 @@ final class ShopSeparationTest extends TestCase
             $tenant->enter(null);
             $this->assertSame(0, DB::table($table)->count(), "$table must be empty when no shop is chosen");
         }
+    }
+
+    /** @return list<string> every table that belongs to a shop, also the ones added later */
+    private function shopTables(): array
+    {
+        return array_values(array_map(fn (stdClass $row) => (string) $row->name, DB::select(<<<'SQL'
+            select c.relname as name from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+            join pg_attribute a on a.attrelid = c.oid and a.attname = 'shop_id' and not a.attisdropped
+            where c.relkind in ('r', 'p')
+        SQL)));
+    }
+
+    public function test_an_open_shop_does_not_show_the_persons_seat_elsewhere(): void
+    {
+        $user = $this->person();
+        $mine = $this->shop($user);
+        $this->shop($user, 'second-shop');
+        $tenant = app(Tenant::class);
+        $tenant->actAs($user->id);
+
+        $this->assertSame(2, DB::table('shop_members')->count());
+        $tenant->enter($mine);
+        $this->assertSame(1, DB::table('shop_members')->count());
+    }
+
+    public function test_the_database_stamps_who_and_when_in_the_log(): void
+    {
+        $user = $this->person();
+        $other = $this->person('+8801712000002');
+        $shop = $this->shop($user);
+        $tenant = app(Tenant::class);
+        $tenant->actAs($user->id);
+        $tenant->enter($shop);
+
+        DB::table('audit_entries')->insert(['shop_id' => $shop->id, 'action' => 'false.line', 'user_id' => $other->id, 'created_at' => '2020-01-01']);
+
+        $line = DB::table('audit_entries')->where('action', 'false.line')->sole();
+        $this->assertSame($user->id, $line->user_id);
+        $this->assertStringNotContainsString('2020', $line->created_at);
+    }
+
+    public function test_an_unknown_shop_and_a_strangers_shop_answer_the_same(): void
+    {
+        $this->shop($this->person());
+        $this->actingAs($this->person('+8801712000002'));
+
+        $real = $this->get('/s/rongdhonu')->assertNotFound();
+        $none = $this->get('/s/rongdhonX')->assertNotFound();
+
+        $same = fn (string $text) => str_replace('rongdhonu', 'rongdhonX', $text);
+        $this->assertSame($same((string) $none->getContent()), $same((string) $real->getContent()));
+        $this->assertSame($none->headers->get('Vary'), $real->headers->get('Vary'));
+        $this->get('/nothing-here')->assertNotFound()->assertInertia(fn (Page $page) => $page->component('problem')->has('texts.problem.404'));
     }
 
     public function test_raw_sql_cannot_write_into_another_shop(): void

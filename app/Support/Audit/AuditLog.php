@@ -2,6 +2,8 @@
 
 namespace App\Support\Audit;
 
+use App\Modules\Accounts\Models\User;
+use App\Modules\Shops\Models\Member;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -20,9 +22,13 @@ final class AuditLog
     {
         // A plain insert on purpose: asking for the new id back would need the
         // right to read the line, which sign-in events without a shop do not have.
+        // Who and when are stamped by the database.
+        $seat = request()->attributes->get('member');
+        $person = Auth::user();
+
         DB::table('audit_entries')->insert([
             'shop_id' => $this->tenant->shopId(),
-            'user_id' => Auth::id(),
+            'by_name' => $seat instanceof Member ? $seat->name : ($person instanceof User ? $person->name : null),
             'action' => $action,
             'subject_type' => $subject?->getTable(),
             'subject_id' => $subject?->getKey(),

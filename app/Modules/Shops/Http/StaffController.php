@@ -45,12 +45,11 @@ final class StaffController extends Controller
                             || ($m->adjustments->firstWhere('permission', $p)->allowed ?? $m->role->allows($p)),
                     ))),
                 ]),
-            'history' => DB::table('audit_entries as a')
-                ->leftJoin('shop_members as s', fn ($join) => $join->on('s.id', '=', 'a.subject_id')->where('a.subject_type', 'shop_members'))
-                ->leftJoin('shop_members as w', fn ($join) => $join->on('w.user_id', '=', 'a.user_id')->on('w.shop_id', '=', 'a.shop_id'))
-                ->where('a.action', 'like', 'staff.%')
-                ->orderByDesc('a.id')->limit(10)
-                ->get(['a.id', 'a.action', 'a.created_at as at', 's.name as who', 'w.name as by', 'w.role as by_role']),
+            'history' => DB::table('audit_entries')
+                ->where('action', 'like', 'staff.%')
+                ->orderByDesc('id')->limit(10)
+                ->selectRaw("id, action, created_at as at, coalesce(after->>'name', before->>'name') as who, by_name as by")
+                ->get(),
         ]);
     }
 

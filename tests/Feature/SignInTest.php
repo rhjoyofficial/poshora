@@ -50,7 +50,7 @@ final class SignInTest extends TestCase
         $this->post('/sign-in/code', ['code' => $code]);
         $this->post('/sign-out');
 
-        $this->withSession(['sign_in.phone' => '+8801712448093'])
+        $this->withSession(['sign_in' => ['phone' => '+8801712448093', 'code' => (int) DB::table('sign_in_codes')->max('id')]])
             ->post('/sign-in/code', ['code' => $code])->assertSessionHasErrors('code');
         $this->assertGuest();
     }
@@ -80,7 +80,7 @@ final class SignInTest extends TestCase
     {
         $code = $this->askForCode();
 
-        $this->withSession(['sign_in.phone' => '+8801812000000'])
+        $this->withSession(['sign_in' => ['phone' => '+8801812000000', 'code' => (int) DB::table('sign_in_codes')->max('id')]])
             ->post('/sign-in/code', ['code' => $code])->assertSessionHasErrors('code');
         $this->assertGuest();
     }
@@ -96,6 +96,46 @@ final class SignInTest extends TestCase
             $this->post('/sign-in', ['phone' => '01712448093']);
         }
         $this->assertCount(5, $this->sms->sent);
+    }
+
+    /** A stranger asks for the same phone and guesses wrong on purpose. */
+    public function test_a_stranger_cannot_use_up_the_owners_code(): void
+    {
+        $code = $this->askForCode();
+        $mine = ['phone' => '+8801712448093', 'code' => (int) DB::table('sign_in_codes')->max('id')];
+
+        $this->flushSession();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->post('/sign-in', ['phone' => '01712448093']);
+        $wrong = $this->sms->lastCode() === '111111' ? '222222' : '111111';
+        for ($i = 0; $i < 6; $i++) {
+            $this->post('/sign-in/code', ['code' => $wrong]);
+        }
+        $this->post('/sign-in/code', ['code' => $code])->assertSessionHasErrors('code');
+
+        $this->flushSession();
+        $this->withSession(['sign_in' => $mine])->post('/sign-in/code', ['code' => $code])->assertRedirect('/shops');
+    }
+
+    public function test_strangers_cannot_lock_out_a_browser_that_signed_in_before(): void
+    {
+        $this->post('/sign-in', ['phone' => '01712448093']);
+        $done = $this->post('/sign-in/code', ['code' => $this->sms->lastCode()]);
+        $known = $done->getCookie('known_phone')?->getValue();
+        $this->post('/sign-out');
+
+        for ($i = 1; $i <= 12; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.$i"])->post('/sign-in', ['phone' => '01712448093']);
+        }
+        $this->assertCount(10, $this->sms->sent, 'one phone gets ten SMS an hour from strangers at most');
+
+        $this->withCookie('known_phone', (string) $known)->post('/sign-in', ['phone' => '01712448093'])->assertSessionHasNoErrors();
+        $this->assertCount(11, $this->sms->sent);
+    }
+
+    public function test_the_language_switch_never_leads_to_another_site(): void
+    {
+        $this->from('https://evil.example/page')->post('/language', ['locale' => 'en'])->assertRedirect('/');
+        $this->from(url('/sign-in'))->post('/language', ['locale' => 'en'])->assertRedirect('/sign-in');
     }
 
     public function test_a_wrong_number_gets_no_sms(): void

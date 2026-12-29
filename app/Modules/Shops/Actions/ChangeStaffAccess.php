@@ -36,10 +36,11 @@ final class ChangeStaffAccess
         });
     }
 
-    /** @return array{role: string, on: list<string>} */
+    /** @return array{name: string|null, role: string, on: list<string>} */
     private function picture(Member $member): array
     {
         return [
+            'name' => $member->name,
             'role' => $member->role->value,
             'on' => array_values(array_map(fn (Permission $p) => $p->value, array_filter(
                 Permission::thatCanBeGiven(),

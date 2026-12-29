@@ -57,6 +57,18 @@ final class ShopStartTest extends TestCase
         $this->assertFalse(SuggestAddresses::isAllowed("abc\n"));
     }
 
+    public function test_one_person_cannot_collect_addresses(): void
+    {
+        config(['poshora.shops_per_person' => 2]);
+        $user = $this->person();
+        $this->shop($user);
+        $this->shop($user, 'second-shop');
+
+        $this->actingAs($user)->withSession(['start' => ['name' => 'Third']])
+            ->post('/start/address', ['slug' => 'third-shop'])->assertSessionHasErrors('slug');
+        $this->assertSame(2, Shop::query()->count());
+    }
+
     public function test_a_person_with_two_shops_chooses(): void
     {
         $user = $this->person();
