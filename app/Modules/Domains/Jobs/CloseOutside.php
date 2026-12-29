@@ -18,13 +18,17 @@ final class CloseOutside implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [60, 300, 1800, 7200, 43200];
 
-    public function __construct(public readonly string $outsideId, public readonly string $host) {}
+    public function __construct(public readonly ?string $outsideId, public readonly string $host) {}
 
     public function handle(DomainHost $outside): void
     {
         Domain::turn($this->host)->block(10, function () use ($outside): void {
-            if (! DB::scalar('select outside_id_is_used(?)', [$this->outsideId])) {
-                $outside->close($this->outsideId);
+            // No id was saved, but the name may be open all the same: the server
+            // can stop between opening it and writing that down.
+            $id = $this->outsideId ?? $outside->find($this->host);
+
+            if ($id !== null && ! DB::scalar('select outside_id_is_used(?)', [$id])) {
+                $outside->close($id);
             }
         });
     }

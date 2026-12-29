@@ -14,6 +14,15 @@ interface Dns
     public function cname(string $host): ?string;
 
     /**
+     * The same question, asked of all the domain's own name servers and never of
+     * a cache. Null if they do not all say the same. Slower, so only for a name
+     * that would be taken from another shop.
+     *
+     * @throws LookupFailed
+     */
+    public function settled(string $host): ?string;
+
+    /**
      * @return list<string>
      *
      * @throws LookupFailed

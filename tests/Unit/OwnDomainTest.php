@@ -21,6 +21,9 @@ final class OwnDomainTest extends TestCase
             'subdomain' => ['shop.amardokan.com', 'shop.amardokan.com', null, 'shop'],
             'deep' => ['a.b.amardokan.com', 'a.b.amardokan.com', null, 'a.b'],
             'bangla' => ['দোকান.বাংলা', 'www.xn--p5b7ah1gxc.xn--54b7fta0cc', 'xn--p5b7ah1gxc.xn--54b7fta0cc', 'www'],
+            'one slash' => ['https:/amardokan.com', 'www.amardokan.com', 'amardokan.com', 'www'],
+            'only slashes' => ['//amardokan.com/', 'www.amardokan.com', 'amardokan.com', 'www'],
+            'my.id' => ['amardokan.my.id', 'www.amardokan.my.id', 'amardokan.my.id', 'www'],
             'short .bd' => ['ab.bd', 'www.ab.bd', 'ab.bd', 'www'],
         ];
     }
@@ -46,7 +49,7 @@ final class OwnDomainTest extends TestCase
         return [
             [''], ['   '], ['dokan'], ['com.bd'], ['www.com.bd'], ['192.168.0.1'], ['127.0.0.1:80'], ['[::1]'], ['localhost'], ['shop.localhost'],
             ['shop.test'], ['a b.com'], ['-a.com'], ['a-.com'], ['a..com'], ['.com'], ['a_b.com'], ['user@a.com'], ['a.com:8080'], ["a.com\nb.com"],
-            [str_repeat('a', 64).'.com'], [str_repeat('a.', 130).'com'], ['*.a.com'],
+            [str_repeat('a', 64).'.com'], [str_repeat('a', 57).'.com'], [str_repeat('a.', 130).'com'], ['*.a.com'],
         ];
     }
 

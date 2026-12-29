@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('outside_id', 64)->nullable();
             $table->jsonb('found')->nullable();
             $table->smallInteger('misses')->default(0);
+            $table->timestampTz('missed_at')->nullable();
             $table->timestampTz('started_at');
             $table->timestampTz('next_check_at')->nullable()->index();
             $table->timestampTz('checked_at')->nullable();
@@ -57,14 +58,23 @@ return new class extends Migration
                                        ORDER BY w.next_check_at LIMIT most FOR UPDATE SKIP LOCKED)
                       RETURNING d.shop_id, d.id $$;
 
-            -- Called once the name was seen pointing to the open shop. It cannot
-            -- point to another shop at the same time, so the others lose it.
+            -- Does another shop have this name? Asked before it is taken, so that
+            -- a stricter look comes first. It says yes or no, never which shop.
+            CREATE OR REPLACE FUNCTION domain_is_held(seat bigint) RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT EXISTS (SELECT 1 FROM public.shop_domains mine JOIN public.shop_domains d ON d.host = mine.host AND d.id <> mine.id
+                                      WHERE mine.id = seat AND mine.shop_id = public.current_shop()
+                                        AND (d.state = 'live' OR d.outside_id IS NOT NULL)) $$;
+
+            -- Called once the name was seen pointing to the open shop and was
+            -- opened outside for it. The others lose it, but are looked at again
+            -- soon and get it back if it points to them.
             CREATE OR REPLACE FUNCTION claim_domain(seat bigint) RETURNS void
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$
                 DECLARE mine varchar; lost record; person text;
                 BEGIN
-                    SELECT d.host INTO mine FROM public.shop_domains d WHERE d.id = seat AND d.shop_id = public.current_shop();
+                    SELECT d.host INTO mine FROM public.shop_domains d WHERE d.id = seat AND d.shop_id = public.current_shop() AND d.outside_id IS NOT NULL;
                     IF NOT FOUND THEN RETURN; END IF;
 
                     -- The other shop's log must not name a person from this shop.
@@ -72,7 +82,8 @@ return new class extends Migration
                     PERFORM set_config('app.user_id', '', true);
                     FOR lost IN
                         UPDATE public.shop_domains d
-                           SET state = 'failed', reason = 'moved', outside_id = NULL, next_check_at = NULL, updated_at = now()
+                           SET state = 'failed', reason = 'moved', outside_id = NULL, misses = 0,
+                               started_at = now(), next_check_at = now() + interval '5 minutes', updated_at = now()
                          WHERE d.host = mine AND d.id <> seat AND (d.state = 'live' OR d.outside_id IS NOT NULL)
                      RETURNING d.id, d.shop_id, d.host
                     LOOP
@@ -87,14 +98,14 @@ return new class extends Migration
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT EXISTS (SELECT 1 FROM public.shop_domains d WHERE d.outside_id = $1) $$;
 
-            REVOKE ALL ON FUNCTION shop_for_host(text), domains_due(integer), claim_domain(bigint), outside_id_is_used(text) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION shop_for_host(text), domains_due(integer), claim_domain(bigint), outside_id_is_used(text) TO poshora_app;
+            REVOKE ALL ON FUNCTION shop_for_host(text), domains_due(integer), domain_is_held(bigint), claim_domain(bigint), outside_id_is_used(text) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION shop_for_host(text), domains_due(integer), domain_is_held(bigint), claim_domain(bigint), outside_id_is_used(text) TO poshora_app;
         SQL);
     }
 
     public function down(): void
     {
-        DB::statement('DROP FUNCTION IF EXISTS shop_for_host(text), domains_due(integer), claim_domain(bigint), outside_id_is_used(text)');
+        DB::statement('DROP FUNCTION IF EXISTS shop_for_host(text), domains_due(integer), domain_is_held(bigint), claim_domain(bigint), outside_id_is_used(text)');
         Schema::dropIfExists('shop_domains');
     }
 };

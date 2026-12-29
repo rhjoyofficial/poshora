@@ -18,6 +18,10 @@ use Throwable;
  *
  * Every shop has its own target name, so pointing there is the proof that the
  * domain's owner chose this shop. Nothing is opened outside before that proof.
+ *
+ * An answer can be old. So a name is taken from another shop only on the word of
+ * the domain's own name servers, and a shop that lost one is looked at again: if
+ * the loss was wrong, the name comes back by itself.
  */
 final class CheckDomain
 {
@@ -25,6 +29,9 @@ final class CheckDomain
 
     /** One bad look is not enough to switch a live shop off. */
     public const MISSES = 3;
+
+    /** Looks closer together than this count as one. */
+    private const MISS_MINUTES = 20;
 
     public function __construct(
         private readonly Dns $dns,
@@ -49,12 +56,12 @@ final class CheckDomain
                 return;
             }
 
-            $id = $domain->outside_id ?? $this->open($domain);
+            $id = $domain->outside_id ?? $this->open($domain, $shop);
             $ready = $id === null ? false : $this->outside->isReady($id);
 
             // The outside service lost it, so it is opened once more.
             if ($ready === null) {
-                $id = $this->open($domain);
+                $id = $this->open($domain, $shop);
                 $ready = $id !== null && $this->outside->isReady($id) === true;
             }
         } catch (Throwable $e) {
@@ -68,6 +75,14 @@ final class CheckDomain
         }
 
         $found['certificate'] = $ready;
+
+        // The record is right but the certificate never came, for example because
+        // the domain allows certificates from one other company only.
+        if ($domain->state !== 'live' && ! $ready && $this->tooLate($domain)) {
+            $this->giveUp($domain, $found, 'certificate');
+
+            return;
+        }
 
         if ($domain->state === 'live' || ! $ready) {
             $this->save($domain, [
@@ -94,14 +109,24 @@ final class CheckDomain
         });
     }
 
-    private function open(Domain $domain): ?string
+    /** Null if the name does not go to this shop after all. */
+    private function open(Domain $domain, Shop $shop): ?string
     {
-        [$id, $kept] = Domain::turn($domain->host)->block(10, function () use ($domain): array {
+        [$id, $kept] = Domain::turn($domain->host)->block(10, function () use ($domain, $shop): array {
+            // Looked at again, because waiting for the turn took time.
+            $seen = DB::scalar('select domain_is_held(?)', [$domain->id])
+                ? $this->dns->settled($domain->host)
+                : $this->dns->cname($domain->host);
+
+            if ($seen !== $shop->domainTarget()) {
+                return [null, true];
+            }
+
             $id = $this->outside->open($domain->host);
 
             // Another shop loses the name only when this one really has it.
             $kept = DB::transaction(function () use ($domain, $id): bool {
-                if (! $this->save($domain, ['outside_id' => $id])) {
+                if (! $this->save($domain, ['outside_id' => $id, ...$domain->state === 'failed' ? ['state' => 'waiting', 'reason' => null] : []])) {
                     return false;
                 }
                 DB::select('select claim_domain(?)', [$domain->id]);
@@ -125,27 +150,41 @@ final class CheckDomain
     /** @param array<string, mixed> $found */
     private function miss(Domain $domain, array $found): void
     {
-        $misses = $domain->misses + 1;
-        $over = $domain->state === 'live'
-            ? $misses >= self::MISSES
-            : $domain->started_at->lt(now()->subDays(self::DAYS));
+        $live = $domain->state === 'live';
+        // The owner can press "look now" many times, and a queue can catch up all at once.
+        $counts = $domain->misses === 0 || $domain->missed_at === null || $domain->missed_at->lte(now()->subMinutes(self::MISS_MINUTES));
+        $misses = $live ? $domain->misses + ($counts ? 1 : 0) : 0;
 
-        if (! $over) {
-            $this->save($domain, [
-                'found' => $found, 'misses' => $domain->state === 'live' ? $misses : 0, 'checked_at' => now(),
-                'next_check_at' => $domain->state === 'live' ? now()->addHour() : $this->nextLook($domain),
-            ]);
+        if ($live ? $misses >= self::MISSES : $this->tooLate($domain)) {
+            $this->giveUp($domain, $found, $live ? 'gone' : $domain->reason ?? 'late');
 
             return;
         }
 
+        $this->save($domain, [
+            'found' => $found, 'misses' => $misses, 'checked_at' => now(),
+            'missed_at' => $counts ? now() : $domain->missed_at,
+            'next_check_at' => $live ? now()->addHour() : $this->nextLook($domain),
+        ]);
+    }
+
+    private function tooLate(Domain $domain): bool
+    {
+        return $domain->started_at->lt(now()->subDays(self::DAYS));
+    }
+
+    /** @param array<string, mixed> $found */
+    private function giveUp(Domain $domain, array $found, string $reason): void
+    {
         $was = $domain->state;
         $outside = $domain->outside_id;
 
-        DB::transaction(function () use ($domain, $found, $was, $outside): void {
+        DB::transaction(function () use ($domain, $found, $reason, $was, $outside): void {
             $saved = $this->save($domain, [
-                'state' => 'failed', 'reason' => $was === 'live' ? 'gone' : 'late', 'found' => $found,
-                'outside_id' => null, 'checked_at' => now(), 'next_check_at' => null,
+                'state' => 'failed', 'reason' => $reason, 'found' => $found, 'misses' => 0,
+                'outside_id' => null, 'checked_at' => now(),
+                // It worked once, so it may come back. Looked at for another seven days.
+                ...$was === 'live' ? ['started_at' => now(), 'next_check_at' => now()->addMinutes(5)] : ['next_check_at' => null],
             ]);
 
             if ($saved && $was === 'live') {

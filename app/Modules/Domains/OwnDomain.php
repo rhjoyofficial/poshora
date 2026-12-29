@@ -13,11 +13,17 @@ final readonly class OwnDomain
     /** In example.com.bd the ending has two parts. */
     private const SECOND_LEVEL = ['com', 'net', 'org', 'edu', 'gov', 'ac', 'co', 'info', 'mil', 'gen', 'ltd', 'me', 'tv', 'sch'];
 
+    /** Bought names with a two part ending that the list above does not know. */
+    private const OTHER_ENDINGS = ['my.id', 'web.id', 'or.id', 'or.jp', 'ne.jp', 'firm.in', 'ind.in'];
+
+    /** A certificate has no room for a longer one. */
+    private const LONGEST = 64;
+
     private function __construct(public string $host, public ?string $bare) {}
 
     public static function read(string $typed): ?self
     {
-        $name = trim(preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', trim($typed)) ?? '');
+        $name = trim(preg_replace('#^(?:[a-z][a-z0-9+.-]*:)?/+#i', '', trim($typed)) ?? '');
         $name = rtrim(explode('/', explode('?', explode('#', $name)[0])[0])[0], '.');
 
         if ($name === '' || strlen($name) > 253) {
@@ -40,7 +46,7 @@ final readonly class OwnDomain
         // shop opens on www and the bare name forwards to it.
         $own = in_array($name, [$root, "www.$root"], true) ? new self("www.$root", $root) : new self($name, null);
 
-        return strlen($own->host) > 253 || Hosts::isOurs($own->host) || Hosts::isOurs($own->bare ?? $own->host) ? null : $own;
+        return strlen($own->host) > self::LONGEST || Hosts::isOurs($own->host) || Hosts::isOurs($own->bare ?? $own->host) ? null : $own;
     }
 
     /** The part before the bought name: "www", or "shop" in shop.example.com. */
@@ -54,7 +60,9 @@ final readonly class OwnDomain
     {
         $parts = explode('.', $name);
         $last = count($parts) - 1;
-        $ending = strlen($parts[$last]) === 2 && in_array($parts[$last - 1], self::SECOND_LEVEL, true) ? 2 : 1;
+        $ending = strlen($parts[$last]) === 2 && (
+            in_array($parts[$last - 1], self::SECOND_LEVEL, true) || in_array($parts[$last - 1].'.'.$parts[$last], self::OTHER_ENDINGS, true)
+        ) ? 2 : 1;
 
         $root = array_slice($parts, -$ending - 1);
 

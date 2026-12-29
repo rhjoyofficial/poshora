@@ -24,6 +24,13 @@ final class FakeDomainHost implements DomainHost
         return "id-$host";
     }
 
+    public function find(string $host): ?string
+    {
+        $id = array_search($host, $this->open, true);
+
+        return $id === false ? null : $id;
+    }
+
     public function isReady(string $id): ?bool
     {
         return isset($this->open[$id]) ? $this->ready : null;

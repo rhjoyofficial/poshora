@@ -30,7 +30,8 @@ final class CheckOneDomain implements ShouldQueue
         $tenant->run($shop, function () use ($shop, $check): void {
             $domain = Domain::query()->find($this->domainId);
 
-            if ($domain !== null && $domain->state !== 'failed') {
+            // A name that was lost is still looked at for some days. One that was given up is not.
+            if ($domain !== null && ($domain->state !== 'failed' || $domain->next_check_at !== null)) {
                 $check($domain, $shop);
             }
         });
