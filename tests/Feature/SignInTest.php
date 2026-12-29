@@ -147,6 +147,40 @@ final class SignInTest extends TestCase
             ->post('/sign-in/code', ['code' => $newest])->assertSessionHasErrors('code');
     }
 
+    public function test_the_newest_message_works_also_if_it_came_after_the_owner_asked(): void
+    {
+        $this->strangersAsk(6);
+        $older = $this->sms->lastCode();
+        $this->travel(9)->minutes();
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
+        $asked = session('sign_in');
+
+        $this->travel(2)->minutes();
+        $this->strangersAsk(1);
+        $this->assertCount(7, $this->sms->sent);
+        $this->assertNotSame($older, $this->sms->lastCode());
+
+        // Also a little later, when the code this browser asked for has ended.
+        $this->travel(5)->minutes();
+        $this->flushSession();
+        $this->withSession(['sign_in' => $asked])->post('/sign-in/code', ['code' => $older])->assertSessionHasErrors('code');
+        $this->withSession(['sign_in' => $asked])->post('/sign-in/code', ['code' => $this->sms->lastCode()])->assertRedirect('/shops');
+    }
+
+    public function test_a_message_that_did_not_go_out_leaves_no_code_behind(): void
+    {
+        $this->strangersAsk(5);
+        $this->sms->broken = true;
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertSessionHasErrors('phone');
+        $this->assertSame(0, DB::table('sign_in_codes')->where('kind', 'long')->count());
+
+        $this->sms->broken = false;
+        $this->travel(61)->seconds();
+        $this->post('/sign-in', ['phone' => '01712448093'])->assertRedirect('/sign-in/code');
+        $this->assertCount(6, $this->sms->sent);
+        $this->post('/sign-in/code', ['code' => $this->sms->lastCode()])->assertRedirect('/shops');
+    }
+
     public function test_one_phone_gets_few_sms_and_few_guesses_an_hour(): void
     {
         for ($i = 0; $i < 12; $i++) {
