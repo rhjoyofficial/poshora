@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Support\Str;
-
 return [
 
     /*
@@ -127,10 +125,9 @@ return [
     |
     */
 
-    'cookie' => env(
-        'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session'
-    ),
+    // __Host- makes the browser refuse this cookie when a shop on a neighbour
+    // address tries to set it. Browsers allow that name on https only.
+    'cookie' => env('SESSION_COOKIE', env('SESSION_SECURE_COOKIE') ? '__Host-poshora' : 'poshora'),
 
     /*
     |--------------------------------------------------------------------------

@@ -103,6 +103,15 @@ final class DomainTest extends TestCase
         }
     }
 
+    public function test_no_other_page_can_show_an_admin_page_inside_itself(): void
+    {
+        foreach (['/sign-in', '/nothing-here', '/shops'] as $path) {
+            $answer = $this->get($path);
+            $this->assertSame('DENY', $answer->headers->get('X-Frame-Options'), $path);
+            $this->assertStringContainsString("frame-ancestors 'none'", (string) $answer->headers->get('Content-Security-Policy'), $path);
+        }
+    }
+
     public function test_a_closed_shop_is_not_found_and_a_paused_one_says_so(): void
     {
         app(Tenant::class)->run($this->shop, fn () => $this->shop->update(['status' => 'paused']));
