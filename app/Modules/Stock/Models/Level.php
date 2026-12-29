@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $variant_id
  * @property int $on_hand
  * @property int $held
- * @property string|null $unit_cost
+ * @property numeric-string|null $unit_cost
  * @property bool $counted
  */
 class Level extends Model

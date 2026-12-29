@@ -15,6 +15,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use Throwable;
 
 final class StockBookTest extends TestCase
 {
@@ -43,6 +44,7 @@ final class StockBookTest extends TestCase
         return Variant::query()->create(['product_id' => $product->id, 'price' => 185000, ...$extra])->id;
     }
 
+    /** @phpstan-impure */
     private function level(int $variant): Level
     {
         return Level::query()->findOrFail($variant);
@@ -181,12 +183,9 @@ final class StockBookTest extends TestCase
         $this->book->move($id, Kind::Opening, 5);
         $this->book->hold(['order', 1], [$id => 1]);
 
-        try {
-            $this->book->hold(['order', 1], [$id => 1]);
-            $this->fail('A second hold for the same order was accepted.');
-        } catch (QueryException $e) {
-            $this->assertSame('23505', $e->getCode());
-        }
+        $error = rescue(fn () => $this->book->hold(['order', 1], [$id => 1]), fn (Throwable $e) => $e, report: false);
+        $this->assertInstanceOf(QueryException::class, $error);
+        $this->assertSame('23505', $error->getCode());
         $this->assertSame(1, $this->level($id)->held);
     }
 
@@ -219,7 +218,6 @@ final class StockBookTest extends TestCase
             'change held pieces' => ['update stock_holds set quantity = 1'],
             'drop a hold' => ['delete from stock_holds'],
             'move a variant' => ['update variants set product_id = 1'],
-            'rename a sold size' => ["update variants set option1 = 'x'"],
             'drop a variant' => ['delete from variants'],
             'drop a product' => ['delete from products'],
         ];

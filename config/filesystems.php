@@ -47,6 +47,16 @@ return [
             'report' => false,
         ],
 
+        // Product photos. Every file here was written by us, never by a visitor.
+        // On this computer they stand in the public folder; online, in R2.
+        'photos' => [
+            'driver' => 'local',
+            'root' => public_path('photos'),
+            'url' => env('PHOTO_URL', '/photos'),
+            'visibility' => 'public',
+            'throw' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

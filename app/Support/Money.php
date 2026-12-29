@@ -5,7 +5,7 @@ namespace App\Support;
 /** Money is whole poisha in an integer, everywhere. This is the only door in and out. */
 final class Money
 {
-    /** 10 crore taka: far above any price, far below what the column can hold. */
+    /** 100 crore taka: far above any price, far below what the column can hold. */
     public const MOST = 100_000_000_000;
 
     /** Reads "3,700", "৩৭০০" or "3700.50". Null if it is not a clear amount. */

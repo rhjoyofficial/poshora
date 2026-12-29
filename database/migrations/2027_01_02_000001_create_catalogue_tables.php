@@ -55,8 +55,6 @@ return new class extends Migration
             $table->timestampsTz();
             $table->foreign(['shop_id', 'product_id'])->references(['shop_id', 'id'])->on('products')->cascadeOnDelete();
             $table->unique(['shop_id', 'id']);
-            $table->unique(['shop_id', 'product_id', 'option1', 'option2']);
-            $table->unique(['shop_id', 'sku']);
         });
 
         Schema::create('product_photos', function (Blueprint $table) {
@@ -128,6 +126,13 @@ return new class extends Migration
                 REFERENCES categories (shop_id, id) ON DELETE SET NULL (category_id);
             CREATE UNIQUE INDEX holds_once ON stock_holds (ref_type, ref_id, variant_id) WHERE state = 'held';
 
+            -- Only among those in use: a retired size does not block its name. Checked
+            -- at the end of the work, so two sizes can swap their names.
+            ALTER TABLE variants ADD CONSTRAINT variants_once EXCLUDE USING btree
+                (shop_id WITH =, product_id WITH =, option1 WITH =, option2 WITH =) WHERE (active) DEFERRABLE INITIALLY DEFERRED;
+            ALTER TABLE variants ADD CONSTRAINT variants_code_once EXCLUDE USING btree
+                (shop_id WITH =, lower(sku) WITH =) WHERE (active AND sku IS NOT NULL) DEFERRABLE INITIALLY DEFERRED;
+
             ALTER TABLE products ADD CONSTRAINT products_status_known CHECK (status IN ('draft','live'));
             ALTER TABLE products ADD CONSTRAINT products_first_option_first CHECK (option2_name IS NULL OR option1_name IS NOT NULL);
             ALTER TABLE variants ADD CONSTRAINT variants_price CHECK (price >= 0 AND price <= 100000000000);
@@ -159,6 +164,19 @@ return new class extends Migration
                     RETURN NULL;
                 END $$;
             CREATE TRIGGER open_level AFTER INSERT ON variants FOR EACH ROW EXECUTE FUNCTION open_stock_level();
+
+            CREATE OR REPLACE FUNCTION retire_variant() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ DECLARE level public.stock_levels;
+                BEGIN
+                    SELECT * INTO level FROM public.stock_levels l WHERE l.variant_id = NEW.id FOR UPDATE;
+                    IF level.on_hand <> 0 OR level.held <> 0 THEN
+                        RAISE EXCEPTION 'There is still stock' USING ERRCODE = 'PS004';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+            CREATE TRIGGER retire BEFORE UPDATE OF active ON variants FOR EACH ROW
+                WHEN (OLD.active AND NOT NEW.active) EXECUTE FUNCTION retire_variant();
 
             CREATE OR REPLACE FUNCTION apply_stock_move() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
@@ -224,8 +242,8 @@ return new class extends Migration
                         RETURN NEW;
                     END IF;
 
-                    IF level.on_hand - level.held < NEW.quantity
-                       AND NOT (SELECT v.sell_without_stock FROM public.variants v WHERE v.id = NEW.variant_id) THEN
+                    IF NOT (SELECT v.active AND (v.sell_without_stock OR level.on_hand - level.held >= NEW.quantity)
+                              FROM public.variants v WHERE v.id = NEW.variant_id) THEN
                         RAISE EXCEPTION 'Not enough stock' USING ERRCODE = 'PS001';
                     END IF;
                     UPDATE public.stock_levels l SET held = l.held + NEW.quantity WHERE l.variant_id = NEW.variant_id;
@@ -235,7 +253,7 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER apply BEFORE INSERT OR UPDATE ON stock_holds FOR EACH ROW EXECUTE FUNCTION apply_stock_hold();
 
-            REVOKE ALL ON FUNCTION open_stock_level(), apply_stock_move(), apply_stock_hold() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION open_stock_level(), retire_variant(), apply_stock_move(), apply_stock_hold() FROM PUBLIC;
         SQL);
 
         foreach (self::TABLES as $table) {
@@ -249,7 +267,7 @@ return new class extends Migration
             GRANT SELECT, INSERT, UPDATE, DELETE ON categories, product_photos TO poshora_app;
             GRANT SELECT, INSERT, UPDATE ON products TO poshora_app;
             GRANT SELECT, INSERT ON variants TO poshora_app;
-            GRANT UPDATE (sku, price, offer_price, low_at, sell_without_stock, active, position, updated_at) ON variants TO poshora_app;
+            GRANT UPDATE (option1, option2, sku, price, offer_price, low_at, sell_without_stock, active, position, updated_at) ON variants TO poshora_app;
             GRANT SELECT ON stock_levels TO poshora_app;
             GRANT SELECT, INSERT ON stock_moves, stock_holds TO poshora_app;
             GRANT UPDATE (state) ON stock_holds TO poshora_app;
@@ -263,6 +281,6 @@ return new class extends Migration
         foreach (array_reverse(self::TABLES) as $table) {
             Schema::dropIfExists($table);
         }
-        DB::statement('DROP FUNCTION IF EXISTS open_stock_level(), apply_stock_move(), apply_stock_hold()');
+        DB::statement('DROP FUNCTION IF EXISTS open_stock_level(), retire_variant(), apply_stock_move(), apply_stock_hold()');
     }
 };

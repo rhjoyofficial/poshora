@@ -5,7 +5,9 @@ namespace App\Modules\Stock;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Hold;
+use App\Modules\Stock\Models\Level;
 use App\Modules\Stock\Models\Move;
+use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +40,12 @@ final class StockBook
     /** The person counted. Even an equal number is written down, as proof of the look. */
     public function count(int $variantId, int $seen, int $found, Kind $why): Move
     {
-        $why = $found < $seen ? $why : Kind::Corrected;
+        $why = match (true) {
+            $found < $seen => $why,
+            // The very first number is where the book begins, not a mistake put right.
+            $seen === 0 && ! Level::query()->findOrFail($variantId)->counted => Kind::Opening,
+            default => Kind::Corrected,
+        };
 
         return $this->move($variantId, $why, $found - $seen, seen: $seen);
     }
@@ -111,10 +118,10 @@ final class StockBook
     /**
      * @template T
      *
-     * @param  callable(): T  $work
+     * @param  Closure(): T  $work
      * @return T
      */
-    private function ask(int $variantId, callable $work): mixed
+    private function ask(int $variantId, Closure $work): mixed
     {
         try {
             // An inner step, so a "no" does not spoil the caller's transaction.

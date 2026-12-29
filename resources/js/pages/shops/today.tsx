@@ -1,9 +1,9 @@
 import { Link } from '@inertiajs/react';
-import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, StorefrontIcon, UsersIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, PackageIcon, StorefrontIcon, UsersIcon } from '@phosphor-icons/react';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 
-export default function Today() {
+export default function Today({ has_products: hasProducts }: { has_products: boolean }) {
     const { shop, seat } = useShared();
     const t = useText();
 
@@ -24,6 +24,13 @@ export default function Today() {
                         <StorefrontIcon size={24} aria-hidden />
                         <span className="flex-1"><b className="block font-semibold">{t('task_name')}</b><span className="text-small text-muted">{t('task_name_done')}</span></span>
                         <CheckIcon size={22} className="text-good" aria-hidden />
+                    </li>
+                    <li className="border-b border-line">
+                        <Link href={`/s/${shop?.slug}/products`} className="flex min-h-19 items-center gap-3.5 hover:bg-sunken">
+                            <PackageIcon size={24} aria-hidden />
+                            <span className="flex-1"><b className="block font-semibold">{t('task_products')}</b><span className="text-small text-muted">{t(hasProducts ? 'task_name_done' : 'task_products_hint')}</span></span>
+                            {hasProducts ? <CheckIcon size={22} className="text-good" aria-hidden /> : <CaretRightIcon size={20} aria-hidden />}
+                        </Link>
                     </li>
                     <li className="border-b border-line">
                         <Link href={`/s/${shop?.slug}/address`} className="flex min-h-19 items-center gap-3.5 hover:bg-sunken">
