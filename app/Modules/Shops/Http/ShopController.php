@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
 use App\Modules\Shopfront\Actions\SwitchShop;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -136,7 +137,7 @@ final class ShopController extends Controller
             'pack' => $counts['confirmed'], 'pack_since' => $moment($oldest('confirmed', 'confirmed_at')), 'packed' => $counts['packed'],
             ...($all ? [
                 'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
-                'unfinished' => OrderList::unfinished()->count(),
+                'unfinished' => UnfinishedOrder::query()->count(),
             ] : []),
         ];
     }

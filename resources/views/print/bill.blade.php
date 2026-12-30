@@ -1,3 +1,6 @@
+@use('App\Modules\Shopfront\Clock')
+@use('App\Support\Money')
+@use('App\Support\Phone')
 <article class="sheet {{ $paper }}">
     <header>
         <h1>{{ $shop->name }}</h1>

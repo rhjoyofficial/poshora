@@ -34,7 +34,7 @@ final class WriteOrder
     public function take(StaffOrder $typed, string $source, string $onceKey): Order
     {
         return DB::transaction(function () use ($typed, $source, $onceKey): Order {
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$onceKey]);
+            PlaceOrder::alone($onceKey);
 
             $before = Order::query()->where('once_key', $onceKey)->first();
             if ($before !== null) {
@@ -51,7 +51,7 @@ final class WriteOrder
             }
 
             History::add($order, 'written');
-            UnfinishedOrder::query()->where('once_key', $onceKey)->delete();
+            UnfinishedOrder::query()->where('once_key', $onceKey)->orWhere('phone', $order->phone)->delete();
 
             return $order;
         });

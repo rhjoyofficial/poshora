@@ -1,3 +1,6 @@
+@use('App\Support\Barcode')
+@use('App\Support\Money')
+@use('App\Support\Phone')
 <article class="sheet label">
     <p class="from">{{ $shop->name }}</p>
     <div class="to">

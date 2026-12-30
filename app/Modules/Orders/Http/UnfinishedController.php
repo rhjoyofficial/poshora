@@ -17,7 +17,7 @@ final class UnfinishedController extends Controller
 {
     public function index(): Response
     {
-        $page = OrderList::unfinished()->orderByDesc('updated_at')->orderByDesc('id')->simplePaginate(OrderList::PER_PAGE);
+        $page = UnfinishedOrder::query()->orderByDesc('updated_at')->orderByDesc('id')->simplePaginate(OrderList::PER_PAGE);
         $wanted = array_unique(array_merge(...array_map(fn (UnfinishedOrder $left) => array_keys($left->basket), $page->items()), ...[[]]));
         $goods = Variant::query()->with('product')->whereKey($wanted)->get()->keyBy('id');
 

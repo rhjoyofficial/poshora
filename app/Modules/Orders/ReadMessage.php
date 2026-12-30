@@ -17,9 +17,9 @@ final class ReadMessage
 
     private const MOST_PRODUCTS = 3000;
 
-    private const ADDRESS_WORDS = 'বাসা|বাড়ি|বাড়ী|রোড|গ্রাম|থানা|জেলা|উপজেলা|পোস্ট|সড়ক|ব্লক|সেক্টর|ফ্ল্যাট|হাউজ|হাউস|লেন|গলি|মোড়|বাজার|house|road|village|thana|district|block|sector|flat|lane|floor|upazila';
+    private const ADDRESS_WORDS = 'বাসা|বাড়ি|বাড়ী|রোড|গ্রাম|থানা|জেলা|উপজেলা|পোস্ট|সড়ক|ব্লক|সেক্টর|ফ্ল্যাট|হাউজ|হাউস|লেন|গলি|মোড়|বাজার|house|road|village|thana|district|block|sector|flat|lane|floor|upazila';
 
-    private const PIECES = ['এক' => 1, 'দুই' => 2, 'দু' => 2, 'তিন' => 3, 'চার' => 4, 'পাঁচ' => 5, 'ছয়' => 6, 'সাত' => 7, 'আট' => 8, 'নয়' => 9, 'দশ' => 10];
+    private const PIECES = ['এক' => 1, 'দুই' => 2, 'দু' => 2, 'তিন' => 3, 'চার' => 4, 'পাঁচ' => 5, 'ছয়' => 6, 'সাত' => 7, 'আট' => 8, 'নয়' => 9, 'দশ' => 10];
 
     /**
      * @return array{name: ?string, phone: ?string, address: ?string, area: 'dhaka'|'outside'|null, lines: list<array{id: int, pieces: int}>, maybe: list<int>}

@@ -3,7 +3,7 @@ import { MinusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Thumb } from '@/kit/lists';
 import { Area, Button, Field } from '@/kit/parts';
-import { toFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 import { count, latin, poisha, taka } from '@/kit/shop';
 import { type Good, type Said, full } from './kinds';
@@ -40,6 +40,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
     const form = useForm<Values>(values);
+    useFirstError(form.errors);
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const [lines, setLines] = useState(first);
@@ -69,7 +70,6 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
         form.post(order ? `${base}/${order.id}/change` : base, {
             preserveScroll: true,
             onError: (wrong) => {
-                toFirstError();
                 // A price changed meanwhile: show the new one, so the person can agree to it.
                 const fresh = lines.filter((line) => !line.agreed).map((line) => line.id);
                 if ('total' in wrong && fresh.length > 0) {

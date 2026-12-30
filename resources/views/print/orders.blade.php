@@ -1,7 +1,3 @@
-@use('App\Support\Barcode')
-@use('App\Support\Money')
-@use('App\Support\Phone')
-@use('App\Modules\Shopfront\Clock')
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
 <head>

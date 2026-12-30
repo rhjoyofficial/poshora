@@ -12,6 +12,7 @@ use App\Modules\Orders\BuyerHistory;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -49,12 +50,17 @@ final class OrderController extends Controller
         $found = $this->find($request, $order);
         $to = OrderState::from($data['to']);
 
-        // A step that is not theirs is refused. One that is no longer possible is only an old page.
-        if ((int) $data['seen'] === $found->version && in_array($to, $found->state->next(), true)) {
-            abort_unless(in_array($to, self::view($request)->steps($found->state), true), 403);
-        }
-
         try {
+            // An old page ends here. What is allowed is decided for this very version, and the
+            // action looks at the version again with the order locked, so no step slips between.
+            if ((int) $data['seen'] !== $found->version) {
+                throw new OrderRefused('old_page');
+            }
+            if (! in_array($to, $found->state->next(), true)) {
+                throw new OrderRefused('step');
+            }
+            abort_unless(in_array($to, self::view($request)->steps($found->state), true), 403);
+
             $moved = $move($found->id, $to, (int) $data['seen'], $request->boolean('without'), $data['note'] ?? null);
         } catch (OrderRefused $e) {
             throw ValidationException::withMessages([$e->reason === 'old_page' || $e->reason === 'step' ? 'seen' : 'order' => Refusal::text($e)]);
@@ -71,7 +77,11 @@ final class OrderController extends Controller
         $found = DB::transaction(function () use ($order, $what): Order {
             $found = Order::query()->lockForUpdate()->findOrFail($order);
             if ($what === 'asked') {
-                $found->update(['asked_advance' => Advance::due($found, ShopFront::mine(), BuyerHistory::of([$found->phone])[$found->phone])]);
+                $due = Advance::due($found, ShopFront::mine(), BuyerHistory::of([$found->phone])[$found->phone]);
+                if ($due === 0) {
+                    return $found;
+                }
+                $found->update(['asked_advance' => $due]);
             }
             History::add($found, $what);
 
@@ -116,7 +126,7 @@ final class OrderController extends Controller
         return Inertia::render('orders/index', [
             'tab' => $tab->value, 'search' => $search, 'keep' => http_build_query($keep),
             'counts' => array_intersect_key($list->counts(), array_flip(array_map(fn (OrderState $state) => $state->value, $states))),
-            'unfinished' => $view->all() ? OrderList::unfinished()->count() : null,
+            'unfinished' => $view->all() ? UnfinishedOrder::query()->count() : null,
             'rows' => $view->rows(array_values($page->items())),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
             'order' => $order === null ? null : $view->one($order, $shop),

@@ -4,11 +4,9 @@ namespace App\Modules\Orders;
 
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
-use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\DB;
 
 /** The orders a person may see, a page at a time. */
 final class OrderList
@@ -40,18 +38,6 @@ final class OrderList
         }
 
         return $counts;
-    }
-
-    /**
-     * Left checkouts, without those where the same phone ordered afterwards.
-     *
-     * @return Builder<UnfinishedOrder>
-     */
-    public static function unfinished(): Builder
-    {
-        return UnfinishedOrder::query()->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('orders')
-            ->whereColumn('orders.phone', 'unfinished_orders.phone')->whereColumn('orders.shop_id', 'unfinished_orders.shop_id')
-            ->whereColumn('orders.created_at', '>=', 'unfinished_orders.created_at'));
     }
 
     /**
