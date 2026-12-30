@@ -716,6 +716,7 @@ return [
         'lost' => 'Put right after counting, lost',
         'corrected' => 'Put right after counting',
         'cost' => 'Cost price set',
+        'sent_back' => 'Sent back to the supplier',
         'same' => 'Counted, correct',
     ],
     'book_held' => ':count of them are kept for orders',

@@ -89,6 +89,83 @@ final class StockBookTest extends TestCase
         $this->assertSame(8, $this->level($id)->on_hand);
     }
 
+    /** @return array{int, string|null} pieces and the average as the database keeps it */
+    private function shelf(int $variant): array
+    {
+        $row = DB::table('stock_levels')->where('variant_id', $variant)->first(['on_hand', 'unit_cost']);
+
+        return [(int) $row?->on_hand, $row?->unit_cost];
+    }
+
+    public function test_transport_shared_over_pieces_loses_nothing(): void
+    {
+        $id = $this->variant();
+        // 7 bags at 270 taka and 100 taka for the van.
+        $this->book->move($id, Kind::Bought, 7, totalCost: 7 * 27000 + 10000);
+        $this->assertSame([7, '28428.5714'], $this->shelf($id));
+        $this->assertSame('28428.5714', $this->book->move($id, Kind::Sold, -3)->worth);
+
+        $this->book->move($id, Kind::Bought, 2, totalCost: 60000);
+        $this->assertSame([6, '28952.3809'], $this->shelf($id));
+    }
+
+    public function test_a_sale_keeps_the_cost_of_its_own_moment(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 5, 100000);
+        $sold = $this->book->move($id, Kind::Sold, -1);
+        $this->book->move($id, Kind::Bought, 4, totalCost: 4 * 200000);
+        $later = $this->book->move($id, Kind::Lost, -1);
+        $this->book->move($id, Kind::Cost, 0, 90000);
+
+        $this->assertSame(['100000.0000', '150000.0000'], [$sold->refresh()->worth, $later->refresh()->worth]);
+    }
+
+    public function test_the_first_known_price_counts_for_what_left_before(): void
+    {
+        [$id, $other] = [$this->variant(), $this->variant()];
+        $this->book->move($id, Kind::Opening, 5);
+        $this->book->move($other, Kind::Opening, 5);
+        $sold = $this->book->move($id, Kind::Sold, -2);
+        $foreign = $this->book->move($other, Kind::Sold, -2);
+        $this->assertNull($sold->worth);
+
+        $this->book->move($id, Kind::Cost, 0, 12000);
+        $this->book->move($id, Kind::Cost, 0, 15000);
+        $this->assertSame(['12000.0000', null], [$sold->refresh()->worth, $foreign->refresh()->worth]);
+    }
+
+    public function test_goods_sent_back_leave_at_the_price_they_came_for(): void
+    {
+        $id = $this->variant(['sell_without_stock' => true]);
+        $this->book->move($id, Kind::Opening, 10, 100000);
+        $this->book->move($id, Kind::Bought, 10, totalCost: 1200000);
+        $this->book->move($id, Kind::SentBack, -10, totalCost: 1200000);
+        $this->assertSame([10, '100000.0000'], $this->shelf($id));
+
+        // Never more than is there and free, also where the shop sells before it has.
+        $this->book->hold(['order', 1], [$id => 4]);
+        try {
+            $this->book->move($id, Kind::SentBack, -7, totalCost: 700000);
+            $this->fail('Pieces kept for an order went back.');
+        } catch (StockRefused $e) {
+            $this->assertSame('short', $e->reason);
+        }
+        // A price that cannot be right does not make the others free.
+        $this->book->move($id, Kind::SentBack, -6, totalCost: 9000000);
+        $this->assertSame([4, '100000.0000'], $this->shelf($id));
+    }
+
+    public function test_the_website_cannot_say_what_a_piece_was_worth(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 5, 100000);
+        DB::table('stock_moves')->insert(['shop_id' => $this->mine->id, 'variant_id' => $id, 'kind' => 'sold', 'change' => -1, 'worth' => 1]);
+        $this->assertSame('100000.0000', DB::table('stock_moves')->where('kind', 'sold')->value('worth'));
+        $this->expectException(QueryException::class);
+        DB::table('stock_moves')->where('kind', 'sold')->update(['worth' => 1]);
+    }
+
     public function test_the_average_starts_again_from_an_empty_shelf(): void
     {
         $id = $this->variant();
