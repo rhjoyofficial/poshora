@@ -13,6 +13,33 @@ final class Missing
 
     public function __construct(private readonly Facts $facts) {}
 
+    /** How many first prices can be looked at again. */
+    private const FILLED = 30;
+
+    /** A typed price is the first one when goods had left before it and no other price stood there. */
+    private const FIRST = <<<'SQL'
+        kind = 'cost' and ref_type is null
+        and exists (select 1 from stock_moves e where e.shop_id = stock_moves.shop_id and e.variant_id = stock_moves.variant_id and e.id < stock_moves.id and e.kind in ('sold','damaged','lost'))
+        and not exists (select 1 from stock_moves e where e.shop_id = stock_moves.shop_id and e.variant_id = stock_moves.variant_id and e.id < stock_moves.id and e.kind in ('opening','bought','cost') and (e.unit_cost is not null or e.total_cost is not null))
+        SQL;
+
+    public function firstPrice(int $move): ?Move
+    {
+        return Move::query()->whereKey($move)->whereRaw(self::FIRST)->first();
+    }
+
+    /** @return list<array{id: int, name: string, label: string, cost: int}> first prices that count for earlier sales, the newest first */
+    public function filled(): array
+    {
+        $rows = Move::query()->whereRaw(self::FIRST)->orderByDesc('id')->limit(self::FILLED)->get();
+        $right = Move::query()->where(['kind' => 'cost', 'ref_type' => 'cost'])->whereIn('ref_id', $rows->pluck('id'))->orderBy('id')->pluck('unit_cost', 'ref_id');
+        $sizes = Variant::query()->with('product')->whereKey($rows->pluck('variant_id'))->get()->keyBy('id');
+
+        return array_values($rows->map(fn (Move $row) => [
+            'id' => $row->id, 'name' => $sizes->findOrFail($row->variant_id)->product->name, 'label' => $sizes->findOrFail($row->variant_id)->label(), 'cost' => (int) ($right[$row->id] ?? $row->unit_cost),
+        ])->all());
+    }
+
     /** @return list<array{id: int, number: int, total: int, refused: bool}> orders of which nobody has said what the courier took */
     public function charges(Period $in): array
     {

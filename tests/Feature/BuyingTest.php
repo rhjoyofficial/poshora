@@ -15,6 +15,7 @@ use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
+use App\Modules\Stock\StockRefused;
 use App\Support\Shares;
 use App\Support\Tenancy\Tenant;
 use Closure;
@@ -166,6 +167,96 @@ final class BuyingTest extends TestCase
         $this->assertSame(0, $this->shelf($this->bag)[0]);
     }
 
+    private function sold(int $pieces, ?int $variant = null): int
+    {
+        return (int) app(StockBook::class)->move($variant ?? $this->saree, Kind::Sold, -$pieces)->id;
+    }
+
+    /** What all the pieces that left were worth, in poisha. Null when one of them is not known. */
+    private function charged(int $variant): ?float
+    {
+        $rows = DB::table('stock_moves')->where('variant_id', $variant)->whereIn('kind', ['sold', 'damaged', 'lost'])->get(['change', 'worth']);
+
+        return $rows->contains(fn (object $row) => $row->worth === null) ? null : (float) $rows->sum(fn (object $row) => -$row->change * (float) $row->worth);
+    }
+
+    public function test_an_undone_purchase_takes_back_the_prices_it_gave(): void
+    {
+        app(StockBook::class)->move($this->saree, Kind::Opening, 5);
+        $this->sold(1);
+        $wrong = $this->buy([$this->saree => [10, 1000]]);
+        $this->assertSame(100.0, $this->charged($this->saree));
+        app(UndoPurchase::class)($wrong->id, 'Typed wrong');
+        $this->assertNull($this->charged($this->saree));
+        $this->assertSame([4, null], $this->shelf($this->saree));
+
+        $this->buy([$this->saree => [10, 1000000]]);
+        $this->assertSame(100000.0, $this->charged($this->saree));
+        $this->assertSame([14, '100000.0000'], $this->shelf($this->saree));
+    }
+
+    public function test_what_was_sold_beside_a_wrong_purchase_costs_what_was_really_paid(): void
+    {
+        $this->buy([$this->saree => [10, 100000]]);
+        $wrong = $this->buy([$this->saree => [10, 1000000]]);
+        $this->sold(5);
+        $this->assertSame(275000.0, $this->charged($this->saree));
+        app(UndoPurchase::class)($wrong->id, 'Typed wrong');
+        $this->sold(5);
+        $this->assertSame(100000.0, $this->charged($this->saree));
+    }
+
+    public function test_the_transport_of_goods_that_go_back_is_a_cost(): void
+    {
+        $bought = $this->buy([$this->saree => [10, 100000]], ['transport' => 50001]);
+        $lost = fn () => (int) DB::table('cost_entries')->where('kind', 'other')->sum('amount');
+        app(SendBack::class)($bought->id, [$this->saree => 3], 0, '2026-12-05');
+        $this->assertSame([15000, '15000.1429'], [$lost(), $this->shelf($this->saree)[1]]);
+        app(SendBack::class)($bought->id, [$this->saree => 7], 3, '2026-12-06');
+        $this->assertSame([50001, 50001], [$lost(), $this->due()]);
+        $this->refused('early', fn () => app(SendBack::class)($bought->id, [$this->saree => 1], 10, '2026-11-30'));
+    }
+
+    /** Whatever happens, in any order: what the shop paid is in what left, in what is still there, or in the lost transport. */
+    public function test_no_money_is_made_or_lost_between_the_purchases_and_the_sales(): void
+    {
+        foreach (range(1, 12) as $round) {
+            $size = $this->sizeOf("Size $round");
+            $all = [$this->buy([$size => [40, random_int(1000, 900000)]], ['transport' => random_int(0, 9999)])];
+            foreach (range(1, 25) as $step) {
+                $one = $all[array_rand($all)];
+                try {
+                    match (random_int(1, 6)) {
+                        1, 2 => $all[] = $this->buy([$size => [random_int(1, 20), random_int(1, 2000000)]], ['transport' => random_int(0, 9999)]),
+                        3, 4 => $this->sold(random_int(1, 6), $size),
+                        5 => app(SendBack::class)($one->id, [$size => random_int(1, 5)], (int) DB::table('stock_moves')->where(['kind' => 'sent_back', 'ref_id' => $one->id])->sum(DB::raw('-change')), '2026-12-05'),
+                        6 => app(UndoPurchase::class)($one->id, 'x'),
+                    };
+                } catch (BuyingRefused|StockRefused) {
+                    // Not that many are there.
+                }
+            }
+            $moves = DB::table('stock_moves')->where('variant_id', $size);
+            $paid = (int) (clone $moves)->where('kind', 'bought')->sum('total_cost') - (int) (clone $moves)->where('kind', 'sent_back')->sum('total_cost');
+            [$left, $worth] = $this->shelf($size);
+            // Four places after the poisha, a few hundred pieces: the rest is rounding.
+            $this->assertEqualsWithDelta($paid, (float) $this->charged($size) + $left * (float) $worth, 5, "Round $round");
+        }
+    }
+
+    public function test_a_form_that_was_put_right_does_not_vanish(): void
+    {
+        $key = (string) Str::uuid();
+        $this->buy([$this->saree => [10, 100000]], key: $key);
+        $this->refused('twice', fn () => $this->buy([$this->saree => [10, 900000]], key: $key));
+        $this->refused('twice', fn () => $this->buy([$this->saree => [10, 100000]], ['bill' => 'B-1'], $key));
+
+        $money = app(SupplierMoney::class);
+        $money($this->habib, 'payment', -5000, '2026-12-02', 'bkash', null, $key);
+        $this->refused('twice', fn () => $money($this->habib, 'payment', -50000, '2026-12-02', 'bkash', null, $key));
+        $this->assertSame(95000, $this->due());
+    }
+
     public function test_payments_opening_and_corrections_make_the_due(): void
     {
         $money = app(SupplierMoney::class);
@@ -191,6 +282,7 @@ final class BuyingTest extends TestCase
             fn () => DB::table('supplier_moves')->update(['amount' => 1]),
             fn () => DB::table('supplier_moves')->delete(),
             fn () => DB::table('purchases')->where('id', $bought->id)->delete(),
+            fn () => DB::table('order_costs')->delete(),
             // A head whose lines say something else, seen at the end of the step.
             function (): void {
                 $shop = $this->mine->id;

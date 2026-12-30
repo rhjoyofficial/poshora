@@ -4,6 +4,7 @@ namespace App\Modules\Buying\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Buying\Actions\SupplierMoney;
+use App\Modules\Buying\BuyingRefused;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Buying\Models\SupplierMove;
 use App\Modules\Catalogue\Http\ProductController;
@@ -96,8 +97,12 @@ final class SupplierController extends Controller
         $found = Supplier::query()->findOrFail($supplier);
         $amount = BuyingInput::money('amount', $data['amount'], mayBeZero: false);
 
-        $money($found, $data['kind'], $data['kind'] === 'payment' || $request->boolean('less') ? -$amount : $amount,
-            BuyingInput::day('day', $data['day']), $data['how'] ?? null, $data['note'] ?? null, $data['key']);
+        try {
+            $money($found, $data['kind'], $data['kind'] === 'payment' || $request->boolean('less') ? -$amount : $amount,
+                BuyingInput::day('day', $data['day']), $data['how'] ?? null, $data['note'] ?? null, $data['key']);
+        } catch (BuyingRefused $e) {
+            throw ValidationException::withMessages(['amount' => BuyingInput::why($e)]);
+        }
 
         return redirect()->route('suppliers.show', [$shop, $found->id])->with('note', __($data['kind'] === 'payment' ? 'buying.paid' : 'buying.due_saved'));
     }

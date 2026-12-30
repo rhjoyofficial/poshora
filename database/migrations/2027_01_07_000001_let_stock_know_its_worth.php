@@ -30,10 +30,66 @@ return new class extends Migration
 
             CREATE INDEX moves_no_worth ON stock_moves (shop_id, variant_id) WHERE worth IS NULL AND kind NOT IN ('opening','bought','sent_back','cost');
 
+            -- What one piece is worth after a move, on average.
+            CREATE OR REPLACE FUNCTION next_cost(on_hand bigint, cost numeric, kind text, change bigint, one bigint, whole bigint) RETURNS numeric
+                LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT CASE
+                    WHEN whole IS NOT NULL THEN CASE WHEN cost IS NULL OR on_hand <= 0 THEN round(whole::numeric / change, 4) ELSE round((on_hand * cost + whole) / (on_hand + change), 4) END
+                    WHEN one IS NULL THEN cost
+                    WHEN kind = 'cost' OR cost IS NULL OR on_hand <= 0 THEN one
+                    ELSE round((on_hand * cost + change * one) / (on_hand + change), 4) END $$;
+
+            -- Reads the book of one size again from its first line. A purchase counts without what
+            -- went back, and a first price that was put right counts from where the wrong one stood.
+            -- So a mistake leaves nothing behind, also not in what was sold in between.
+            CREATE OR REPLACE FUNCTION price_again() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$
+                DECLARE m record; cost numeric; before numeric; on_hand bigint := 0; pieces bigint; whole bigint;
+                BEGIN
+                    IF NEW.kind = 'cost' AND NOT EXISTS (SELECT 1 FROM public.stock_moves w
+                        WHERE w.id = NEW.ref_id AND w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind = 'cost' AND w.ref_type IS NULL) THEN
+                        RAISE EXCEPTION 'No such price to put right' USING ERRCODE = 'PS006';
+                    END IF;
+                    FOR m IN
+                        SELECT s.id, s.kind, s.change, s.total_cost, s.worth, coalesce(g.pieces, 0) AS gone, coalesce(g.whole, 0) AS gone_cost,
+                               coalesce((SELECT c.unit_cost FROM public.stock_moves c WHERE s.kind = 'cost' AND c.variant_id = s.variant_id AND c.kind = 'cost'
+                                            AND c.ref_type = 'cost' AND c.ref_id = s.id ORDER BY c.id DESC LIMIT 1), s.unit_cost) AS unit_cost
+                          FROM public.stock_moves s
+                          LEFT JOIN (SELECT b.ref_id, sum(-b.change) AS pieces, sum(b.total_cost) AS whole FROM public.stock_moves b
+                                      WHERE b.shop_id = NEW.shop_id AND b.variant_id = NEW.variant_id AND b.kind = 'sent_back' AND b.ref_type = 'purchase' GROUP BY b.ref_id) g
+                            ON s.kind = 'bought' AND s.ref_type = 'purchase' AND g.ref_id = s.ref_id
+                         WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.kind <> 'sent_back' AND NOT (s.kind = 'cost' AND s.ref_type IS NOT NULL)
+                         ORDER BY s.id
+                    LOOP
+                        before := cost;
+                        pieces := m.change - m.gone;
+                        whole := m.total_cost - m.gone_cost;
+                        CONTINUE WHEN m.kind = 'bought' AND pieces <= 0;
+                        cost := public.next_cost(on_hand, cost, m.kind, pieces, m.unit_cost, whole);
+                        IF before IS NULL AND cost IS NOT NULL THEN
+                            UPDATE public.stock_moves s SET worth = cost
+                             WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.id < m.id AND s.kind NOT IN ('opening','bought','sent_back','cost') AND s.worth IS DISTINCT FROM cost;
+                        END IF;
+                        IF before IS NOT NULL AND m.kind NOT IN ('opening','bought','cost') AND m.worth IS DISTINCT FROM before THEN
+                            UPDATE public.stock_moves s SET worth = before WHERE s.id = m.id;
+                        END IF;
+                        on_hand := on_hand + pieces;
+                    END LOOP;
+                    IF cost IS NULL THEN
+                        UPDATE public.stock_moves s SET worth = NULL WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.worth IS NOT NULL;
+                    END IF;
+                    UPDATE public.stock_levels l SET unit_cost = cost WHERE l.shop_id = NEW.shop_id AND l.variant_id = NEW.variant_id;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER price_again AFTER INSERT ON stock_moves FOR EACH ROW
+                WHEN (NEW.kind = 'sent_back' OR NEW.kind = 'cost' AND NEW.ref_type = 'cost') EXECUTE FUNCTION price_again();
+            REVOKE ALL ON FUNCTION next_cost(bigint, numeric, text, bigint, bigint, bigint), price_again() FROM PUBLIC;
+
             CREATE OR REPLACE FUNCTION apply_stock_move() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$
-                DECLARE level public.stock_levels; cost numeric; stays integer;
+                DECLARE level public.stock_levels; cost numeric;
                 BEGIN
                     -- The lock makes moves of one variant wait for each other.
                     SELECT * INTO level FROM public.stock_levels l
@@ -69,20 +125,9 @@ return new class extends Migration
                         RAISE EXCEPTION 'Not enough free stock' USING ERRCODE = 'PS001';
                     END IF;
 
-                    stays := level.on_hand + NEW.change;
-                    cost := CASE
-                        WHEN NEW.kind = 'sent_back' THEN CASE
-                            -- They leave at the price they came for, so the others keep theirs.
-                            WHEN stays > 0 AND level.on_hand * level.unit_cost >= NEW.total_cost
-                                THEN round((level.on_hand * level.unit_cost - NEW.total_cost) / stays, 4)
-                            ELSE level.unit_cost END
-                        WHEN NEW.total_cost IS NOT NULL THEN CASE
-                            WHEN level.unit_cost IS NULL OR level.on_hand <= 0 THEN round(NEW.total_cost::numeric / NEW.change, 4)
-                            ELSE round((level.on_hand * level.unit_cost + NEW.total_cost) / stays, 4) END
-                        WHEN NEW.unit_cost IS NULL THEN level.unit_cost
-                        WHEN NEW.kind = 'cost' OR level.unit_cost IS NULL OR level.on_hand <= 0 THEN NEW.unit_cost
-                        ELSE round((level.on_hand * level.unit_cost + NEW.change * NEW.unit_cost) / (level.on_hand + NEW.change), 4)
-                    END;
+                    -- What went back to a supplier and a first price put right are reckoned after this line stands, by price_again.
+                    cost := CASE WHEN NEW.kind = 'sent_back' OR NEW.kind = 'cost' AND NEW.ref_type = 'cost' THEN level.unit_cost
+                        ELSE public.next_cost(level.on_hand, level.unit_cost, NEW.kind, NEW.change, NEW.unit_cost, NEW.total_cost) END;
                     UPDATE public.stock_levels l
                        SET on_hand = l.on_hand + NEW.change, unit_cost = cost,
                            counted = l.counted OR NEW.kind = 'opening' OR NEW.seen IS NOT NULL
@@ -182,6 +227,8 @@ return new class extends Migration
                     NEW.created_at := clock_timestamp();
                     RETURN NEW;
                 END $$;
+            DROP TRIGGER price_again ON stock_moves;
+            DROP FUNCTION price_again(), next_cost(bigint, numeric, text, bigint, bigint, bigint);
             DROP INDEX moves_no_worth;
             ALTER TABLE stock_moves DROP COLUMN total_cost, DROP COLUMN worth;
         SQL);

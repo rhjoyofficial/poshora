@@ -131,6 +131,7 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             CREATE UNIQUE INDEX suppliers_name ON suppliers (shop_id, lower(name));
             CREATE INDEX orders_delivered ON orders (shop_id, delivered_at) WHERE delivered_at IS NOT NULL;
+            CREATE INDEX moves_day ON stock_moves (shop_id, created_at) WHERE kind IN ('damaged','lost');
             CREATE INDEX orders_ended ON orders (shop_id, ended_at) WHERE state = 'returned';
 
             ALTER TABLE purchases ADD CONSTRAINT purchases_money CHECK (goods BETWEEN 0 AND 100000000000 AND transport BETWEEN 0 AND 100000000000 AND paid BETWEEN 0 AND goods + transport);
@@ -227,7 +228,20 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER add BEFORE INSERT ON cost_entries FOR EACH ROW EXECUTE FUNCTION add_cost_entry();
 
-            REVOKE ALL ON FUNCTION stamp_person(), purchase_adds_up(), undo_once(), add_supplier_move(), add_cost_entry() FROM PUBLIC;
+            -- A charge may be put right, but what stood there before is kept.
+            CREATE OR REPLACE FUNCTION keep_old_charge() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    IF NEW.amount <> OLD.amount THEN
+                        INSERT INTO public.audit_entries (shop_id, user_id, by_name, action, subject_type, subject_id, before, after, created_at)
+                        VALUES (OLD.shop_id, public.current_person(), NEW.by_name, 'order_cost.changed', 'order', OLD.order_id,
+                                jsonb_build_object('source', OLD.source, 'amount', OLD.amount, 'by', OLD.by_name), jsonb_build_object('source', NEW.source, 'amount', NEW.amount), clock_timestamp());
+                    END IF;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER keep_old AFTER UPDATE ON order_costs FOR EACH ROW EXECUTE FUNCTION keep_old_charge();
+
+            REVOKE ALL ON FUNCTION stamp_person(), purchase_adds_up(), undo_once(), add_supplier_move(), add_cost_entry(), keep_old_charge() FROM PUBLIC;
         SQL);
 
         foreach (self::TABLES as $table) {
@@ -243,7 +257,7 @@ return new class extends Migration
             GRANT INSERT (shop_id, name, phone, note, created_at, updated_at), UPDATE (name, phone, note, updated_at) ON suppliers TO poshora_app;
             GRANT INSERT ON purchases, purchase_lines, supplier_moves, cost_entries, order_costs TO poshora_app;
             GRANT UPDATE (undone_at, undone_why, undone_by) ON purchases TO poshora_app;
-            GRANT UPDATE (amount, by_name, updated_at), DELETE ON order_costs TO poshora_app;
+            GRANT UPDATE (amount, by_name, updated_at) ON order_costs TO poshora_app;
         SQL);
     }
 
@@ -255,8 +269,8 @@ return new class extends Migration
             Schema::dropIfExists($table);
         }
         DB::unprepared(<<<'SQL'
-            DROP FUNCTION stamp_person(), purchase_adds_up(), undo_once(), add_supplier_move(), add_cost_entry();
-            DROP INDEX orders_delivered, orders_ended;
+            DROP FUNCTION stamp_person(), purchase_adds_up(), undo_once(), add_supplier_move(), add_cost_entry(), keep_old_charge();
+            DROP INDEX orders_delivered, orders_ended, moves_day;
         SQL);
     }
 };

@@ -7,9 +7,10 @@ import { count, full, taka } from '@/kit/shop';
 import { Accounts, type Frame } from './frame';
 
 type Size = { id: number; product_id: number; name: string; label: string; orders: number };
+type Filled = { id: number; name: string; label: string; cost: number };
 type Order = { id: number; number: number; total: number; refused: boolean };
 
-export default function Missing({ sizes, orders, most, ...frame }: Frame & { sizes: Size[]; orders: Order[]; most: number }) {
+export default function Missing({ sizes, orders, filled, most, ...frame }: Frame & { sizes: Size[]; orders: Order[]; filled: Filled[]; most: number }) {
     const t = useText();
 
     return (
@@ -20,26 +21,33 @@ export default function Missing({ sizes, orders, most, ...frame }: Frame & { siz
                     <section>
                         <h2 className="text-h3 font-semibold">{t('profit/no_cost')}</h2>
                         <p className="mt-0.5 mb-3 text-muted">{t('profit/no_cost_hint')}</p>
-                        <ul className="border-t border-ink">{sizes.map((size) => <SizeCost key={size.id} size={size} />)}</ul>
+                        <ul className="border-t border-ink">{sizes.map((size) => <SizeCost key={size.id} good={size} to={`missing/${size.id}`} about={size.orders > 0 ? t('profit/no_cost_orders', { count: count(size.orders) }) : null} />)}</ul>
                     </section>
                 )}
                 {orders.length > 0 && <Charges key={orders.map((order) => order.id).join()} orders={orders} most={most} />}
+                {filled.length > 0 && (
+                    <section>
+                        <h2 className="text-h3 font-semibold">{t('profit/filled')}</h2>
+                        <p className="mt-0.5 mb-3 text-muted">{t('profit/filled_hint')}</p>
+                        <ul className="border-t border-ink">{filled.map((one) => <SizeCost key={one.id} good={one} to={`filled/${one.id}`} about={t('profit/filled_now', { cost: taka(one.cost) })} />)}</ul>
+                    </section>
+                )}
             </div>
         </Accounts>
     );
 }
 
-function SizeCost({ size }: { size: Size }) {
+function SizeCost({ good, to, about }: { good: { name: string; label: string }; to: string; about: string | null }) {
     const { shop } = useShared();
     const t = useText();
     const form = useForm({ cost: '' });
 
     return (
         <li className="border-b border-line py-3">
-            <form noValidate onSubmit={(event) => { event.preventDefault(); form.post(`/s/${shop?.slug}/accounts/missing/${size.id}`, { preserveScroll: true }); }} className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[1fr_11rem_auto]">
-                <p className="min-w-0"><b className="block font-semibold wrap-anywhere">{full(size)}</b>{size.orders > 0 && <span className="text-small text-muted">{t('profit/no_cost_orders', { count: count(size.orders) })}</span>}</p>
+            <form noValidate onSubmit={(event) => { event.preventDefault(); form.post(`/s/${shop?.slug}/accounts/${to}`, { preserveScroll: true, onSuccess: () => form.reset() }); }} className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[1fr_11rem_auto]">
+                <p className="min-w-0"><b className="block font-semibold wrap-anywhere">{full(good)}</b>{about && <span className="text-small text-muted tabular-nums">{about}</span>}</p>
                 <Field label={t('profit/cost_one')} {...(form.errors.cost ? { error: form.errors.cost } : {})} after={t('taka')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={form.data.cost} onChange={(event) => form.setData('cost', event.target.value)} />
-                <Button look="plain" busy={form.processing} aria-label={`${t('save')}: ${full(size)}`} className="sm:mt-6.5">{t('save')}</Button>
+                <Button look="plain" busy={form.processing} aria-label={`${t('save')}: ${full(good)}`} className="sm:mt-6.5">{t('save')}</Button>
             </form>
         </li>
     );

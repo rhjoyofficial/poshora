@@ -143,6 +143,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');
                 Route::post('/accounts/costs/{cost}/undo', [AccountsController::class, 'undoCost'])->name('accounts.costs.undo');
                 Route::post('/accounts/missing/{variant}', [AccountsController::class, 'sizeCost'])->name('accounts.size-cost');
+                Route::post('/accounts/filled/{move}', [AccountsController::class, 'filledCost'])->whereNumber('move')->name('accounts.filled-cost');
                 Route::post('/accounts/charges', [AccountsController::class, 'charges'])->name('accounts.charges');
             });
         });

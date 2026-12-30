@@ -46,7 +46,7 @@ export default function PurchaseForm({ today, lines: given, suppliers, supplier 
 
     const save = () => {
         form.transform((now) => ({
-            ...now, supplier: now.supplier === NEW ? null : now.supplier || null, new_supplier: now.supplier === NEW ? now.new_supplier : '',
+            ...now, supplier: now.supplier === NEW ? null : now.supplier || null, is_new: now.supplier === NEW, new_supplier: now.supplier === NEW ? now.new_supplier : '',
             lines: lines.map((line) => { const amount = all(line); return { id: line.id, pieces: line.pieces, amount: amount === null ? line.typed : plain(amount) }; }),
         }));
         form.post(base);

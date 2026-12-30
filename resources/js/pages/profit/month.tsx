@@ -3,7 +3,7 @@ import { count, taka } from '@/kit/shop';
 import { Accounts, Empty, type Frame, MissingNote } from './frame';
 
 type Khata = {
-    delivered: number; sales: number; goods: number; courier: number; back_orders: number; back: number; refused_orders: number; refused: number; damaged: number;
+    delivered: number; sales: number; goods: number; courier: number; back_orders: number; back: number; refused_orders: number; refused: number; kept: number; damaged: number;
     costs: Record<'ads' | 'packing' | 'staff' | 'rent' | 'other', number>; left: number; on_the_way: { orders: number; total: number }; missing: { cost: number; charge: number; damaged: number };
 };
 
@@ -12,6 +12,7 @@ export default function Month({ khata, ...frame }: Frame & { khata: Khata }) {
     const t = useText();
     const costs = Object.entries(khata.costs).filter(([, amount]) => amount !== 0);
     const off = [
+        ...(khata.kept > 0 ? [[t('profit/kept'), -khata.kept] as const] : []),
         ...(khata.back_orders > 0 ? [[t('profit/back', { count: count(khata.back_orders) }), khata.back] as const] : []),
         ...(khata.goods !== 0 ? [[t('profit/goods'), khata.goods] as const] : []),
         ...(khata.courier !== 0 ? [[t('profit/courier'), khata.courier] as const] : []),
