@@ -34,6 +34,7 @@ use App\Modules\Writing\Written;
 use App\Support\Money;
 use App\Support\Tenancy\Tenant;
 use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -533,6 +534,31 @@ final class ChatTest extends TestCase
         $this->assertCount(2, $claims());
         $hand(['do' => 'words', 'headline' => 'Eid sarees']);
         $this->assertCount(1, $claims());
+    }
+
+    public function test_a_wish_that_ends_while_the_shop_goes_live_is_not_lost(): void
+    {
+        $this->post('/s/rongdhonu/look/step', ['seen' => 0, 'step' => '{"do":"words","headline":"Seen"}']);
+        $seen = $this->seen();
+        $this->post('/s/rongdhonu/look/say', ['seen' => $seen, 'said' => 'সবুজ করো'])->assertSessionHasNoErrors();
+        $wish = $this->inShop(fn () => tap(Turn::query()->orderByDesc('id')->firstOrFail())->update(['state' => 'working']));
+        $draft = $this->draft()->with(['colour' => '#1f6b3b'])->kept();
+        // The worker ends right after the first question that is asked about the turns.
+        $over = false;
+        DB::listen(function (QueryExecuted $query) use (&$over, $wish, $draft): void {
+            if (! $over && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'design_turns')) {
+                $over = true;
+                $wish->update(['state' => 'done', 'draft' => $draft, 'ended_at' => now()]);
+            }
+        });
+        try {
+            $this->inShop(fn () => app(LiveDesign::class)->publish($seen, 'Sabrina'));
+            $this->fail('It should have been refused.');
+        } catch (DesignRefused $e) {
+            $this->assertSame('busy', $e->reason);
+        }
+        $this->assertTrue($over);
+        $this->assertSame([$seen, 0], [$this->seen(), $this->inShop(fn () => Turn::query()->whereNotNull('closed_at')->count())]);
     }
 
     public function test_an_ended_turn_keeps_its_price(): void
