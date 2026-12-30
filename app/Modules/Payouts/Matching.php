@@ -56,28 +56,25 @@ final class Matching
         if ($parcel === null || array_filter($pairs, fn (Pair $pair) => $pair->row->unread) !== []) {
             return;
         }
-        $collected = $charge = $fee = $paid = $times = 0;
-        foreach ($pairs as $pair) {
-            $collected += $pair->row->collected;
-            $charge += $pair->row->charge;
-            $fee += $pair->row->fee;
-            $paid += $pair->row->paid;
-            $times += $pair->row->collected > 0 ? 1 : 0;
-        }
-        $twice = $times > 1 || ($times > 0 && $parcel->collected > 0);
-        $all = $collected + $parcel->collected;
-        $pairs[0]->due = $parcel->due($charge, $fee, $collected);
+        $rows = array_map(fn (Pair $pair) => $pair->row, $pairs);
+        $now = $parcel->with($rows);
+        $collected = $now->collected - $parcel->collected;
+        $times = count(array_filter($rows, fn (Row $row) => $row->collected > 0));
+        // A rest that comes later is no second payment.
+        $twice = ($times > 1 || $times > 0 && $parcel->collected > 0) && $now->collected > $parcel->collect;
 
         $faults = array_keys(array_filter([
             'twice' => $twice,
             'came_back' => $collected > 0 && $parcel->refused,
             'on_the_way' => $collected > 0 && ! $parcel->reached && ! $parcel->refused,
-            'less' => $parcel->reached && $all < $parcel->collect,
-            'more' => ! $twice && $parcel->reached && $all > $parcel->collect,
-            'charge' => $parcel->took($charge, $fee) > $pairs[0]->due,
+            'less' => $parcel->reached && $now->collected < $parcel->collect,
+            'more' => ! $twice && $parcel->reached && $now->collected > $parcel->collect,
+            // Nobody gives back more than was taken.
+            'charge' => $now->took() > $now->due() || $now->took() < 0,
         ]));
         $pairs[0]->faults = [...$pairs[0]->faults, ...$faults];
-        $pairs[0]->short = $parcel->expected($charge, $fee, $collected) - $parcel->paid - $parcel->letGo - $paid;
+        $pairs[0]->due = max(0, $now->due());
+        $pairs[0]->short = $now->owed();
     }
 
     /**
@@ -88,11 +85,15 @@ final class Matching
     private function find(Row $row, array $byName, array $byNumber): array
     {
         $code = self::plain($row->code);
-        $found = ($code === '' ? null : $byName[$code] ?? null) ?? $byName[self::plain($row->about)] ?? null;
-        if ($found === null) {
-            // Our order number is enough only when it does not go against the code of the parcel.
-            $found = array_filter($byNumber[self::number($row->about) ?? 0] ?? [], fn (Known $one) => $code === '' || $one->code === null && $one->outsideId === null);
+        $found = $code === '' ? [] : $byName[$code] ?? [];
+        if ($found === []) {
+            // Our order number is enough only when it does not go against the code of the parcel. A parcel
+            // can carry a name that is also the number of another order: then a person has to say.
+            $found = ($byName[self::plain($row->about)] ?? [])
+                + array_filter($byNumber[self::number($row->about) ?? 0] ?? [], fn (Known $one) => $code === '' || $one->code === null && $one->outsideId === null);
         }
+        // One that was taken off steps back for the parcel that went instead.
+        $found = array_filter($found, fn (Known $one) => ! $one->off) ?: $found;
 
         return match (count($found)) {
             0 => [null, 'unknown'],

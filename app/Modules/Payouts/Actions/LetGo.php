@@ -4,6 +4,7 @@ namespace App\Modules\Payouts\Actions;
 
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Actions\History;
+use App\Modules\Orders\Models\Order;
 use App\Modules\Payouts\Books;
 use App\Modules\Payouts\Charges;
 use App\Modules\Payouts\Models\PayoutAccept;
@@ -25,8 +26,10 @@ final class LetGo
     {
         DB::transaction(function () use ($parcelId, $seen, $why): void {
             DB::select("select pg_advisory_xact_lock(hashtext('payouts'), (select shop_id::int from parcels where id = ?))", [$parcelId]);
+            // The order first and the parcel second, as everywhere.
+            Order::query()->lockForUpdate()->findOrFail(Parcel::query()->findOrFail($parcelId)->order_id);
             Parcel::query()->lockForUpdate()->findOrFail($parcelId);
-            $owed = ($this->books->ask('and p.id = ?', [$parcelId])[$parcelId] ?? null)?->owed() ?? 0;
+            $owed = ($this->books->ask('and k.id = ?', [$parcelId])[$parcelId] ?? null)?->owed() ?? 0;
             if ($owed <= 0 || $owed !== $seen) {
                 throw new PayoutRefused('changed');
             }

@@ -204,11 +204,47 @@ final class ReturnTest extends TestCase
         $this->assertSame([9, 50000.0], [$this->free($bowl), (float) Level::query()->findOrFail($bowl)->unit_cost]);
     }
 
+    /** Sold before it was there, and back again: the sale's worth stands before the goods fill anything else. */
+    public function test_pieces_that_come_back_first_fill_their_own_sale(): void
+    {
+        $cap = $this->thing('Cap', 185000);
+        Variant::query()->whereKey($cap)->update(['sell_without_stock' => true]);
+        $this->saree = $cap;
+        app(StockBook::class)->move($cap, Kind::Opening, 5, 3601);
+        $back = function (Order $order, int $good, int $bad = 0) use ($cap): void {
+            app(CheckReturn::class)($this->go($order, OrderState::Returned)->id, [$cap => $this->said($good, $bad)]);
+        };
+        $this->sent(5, 0);
+        $a = $this->sent(1, 0);
+        $this->bought($cap, 2, 20294);
+        $this->bought($cap, 2, 3263);
+        $b = $this->sent(1, 0);
+        $this->sent(3, 0);
+        $c = $this->sent(4, 0);
+        $back($b, 1);
+        $back($a, 1);
+        $this->bought($cap, 1, 10055);
+        $back($c, 2, 2);
+
+        $rows = DB::table('stock_moves')->where('variant_id', $cap)->get();
+        foreach ([$a, $b, $c] as $order) {
+            $sold = $rows->where('ref_id', $order->id)->where('kind', 'sold')->sum(fn (object $row) => -$row->change * (float) $row->worth);
+            $this->assertEqualsWithDelta($sold, $rows->where('ref_id', $order->id)->where('kind', 'returned')->sum('total_cost'), 1);
+        }
+        $in = 5 * 3601 + $rows->whereIn('kind', ['bought', 'returned'])->sum('total_cost');
+        $gone = $rows->whereIn('kind', ['sold', 'damaged', 'lost'])->sum(fn (object $row) => -$row->change * (float) $row->worth);
+        $shelf = Level::query()->findOrFail($cap);
+        $this->assertSame(0, $shelf->on_hand);
+        $this->assertEqualsWithDelta($in, $gone, 3);
+    }
+
     /** Sales, returns, purchases and undone purchases in any order: what was paid is on the shelf, with a buyer, or lost. */
     public function test_no_money_is_made_or_lost_when_parcels_come_back(): void
     {
-        foreach (range(1, 6) as $round) {
+        foreach (range(1, 8) as $round) {
             $this->saree = $this->thing("Saree $round", 185000);
+            // Half of them may be sold before they are there.
+            Variant::query()->whereKey($this->saree)->update(['sell_without_stock' => $round > 4]);
             $all = [$this->bought($this->saree, 40, random_int(1000, 9000000))];
             $away = [];
             foreach (range(1, 22) as $step) {
@@ -227,6 +263,10 @@ final class ReturnTest extends TestCase
             $paid = $rows->where('kind', 'bought')->sum('total_cost') - $rows->where('kind', 'sent_back')->sum('total_cost') + $rows->where('kind', 'returned')->sum('total_cost');
             $gone = $rows->whereIn('kind', ['sold', 'damaged', 'lost'])->sum(fn (object $row) => -$row->change * (float) $row->worth);
             $shelf = Level::query()->findOrFail($this->saree);
+            if ($shelf->on_hand < 0) {
+                // What is sold and not there yet has only a guess for its price.
+                continue;
+            }
             $this->assertEqualsWithDelta($paid, $gone + $shelf->on_hand * (float) $shelf->unit_cost, 10, "Round $round");
         }
     }

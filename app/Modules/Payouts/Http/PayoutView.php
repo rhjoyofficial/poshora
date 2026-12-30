@@ -41,7 +41,7 @@ final class PayoutView
         $lines = $payout->lines()->get()->all();
         $known = [];
         foreach (array_chunk(array_values(array_unique(array_filter(array_map(fn (PayoutLine $line) => $line->parcel_id, $lines)))), 1000) as $some) {
-            $known += $books->ask('and p.id in ('.implode(',', array_fill(0, count($some), '?')).')', $some);
+            $known += $books->ask('and k.id in ('.implode(',', array_fill(0, count($some), '?')).')', $some);
         }
         $pairs = $sums = [];
         $seen = [];
