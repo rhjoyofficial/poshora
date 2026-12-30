@@ -119,6 +119,17 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER move BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION move_order();
 
+            -- An order starts at the start. Money and steps come afterwards, each with its own rule.
+            CREATE OR REPLACE FUNCTION start_order() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    IF NEW.state <> 'new' OR NEW.paid <> 0 OR NEW.version <> 1 THEN
+                        RAISE EXCEPTION 'An order starts as new and unpaid' USING ERRCODE = 'PS006';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+            CREATE TRIGGER start BEFORE INSERT ON orders FOR EACH ROW EXECUTE FUNCTION start_order();
+
             CREATE OR REPLACE FUNCTION open_for_lines() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE now_in text;
@@ -149,11 +160,11 @@ return new class extends Migration
             CREATE CONSTRAINT TRIGGER adds_up AFTER INSERT OR UPDATE OR DELETE ON order_lines DEFERRABLE INITIALLY DEFERRED
                 FOR EACH ROW EXECUTE FUNCTION order_adds_up();
 
-            -- Looked at when the work is finished: what is kept on the shelf is what
-            -- the open orders say, line by line.
+            -- Looked at when the work is finished: what is kept on the shelf is what the open
+            -- orders say, line by line, and what was sent has left the shelf.
             CREATE OR REPLACE FUNCTION order_fits_the_shelf() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DECLARE which bigint; now_in text; whose bigint; here jsonb := coalesce(to_jsonb(NEW), to_jsonb(OLD));
+                AS $$ DECLARE which bigint; now_in text; wanted text; whose bigint; here jsonb := coalesce(to_jsonb(NEW), to_jsonb(OLD));
                 BEGIN
                     IF TG_TABLE_NAME = 'stock_holds' AND here->>'ref_type' <> 'order' THEN
                         RETURN NULL;
@@ -161,15 +172,19 @@ return new class extends Migration
                     which := (here->>CASE TG_TABLE_NAME WHEN 'orders' THEN 'id' WHEN 'order_lines' THEN 'order_id' ELSE 'ref_id' END)::bigint;
                     SELECT o.state, o.shop_id INTO now_in, whose FROM public.orders o WHERE o.id = which AND o.shop_id = (here->>'shop_id')::bigint;
                     IF now_in IS NULL THEN
+                        IF TG_TABLE_NAME = 'stock_holds' AND here->>'state' = 'held' THEN
+                            RAISE EXCEPTION 'There is no such order to keep goods for' USING ERRCODE = 'PS404';
+                        END IF;
                         RETURN NULL;
                     END IF;
+                    wanted := CASE WHEN now_in IN ('confirmed','packed') THEN 'held' WHEN now_in IN ('sent','delivered','returned') THEN 'used' END;
                     IF EXISTS (
                         SELECT 1 FROM (SELECT l.variant_id, l.quantity FROM public.order_lines l
-                                        WHERE l.order_id = which AND now_in IN ('confirmed','packed')) line
-                          FULL JOIN (SELECT h.variant_id, h.quantity FROM public.stock_holds h
-                                      WHERE h.shop_id = whose AND h.ref_type = 'order' AND h.ref_id = which AND h.state = 'held') kept
+                                        WHERE l.order_id = which AND wanted IS NOT NULL) line
+                          FULL JOIN (SELECT h.variant_id, h.quantity, h.state FROM public.stock_holds h
+                                      WHERE h.shop_id = whose AND h.ref_type = 'order' AND h.ref_id = which AND h.state IN ('held','used')) kept
                             USING (variant_id)
-                         WHERE line.quantity IS DISTINCT FROM kept.quantity) THEN
+                         WHERE line.quantity IS DISTINCT FROM kept.quantity OR kept.state IS DISTINCT FROM wanted) THEN
                         RAISE EXCEPTION 'The kept pieces do not fit the order' USING ERRCODE = 'PS007';
                     END IF;
                     RETURN NULL;
@@ -190,6 +205,10 @@ return new class extends Migration
                     IF NOT FOUND THEN
                         RAISE EXCEPTION 'No such order in this shop' USING ERRCODE = 'PS404';
                     END IF;
+                    -- Money is taken only while the parcel is here. It can be given back at any time.
+                    IF NEW.amount > 0 AND NOT EXISTS (SELECT 1 FROM public.orders o WHERE o.id = NEW.order_id AND o.state IN ('new','confirmed','packed')) THEN
+                        RAISE EXCEPTION 'This order takes no more money' USING ERRCODE = 'PS006';
+                    END IF;
                     NEW.user_id := public.current_person();
                     NEW.created_at := clock_timestamp();
                     RETURN NEW;
@@ -197,7 +216,7 @@ return new class extends Migration
             CREATE TRIGGER add BEFORE INSERT ON order_payments FOR EACH ROW EXECUTE FUNCTION add_payment();
             CREATE TRIGGER stamp BEFORE INSERT ON customer_notes FOR EACH ROW EXECUTE FUNCTION stamp_order_event();
 
-            REVOKE ALL ON FUNCTION move_order(), open_for_lines(), order_fits_the_shelf(), add_payment() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION start_order(), move_order(), open_for_lines(), order_fits_the_shelf(), add_payment() FROM PUBLIC;
         SQL);
 
         foreach (self::TABLES as $table) {
@@ -217,8 +236,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('orders')->where('state', '<>', 'new')->orWhereIn('source', ['hand', 'message'])->orWhere('lowered', '>', 0)->orWhere('paid', '>', 0)->exists()) {
-            throw new RuntimeException('There are orders that the older version cannot read.');
+        if (DB::table('orders')->where('state', '<>', 'new')->orWhereIn('source', ['hand', 'message'])->orWhere('lowered', '>', 0)->orWhere('paid', '>', 0)->exists()
+            || DB::table('order_payments')->exists() || DB::table('customer_notes')->exists()) {
+            throw new RuntimeException('There are orders, payments or notes that the older version cannot keep.');
         }
 
         foreach (self::TABLES as $table) {
@@ -227,12 +247,13 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             REVOKE UPDATE (customer_id, name, phone, address, area, note, subtotal, discount, lowered, delivery, total, asked_advance, state, updated_at) ON orders FROM poshora_app;
             REVOKE UPDATE (quantity), DELETE ON order_lines FROM poshora_app;
+            DROP TRIGGER start ON orders;
             DROP TRIGGER move ON orders;
             DROP TRIGGER fits_shelf ON orders;
             DROP TRIGGER fits_shelf ON order_lines;
             DROP TRIGGER open_for_lines ON order_lines;
             DROP TRIGGER fits_order ON stock_holds;
-            DROP FUNCTION move_order(), open_for_lines(), order_fits_the_shelf(), add_payment();
+            DROP FUNCTION start_order(), move_order(), open_for_lines(), order_fits_the_shelf(), add_payment();
             ALTER TABLE orders DROP CONSTRAINT orders_state, DROP CONSTRAINT orders_source, DROP CONSTRAINT orders_money;
         SQL);
         Schema::table('orders', fn (Blueprint $table) => $table->dropColumn([

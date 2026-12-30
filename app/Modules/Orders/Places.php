@@ -26,28 +26,29 @@ final class Places
         'dhaka', 'mirpur', 'uttara', 'dhanmondi', 'gulshan', 'banani', 'mohammadpur', 'badda', 'rampura', 'jatrabari', 'mogbazar', 'khilgaon',
     ];
 
+    /** Behind the name of a place these make it the name of a building or a street. */
+    private const NOT_THERE = '(?! ?(?:হাউজ|হাউস|ভিলা|ভবন|টাওয়ার|রোড|সড়ক|স্টোর|হোটেল|প্লাজা|house|villa|tower|road|store|hotel|plaza|bhaban))';
+
     /** @return 'dhaka'|'outside'|null null when the address does not say */
     public static function area(string $address): ?string
     {
-        $address = mb_strtolower($address);
-
         // Another district first: some of them also have a place called Mirpur.
         return match (true) {
-            self::names(self::OUTSIDE, $address) => 'outside',
-            self::names(self::DHAKA, $address) => 'dhaka',
+            preg_match(self::pattern(self::OUTSIDE), $address) === 1 => 'outside',
+            preg_match(self::pattern(self::DHAKA), $address) === 1 => 'dhaka',
             default => null,
         };
     }
 
-    /** @param list<string> $places */
-    private static function names(array $places, string $address): bool
+    /** The same text without the names of places. */
+    public static function without(string $text): string
     {
-        foreach ($places as $place) {
-            if (str_contains($address, $place)) {
-                return true;
-            }
-        }
+        return preg_replace(self::pattern([...self::OUTSIDE, ...self::DHAKA]), ' ', $text) ?? $text;
+    }
 
-        return false;
+    /** @param list<string> $places */
+    private static function pattern(array $places): string
+    {
+        return '/(?:'.implode('|', $places).')'.self::NOT_THERE.'/iu';
     }
 }

@@ -46,7 +46,8 @@
 }
 
 @layer base {
-    html { background: var(--color-bg); color: var(--color-ink); }
+    /* A field reached with the keyboard does not hide behind the buttons at the bottom. */
+    html { background: var(--color-bg); color: var(--color-ink); scroll-padding-block: 1rem 10rem; }
     body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.625rem; }
     h1, h2 { text-wrap: balance; }
     button { cursor: pointer; }

@@ -1,7 +1,7 @@
 <section class="{{ $picture ? 'md:grid md:min-h-[min(620px,80dvh)] md:grid-cols-[3fr_2fr]' : '' }}">
     @if ($picture)
         <div class="relative">
-            @include('shopfront.parts.picture', ['wide' => '60vw', 'phone' => 100, 'first' => true, 'class' => 'aspect-[390/440] w-full object-cover md:absolute md:inset-0 md:aspect-auto md:h-full'])
+            @include('shopfront.parts.picture', ['wide' => 60, 'phone' => 100, 'frame' => 390 / 440, 'wideFrame' => 1.35, 'first' => true, 'class' => 'aspect-[390/440] w-full object-cover md:absolute md:inset-0 md:aspect-auto md:h-full'])
         </div>
     @endif
     <div class="px-4 pt-5 pb-6 md:flex md:flex-col md:justify-end md:bg-brand md:p-14 md:text-on-brand">
@@ -17,8 +17,10 @@
         @foreach ($cards as $card)
             {{-- The same columns as .weave in the style sheet. A picture is not loaded larger than it is shown. --}}
             @include('shopfront.parts.card', [
-                'wide' => $loop->iteration % 3 === 1 ? '40vw' : '26vw',
+                'wide' => $loop->iteration % 3 === 1 ? 40 : 26,
+                'wideFrame' => $loop->iteration % 3 === 1 ? 560 / 520 : 360 / 380,
                 'phone' => match ($loop->iteration % 3) { 1 => $loop->last ? 92 : 55, 2 => 38, default => 92 },
+                'frame' => match ($loop->iteration % 3) { 1 => $loop->last ? 358 / 250 : 204 / 260, 2 => 140 / 220, default => 358 / 250 },
             ])
         @endforeach
     </div>

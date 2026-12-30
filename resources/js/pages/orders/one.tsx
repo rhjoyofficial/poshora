@@ -90,23 +90,42 @@ export function Before({ said, href }: { said: Said; href?: string }) {
     );
 }
 
+/** On a computer a table as on paper, on a phone one block for each product. */
 function Goods({ lines }: { lines: Line[] }) {
     const t = useText();
+    const stock = lines.some((line) => typeof line.free === 'number');
+    const money = lines.some((line) => line.price !== undefined);
+    const figure = 'hidden w-20 shrink-0 text-right tabular-nums lg:block';
 
     return (
-        <ul className="border-t border-ink">
-            {lines.map((line) => (
-                <li key={line.id} className="flex items-center gap-3 border-b border-line py-2.5">
-                    <Thumb src={line.photo} className="h-14 w-11" />
-                    <span className="min-w-0 flex-1">
-                        <b className="block font-semibold wrap-anywhere">{line.name}</b>
-                        <span className="text-small text-muted">{[line.label, t('order/pieces_of', { count: count(line.quantity) })].filter(Boolean).join(', ')}</span>
-                        {line.free !== undefined && line.free !== null && <span className={`block text-small ${line.free < line.quantity ? 'font-semibold text-bad' : 'text-good'}`}>{t(line.free < line.quantity ? 'order/short' : 'order/free', { count: count(line.free) })}</span>}
-                    </span>
-                    {line.price !== undefined && <span className="font-semibold tabular-nums">{taka(line.price * line.quantity)}</span>}
-                </li>
-            ))}
-        </ul>
+        <div>
+            <p aria-hidden className="hidden gap-3 pb-1.5 text-small text-muted lg:flex">
+                <span className="flex-1">{t('order/goods')}</span>
+                {stock && <span className={figure}>{t('stock')}</span>}
+                <span className={figure}>{t('order/pieces')}</span>
+                {money && <span className="w-28 text-right">{t('col_price')}</span>}
+            </p>
+            <ul className="border-t border-ink">
+                {lines.map((line) => {
+                    const free = typeof line.free === 'number' ? line.free : null;
+                    const short = free !== null && free < line.quantity;
+
+                    return (
+                        <li key={line.id} className="flex items-center gap-3 border-b border-line py-2.5">
+                            <Thumb src={line.photo} className="h-14 w-11" />
+                            <span className="min-w-0 flex-1">
+                                <b className="block font-semibold wrap-anywhere">{line.name}</b>
+                                <span className="text-small text-muted">{line.label}<span className="lg:hidden">{line.label && ', '}{t('order/pieces_of', { count: count(line.quantity) })}</span></span>
+                                {free !== null && <span className={`block text-small ${short ? 'font-semibold text-bad' : 'text-good lg:hidden'}`}>{t(short ? 'order/short' : 'order/free', { count: count(free) })}</span>}
+                            </span>
+                            {stock && <span aria-hidden className={`${figure} ${short ? 'font-semibold text-bad' : ''}`}>{free !== null && count(free)}</span>}
+                            <span aria-hidden className={figure}>{count(line.quantity)}</span>
+                            {line.price !== undefined && <span className="shrink-0 text-right font-semibold tabular-nums lg:w-28">{taka(line.price * line.quantity)}</span>}
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
     );
 }
 

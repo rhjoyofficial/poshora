@@ -4,6 +4,8 @@ return [
     'required' => 'Fill in :attribute.',
     'string' => 'Check :attribute.',
     'in' => 'Check :attribute.',
+    'enum' => 'Check :attribute.',
+    'uuid' => 'Check :attribute.',
     'array' => 'Check :attribute.',
     'present' => 'Check :attribute.',
     'min' => ['numeric' => 'Check :attribute.', 'array' => 'Fill in :attribute.', 'string' => 'Write at least :min letters for :attribute.'],
@@ -21,5 +23,8 @@ return [
         'description' => 'the description', 'category' => 'the category', 'option1_name' => 'what changes', 'option2_name' => 'what changes', 'variants' => 'sizes or colours',
         'variants.*.price' => 'the price', 'variants.*.offer_price' => 'the offer price', 'variants.*.cost' => 'the cost', 'variants.*.stock' => 'the stock', 'variants.*.sku' => 'the code',
         'variants.*.option1' => 'this', 'variants.*.option2' => 'this', 'photos' => 'photos', 'files' => 'photos', 'files.*' => 'the photo', 'found' => 'the number', 'low_at' => 'the number',
+        'address' => 'the address', 'area' => 'the area', 'note' => 'the note', 'text' => 'the note', 'body' => 'the message', 'delivery' => 'the delivery charge', 'lowered' => 'the discount', 'total' => 'the total',
+        'lines' => 'the products', 'lines.*.id' => 'the product', 'lines.*.pieces' => 'the number of pieces', 'amount' => 'the amount', 'how' => 'how it was paid', 'reference' => 'the transaction number',
+        'key' => 'this page', 'source' => 'this page', 'seen' => 'this page', 'to' => 'the step', 'what' => 'this', 'q' => 'the search', 'ids' => 'the products', 'ids.*' => 'the product', 'back' => 'this', 'without' => 'this',
     ],
 ];
