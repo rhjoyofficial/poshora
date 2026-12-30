@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Modules\Design;
+
+use App\Modules\Design\Models\OwnPage;
+use App\Modules\Design\Models\Turn;
+use App\Modules\Design\Models\Version;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Support\Audit\AuditLog;
+use Illuminate\Support\Facades\DB;
+
+/** What buyers see now, and the only door through which it changes once a shop is open. */
+final class LiveDesign
+{
+    public function __construct(private readonly AuditLog $audit) {}
+
+    public function now(?ShopFront $front = null): Design
+    {
+        $front ??= ShopFront::mine();
+
+        return Design::read([
+            'look' => $front->look, 'colour' => $front->colour, 'headline' => $front->headline, 'intro' => $front->intro,
+            'photo' => $front->picture === null ? null : ['path' => $front->picture, 'width' => (int) $front->picture_width, 'height' => (int) $front->picture_height],
+            'sections' => $front->sections,
+            'pages' => OwnPage::query()->orderBy('position')->get(['address', 'title', 'text', 'foot'])->toArray(),
+        ]);
+    }
+
+    /**
+     * Puts the draft in front of the buyers.
+     *
+     * @param  int  $seen  the turn whose draft the person was looking at
+     *
+     * @throws DesignRefused
+     */
+    public function publish(int $seen, string $byName): void
+    {
+        DB::transaction(function () use ($seen, $byName): void {
+            // Everybody who changes the front waits here.
+            $front = ShopFront::query()->lockForUpdate()->firstOrFail();
+            $turn = Turn::withDraft() ?? throw new DesignRefused('no_draft');
+            if (Turn::busy()) {
+                throw new DesignRefused('busy');
+            }
+            if ($turn->id !== $seen) {
+                throw new DesignRefused('draft_moved');
+            }
+            $old = $this->now($front);
+            if ($turn->base !== $old->sign()) {
+                throw new DesignRefused('live_moved');
+            }
+
+            $new = Design::read((array) $turn->draft);
+            // The design of the first day is kept too, so there is always a way back to it.
+            Version::query()->exists() || Version::query()->create(['by_name' => null, 'sign' => $old->sign(), 'design' => $old->kept()]);
+            Version::query()->create(['by_name' => $byName, 'sign' => $new->sign(), 'design' => $new->kept()]);
+            $this->write($front, $new);
+            $this->close();
+            $this->audit->write('design.live', $front, ['sign' => $old->sign()], ['sign' => $new->sign()]);
+        });
+    }
+
+    /** Throws the draft away. What it cost stays paid. */
+    public function drop(): void
+    {
+        DB::transaction(function (): void {
+            ShopFront::query()->lockForUpdate()->firstOrFail();
+            if (Turn::busy()) {
+                throw new DesignRefused('busy');
+            }
+            $this->close();
+        });
+    }
+
+    private function close(): void
+    {
+        Turn::open()->update(['closed_at' => now()]);
+    }
+
+    private function write(ShopFront $front, Design $new): void
+    {
+        $front->update([
+            'look' => $new->look, 'colour' => $new->colour, 'headline' => $new->headline ?: null, 'intro' => $new->intro ?: null,
+            'picture' => $new->photo['path'] ?? null, 'picture_width' => $new->photo['width'] ?? null, 'picture_height' => $new->photo['height'] ?? null,
+            'sections' => $new->sections,
+        ]);
+        OwnPage::query()->delete();
+        foreach ($new->pages as $position => $page) {
+            OwnPage::query()->create($page + ['position' => $position]);
+        }
+    }
+}

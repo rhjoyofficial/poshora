@@ -37,6 +37,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $return_days how long after delivery a buyer may ask to give something back; 0 is not at all
  * @property 'placed'|'confirmed' $ads_count_on when an order counts for the ads
  * @property bool $ads_match
+ * @property string|null $colour null: the colour of the look
+ * @property list<array<string, mixed>> $sections
  */
 class ShopFront extends Model
 {
@@ -55,7 +57,7 @@ class ShopFront extends Model
         'phone', 'email', 'address', 'hours', 'licence',
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
-        'advance_on', 'advance_under', 'advance_after', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match',
+        'advance_on', 'advance_under', 'advance_after', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match', 'colour', 'sections',
     ];
 
     protected $casts = [
@@ -63,7 +65,7 @@ class ShopFront extends Model
         'show_hours' => 'boolean', 'show_licence' => 'boolean', 'keep_unfinished' => 'boolean',
         'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
         'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer', 'return_days' => 'integer',
-        'ads_match' => 'boolean',
+        'ads_match' => 'boolean', 'sections' => 'array',
     ];
 
     public static function mine(): self
