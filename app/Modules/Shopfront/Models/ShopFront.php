@@ -34,6 +34,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $advance_under
  * @property int $advance_after
  * @property string|null $bill_foot
+ * @property 'placed'|'confirmed' $ads_count_on when an order counts for the ads
+ * @property bool $ads_match
  */
 class ShopFront extends Model
 {
@@ -52,7 +54,7 @@ class ShopFront extends Model
         'phone', 'email', 'address', 'hours', 'licence',
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
-        'advance_on', 'advance_under', 'advance_after', 'bill_foot',
+        'advance_on', 'advance_under', 'advance_after', 'bill_foot', 'ads_count_on', 'ads_match',
     ];
 
     protected $casts = [
@@ -60,6 +62,7 @@ class ShopFront extends Model
         'show_hours' => 'boolean', 'show_licence' => 'boolean', 'keep_unfinished' => 'boolean',
         'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
         'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer',
+        'ads_match' => 'boolean',
     ];
 
     public static function mine(): self

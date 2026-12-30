@@ -3,8 +3,11 @@
 @use('App\Support\Phone')
 @php($amount = Money::show($order->toCollect()))
 @php($size = match (true) { strlen($amount) > 12 => 'longest', strlen($amount) > 9 => 'long', default => '' })
-<article class="sheet label{{ mb_strlen($order->name.$order->address) > 170 ? ' long' : '' }}">
+<article class="sheet label{{ mb_strlen($order->name.$order->address) > (isset($parcels[$order->id]) ? 130 : 170) ? ' long' : '' }}">
     <p class="from">{{ $shop->name }}</p>
+    @if ($parcel = $parcels[$order->id] ?? null)
+        <div class="by"><p><b>{{ $parcel->courierLabel() }}</b><span>{{ $parcel->code }}</span></p>{!! Barcode::svg((string) $parcel->code) !!}</div>
+    @endif
     <div class="to">
         <p class="name">{{ $order->name }}</p>
         <p class="phone">{{ Phone::local($order->phone) }}</p>
@@ -12,7 +15,8 @@
     </div>
     <div class="take">
         <p><span>{{ __('ui.order.collect') }}</span><b class="{{ $size }}">৳ {{ $amount }}</b></p>
-        <div>{!! Barcode::svg((string) $order->number) !!}<span>{{ $order->number }}</span></div>
+        {{-- One barcode on a parcel. A rider with two of them scans the wrong one. --}}
+        @unless ($parcel)<div>{!! Barcode::svg((string) $order->number) !!}<span>{{ $order->number }}</span></div>@endunless
     </div>
     {{-- What does not fit is counted in print.ts, so no line is lost without a word. --}}
     <ul data-more="{{ __('ui.order.more_goods', ['count' => '#']) }}">

@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HouseIcon, PackageIcon, ReceiptIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HouseIcon, PackageIcon, ReceiptIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
@@ -84,6 +84,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
         { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
         { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
         { href: `${home}/customers`, label: t('customer/title'), Icon: UsersThreeIcon, show: seat?.may.includes('customers') },
+        { href: `${home}/couriers`, label: t('parcel/title'), Icon: TruckIcon, show: seat?.may.includes('couriers') },
         { href: `${home}/offers`, label: t('offers'), Icon: TagIcon, show: seat?.may.includes('products') },
         { href: `${home}/look`, label: t('look'), Icon: StorefrontIcon, show: seat?.may.includes('design') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },

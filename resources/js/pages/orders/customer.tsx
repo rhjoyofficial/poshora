@@ -1,14 +1,14 @@
 import { Link, useForm } from '@inertiajs/react';
 import { PhoneIcon } from '@phosphor-icons/react';
 import { Badge, Pages, Thumb } from '@/kit/lists';
-import { Area, Button, buttonClass } from '@/kit/parts';
+import { Area, Button, SwitchLine, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type State, tones } from './kinds';
 
 type Props = {
-    customer: { id: number; name: string; phone: string; address: string | null; bought: number; took: number; parcels: number; first: string | null };
+    customer: { id: number; name: string; phone: string; address: string | null; bought: number; took: number; parcels: number; first: string | null; no_sms: 'buyer' | 'shop' | null };
     orders: { id: number; number: number; state: State; total: number; at: string; goods: string[]; photo: string | null }[];
     notes: { id: number; text: string; by: string | null; at: string }[];
     before: string | null; after: string | null;
@@ -20,6 +20,8 @@ export default function Customer({ customer, orders, notes, before, after }: Pro
     const home = `/s/${shop?.slug}`;
     const writes = seat?.may.includes('orders') ?? false;
     const form = useForm({ text: '' });
+    const sms = useForm({});
+    const smsProblem = (sms.errors as Record<string, string | undefined>).on;
     const fact = (label: string, value: string) => <div className="flex items-baseline justify-between gap-4 border-b border-line py-2.5"><dt>{label}</dt><dd className="text-right font-semibold tabular-nums">{value}</dd></div>;
     const columns = 'lg:grid lg:grid-cols-[3.5rem_1fr_6.5rem_5rem_6rem] lg:gap-4';
     const row = (order: Props['orders'][number]) => (
@@ -51,6 +53,10 @@ export default function Customer({ customer, orders, notes, before, after }: Pro
                         {fact(t('customer/took'), customer.parcels === 0 ? t('customer/no_parcels') : t('customer/took_of', { took: count(customer.took), all: count(customer.parcels) }))}
                         {customer.first && fact(t('customer/first'), when(customer.first, locale).split(',')[0] ?? '')}
                     </dl>
+                    {customer.no_sms === 'buyer'
+                        ? <p className="border-b border-line py-3"><b className="block font-semibold">{t('sms/buyer_off')}</b><span className="text-small text-muted">{t('sms/buyer_off_hint')}</span></p>
+                        : <div className="-mt-px"><SwitchLine title={t('sms/customer')} hint={t('sms/customer_hint')} on={customer.no_sms === null} onChange={(on) => { sms.transform(() => ({ on })); sms.post(`${home}/customers/${customer.id}/sms`, { preserveScroll: true }); }} /></div>}
+                    {smsProblem && <p role="alert" className="mt-1.5 text-small text-bad">{smsProblem}</p>}
                 </section>
                 <section className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
                     <h2 className="text-h3 font-semibold">{t('customer/earlier')}</h2>

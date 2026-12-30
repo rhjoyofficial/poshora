@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { useRef } from 'react';
 import { Button, Field, Switch, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
@@ -30,7 +30,7 @@ export default function Settings({ values }: { values: Values }) {
     );
 
     return (
-        <Shell title={t('settings')}>
+        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['ads', 'ads/title'], ['sms/texts', 'sms/texts_title']] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
             <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
                 <div className="grid gap-9 lg:grid-cols-2 lg:gap-12">
                     <section>

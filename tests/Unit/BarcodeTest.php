@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Support\Barcode;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class BarcodeTest extends TestCase
@@ -22,9 +23,23 @@ final class BarcodeTest extends TestCase
         $this->assertStringContainsString('viewBox="0 0 77 40"', Barcode::svg('1001'));
     }
 
-    public function test_only_digits(): void
+    public function test_letters_take_one_sign_each(): void
+    {
+        // 104 starts the alphabet of letters; A is 33 there. (104 + 33 + 2 * 17) % 103 = 68.
+        $this->assertSame([104, 33, 17, 68, 106], Barcode::codes('A1'));
+        $this->assertStringContainsString('aria-label="&quot;&gt;"', Barcode::svg('">'));
+    }
+
+    #[DataProvider('impossible')]
+    public function test_what_no_scanner_could_read(string $text): void
     {
         $this->expectException(InvalidArgumentException::class);
-        Barcode::codes('10"/>');
+        Barcode::codes($text);
+    }
+
+    /** @return list<array{string}> */
+    public static function impossible(): array
+    {
+        return [[''], ["10\n"], ['১০'], [str_repeat('A', 61)]];
     }
 }

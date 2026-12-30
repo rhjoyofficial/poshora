@@ -13,6 +13,10 @@ Route::post('/preview/end', [ShopfrontController::class, 'endPreview']);
 Route::post('/language', [ShopfrontController::class, 'language']);
 // A buyer can follow an order also while the shop is paused.
 Route::get('/o/{token}', [CheckoutController::class, 'track'])->where('token', '[0-9a-f]{32}');
+Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token', '[0-9a-f]{32}');
+
+Route::get('/thanks', [CheckoutController::class, 'placed']);
+Route::get('/thanks/order', [CheckoutController::class, 'toOrder']);
 
 Route::middleware(ShopIsOpen::class)->group(function () {
     Route::get('/', [ShopfrontController::class, 'home']);

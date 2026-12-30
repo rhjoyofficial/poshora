@@ -28,7 +28,7 @@ final class MoveOrder
     {
         // Two orders with the same goods can meet in the stock book. If they block
         // each other, the database stops one of them and it is tried again.
-        return DB::transaction(function () use ($orderId, $to, $seen, $withoutAdvance, $note): Order {
+        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $to, $seen, $withoutAdvance, $note): Order {
             $order = Order::query()->with('lines')->lockForUpdate()->findOrFail($orderId);
 
             if ($order->version !== $seen) {
@@ -55,7 +55,7 @@ final class MoveOrder
             History::add($order, $skipped ? 'no_advance' : $from->step($to), $note);
 
             return $order->refresh();
-        }, 3);
+        }, 3));
     }
 
     private function shelf(Order $order, OrderState $from, OrderState $to): void

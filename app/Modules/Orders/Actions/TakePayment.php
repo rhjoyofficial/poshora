@@ -19,7 +19,7 @@ final class TakePayment
      */
     public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey): Order
     {
-        return DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey): Order {
+        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($orderId);
 
             // The same form sent twice: the second one finds the line of the first.
@@ -39,6 +39,6 @@ final class TakePayment
             History::add($order, $amount > 0 ? 'paid' : 'paid_back');
 
             return $order->refresh();
-        });
+        }));
     }
 }

@@ -4,6 +4,8 @@ namespace App\Modules\Orders\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Http\ProductController;
+use App\Modules\Couriers\Http\ParcelView;
+use App\Modules\Messages\Http\NewsBox;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePayment;
@@ -137,6 +139,8 @@ final class OrderController extends Controller
             'rows' => $view->rows(array_values($page->items())),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
             'order' => $order === null ? null : $view->one($order, $shop),
+            'courier' => fn () => $order === null ? null : ParcelView::box($order, $view),
+            'sms' => fn () => $order === null || ! $view->all() ? null : NewsBox::of($order, $shop),
         ]);
     }
 

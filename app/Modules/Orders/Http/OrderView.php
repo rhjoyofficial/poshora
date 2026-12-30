@@ -36,6 +36,11 @@ final class OrderView
         return $this->all() && $this->member->may(Permission::Customers);
     }
 
+    public function books(): bool
+    {
+        return $this->member->may(Permission::Couriers);
+    }
+
     /** @return list<OrderState> the next steps this person may take */
     public function steps(OrderState $from): array
     {

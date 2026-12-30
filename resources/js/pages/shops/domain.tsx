@@ -1,7 +1,7 @@
 import { router, useForm, usePoll } from '@inertiajs/react';
-import { ArrowSquareOutIcon, CheckCircleIcon, CopyIcon, HourglassMediumIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, CheckCircleIcon, HourglassMediumIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { type ReactNode, useRef, useState } from 'react';
-import { Button, buttonClass, Field } from '@/kit/parts';
+import { Button, buttonClass, Copy, Field } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 
@@ -11,22 +11,6 @@ type Own = {
     checked: string | null; trouble: boolean; certificate: boolean; records: Line[];
 };
 type Props = { free: { host: string; url: string }; domain: Own | null };
-
-function Copy({ text, label }: { text: string; label: string }) {
-    const t = useText();
-    const [done, setDone] = useState(false);
-    const copy = async () => {
-        await navigator.clipboard.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 2000);
-    };
-
-    return (
-        <button type="button" onClick={copy} aria-label={`${label}: ${t('copy')}`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-box px-2 text-small text-muted hover:bg-sunken hover:text-ink">
-            <CopyIcon size={18} aria-hidden /><span aria-live="polite">{t(done ? 'copied' : 'copy')}</span>
-        </button>
-    );
-}
 
 function State({ look, children }: { look: 'good' | 'wait' | 'bad'; children: ReactNode }) {
     const Icon = { good: CheckCircleIcon, wait: HourglassMediumIcon, bad: WarningCircleIcon }[look];

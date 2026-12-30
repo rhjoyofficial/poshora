@@ -14,6 +14,24 @@ return [
         'driver' => env('DOMAIN_DRIVER', 'local'),
     ],
 
+    'couriers' => [
+        // practice = a courier that exists only in this program (local work only), real = the true ones
+        'driver' => env('COURIER_DRIVER', 'practice'),
+        // Only couriers that were proved with a true parcel are offered: "steadfast,pathao".
+        'on' => array_filter(explode(',', (string) env('COURIERS_ON', env('COURIER_DRIVER', 'practice') === 'practice' ? 'steadfast,pathao,redx' : ''))),
+        'steadfast' => env('STEADFAST_ADDRESS', 'https://portal.packzy.com/api/v1'),
+        'pathao' => env('PATHAO_ADDRESS', 'https://api-hermes.pathao.com'),
+        'pathao_word' => env('PATHAO_WORD', ''),
+        'redx' => env('REDX_ADDRESS', 'https://openapi.redx.com.bd/v1.0.0-beta'),
+    ],
+
+    'ads' => [
+        // practice = nothing leaves this computer (local work only), real = the shops' own ad accounts
+        'driver' => env('ADS_DRIVER', 'practice'),
+        'meta' => env('META_ADDRESS', 'https://graph.facebook.com/v27.0'),
+        'tiktok' => env('TIKTOK_ADDRESS', 'https://business-api.tiktok.com/open_api/v1.3'),
+    ],
+
     'shops_per_person' => 10,
 
     // Addresses of our own proxy, comma separated. Empty means none is trusted.
@@ -21,8 +39,9 @@ return [
 
     // Sign-in SMS in one hour. "address" is high because mobile networks put many
     // people behind one address. "all" protects the SMS balance, and is twenty times
-    // as high so that a few addresses cannot stop everybody else.
-    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 60), 'all' => (int) env('SMS_PER_HOUR', 1200)],
+    // as high so that a few addresses cannot stop everybody else. "shop" is what one
+    // shop may send its buyers in a day, counted in parts.
+    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 60), 'all' => (int) env('SMS_PER_HOUR', 1200), 'shop' => (int) env('SMS_PER_SHOP', 200)],
 
     // log = write messages to storage/logs/sms.log (local work only)
     'sms' => env('SMS_DRIVER', 'log'),

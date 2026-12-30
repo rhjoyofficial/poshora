@@ -1,14 +1,73 @@
 <?php
 
+use App\Modules\Ads\Jobs\SendAdEvent;
+use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 // A checkout that was left is kept for two weeks, as the page promises.
 Schedule::call(fn () => DB::select('select forget_unfinished_orders()'))->name('forget-unfinished-orders')->dailyAt('03:30')->onOneServer();
 
+Schedule::call(fn () => DB::select('select forget_courier_messages()'))->name('forget-courier-messages')->dailyAt('03:40')->onOneServer();
+
+Schedule::call(fn () => DB::select('select give_up_messages()'))->name('give-up-messages')->everyFiveMinutes()->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_messages()'))->name('forget-messages')->dailyAt('03:50')->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from parcels_due(200)') as $row) {
+        AskParcel::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('ask-couriers')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from ad_events_due(500)') as $row) {
+        SendAdEvent::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('tell-ad-accounts')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_ad_events()'))->name('forget-ad-events')->hourlyAt(20)->onOneServer();
+
 Schedule::call(function (): void {
     foreach (DB::select('select * from domains_due(100)') as $row) {
         CheckOneDomain::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// All steps back or none: a "no" from an older step must not leave half of the tables gone.
+Artisan::command('tables:back {--sure : do not ask}', function (): int {
+    $made = DB::connection('owner')->table('migrations');
+    $last = (int) $made->clone()->max('batch');
+    $names = $made->clone()->where('batch', $last)->orderBy('id')->pluck('migration')->all();
+    if ($this->laravel->isProduction()) {
+        // In the first batch are the people, the shops and everything they own.
+        if ($last <= 1) {
+            $this->error('These are the first tables, so everything would be gone. Nothing was changed.');
+
+            return 1;
+        }
+        $this->line(implode(PHP_EOL, $names));
+        if (! $this->option('sure') && ! $this->confirm('This is the live system. Take these tables back?')) {
+            $this->line('Nothing was changed.');
+
+            return 1;
+        }
+    }
+
+    try {
+        DB::connection('owner')->transaction(function (): void {
+            if ($this->call('migrate:rollback', ['--database' => 'owner', '--force' => true]) !== 0) {
+                throw new RuntimeException('The tables could not go back.');
+            }
+        });
+    } catch (Throwable $e) {
+        $this->error($e->getMessage());
+        $this->line('Nothing was changed.');
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Take the last tables back, all of them or none');

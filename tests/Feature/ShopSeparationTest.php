@@ -2,11 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Ads\Models\AdAccount;
+use App\Modules\Ads\Models\AdEvent;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Models\CourierAccount;
+use App\Modules\Couriers\Models\CourierMessage;
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Messages\Models\MessageText;
+use App\Modules\Messages\Models\NoMessage;
+use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Basket;
@@ -109,6 +117,19 @@ final class ShopSeparationTest extends TestCase
         $tenant->run($other, function (): void {
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
+
+            $account = CourierAccount::query()->create([
+                'courier' => 'steadfast', 'keys' => ['api_key' => 'x', 'secret_key' => 'y'], 'key_end' => 'x',
+                'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',
+            ]);
+            CourierMessage::query()->create(['account_id' => $account->id, 'key' => hash('sha256', 'm')]);
+            Order::query()->update(['state' => 'confirmed']);
+            Parcel::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'r']);
+            MessageText::query()->create(['news' => 'sent', 'text' => 'x']);
+            SentMessage::query()->create(['order_id' => Order::query()->value('id'), 'news' => 'confirmed', 'text' => 'x', 'parts' => 1]);
+            NoMessage::stop('+8801712000008', 'shop');
+            AdAccount::query()->create(['place' => 'meta', 'code' => '123456789012345']);
+            AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
         });
 
         foreach ($this->shopTables() as $table) {

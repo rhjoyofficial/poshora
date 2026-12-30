@@ -28,6 +28,7 @@ return [
         'paid' => 'The buyer has already paid more than this. Write the refund first.',
         'payment' => 'This does not fit. You cannot take more than is left to pay, or give back more than was paid.',
         'closed' => 'The shop is not taking orders now.',
+        'parcel' => 'The parcel is with the courier. Take it back from the courier first.',
         'busy' => 'Please try again in a moment.',
         'twice' => 'Order :number was already saved from this page, so nothing was saved now. If this is one more order, save again.',
     ],

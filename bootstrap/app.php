@@ -31,6 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             $admin = Hosts::admin();
 
+            // Services write here. No session and no cookie, so it stands before the pages.
+            Route::middleware('throttle:hooks')->domain($admin)->group(base_path('routes/hooks.php'));
             Route::middleware('web')->domain($admin)->group(base_path('routes/web.php'));
             // Every other name belongs to a shop, or to nobody.
             Route::middleware('shopfront')->domain('{host}')->where(['host' => '(?!'.preg_quote($admin).'$).+'])
@@ -51,6 +53,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->report(DatabaseFault::report(...));
+        // The keys of a courier never go back into a form, so they never go into a session either.
+        $exceptions->dontFlash(['keys']);
         $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
             $status = $response->getStatusCode();
 

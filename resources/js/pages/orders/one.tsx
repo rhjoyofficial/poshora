@@ -7,12 +7,14 @@ import { Area, Button, Field, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
+import { type Box, CourierBox } from '../couriers/parcel';
+import { type NewsBox, NewsLine } from '../messages/box';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
 const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
-export function OneOrder({ order, keep, base }: { order: Order; keep: string; base: string }) {
+export function OneOrder({ order, courier, sms, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; keep: string; base: string }) {
     const { shop } = useShared();
     const t = useText();
     const here = `${base}/${order.id}`;
@@ -61,6 +63,8 @@ export function OneOrder({ order, keep, base }: { order: Order; keep: string; ba
                     </div>
                     <div className="order-first lg:order-none"><Sums order={order} /></div>
                 </div>
+                {courier && <CourierBox box={courier} order={order} base={`/s/${shop?.slug}`} />}
+                {sms && <NewsLine box={sms} order={order.id} base={`/s/${shop?.slug}`} />}
                 {all && <Story order={order} />}
                 {order.open && <Link href={`${here}/change`} className={`${quiet} justify-self-start lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
             </div>

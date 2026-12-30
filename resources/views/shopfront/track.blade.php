@@ -22,6 +22,13 @@
             </li>
         @endif
     </ol>
+    @if ($parcel)
+        <p class="mt-6 border-t border-line pt-4">
+            <span class="block font-semibold">{{ $parcel->courierLabel() }}</span>
+            <span class="block text-small break-all text-muted">{{ __('shopfront.track.code', ['code' => $parcel->code]) }}</span>
+            @if ($follow)<a href="{{ $follow }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{{ __('shopfront.track.follow') }}</a>@endif
+        </p>
+    @endif
     @if ($order->state->isUnderWay())
         <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
     @endif
@@ -36,6 +43,10 @@
         @if ($order->paid > 0)<li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.paid') }}</span><span class="whitespace-nowrap">- {{ Money::show($order->paid) }}</span></li>@endif
     </ul>
     <p class="mt-4 text-small text-muted">{{ __('shopfront.track.link') }}</p>
+    <form id="sms" method="post" action="/o/{{ $order->token }}/sms" class="mt-1 flex flex-wrap items-center gap-x-3 text-small text-muted">
+        <span>{{ __($silent ? 'shopfront.track.sms_off' : 'shopfront.track.sms_on') }}</span>
+        @if (! $silent || $undo)<button name="sms" value="{{ $silent ? 'on' : 'off' }}" class="min-h-11 cursor-pointer font-semibold text-ink underline underline-offset-4">{{ __($silent ? 'shopfront.track.sms_start' : 'shopfront.track.sms_stop') }}</button>@endif
+    </form>
     @if ($front->shown('phone'))
         <p class="mt-6"><a href="tel:{{ $front->shown('phone') }}" class="button w-full md:w-auto">@include('icons.phone') {{ __('shopfront.call') }}</a></p>
     @endif
