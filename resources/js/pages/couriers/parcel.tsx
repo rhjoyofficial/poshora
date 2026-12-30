@@ -210,7 +210,7 @@ export function AreaPick({ box, account, base, onPick }: { box: RefObject<HTMLDi
             http.get(`${base}/couriers/areas?${new URLSearchParams({ account: String(account), q: wanted })}`, {
                 onSuccess: (answer) => { if (asked.current === wanted) setFound(answer.areas); },
                 onHttpException: () => { if (asked.current === wanted) { setFound(null); setProblem(t('parcel/away')); } },
-                onNetworkError: () => { asked.current = ''; setProblem(t('no_line')); },
+                onNetworkError: () => { if (asked.current === wanted) setProblem(t('no_line')); },
             }).catch(() => undefined);
         }, 400);
 
