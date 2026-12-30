@@ -39,13 +39,15 @@ export default function Look({ looks, design, draft, categories, goods, versions
     });
     const has = draft.seen > 0;
     const page = design.pages.some((one) => one.address === at.page) ? at.page : '';
+    // A new section stands at the end, and only the server knows its name.
+    const spot = at.spot === 'end' ? design.sections.at(-1)?.id ?? '' : at.spot;
     const shows = old ? `version-${old.id}` : has ? `draft-${draft.seen}` : 'live';
-    const src = `${base}/look/frame/${shows}${page && !old ? `/${page}` : ''}${!has && !old ? `?v=${versions[0]?.id ?? 0}` : ''}${at.spot && !page && !old ? `#s-${at.spot}` : ''}`;
+    const src = `${base}/look/frame/${shows}${page && !old ? `/${page}` : ''}${!has && !old ? `?v=${versions[0]?.id ?? 0}` : ''}${spot && !page && !old ? `#s-${spot}` : ''}`;
     const waits = sending !== null || step.busy !== null || draft.busy;
 
     return (
         <Shell title={t('look')} action={<a href={`${base}/preview${has ? '?draft=1' : ''}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-small font-semibold underline-offset-4 hover:underline"><ArrowSquareOutIcon size={18} aria-hidden />{t('design/in_tab')}</a>}>
-            <div className="sticky top-0 z-10 -mx-4 border-y border-line bg-page px-4 py-2.5 lg:-mx-8 lg:px-8">
+            <div className="sticky top-0 z-10 -mx-4 border-y border-line bg-bg px-4 py-2.5 lg:-mx-8 lg:px-8">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <p aria-live="polite" className="mr-auto text-small">
                         {has ? <><b className="font-semibold">{t(draft.changes === 1 ? 'design/draft_one' : 'design/draft_many', { count: draft.changes })}</b> <span className="text-muted">{t('design/not_live')}</span></> : t('design/is_live')}

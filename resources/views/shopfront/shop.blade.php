@@ -28,7 +28,7 @@
 @endisset
 @endif
     @stack('head')
-    @vite(['resources/css/shop.css', 'resources/js/shop.ts'])
+    @vite($framed ? ['resources/css/shop.css'] : ['resources/css/shop.css', 'resources/js/shop.ts'])
 @if ($style)
     <style>{!! $style !!}</style>
 @endif

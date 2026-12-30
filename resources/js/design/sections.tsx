@@ -79,7 +79,7 @@ function SectionForm({ section, categories, goods, step, place, onDone }: FormPr
             ...(isNew ? { do: 'section_add', kind } : { do: 'section_change', section: section.id }),
             ...(kind === 'goods' || kind === 'text' ? { title } : {}),
             ...(hasGoods ? shown : { text }),
-        }, { file, spot: section.id, done: onDone });
+        }, { file, spot: section.id || 'end', done: onDone });
     };
 
     return (

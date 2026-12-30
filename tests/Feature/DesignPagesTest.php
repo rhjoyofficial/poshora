@@ -222,7 +222,7 @@ final class DesignPagesTest extends TestCase
         $turn = $this->step(['do' => 'page_add', 'title' => 'About us', 'text' => 'We weave.']);
         $frame = $this->in(fn () => Preview::frame($this->shop, "draft-$turn"));
 
-        $answer = $this->look($frame)->assertOk()->assertSee('Not yet live')->assertSee(' inert ', false)->assertSee('noindex', false)
+        $answer = $this->look($frame)->assertOk()->assertSee('Not yet live')->assertSee(' inert ', false)->assertSee('noindex', false)->assertDontSee('<script', false)
             ->assertDontSee('/preview/end', false)->assertHeaderMissing('X-Frame-Options');
         $this->assertStringContainsString('frame-ancestors http://'.parse_url((string) config('app.url'), PHP_URL_HOST).';', $answer->headers->get('Content-Security-Policy').';');
         $this->assertSame([], $answer->headers->getCookies());
