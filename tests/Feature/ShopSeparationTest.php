@@ -28,6 +28,10 @@ use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\CustomerNote;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
+use App\Modules\Payouts\Models\Payout;
+use App\Modules\Payouts\Models\PayoutAccept;
+use App\Modules\Payouts\Models\PayoutColumns;
+use App\Modules\Payouts\Models\PayoutLine;
 use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Returns\Models\ReturnCheck;
@@ -146,6 +150,10 @@ final class ShopSeparationTest extends TestCase
             CostEntry::query()->create(['once_key' => Str::uuid(), 'day' => now()->format('Y-m-d'), 'kind' => 'rent', 'amount' => 100]);
             OrderCost::query()->create(['order_id' => Order::query()->value('id'), 'source' => 'person', 'amount' => 100]);
             Writing::query()->create(['kind' => 'product', 'user_id' => DB::table('shop_members')->value('user_id')]);
+            $payout = Payout::query()->create(['courier' => 'steadfast', 'reference' => 'P-1', 'day' => now()->format('Y-m-d'), 'received' => 0, 'file_name' => 'x', 'file_hash' => hash('sha256', 'x'), 'sheet' => []]);
+            PayoutLine::query()->create(['payout_id' => $payout->id, 'place' => 1, 'collected' => 0, 'charge' => 0, 'fee' => 0, 'paid' => 0, 'faults' => []]);
+            PayoutColumns::query()->create(['courier' => 'steadfast', 'columns' => []]);
+            PayoutAccept::query()->create(['parcel_id' => Parcel::query()->value('id'), 'amount' => 1, 'why' => 'x']);
             foreach (['packed', 'sent', 'returned'] as $step) {
                 Order::query()->update(['state' => $step]);
             }
