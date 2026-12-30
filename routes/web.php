@@ -14,8 +14,10 @@ use App\Modules\Domains\Http\DomainController;
 use App\Modules\Import\Http\ImportController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
+use App\Modules\Orders\Http\AroundController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
+use App\Modules\Orders\Http\DailyController;
 use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PrintController;
@@ -116,6 +118,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
+            Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
             Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
             Route::get('/sms', [NewsController::class, 'index'])->name('sms');
@@ -125,6 +128,10 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
                 Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
+                Route::post('/orders/{order}/mark', [AroundController::class, 'mark'])->name('orders.mark');
+                Route::post('/orders/{order}/tags', [AroundController::class, 'tags'])->name('orders.tags');
+                Route::post('/orders/{order}/later', [AroundController::class, 'later'])->name('orders.later.set');
+                Route::delete('/orders/{order}/later', [AroundController::class, 'done'])->name('orders.later.done');
                 Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
@@ -226,6 +233,13 @@ Route::middleware('auth')->group(function () {
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
+            Route::pattern('tag', '[0-9]{1,18}');
+            Route::get('/settings/daily', [DailyController::class, 'show'])->name('daily');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/settings/daily', [DailyController::class, 'save'])->name('daily.save');
+                Route::patch('/settings/tags/{tag}', [DailyController::class, 'rename'])->name('tags.rename');
+                Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
+            });
             Route::get('/ads', [AdController::class, 'show'])->name('ads');
             Route::post('/ads', [AdController::class, 'save'])->middleware('throttle:writes')->name('ads.save');
             Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');

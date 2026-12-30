@@ -49,7 +49,7 @@ final class OrderFormController extends Controller
             // Without one the page makes its own, a new one each time it is opened, also with the back button.
             'key' => $left->once_key ?? '',
             'name' => $left->name ?? $known->name ?? '',
-            'phone' => Phone::local($left->phone ?? $known?->phone),
+            'phone' => Phone::local($left->phone ?? $known?->phone), 'phone2' => '',
             'address' => $address, 'area' => $last->area ?? Places::area($address) ?? '', 'note' => '', 'delivery' => '', 'lowered' => '',
         ], $left === null ? [] : Basket::of($left->basket)->lines);
     }
@@ -57,7 +57,7 @@ final class OrderFormController extends Controller
     public function message(Request $request): Response
     {
         return $this->form($request, null, [
-            'key' => '', 'name' => '', 'phone' => '', 'address' => '', 'area' => '', 'note' => '', 'delivery' => '', 'lowered' => '',
+            'key' => '', 'name' => '', 'phone' => '', 'phone2' => '', 'address' => '', 'area' => '', 'note' => '', 'delivery' => '', 'lowered' => '',
         ], [], true);
     }
 
@@ -69,7 +69,7 @@ final class OrderFormController extends Controller
         }
 
         return $this->form($request, $found, [
-            'key' => '', 'name' => $found->name, 'phone' => Phone::local($found->phone), 'address' => $found->address, 'area' => $found->area,
+            'key' => '', 'name' => $found->name, 'phone' => Phone::local($found->phone), 'phone2' => Phone::local($found->phone2), 'address' => $found->address, 'area' => $found->area,
             'note' => (string) $found->note, 'delivery' => Money::show($found->delivery), 'lowered' => $found->lowered === 0 ? '' : Money::show($found->lowered),
         ], $found->pieces());
     }
@@ -195,8 +195,10 @@ final class OrderFormController extends Controller
         };
         $phone = fn (string $field, mixed $value, Closure $fail) => is_string($value) && Phone::normalise($value) !== null ? null : $fail(__('auth.phone_wrong'));
 
+        $other = fn (string $field, mixed $value, Closure $fail) => is_string($value) && Phone::normalise($value) === Phone::normalise(Typed::text($request, 'phone')) ? $fail(__('orders.phone_same')) : null;
+
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:80'], 'phone' => ['bail', 'required', 'string', 'max:30', $phone], 'address' => ['required', 'string', 'min:5', 'max:300'],
+            'name' => ['required', 'string', 'min:2', 'max:80'], 'phone' => ['bail', 'required', 'string', 'max:30', $phone], 'phone2' => ['bail', 'nullable', 'string', 'max:30', $phone, $other], 'address' => ['required', 'string', 'min:5', 'max:300'],
             'area' => ['required', Rule::in(['dhaka', 'outside'])], 'note' => ['nullable', 'string', 'max:300'],
             'delivery' => ['bail', 'nullable', 'string', 'max:20', $money], 'lowered' => ['bail', 'nullable', 'string', 'max:20', $money], 'total' => ['required', 'integer'],
             'lines' => ['required', 'array', 'list', 'max:'.Basket::MOST_LINES], 'lines.*.id' => ['required', 'integer', 'min:1', 'distinct'],
@@ -204,7 +206,7 @@ final class OrderFormController extends Controller
         ], ['area.required' => __('seller.choose_area'), 'lines.required' => __('seller.choose_goods')], ['address' => __('seller.the_address'), 'note' => __('ui.order.note'), 'lines' => __('ui.order.goods')]);
 
         return new StaffOrder(
-            new Buyer($data['name'], (string) Phone::normalise($data['phone']), $data['address'], $data['area'] === 'dhaka' ? 'dhaka' : 'outside', $data['note'] ?? null),
+            new Buyer($data['name'], (string) Phone::normalise($data['phone']), $data['address'], $data['area'] === 'dhaka' ? 'dhaka' : 'outside', $data['note'] ?? null, Phone::normalise($data['phone2'] ?? null)),
             Basket::of(array_column($data['lines'], 'pieces', 'id')), isset($data['delivery']) ? Money::read($data['delivery']) : null, isset($data['lowered']) ? (int) Money::read($data['lowered']) : 0, (int) $data['total'],
         );
     }

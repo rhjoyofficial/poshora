@@ -3,11 +3,13 @@
 namespace App\Modules\Orders;
 
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\DB;
 
 /** The orders a person may see, a page at a time. */
 final class OrderList
@@ -21,9 +23,11 @@ final class OrderList
      * @param  list<OrderState>  $states
      * @return Paginator<int, Order>
      */
-    public function page(array $states, string $search): Paginator
+    public function page(array $states, string $search, ?Mark $mark = null, ?int $tag = null): Paginator
     {
         return Order::query()->whereIn('state', $states)
+            ->when($mark !== null, fn (Builder $query) => $query->where('mark', $mark))
+            ->when($tag !== null, fn (Builder $query) => $query->whereIn('id', DB::table('order_tags')->where('tag_id', $tag)->select('order_id')))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $either) => self::search($either, $search)
                 // The code on a parcel in the hand finds its order too.
                 ->when(preg_match('/^[A-Za-z0-9_.:\/-]{5,60}$/D', $search) === 1, fn (Builder $code) => $code->orWhereIn('id', Parcel::query()->whereIn('code', [$search, strtoupper($search)])->select('order_id')))))

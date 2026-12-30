@@ -7,6 +7,8 @@ use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Orders\Http\AroundController;
+use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
@@ -147,6 +149,7 @@ final class ShopController extends Controller
                 'asked' => Waiting::toAnswer()->count(), 'asked_since' => $moment(Waiting::toAnswer()->toBase()->min('created_at')),
                 'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
                 'unfinished' => UnfinishedOrder::query()->count(),
+                'later' => FollowUp::query()->where('due_on', '<=', AroundController::today())->count(),
             ] : []),
         ];
     }

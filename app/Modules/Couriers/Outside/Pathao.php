@@ -35,7 +35,7 @@ final class Pathao implements Courier
     {
         $body = $this->call($account, fn (PendingRequest $line) => $line->post('aladdin/api/v1/orders', array_filter([
             'store_id' => (int) $account->place, 'merchant_order_id' => $booking->ref,
-            'recipient_name' => $booking->name, 'recipient_phone' => $booking->phone, 'recipient_address' => $booking->address,
+            'recipient_name' => $booking->name, 'recipient_phone' => $booking->phone, 'recipient_secondary_phone' => $booking->phone2, 'recipient_address' => $booking->address,
             'delivery_type' => 48, 'item_type' => 2, 'item_quantity' => $booking->pieces,
             'item_weight' => max(0.5, round($booking->weight / 1000, 2)), 'amount_to_collect' => $booking->taka(),
             'special_instruction' => $booking->note, 'item_description' => $booking->goods,

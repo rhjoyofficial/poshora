@@ -1,11 +1,11 @@
 import { Link, useForm } from '@inertiajs/react';
-import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CalendarCheckIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
 
-type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number; asked?: number; asked_since?: string | null; back?: number };
+type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number; asked?: number; asked_since?: string | null; back?: number; later?: number };
 
 export default function Today({ has_products: hasProducts, ready, work, fresh }: { has_products: boolean; fresh: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
     const { shop, seat } = useShared();
@@ -70,6 +70,7 @@ function Work({ work, base }: { work: Waiting; base: string }) {
         { Icon: WarningIcon, number: work.look ?? 0, text: 'work_look', hint: t('work_look_hint'), href: `${base}/couriers?tab=look` },
         { Icon: ArrowsClockwiseIcon, number: work.asked ?? 0, text: 'work_asked', hint: age(work.asked_since), href: `${base}/returns?tab=asked` },
         { Icon: PhoneIcon, number: work.call ?? 0, text: 'work_call', hint: age(work.call_since), href: `${orders}?tab=new` },
+        { Icon: CalendarCheckIcon, number: work.later ?? 0, text: 'work_later', hint: t('order/later_title'), href: `${orders}/later` },
         { Icon: PackageIcon, number: work.pack, text: 'work_pack', hint: age(work.pack_since), href: `${orders}?tab=confirmed` },
         { Icon: TruckIcon, number: work.packed, text: 'work_send', hint: t('work_send_hint'), href: `${orders}?tab=packed` },
         { Icon: ArrowUUpLeftIcon, number: work.back ?? 0, text: 'work_back', hint: t('work_back_hint'), href: `${base}/returns` },

@@ -18,6 +18,7 @@ final class Booking
         public readonly ?string $note,
         public readonly ?string $areaId = null,
         public readonly ?string $areaName = null,
+        public readonly ?string $phone2 = null,
     ) {}
 
     /** Whole taka. Amounts with poisha are stopped before they come here. */

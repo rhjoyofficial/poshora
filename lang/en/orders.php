@@ -14,6 +14,11 @@ return [
         'returned' => 'Order :number came back.',
         'cancelled' => 'Order :number is cancelled.',
     ],
+    'mark_off' => 'The order has moved on, or this mark is not in use any more. Open the order again.',
+    'tags_most' => 'A shop can have :most tags. Remove one in the settings first.',
+    'tag_twice' => 'There is already a tag with this name.',
+    'later_day' => 'Choose a day from today on, within one year.',
+    'phone_same' => 'This is the same number as the first one.',
     'not_to_pack' => 'The order changed meanwhile and is no longer waiting to be packed.',
     'refused' => [
         'old_page' => 'The order changed after this page was opened, so nothing was done. Look at it as it is now and try again.',

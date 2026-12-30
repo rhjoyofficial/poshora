@@ -35,7 +35,8 @@ final class Redx implements Courier
             'customer_name' => $booking->name, 'customer_phone' => $booking->phone, 'customer_address' => $booking->address,
             'delivery_area' => $booking->areaName, 'delivery_area_id' => (int) $booking->areaId, 'merchant_invoice_id' => $booking->ref,
             'cash_collection_amount' => (string) $booking->taka(), 'parcel_weight' => $booking->weight, 'value' => intdiv($booking->worth, 100),
-            'instruction' => $booking->note, 'pickup_store_id' => $account->place === null ? null : (int) $account->place,
+            // They have no place for a second number.
+            'instruction' => trim(($booking->phone2 === null ? '' : "Phone 2: $booking->phone2. ").$booking->note) ?: null, 'pickup_store_id' => $account->place === null ? null : (int) $account->place,
         ], fn ($value) => $value !== null)), takes: true, names: self::FIELDS);
 
         $data = is_array($body['data'] ?? null) ? $body['data'] : [];

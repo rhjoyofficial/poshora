@@ -2,11 +2,15 @@
 
 namespace App\Modules\Orders\Models;
 
+use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Enums\OrderState;
 use App\Support\Tenancy\BelongsToShop;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -28,6 +32,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $coupon_code
  * @property string $pay_by
  * @property OrderState $state
+ * @property Mark|null $mark
+ * @property string|null $phone2
  * @property string $source
  * @property int|null $landing_page_id
  * @property int $lowered
@@ -42,6 +48,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, OrderLine> $lines
  * @property-read Collection<int, OrderEvent> $events
  * @property-read Collection<int, OrderPayment> $payments
+ * @property-read Collection<int, Tag> $tags
+ * @property-read FollowUp|null $followUp
  */
 class Order extends Model
 {
@@ -50,13 +58,13 @@ class Order extends Model
     protected $fillable = [
         'token', 'once_key', 'customer_id', 'name', 'phone', 'address', 'area', 'note',
         'subtotal', 'discount', 'delivery', 'total', 'coupon_id', 'coupon_code', 'source', 'landing_page_id',
-        'lowered', 'asked_advance', 'state',
+        'lowered', 'asked_advance', 'state', 'mark', 'phone2',
     ];
 
     protected $casts = [
         'number' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer',
         'delivery' => 'integer', 'total' => 'integer', 'lowered' => 'integer', 'asked_advance' => 'integer',
-        'paid' => 'integer', 'version' => 'integer', 'state' => OrderState::class,
+        'paid' => 'integer', 'version' => 'integer', 'state' => OrderState::class, 'mark' => Mark::class,
         'confirmed_at' => 'datetime', 'sent_at' => 'datetime', 'delivered_at' => 'datetime', 'ended_at' => 'datetime',
     ];
 
@@ -76,6 +84,18 @@ class Order extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(OrderPayment::class)->orderBy('id');
+    }
+
+    /** @return BelongsToMany<Tag, $this> */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class, 'order_tags')->withPivotValue('shop_id', app(Tenant::class)->requireShopId())->orderByRaw('lower(tags.name)');
+    }
+
+    /** @return HasOne<FollowUp, $this> */
+    public function followUp(): HasOne
+    {
+        return $this->hasOne(FollowUp::class);
     }
 
     /** @return array<int, int> variant id => pieces */

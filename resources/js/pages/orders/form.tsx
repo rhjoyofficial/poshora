@@ -11,7 +11,7 @@ import type { Good, Said } from './kinds';
 import { Before } from './one';
 
 type Picked = Good & { pieces: number; agreed?: boolean };
-type Values = { key: string; name: string; phone: string; address: string; area: string; note: string; delivery: string; lowered: string };
+type Values = { key: string; name: string; phone: string; phone2: string; address: string; area: string; note: string; delivery: string; lowered: string };
 type Coupon = { code: string; kind: string; value: number; least: number };
 type Props = {
     values: Values; lines: Picked[]; fromMessage: boolean; order: { id: number; number: number; version: number; paid: number } | null;
@@ -49,7 +49,6 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const [lines, setLines] = useState(first);
     const [maybe, setMaybe] = useState<Good[]>([]);
     const [read, setRead] = useState<Found | null>(null);
-    const otherPhone = useRef('');
     const prices = useHttp<Record<string, never>, Good[]>({});
     const sum = addUp(lines, coupon, charges, data);
 
@@ -62,15 +61,11 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const setPieces = (id: number, pieces: number) => setLines((now) => now.map((line) => (line.id === id ? { ...line, pieces } : line)));
 
     const take = (found: Found) => {
-        // The line about the other number of the message before this one goes, what a person typed stays.
-        const before = otherPhone.current;
-        const other = found.other ? t('order/other_phone', { phone: found.other }) : '';
-        otherPhone.current = other;
         setRead(found);
         setLines(found.lines);
         setMaybe(found.maybe);
         form.clearErrors();
-        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '', note: [other, (before ? now.note.replace(before, '') : now.note).trim()].filter(Boolean).join(' ') }));
+        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', phone2: found.other, address: found.address ?? '', area: found.area ?? '' }));
     };
 
     const save = () => {
@@ -105,6 +100,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
                     <section className="grid content-start gap-4">
                         <Field label={t('order/phone')} hint={mark('phone')} error={errors.phone} type="tel" inputMode="tel" maxLength={30} autoComplete="off" className="tabular-nums" value={data.phone} onChange={(event) => form.setData('phone', event.target.value)} />
                         {mayHistory && <KnownBuyer base={base} phone={data.phone} empty={!data.name && !data.address} onUse={(known) => form.setData((now) => ({ ...now, name: known.name ?? '', address: known.address ?? '', area: known.area ?? '' }))} />}
+                        <Field label={t('order/phone2')} error={errors.phone2} type="tel" inputMode="tel" maxLength={30} autoComplete="off" className="tabular-nums" value={data.phone2} onChange={(event) => form.setData('phone2', event.target.value)} />
                         <Field label={t('order/name')} hint={mark('name')} error={errors.name} maxLength={80} autoComplete="off" value={data.name} onChange={(event) => form.setData('name', event.target.value)} />
                         <Area label={t('address')} hint={mark('address')} error={errors.address} maxLength={300} rows={2} value={data.address} onChange={(event) => form.setData('address', event.target.value)} />
                         <fieldset>

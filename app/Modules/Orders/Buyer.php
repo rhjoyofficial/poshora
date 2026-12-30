@@ -12,5 +12,6 @@ final class Buyer
         public readonly string $address,
         public readonly string $area,
         public readonly ?string $note = null,
+        public readonly ?string $phone2 = null,
     ) {}
 }

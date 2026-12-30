@@ -4,6 +4,7 @@ namespace App\Modules\Orders;
 
 use App\Modules\Orders\Models\Order;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * How earlier parcels to one phone ended, counted from this shop's own orders.
@@ -19,8 +20,9 @@ final class BuyerHistory
      */
     public static function of(array $phones): array
     {
-        $found = $phones === [] ? collect() : Order::query()->toBase()
-            ->whereIn('phone', $phones)->whereIn('state', ['delivered', 'returned'])
+        // The number may stand in either place of an order.
+        $orders = fn (string $place) => Order::query()->whereIn($place, $phones)->whereIn('state', ['delivered', 'returned'])->select(["$place as phone", 'state', 'ended_at'])->toBase();
+        $found = $phones === [] ? collect() : DB::query()->fromSub($orders('phone')->unionAll($orders('phone2')), 'o')
             ->groupBy('phone')
             ->selectRaw("phone, count(*) filter (where state = 'delivered') as took, count(*) filter (where state = 'returned') as returned,
                 max(ended_at) filter (where state = 'returned') as last_return")

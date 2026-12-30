@@ -6,11 +6,13 @@ use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Orders\Advance;
 use App\Modules\Orders\BuyerHistory;
+use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderEvent;
 use App\Modules\Orders\Models\OrderLine;
 use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Twins;
 use App\Modules\Profit\Http\Earned;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -70,7 +72,7 @@ final class OrderView
         return array_map(fn (Order $order) => [
             'id' => $order->id, 'number' => $order->number, 'name' => $order->name, 'address' => $order->address,
             'state' => $order->state->value, 'at' => $order->created_at->toIso8601String(),
-            'amount' => $this->all() ? $order->total : $order->toCollect(),
+            'amount' => $this->all() ? $order->total : $order->toCollect(), 'mark' => $order->mark?->value,
             ...($this->all() ? [
                 'paid' => $order->paid > 0, 'twins' => count($twins[$order->id] ?? []),
                 'returned' => ($history[$order->phone] ?? null)->returned ?? 0,
@@ -81,12 +83,12 @@ final class OrderView
     /** @return array<string, mixed> */
     public function one(Order $order, Shop $shop): array
     {
-        $order->load(['lines', ...($this->all() ? ['events', 'payments'] : [])]);
+        $order->load(['lines', ...($this->all() ? ['events', 'payments', 'tags', 'followUp'] : [])]);
         $steps = array_map(fn (OrderState $to) => $to->value, $this->steps($order->state));
 
         $seen = [
             'id' => $order->id, 'number' => $order->number, 'state' => $order->state->value, 'version' => $order->version,
-            'name' => $order->name, 'phone' => Phone::local($order->phone), 'address' => $order->address, 'area' => $order->area, 'note' => $order->note,
+            'name' => $order->name, 'phone' => Phone::local($order->phone), 'phone2' => $order->phone2 === null ? null : Phone::local($order->phone2), 'mark' => $order->mark?->value, 'address' => $order->address, 'area' => $order->area, 'note' => $order->note,
             'at' => $order->created_at->toIso8601String(), 'collect' => $order->toCollect(), 'steps' => $steps,
         ];
         if (! $this->all()) {
@@ -113,6 +115,9 @@ final class OrderView
             'events' => $order->events->reverse()->values()->map(fn (OrderEvent $event) => [
                 'id' => $event->id, 'kind' => $event->kind, 'by' => $event->by_name, 'note' => $event->note, 'at' => $event->created_at->toIso8601String(),
             ])->all(),
+            'marks' => array_values(array_filter(ShopFront::mine()->marks, fn (string $one) => Mark::from($one)->fits($order->state))),
+            'tags' => $order->tags->map(fn (Tag $tag) => $tag->name)->all(),
+            'later' => $order->followUp === null ? null : ['day' => $order->followUp->due_on, 'note' => $order->followUp->note, 'by' => $order->followUp->by_name],
             'twins' => Twins::of([$order->id])[$order->id] ?? [],
             'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,

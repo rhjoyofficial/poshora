@@ -23,12 +23,14 @@ use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\PlaceOrder;
+use App\Modules\Orders\Actions\TagOrder;
 use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\CustomerNote;
+use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Payouts\Models\Payout;
@@ -132,6 +134,8 @@ final class ShopSeparationTest extends TestCase
             new Buyer('Rahim', '+8801712000008', 'Road 1', 'dhaka'), (string) Str::uuid(), 100,
         ));
         $tenant->run($other, function (): void {
+            app(TagOrder::class)((int) Order::query()->value('id'), ['Gift']);
+            FollowUp::query()->create(['order_id' => Order::query()->value('id'), 'due_on' => now()->format('Y-m-d')]);
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 

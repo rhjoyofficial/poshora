@@ -34,6 +34,16 @@ final class OlderVersion
         }
     }
 
+    /** Tags, follow-ups and what was written on orders in the same version. */
+    public static function refuseIfDaily(): void
+    {
+        self::refuseIfUsed(['tags', 'followups']);
+
+        if (Schema::hasColumn('orders', 'phone2') && DB::table('orders')->whereRaw('num_nonnulls(mark, phone2) > 0')->exists()) {
+            throw new RuntimeException('Orders have a second phone or a mark. Go back with the code only and leave the columns.');
+        }
+    }
+
     /** Purchases, costs and what goods were worth came together. */
     public static function refuseIfProfit(): void
     {

@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Modules\Orders\Http;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Orders\Enums\Mark;
+use App\Modules\Orders\Models\Tag;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Audit\AuditLog;
+use App\Support\Stamp;
+use App\Support\Words;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** What a shop switches on for its daily work, and its tags. */
+final class DailyController extends Controller
+{
+    private const FIELDS = ['marks', 'ask_phone2'];
+
+    public function show(Shop $shop): Response
+    {
+        $front = ShopFront::mine();
+        $used = DB::table('order_tags')->where('shop_id', $shop->id)->groupBy('tag_id')->selectRaw('tag_id, count(*) as orders')->pluck('orders', 'tag_id');
+
+        return Inertia::render('orders/daily', [
+            'values' => ['seen' => Stamp::of($front, self::FIELDS), 'marks' => $front->marks, 'ask_phone2' => $front->ask_phone2],
+            'all' => Mark::values(),
+            'tags' => Tag::query()->where('kind', 'order')->orderByRaw('lower(name)')->get()->map(fn (Tag $tag) => ['id' => $tag->id, 'name' => $tag->name, 'used' => (int) ($used[$tag->id] ?? 0)])->all(),
+        ]);
+    }
+
+    public function save(Request $request, AuditLog $audit): RedirectResponse
+    {
+        $data = $request->validate([
+            'marks' => ['present', 'array', 'list', 'max:'.count(Mark::cases())], 'marks.*' => ['distinct', Rule::enum(Mark::class)],
+            'ask_phone2' => ['required', 'boolean'], 'seen' => ['required', 'string'],
+        ]);
+        // Always in one order, so the same choice is the same value.
+        $new = ['marks' => array_values(array_intersect(Mark::values(), $data['marks'])), 'ask_phone2' => (bool) $data['ask_phone2']];
+
+        DB::transaction(function () use ($new, $data, $audit): void {
+            $front = ShopFront::query()->lockForUpdate()->firstOrFail();
+            Stamp::check($front, self::FIELDS, $data['seen']);
+            $before = $front->only(self::FIELDS);
+            if ($before !== $new) {
+                $front->update($new);
+                $audit->write('settings.daily_changed', $front, $before, $new);
+            }
+        });
+
+        return back()->with('note', __('seller.saved'));
+    }
+
+    public function rename(Request $request, Shop $shop, int $tag): RedirectResponse
+    {
+        $name = Words::cut((string) $request->validate(['name' => ['required', 'string', 'max:'.Tag::LONGEST]])['name'], Tag::LONGEST);
+
+        DB::transaction(function () use ($tag, $name): void {
+            ShopFront::query()->lockForUpdate()->firstOrFail();
+            $found = Tag::query()->findOrFail($tag);
+            if ($name === '' || Tag::query()->where('kind', $found->kind)->whereKeyNot($found->id)->whereRaw('lower(name) = lower(?)', [$name])->exists()) {
+                throw ValidationException::withMessages(['name' => __('orders.tag_twice')]);
+            }
+            $found->update(['name' => $name]);
+        });
+
+        return back()->with('note', __('seller.saved'));
+    }
+
+    public function remove(Shop $shop, int $tag, AuditLog $audit): RedirectResponse
+    {
+        DB::transaction(function () use ($tag, $audit): void {
+            $found = Tag::query()->find($tag);
+            if ($found !== null) {
+                $audit->write('tag.removed', $found, ['name' => $found->name, 'kind' => $found->kind], null);
+                $found->delete();
+            }
+        });
+
+        return back();
+    }
+}

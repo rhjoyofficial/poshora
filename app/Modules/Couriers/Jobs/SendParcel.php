@@ -76,6 +76,7 @@ final class SendParcel implements ShouldQueue
             pieces: (int) $order->lines->sum('quantity'), worth: $order->subtotal,
             goods: mb_substr($order->lines->map(fn (OrderLine $line) => trim("$line->name $line->label")." x$line->quantity")->join(', '), 0, 200),
             note: $parcel->note, areaId: $parcel->area_id, areaName: $parcel->area_name,
+            phone2: $order->phone2 === null ? null : Phone::local($order->phone2),
         );
     }
 }

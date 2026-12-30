@@ -4,13 +4,14 @@ import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge, Thumb } from '@/kit/lists';
 import { Area, Button, Choice, Field, buttonClass } from '@/kit/parts';
-import { useShared, useText, when } from '@/kit/shared';
+import { day, useShared, useText, when } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
 import { type NewsBox, NewsLine } from '../messages/box';
 import { type Earned, EarnedBox } from '../profit/earned';
 import { type Asked, AskedBox } from '../returns/asked';
+import { Around, Reach } from './around';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
 const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
@@ -39,6 +40,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                     </div>
                     <span className="mt-1.5 shrink-0"><Badge tone={tones[order.state]}>{t(`order/tabs/${order.state}`)}</Badge></span>
                 </div>
+                {!all && order.mark && <p><Badge tone="warn">{t(`order/mark/${order.mark}`)}</Badge></p>}
 
                 <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-5">
                     <a href={`tel:${tel}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-box bg-bar px-5 font-semibold text-on-bar tabular-nums lg:bg-transparent lg:px-0 lg:text-h3 lg:text-ink">
@@ -49,6 +51,8 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                     {order.open && <Link href={`${here}/change`} className={`${quiet} max-lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
                 </div>
 
+                <Reach order={order} />
+                {all && <Around key={order.version} order={order} here={here} keep={keep} />}
                 {order.history && <Before said={order.history} {...(order.customer_id ? { href: `/s/${shop?.slug}/customers/${order.customer_id}` } : {})} />}
                 {(order.twins?.length ?? 0) > 0 && (
                     <p className="flex items-start gap-3 rounded-box bg-sunken px-3.5 py-3">
@@ -199,7 +203,7 @@ function Story({ order }: { order: Order }) {
             <ol>
                 {order.events?.map((event, i) => (
                     <li key={event.id} className="flex flex-wrap justify-between gap-x-4 border-b border-line py-2">
-                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}</span>}</span>
+                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.kind === 'later' ? [day(event.note.slice(0, 10), locale), event.note.slice(11)].filter(Boolean).join(', ') : event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}</span>}</span>
                         <span className="text-small text-muted">{[event.by, when(event.at, locale)].filter(Boolean).join(', ')}</span>
                     </li>
                 ))}

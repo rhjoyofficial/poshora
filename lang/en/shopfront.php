@@ -70,6 +70,7 @@ return [
     'field' => [
         'name' => 'Name',
         'phone' => 'Mobile number',
+        'phone2' => 'Another number (if you like)',
         'address' => 'Address',
         'area' => 'Where should we send it?',
         'note' => 'Anything to tell the shop',
@@ -82,6 +83,7 @@ return [
     'need' => [
         'name' => 'Please write your name',
         'phone' => 'This mobile number is not right, please check it',
+        'phone_same' => 'This is the same number as above',
         'phone_short' => 'The number needs 11 digits, :count missing',
         'address' => 'Please write the full address',
         'area' => 'Choose inside or outside Dhaka',

@@ -118,8 +118,8 @@ final class WriteOrder
         ksort($pieces);
         ksort($wanted);
 
-        return [$order->name, $order->phone, $order->address, $order->area, (string) $order->note, $order->lowered, $order->total, $pieces]
-            === [$buyer->name, $buyer->phone, $buyer->address, $buyer->area, (string) $buyer->note, $typed->lowered, $typed->seenTotal, $wanted];
+        return [$order->name, $order->phone, $order->phone2, $order->address, $order->area, (string) $order->note, $order->lowered, $order->total, $pieces]
+            === [$buyer->name, $buyer->phone, $buyer->phone2, $buyer->address, $buyer->area, (string) $buyer->note, $typed->lowered, $typed->seenTotal, $wanted];
     }
 
     /** @return array<string, mixed> */
@@ -128,7 +128,7 @@ final class WriteOrder
         $buyer = $typed->buyer;
 
         return [
-            'customer_id' => Customer::keep($buyer), 'name' => $buyer->name, 'phone' => $buyer->phone,
+            'customer_id' => Customer::keep($buyer), 'name' => $buyer->name, 'phone' => $buyer->phone, 'phone2' => $buyer->phone2,
             'address' => $buyer->address, 'area' => $buyer->area, 'note' => $buyer->note,
         ];
     }

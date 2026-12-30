@@ -78,7 +78,7 @@ final class CheckoutController extends Controller
             return $this->form($page, $typed);
         }
 
-        $problems = $this->problems($typed);
+        $problems = $this->problems($typed, $page->front->ask_phone2);
         if ($problems !== []) {
             return $this->form($page, $typed, $problems, 422);
         }
@@ -88,7 +88,7 @@ final class CheckoutController extends Controller
         try {
             $order = $place(
                 $basket,
-                new Buyer($typed['name'], (string) Phone::normalise($typed['phone']), $typed['address'], $typed['area'] === 'dhaka' ? 'dhaka' : 'outside', $typed['note'] ?: null),
+                new Buyer($typed['name'], (string) Phone::normalise($typed['phone']), $typed['address'], $typed['area'] === 'dhaka' ? 'dhaka' : 'outside', $typed['note'] ?: null, $page->front->ask_phone2 ? Phone::normalise($typed['phone2']) : null),
                 $typed['key'], $request->integer("seen_$typed[area]"), $typed['code'] ?: null,
                 is_string($landing) && preg_match('/^[1-9]\d{0,17}$/D', $landing) === 1 ? (int) $landing : null,
             );
@@ -172,7 +172,7 @@ final class CheckoutController extends Controller
      */
     private function form(ShopPage $page, array $typed, array $problems = [], int $status = 200): Response
     {
-        $typed += ['name' => '', 'phone' => '', 'address' => '', 'area' => '', 'note' => '', 'code' => ''];
+        $typed += ['name' => '', 'phone' => '', 'phone2' => '', 'address' => '', 'area' => '', 'note' => '', 'code' => ''];
         $basket = $page->basket();
         $code = $typed['code'] ?: null;
         $dhaka = Quote::make($basket, $page->front, 'dhaka', $code);
@@ -220,7 +220,7 @@ final class CheckoutController extends Controller
         return is_string($token) && preg_match('/^[0-9a-f]{32}$/D', $token) === 1 ? Order::query()->where('token', $token)->first() : null;
     }
 
-    /** @return array{key: string, name: string, phone: string, address: string, area: string, note: string, code: string} */
+    /** @return array{key: string, name: string, phone: string, phone2: string, address: string, area: string, note: string, code: string} */
     private function typed(Request $request): array
     {
         $text = fn (string $name, int $most) => Str::limit(Typed::text($request, $name), $most, '');
@@ -228,7 +228,7 @@ final class CheckoutController extends Controller
 
         return [
             'key' => Str::isUuid($key) ? strtolower($key) : (string) Str::uuid(),
-            'name' => $text('name', 80), 'phone' => $text('phone', 30), 'address' => $text('address', 300),
+            'name' => $text('name', 80), 'phone' => $text('phone', 30), 'phone2' => $text('phone2', 30), 'address' => $text('address', 300),
             'area' => in_array($request->input('area'), ['dhaka', 'outside'], true) ? (string) $request->input('area') : '',
             'note' => $text('note', 300),
             'code' => $this->code($request, 'code'),
@@ -244,7 +244,7 @@ final class CheckoutController extends Controller
      * @param  array<string, string>  $typed
      * @return array<string, string>
      */
-    private function problems(array $typed): array
+    private function problems(array $typed, bool $second): array
     {
         $digits = strlen((string) preg_replace('/^88/', '', (string) preg_replace('/\D/', '', Phone::latinDigits($typed['phone']))));
 
@@ -254,6 +254,12 @@ final class CheckoutController extends Controller
                 Phone::normalise($typed['phone']) !== null => null,
                 $digits > 0 && $digits < 11 => (string) __('shopfront.need.phone_short', ['count' => 11 - $digits]),
                 default => (string) __('shopfront.need.phone'),
+            },
+            'phone2' => match (true) {
+                ! $second || $typed['phone2'] === '' => null,
+                Phone::normalise($typed['phone2']) === null => (string) __('shopfront.need.phone'),
+                Phone::normalise($typed['phone2']) === Phone::normalise($typed['phone']) => (string) __('shopfront.need.phone_same'),
+                default => null,
             },
             'address' => mb_strlen($typed['address']) < 8 ? (string) __('shopfront.need.address') : null,
             'area' => $typed['area'] === '' ? (string) __('shopfront.need.area') : null,

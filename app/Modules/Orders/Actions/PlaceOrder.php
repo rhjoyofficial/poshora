@@ -91,7 +91,7 @@ final class PlaceOrder
             'token' => bin2hex(random_bytes(16)),
             'once_key' => $onceKey,
             'customer_id' => Customer::keep($buyer),
-            'name' => $buyer->name, 'phone' => $buyer->phone, 'address' => $buyer->address,
+            'name' => $buyer->name, 'phone' => $buyer->phone, 'phone2' => $buyer->phone2, 'address' => $buyer->address,
             'area' => $buyer->area, 'note' => $buyer->note,
             'subtotal' => $quote->subtotal, 'discount' => $quote->discount,
             'delivery' => (int) $quote->delivery, 'total' => $quote->total(),
