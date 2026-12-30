@@ -1,0 +1,82 @@
+@use('App\Support\Hosts')
+@use('App\Support\Phone')
+@php
+    $here = Hosts::url($main, request()->path()).($query ?? '');
+    // Already made safe for the page, like every text of a section.
+    $about = trim($__env->yieldContent('about')) ?: e($front->intro ?: $shop->name);
+    $other = app()->getLocale() === 'bn' ? 'en' : 'bn';
+    $phone = $front->shown('phone');
+@endphp
+<!DOCTYPE html>
+<html lang="{{ app()->getLocale() }}" data-look="{{ $front->look }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title')</title>
+    <meta name="description" content="{!! $about !!}">
+@if ($hidden)
+    <meta name="robots" content="noindex">
+@else
+    <link rel="canonical" href="{{ $here }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ $shop->name }}">
+    <meta property="og:title" content="@yield('title')">
+    <meta property="og:description" content="{!! $about !!}">
+    <meta property="og:url" content="{{ $here }}">
+@isset($share)
+    <meta property="og:image" content="{{ url($share->large()) }}">
+@endisset
+@endif
+    @stack('head')
+    @vite(['resources/css/shop.css', 'resources/js/shop.ts'])
+</head>
+<body class="flex min-h-dvh flex-col">
+<a href="#content" class="sr-only focus:not-sr-only focus:p-4">{{ __('shopfront.skip') }}</a>
+@if ($preview)
+    <form method="post" action="/preview/end" class="wide flex flex-wrap items-center justify-between gap-x-4 bg-tint py-2 text-small md:px-14">
+        <span>{{ __('shopfront.preview_on') }}</span>
+        <button class="min-h-11 font-semibold underline">{{ __('shopfront.preview_end') }}</button>
+    </form>
+@endif
+<header class="top">
+    <div class="wide flex h-15 items-center gap-2 md:h-20 md:px-14">
+        <a href="/" class="mr-auto truncate text-h3 leading-11! font-semibold md:text-h2">{{ $shop->name }}</a>
+        <nav aria-label="{{ __('shopfront.kinds') }}" class="hidden md:flex">
+            @foreach ($categories->take(5) as $kind)
+                <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
+            @endforeach
+        </nav>
+        <a href="/products" class="grid size-11 shrink-0 place-items-center" aria-label="{{ __('shopfront.search') }}">@include('icons.search')</a>
+        <a href="/basket" class="-mr-2 flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2" aria-label="{{ trans_choice('shopfront.bag_with', $pieces) }}">
+            @include('icons.bag')
+            @if ($pieces > 0)<span aria-hidden="true" class="font-semibold">{{ $pieces }}</span>@endif
+        </a>
+    </div>
+</header>
+<main id="content" class="flex-1">
+    @yield('content')
+</main>
+<footer class="foot {{ ($bar ?? false) ? 'mb-32 md:mb-0' : '' }}">
+    <div class="wide grid gap-x-10 gap-y-1 py-6 md:grid-cols-[1fr_auto] md:px-14 md:py-10">
+        <div>
+            <p class="text-h3 font-semibold">{{ $shop->name }}</p>
+            @if ($front->shown('address'))<p>{{ $front->shown('address') }}</p>@endif
+            @if ($front->shown('hours'))<p>{{ $front->shown('hours') }}</p>@endif
+            @if ($front->shown('licence'))<p>{{ __('shopfront.licence', ['number' => $front->shown('licence')]) }}</p>@endif
+        </div>
+        <div class="md:text-right">
+            @if ($phone)<p><a href="tel:{{ $phone }}" class="inline-flex min-h-11 items-center font-semibold md:text-h3">{{ Phone::local($phone) }}</a></p>@endif
+            @if ($front->shown('email'))<p><a href="mailto:{{ $front->shown('email') }}" class="inline-flex min-h-11 items-center">{{ $front->shown('email') }}</a></p>@endif
+            @isset($form)
+                <button form="{{ $form }}" name="do" value="language" class="min-h-11 min-w-11 underline" lang="{{ $other }}">{{ __('shopfront.other_language') }}</button>
+            @else
+                <form method="post" action="/language">
+                    <input type="hidden" name="back" value="{{ request()->isMethod('get') ? request()->getRequestUri() : '/' }}">
+                    <button name="language" value="{{ $other }}" class="min-h-11 min-w-11 underline" lang="{{ $other }}">{{ __('shopfront.other_language') }}</button>
+                </form>
+            @endisset
+        </div>
+    </div>
+</footer>
+</body>
+</html>

@@ -14,7 +14,7 @@ use Normalizer;
  */
 final class CleanText extends TransformsRequest
 {
-    private const LONG_TEXTS = ['description'];
+    private const LONG_TEXTS = ['description', 'body'];
 
     /** The standard form writes these three as two signs, so a name would count as longer than it looks. */
     private const ONE_LETTER = ["\u{09A1}\u{09BC}" => "\u{09DC}", "\u{09A2}\u{09BC}" => "\u{09DD}", "\u{09AF}\u{09BC}" => "\u{09DF}"];

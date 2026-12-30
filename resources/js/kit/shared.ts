@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
 
 export type Role = 'owner' | 'manager' | 'order_staff' | 'packer' | 'accounts';
 
@@ -33,7 +34,22 @@ export function useText() {
     };
 }
 
+/** Once the page shows the errors: the first wrong field, so nobody has to look for it. */
+export function useFirstError(errors: object) {
+    useEffect(() => {
+        if (Object.keys(errors).length > 0) document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+    }, [errors]);
+}
+
 const months = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+
+/** A day written as 2026-12-31, the way people say it. */
+export function day(text: string, locale: 'bn' | 'en'): string {
+    const [year, month, date] = text.split('-').map(Number);
+    const name = locale === 'bn' ? months[(month ?? 1) - 1] : new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, (month ?? 1) - 1, 1)));
+
+    return `${date} ${name}${year === new Date().getFullYear() ? '' : ` ${year}`}`;
+}
 
 /** Dhaka time, 12-hour clock, Latin digits in both languages. */
 export function when(iso: string, locale: 'bn' | 'en'): string {

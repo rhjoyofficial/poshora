@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'saved' => 'Saved.',
+    'changed_by_other' => 'This has changed since the page was opened, so nothing was saved. Open the new page and make your change again.',
+    'look_taken' => 'Your shop has a new look.',
+    'opened' => 'Your shop is open to buyers.',
+    'paused' => 'Your shop is closed for now.',
+    'not_ready' => 'First put one product in the shop and set the delivery charge.',
+    'delivery_needed' => 'Your shop is open, so the delivery charge cannot be empty.',
+    'delivery_most' => 'A delivery charge can be 10,000 taka at most.',
+    'both_charges' => 'Fill in both charges. Write 0 if it is free.',
+    'free_zero' => 'Leave this empty if delivery is never free.',
+    'nothing_to_show' => 'Write it first, then switch it on.',
+    'code_shape' => 'Use 3 to 20 English letters and numbers, such as EID100.',
+    'code_taken' => 'You already have a coupon with this code.',
+    'percent_wrong' => 'Write a whole number from 1 to 100.',
+    'off_wrong' => 'Write how much to take off, at least 1 taka.',
+    'least_under_off' => 'This is less than the discount, so the buyer would pay nothing. Write a higher amount.',
+    'limit_under_used' => 'It has been used :used times already.',
+    'day_wrong' => 'This is not a day.',
+    'days_turned' => 'The last day is before the first day.',
+    'slug_shape' => 'Use small English letters, numbers and -',
+    'slug_taken' => 'You already have a page at this address.',
+    'product_gone' => 'Choose a product.',
+    'page_removed' => 'The page is gone. Its orders are still here.',
+];

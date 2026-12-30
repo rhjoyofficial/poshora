@@ -7,14 +7,23 @@ use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Orders\Actions\PlaceOrder;
+use App\Modules\Orders\Basket;
+use App\Modules\Orders\Buyer;
+use App\Modules\Orders\Models\Coupon;
+use App\Modules\Orders\Models\UnfinishedOrder;
+use App\Modules\Shopfront\Models\LandingPage;
+use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
 use LogicException;
 use stdClass;
@@ -81,7 +90,18 @@ final class ShopSeparationTest extends TestCase
             $variant = Variant::query()->create(['product_id' => $product->id, 'price' => 100]);
             app(StockBook::class)->move($variant->id, Kind::Opening, 2);
             app(StockBook::class)->hold(['order', 1], [$variant->id => 1]);
+
+            $product->update(['status' => 'live']);
+            LandingPage::query()->create(['product_id' => $product->id, 'slug' => 'shirt', 'headline' => 'Shirt']);
+            Coupon::query()->create(['code' => 'ABC', 'kind' => 'taka', 'value' => 100]);
+            UnfinishedOrder::query()->create(['once_key' => Str::uuid(), 'phone' => '+8801712000009', 'basket' => []]);
+            Shop::query()->whereKey(app(Tenant::class)->shopId())->update(['status' => 'live']);
+            ShopFront::mine()->update(['delivery_dhaka' => 0, 'delivery_outside' => 0]);
         });
+        $tenant->run($other, fn () => app(PlaceOrder::class)(
+            Basket::of([Variant::query()->value('id') => 1]),
+            new Buyer('Rahim', '+8801712000008', 'Road 1', 'dhaka'), (string) Str::uuid(), 100,
+        ));
 
         foreach ($this->shopTables() as $table) {
             $tenant->enter($other);

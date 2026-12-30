@@ -6,6 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-    plugins: [laravel({ input: ['resources/js/app.tsx', 'resources/css/app.css'], refresh: true }), inertia(), react(), tailwindcss()],
+    plugins: [laravel({ input: ['resources/js/app.tsx', 'resources/css/app.css', 'resources/js/shop.ts', 'resources/css/shop.css'], refresh: true }), inertia(), react(), tailwindcss()],
     resolve: { alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) } },
 });

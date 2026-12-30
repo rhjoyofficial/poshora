@@ -8,6 +8,8 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
 use App\Http\Middleware\OwnReferer;
 use App\Modules\Shopfront\Http\OpenShopfront;
+use App\Modules\Shopfront\Http\ShopPageRules;
+use App\Support\DatabaseFault;
 use App\Support\Hosts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,6 +20,9 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
+
+// What a function was called with can be a name or a phone, and a trace ends up in the log.
+ini_set('zend.exception_ignore_args', '1');
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -39,12 +44,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // give exactly the same answer.
         $middleware->prependToPriorityList(SubstituteBindings::class, KnowThePerson::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, HandleInertiaRequests::class);
-        $middleware->group('shopfront', [OpenShopfront::class]);
+        $middleware->group('shopfront', [OpenShopfront::class, ShopPageRules::class]);
         $middleware->alias(['in.shop' => EnterShop::class, 'allow' => Allow::class]);
         $middleware->redirectGuestsTo('/sign-in');
         $middleware->redirectUsersTo('/shops');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->report(DatabaseFault::report(...));
         $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
             $status = $response->getStatusCode();
 

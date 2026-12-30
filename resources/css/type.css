@@ -1,0 +1,18 @@
+/* Shared by the admin and the shop pages. */
+@theme {
+    --font-sans: 'Anek Bangla Variable', system-ui, sans-serif;
+    --radius-box: 6px;
+
+    --text-h1: 2.75rem;
+    --text-h1--line-height: 3.5rem;
+    --text-h2: 1.875rem;
+    --text-h2--line-height: 2.5625rem;
+    --text-h3: 1.25rem;
+    --text-h3--line-height: 1.8125rem;
+    --text-body: 1rem;
+    --text-body--line-height: 1.625rem;
+    --text-small: 0.875rem;
+    --text-small--line-height: 1.375rem;
+    --text-tiny: 0.75rem;
+    --text-tiny--line-height: 1.125rem;
+}

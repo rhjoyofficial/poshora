@@ -13,8 +13,8 @@ use Illuminate\Support\Str;
  */
 final class PhotoStore
 {
-    /** Longest side: one for the product page, one for lists. */
-    public const SIZES = [1200, 320];
+    /** Longest side: for a computer, the width of a phone, half a phone, and small lists. */
+    public const SIZES = [1200, 800, 480, 320];
 
     private const MOST_PIXELS = 25_000_000;
 

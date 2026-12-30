@@ -45,6 +45,19 @@ class Variant extends Model
         return implode(', ', array_filter([$this->option1, $this->option2], fn (string $part) => $part !== ''));
     }
 
+    /**
+     * Pieces a buyer can order now. Null means no limit. A thing nobody has
+     * counted yet is not for sale.
+     */
+    public function free(): ?int
+    {
+        return match (true) {
+            $this->sell_without_stock => null,
+            ! $this->level->counted => 0,
+            default => max(0, $this->level->on_hand - $this->level->held),
+        };
+    }
+
     /** @return HasOne<Level, $this> */
     public function level(): HasOne
     {

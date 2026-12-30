@@ -1,0 +1,100 @@
+import { router, useForm } from '@inertiajs/react';
+import { useRef } from 'react';
+import { Button, Field, Switch, SwitchLine } from '@/kit/parts';
+import { useFirstError, useShared, useText } from '@/kit/shared';
+import { Shell, Stale } from '@/kit/shell';
+
+const contacts = ['phone', 'email', 'address', 'hours', 'licence'] as const;
+type Contact = (typeof contacts)[number];
+type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; seen: string };
+
+const longest = { phone: 30, email: 160, address: 160, hours: 60, licence: 60 };
+const hinted = ['phone', 'hours'];
+
+export default function Settings({ values }: { values: Values }) {
+    const { shop, seat } = useShared();
+    const t = useText();
+    const base = `/s/${shop?.slug}`;
+    const form = useForm<Values>(values);
+    useFirstError(form.errors);
+    const { data, processing } = form;
+    const errors = form.errors as Record<string, string | undefined>;
+
+    const save = () => form.post(`${base}/settings`, {
+        preserveScroll: true,
+        // From here on this page shows the newest values, so it gets their sign.
+        onSuccess: (page) => form.setData((page.props as unknown as { values: Values }).values),
+    });
+    const money = (name: 'delivery_dhaka' | 'delivery_outside' | 'free_from', hint?: string) => (
+        <Field label={t(name)} hint={hint} error={errors[name]} after={t('taka')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={data[name]} onChange={(event) => form.setData(name, event.target.value)} />
+    );
+
+    return (
+        <Shell title={t('settings')}>
+            <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
+                <div className="grid gap-9 lg:grid-cols-2 lg:gap-12">
+                    <section>
+                        <h2 className="text-h3 font-semibold">{t('contacts_title')}</h2>
+                        <p className="text-small text-muted">{t('contacts_lead')}</p>
+                        <ul className="mt-3">
+                            {contacts.map((name) => {
+                                const shown = data[`show_${name}`];
+                                const title = t(`contact/${name}`);
+
+                                return (
+                                    <li key={name} className="grid grid-cols-[1fr_auto] items-start gap-x-4 border-t border-line py-4">
+                                        <Field
+                                            label={title} hint={hinted.includes(name) ? t(`contact_hint/${name}`) : undefined} error={errors[name]} maxLength={longest[name]} autoComplete="off"
+                                            inputMode={name === 'phone' ? 'tel' : name === 'email' ? 'email' : 'text'} value={data[name]} onChange={(event) => form.setData(name, event.target.value)}
+                                        />
+                                        <span className="mt-7.5 grid min-h-12 w-18 content-center justify-items-end gap-0.5">
+                                            <Switch on={shown} label={t('contact_show', { name: title })} onChange={(on) => form.setData(`show_${name}`, on)} />
+                                            <span className={`text-tiny ${shown ? 'text-good' : 'text-muted'}`}>{t(shown ? 'contact_seen' : 'contact_hidden')}</span>
+                                        </span>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </section>
+
+                    <section className="grid content-start gap-5">
+                        <h2 className="text-h3 font-semibold">{t('delivery_title')}</h2>
+                        <div className="grid grid-cols-2 items-start gap-3">{money('delivery_dhaka')}{money('delivery_outside')}</div>
+                        {money('free_from', t('free_from_hint'))}
+                        <SwitchLine title={t('unfinished_title')} hint={t('unfinished_hint')} on={data.keep_unfinished} onChange={(on) => form.setData('keep_unfinished', on)} />
+                    </section>
+                </div>
+                <div className="mt-6">
+                    {errors.seen && <Stale text={errors.seen} reload={`${base}/settings`} />}
+                    <Button busy={processing}>{t('save')}</Button>
+                </div>
+            </form>
+            {seat?.may.includes('close_shop') && shop?.status !== 'draft' && <OpenOrClosed base={base} open={shop?.status === 'live'} />}
+        </Shell>
+    );
+}
+
+function OpenOrClosed({ base, open }: { base: string; open: boolean }) {
+    const t = useText();
+    const box = useRef<HTMLDialogElement>(null);
+    const form = useForm({});
+    const problem = (form.errors as Record<string, string | undefined>).open;
+
+    return (
+        <section className="mt-10 max-w-xl border-t-2 border-ink pt-4">
+            <h2 className="text-h3 font-semibold">{t(open ? 'shop_open_title' : 'shop_closed_title')}</h2>
+            <p className="mb-3 text-muted">{t(open ? 'shop_open_hint' : 'shop_closed_hint')}</p>
+            {problem && <p role="alert" className="mb-2 text-small text-bad">{problem}</p>}
+            {open
+                ? <Button type="button" look="plain" onClick={() => box.current?.showModal()}>{t('shop_pause')}</Button>
+                : <Button type="button" busy={form.processing} onClick={() => form.post(`${base}/open`, { preserveScroll: true })}>{t('shop_open_go')}</Button>}
+            <dialog ref={box} aria-labelledby="pause-text" className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-box bg-surface p-5 text-ink backdrop:bg-black/50">
+                <p id="pause-text">{t('shop_pause_sure')}</p>
+                <div className="mt-5 grid grid-cols-2 gap-2.5">
+                    <Button type="button" look="plain" onClick={() => box.current?.close()}>{t('cancel')}</Button>
+                    <Button type="button" onClick={() => { box.current?.close(); router.post(`${base}/pause`, {}, { preserveScroll: true }); }}>{t('shop_pause')}</Button>
+                </div>
+            </dialog>
+        </section>
+    );
+}

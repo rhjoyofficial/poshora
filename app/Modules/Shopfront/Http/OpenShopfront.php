@@ -24,7 +24,8 @@ final class OpenShopfront
         [$shop, $main] = $this->find($name);
         abort_if($shop === null || $shop->status === 'closed', 404);
 
-        if ($name !== $main) {
+        // Compared as it was typed: the same name with a dot at the end is a second address.
+        if ($request->getHost() !== $main) {
             // One hour and only in the browser, so nobody is sent for long to a
             // domain that was removed.
             return redirect()->away(Hosts::url($main, $request->getRequestUri()), 301)
@@ -32,6 +33,8 @@ final class OpenShopfront
         }
 
         $request->attributes->set('shop', $shop);
+        // The name has done its work. Left here, a page would get it in place of its own id.
+        $request->route()?->forgetParameter('host');
 
         return $next($request);
     }

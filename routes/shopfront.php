@@ -1,8 +1,33 @@
 <?php
 
+use App\Modules\Shopfront\Http\BasketController;
+use App\Modules\Shopfront\Http\CheckoutController;
 use App\Modules\Shopfront\Http\ShopfrontController;
+use App\Modules\Shopfront\Http\ShopIsOpen;
 use Illuminate\Support\Facades\Route;
 
 // Pages for buyers. No session and no admin cookie here.
-Route::get('/', [ShopfrontController::class, 'home']);
+Route::get('/robots.txt', [ShopfrontController::class, 'robots']);
+Route::get('/preview', [ShopfrontController::class, 'preview']);
+Route::post('/preview/end', [ShopfrontController::class, 'endPreview']);
+Route::post('/language', [ShopfrontController::class, 'language']);
+// A buyer can follow an order also while the shop is paused.
+Route::get('/o/{token}', [CheckoutController::class, 'track'])->where('token', '[0-9a-f]{32}');
+
+Route::middleware(ShopIsOpen::class)->group(function () {
+    Route::get('/', [ShopfrontController::class, 'home']);
+    Route::get('/products', [ShopfrontController::class, 'products']);
+    Route::get('/product/{id}', [ShopfrontController::class, 'product'])->where('id', '[1-9][0-9]{0,17}');
+    Route::get('/offer/{slug}', [ShopfrontController::class, 'landing'])->where('slug', '[a-z0-9-]{1,60}');
+    Route::get('/sitemap.xml', [ShopfrontController::class, 'sitemap']);
+
+    Route::get('/basket', [BasketController::class, 'show']);
+    Route::post('/basket', [BasketController::class, 'add']);
+    Route::post('/basket/change', [BasketController::class, 'change']);
+    Route::post('/basket/tidy', [BasketController::class, 'tidy']);
+    Route::get('/checkout', [CheckoutController::class, 'show']);
+    Route::post('/checkout', [CheckoutController::class, 'send']);
+    Route::post('/checkout/keep', [CheckoutController::class, 'keep']);
+});
+
 Route::fallback(fn () => abort(404));

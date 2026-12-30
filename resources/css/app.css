@@ -1,10 +1,8 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/anek-bangla';
+@import './type.css';
 
 @theme {
-    --font-sans: 'Anek Bangla Variable', system-ui, sans-serif;
-    --radius-box: 6px;
-
     --color-bg: #f3f5f4;
     --color-surface: #fdfefd;
     --color-sunken: #e8ecea;
@@ -23,19 +21,6 @@
     --color-bar: #15201b;
     --color-on-bar: #f3f5f4;
     --color-on-bar-muted: #a9b8b0;
-
-    --text-h1: 2.75rem;
-    --text-h1--line-height: 3.5rem;
-    --text-h2: 1.875rem;
-    --text-h2--line-height: 2.5625rem;
-    --text-h3: 1.25rem;
-    --text-h3--line-height: 1.8125rem;
-    --text-body: 1rem;
-    --text-body--line-height: 1.625rem;
-    --text-small: 0.875rem;
-    --text-small--line-height: 1.375rem;
-    --text-tiny: 0.75rem;
-    --text-tiny--line-height: 1.125rem;
 }
 
 @media (prefers-color-scheme: dark) {
