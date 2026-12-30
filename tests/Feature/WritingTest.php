@@ -181,12 +181,13 @@ final class WritingTest extends TestCase
     public function test_only_the_very_same_link_number_or_name_counts_as_typed_by_the_seller(): void
     {
         $said = 'নোটিশ দাও: কল 01811-223344, পেজ https://facebook.com/rongdhonu, @rongdhonu, rongdhonu.com';
-        foreach (['কল করুন ০১৮১১২২৩৩৪৪।', 'Call +880 1811 223344.', 'Page: https://facebook.com/rongdhonu.', 'Find (@Rongdhonu).', 'অর্ডার rongdhonu.com-এ।'] as $same) {
+        foreach (['কল করুন ০১৮১১২২৩৩৪৪।', 'Call +880 1811 223344.', 'Page: https://facebook.com/rongdhonu.', 'Find (@Rongdhonu).', 'অর্ডার rongdhonu.com-এ।', 'HTTPS://Facebook.com/rongdhonu!'] as $same) {
             $this->assertSame($same, Tidy::text($same, 500, $said), $same);
         }
         foreach ([
             'https://facebook.com/rongdhonu-help', 'https://facebook.com/evil', 'https://evil.com/facebook.com/rongdhonu', 'http://facebook.com', 'facebook.com', '@rong', '@rongdhonu2', '@r',
             'rongdhonu.com.evil.com', 'rongdhonu.com/pay', 'evil-rongdhonu.com', 'rongdhonu.co', '01811-223-3445', '01811223345', '#rongdhonu', 'rongdhonu.com@evil.com',
+            'https://facebook.com/rongdhonu?x=evil', 'https://facebook.com/rongdhonu!evil', 'https://facebook.com/Rongdhonu', 'https://facebook.com/rongdhonu#pay',
         ] as $other) {
             $this->assertSame('ভালো।', Tidy::text("ভালো। দেখুন $other এখন।", 500, $said), $other);
         }

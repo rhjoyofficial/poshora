@@ -36,14 +36,24 @@ final class Tidy
             $side = $isNumber ? '[+\d -]' : '\S';
             preg_match("/$side*$/u", substr($text, 0, $at), $before);
             preg_match("/^$side*/u", substr($text, $at + strlen($one)), $after);
-            $whole = mb_strtolower(Phone::latinDigits(($before[0] ?? '').$one.($after[0] ?? '')));
-            $all[] = $isNumber
-                ? (string) preg_replace(['/\D+/', '/^88(?=01)/'], '', $whole)
-                // The end of a word in Bangla may hang on it, as in "shop.com-এ".
-                : (string) preg_replace(['/^[^@#\p{L}\p{N}]+|[\p{P}\p{S}]+$/u', '/(?<=[a-z0-9_])-?[\p{Bengali}\p{M}]+$/u'], '', $whole);
+            $whole = ($before[0] ?? '').$one.($after[0] ?? '');
+            $all[] = $isNumber ? (string) preg_replace(['/\D+/', '/^88(?=01)/'], '', Phone::latinDigits($whole)) : self::link($whole);
         }
 
         return $all;
+    }
+
+    /** Only the name of a site or a person is the same in capitals. What follows is not: bit.ly/Ab is not bit.ly/ab. */
+    private static function link(string $whole): string
+    {
+        $whole = (string) preg_replace('/^[^@#\p{L}\p{N}]+|[\p{P}\p{S}]+$/u', '', $whole);
+        preg_match('~^((?:https?://)?[^/?#]*)(.*)$~isu', $whole, $parts);
+        [, $name, $rest] = $parts + ['', $whole, ''];
+        $name = mb_strtolower($name);
+        // The end of a word in Bangla may hang on a name, as in "shop.com-এ".
+        $rest === '' && $name = (string) preg_replace('/(?<=[a-z0-9_])-?(?:এর|এ|ের|ে|তে|কে|র)$/u', '', $name);
+
+        return $name.$rest;
     }
 
     /** Only the sentences that need no proof. */
@@ -57,6 +67,6 @@ final class Tidy
     /** @return list<string> each with its end, so together they are the text again */
     private static function sentences(string $text): array
     {
-        return preg_split('/(?<=[।!?\n])|(?<=\.)(?=\s)/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        return preg_split('/(?<=[।\n])|(?<=[.!?])(?=\s)/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 }
