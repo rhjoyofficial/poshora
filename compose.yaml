@@ -25,6 +25,13 @@ services:
     # The worker ends itself after an hour to free its memory, so it has to be started again.
     restart: unless-stopped
 
+  # A wish in the design chat takes up to half a minute, and no order has to wait behind it.
+  wish-worker:
+    <<: *app
+    profiles: [worker]
+    command: php artisan queue:work --queue=wishes --tries=1 --timeout=60 --max-time=3600
+    restart: unless-stopped
+
   slow-worker:
     <<: *app
     profiles: [worker]

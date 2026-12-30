@@ -24,4 +24,13 @@ interface Writer
      * @throws WriterFailed
      */
     public function shop(array $facts): Written;
+
+    /**
+     * A wish about the looks of a shop, turned into steps from our own list.
+     *
+     * @param  array<string, mixed>  $facts  the design, the names of the goods and what the seller said
+     *
+     * @throws WriterFailed
+     */
+    public function design(array $facts): Written;
 }

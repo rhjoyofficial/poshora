@@ -103,6 +103,7 @@ return new class extends Migration
         });
 
         DB::unprepared(<<<'SQL'
+            ALTER TABLE writings DROP CONSTRAINT writings_kind_check, ADD CONSTRAINT writings_kind_check CHECK (kind IN ('product', 'shop', 'design'));
             ALTER TABLE shop_fronts ADD CONSTRAINT fronts_colour CHECK (colour ~ '^#[0-9a-f]{6}$');
             ALTER TABLE shop_fronts ADD CONSTRAINT fronts_sections CHECK (jsonb_typeof(sections) = 'array' AND jsonb_array_length(sections) BETWEEN 1 AND 12);
             ALTER TABLE shop_pages ADD CONSTRAINT pages_address CHECK (address ~ '^[a-z0-9]+(-[a-z0-9]+)*$');
@@ -190,7 +191,7 @@ return new class extends Migration
                              LEFT JOIN public.credit_moves m ON m.turn_id = d.id AND m.kind = 'held'
                              WHERE d.state IN ('waiting','working') AND d.created_at < clock_timestamp() - interval '5 minutes'
                              ORDER BY d.id FOR UPDATE OF d SKIP LOCKED LOOP
-                        UPDATE public.design_turns SET state = 'failed', answer = '[{"say": "away"}]', ended_at = clock_timestamp() WHERE id = t.id;
+                        UPDATE public.design_turns SET state = 'failed', answer = '[{"say": "failed.away"}]', ended_at = clock_timestamp() WHERE id = t.id;
                         IF t.held IS NOT NULL THEN
                             PERFORM set_config('app.shop_id', t.shop_id::text, true);
                             INSERT INTO public.credit_moves (shop_id, turn_id, kind, amount) VALUES (t.shop_id, t.id, 'back', t.held);
@@ -225,6 +226,8 @@ return new class extends Migration
             Schema::drop($table);
         }
         DB::unprepared('DROP FUNCTION move_credits(), move_turn(), end_offer(), stamp_version(), wake_designs();');
+        DB::unprepared("DELETE FROM writings WHERE kind = 'design';
+            ALTER TABLE writings DROP CONSTRAINT writings_kind_check, ADD CONSTRAINT writings_kind_check CHECK (kind IN ('product', 'shop'));");
         Schema::table('shop_fronts', fn (Blueprint $table) => $table->dropColumn(['colour', 'sections']));
     }
 };

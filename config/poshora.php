@@ -46,6 +46,12 @@ return [
         'model' => env('WRITER_MODEL'),
     ],
 
+    'design' => [
+        // Credits a shop gets once, and the most that one wish in the chat can cost.
+        'start' => (int) env('DESIGN_START_CREDITS', 300),
+        'most' => (int) env('DESIGN_MOST_CREDITS', 6),
+    ],
+
     'shops_per_person' => 10,
 
     // Addresses of our own proxy, comma separated. Empty means none is trusted.

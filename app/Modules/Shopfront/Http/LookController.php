@@ -14,6 +14,7 @@ use App\Modules\Design\LiveDesign;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Shopfront\Chat;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Preview;
 use App\Modules\Shops\Enums\Permission;
@@ -44,7 +45,7 @@ final class LookController extends Controller
 
     public function __construct(private readonly Drafts $drafts, private readonly LiveDesign $live) {}
 
-    public function show(Shop $shop): Response
+    public function show(Request $request, Shop $shop, Chat $chat): Response
     {
         $turn = Turn::withDraft();
         $design = $this->drafts->now();
@@ -58,6 +59,7 @@ final class LookController extends Controller
                 'changes' => $turn === null ? 0 : Turn::open()->where('state', 'done')->whereNotNull('draft')->count(),
                 'busy' => Turn::busy(),
             ],
+            'chat' => fn () => $chat->view($this->member($request), $shop),
             'categories' => Category::query()->orderBy('position')->orderBy('id')->get(['id', 'name'])->toArray(),
             'goods' => fn () => Product::query()->where('status', 'live')->orderByDesc('id')->limit(self::NAMES)->get(['id', 'name'])->toArray(),
             'versions' => fn () => Version::query()->orderByDesc('id')->limit(self::VERSIONS)->get(['id', 'by_name', 'created_at'])

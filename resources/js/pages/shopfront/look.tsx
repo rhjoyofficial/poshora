@@ -1,6 +1,7 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Chat, type Talk } from '@/design/chat';
 import { ByHand, Part } from '@/design/hand';
 import { small } from '@/design/photo';
 import { Shown } from '@/design/shown';
@@ -14,18 +15,19 @@ type Address = { host: string; url: string; state: 'live' | 'waiting' | 'failed'
 type Version = { id: number; by: string | null; at: string };
 type Props = {
     looks: string[]; design: Design; draft: { seen: number; changes: number; busy: boolean };
-    categories: Named[]; goods: Named[]; versions: Version[]; addresses: Address[];
+    categories: Named[]; goods: Named[]; versions: Version[]; addresses: Address[]; chat: Talk | null;
 };
 
 const tones = { live: 'good', waiting: 'warn', failed: 'bad' } as const;
 
-export default function Look({ looks, design, draft, categories, goods, versions, addresses }: Props) {
+export default function Look({ looks, design, draft, categories, goods, versions, addresses, chat }: Props) {
     const { shop, seat, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const owner = seat?.may.includes('domain') ?? false;
 
+    const [way, setWay] = useState<'chat' | 'hand'>(chat ? 'chat' : 'hand');
     const [side, setSide] = useState<'tools' | 'shop'>('tools');
     const [wide, setWide] = useState(false);
     const [old, setOld] = useState<Version | null>(null);
@@ -43,6 +45,13 @@ export default function Look({ looks, design, draft, categories, goods, versions
     const spot = at.spot === 'end' ? design.sections.at(-1)?.id ?? '' : at.spot;
     const shows = old ? `version-${old.id}` : has ? `draft-${draft.seen}` : 'live';
     const src = `${base}/look/frame/${shows}${page && !old ? `/${page}` : ''}${!has && !old ? `?v=${versions[0]?.id ?? 0}` : ''}${spot && !page && !old ? `#s-${spot}` : ''}`;
+    // While a wish is worked on, the page asks for the answer.
+    const { start, stop } = usePoll(1500, { only: ['chat', 'design', 'draft'] }, { autoStart: false });
+    useEffect(() => {
+        if (draft.busy) start(); else stop();
+
+        return stop;
+    }, [draft.busy, start, stop]);
     const waits = sending !== null || step.busy !== null || draft.busy;
 
     return (
@@ -78,8 +87,15 @@ export default function Look({ looks, design, draft, categories, goods, versions
 
             <div className="mt-4 lg:mt-6 lg:grid lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] lg:gap-8">
                 <div className={side === 'tools' ? '' : 'max-lg:hidden'}>
-                    <ByHand {...{ looks, design, categories, goods, step }} />
-                    {versions.length > 0 && (
+                    {chat && (
+                        <div role="group" aria-label={t('design/chat/way')} className="mb-4 flex gap-2">
+                            <Choice name="way" on={way === 'chat'} onChoose={() => setWay('chat')}>{t('design/chat/tab')}</Choice>
+                            <Choice name="way" on={way === 'hand'} onChoose={() => setWay('hand')}>{t('design/chat/by_hand')}</Choice>
+                        </div>
+                    )}
+                    {chat && way === 'chat' && <Chat talk={chat} seen={draft.seen} waits={waits} onSent={() => { setOld(null); setAt({ page: '', spot: '' }); }} />}
+                    {way === 'hand' && <ByHand {...{ looks, design, categories, goods, step }} />}
+                    {way === 'hand' && versions.length > 0 && (
                         <Part title={t('design/part/history')} now={when(versions[0]?.at ?? '', locale)}>
                             <ol className="border-t border-line">
                                 {versions.map((one, n) => (

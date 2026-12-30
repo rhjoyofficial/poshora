@@ -30,6 +30,11 @@ final class PracticeWriter implements Writer
         return new Written(['description' => "{$name}। {$seen}{$claim}{$kinds}"], 100, 40);
     }
 
+    public function design(array $facts): Written
+    {
+        return PracticeDesigner::answer($facts);
+    }
+
     public function shop(array $facts): Written
     {
         $said = $facts['what_the_seller_said'];

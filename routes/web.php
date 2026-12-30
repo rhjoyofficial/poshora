@@ -24,6 +24,7 @@ use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
+use App\Modules\Shopfront\Http\ChatController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
@@ -213,6 +214,8 @@ Route::middleware('auth')->group(function () {
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/look/step', [LookController::class, 'step'])->name('look.step');
                 Route::post('/look/undo', [LookController::class, 'undo'])->name('look.undo');
+                Route::post('/look/say', [ChatController::class, 'say'])->name('look.say');
+                Route::post('/look/offers/{turn}/{answer}', [ChatController::class, 'offers'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.offers');
                 Route::post('/look/live', [LookController::class, 'live'])->name('look.live');
                 Route::post('/look/drop', [LookController::class, 'drop'])->name('look.drop');
                 Route::post('/look/back', [LookController::class, 'back'])->name('look.back');

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Writing;
 
+use App\Modules\Writing\Agents\DesignSteps;
 use App\Modules\Writing\Agents\FirstShop;
 use App\Modules\Writing\Agents\ProductText;
 use Illuminate\Support\Facades\Log;
@@ -38,8 +39,13 @@ final class RealWriter implements Writer
         return $this->ask(new FirstShop, $facts, []);
     }
 
+    public function design(array $facts): Written
+    {
+        return $this->ask(new DesignSteps, $facts, []);
+    }
+
     /**
-     * @param  array<string, string>  $facts
+     * @param  array<string, mixed>  $facts
      * @param  list<Base64Image>  $photos
      */
     private function ask(Agent&HasStructuredOutput $agent, array $facts, array $photos): Written
