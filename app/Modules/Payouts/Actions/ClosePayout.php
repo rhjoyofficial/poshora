@@ -2,6 +2,7 @@
 
 namespace App\Modules\Payouts\Actions;
 
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Payouts\Charges;
 use App\Modules\Payouts\Look;
 use App\Modules\Payouts\Models\Payout;
@@ -48,6 +49,13 @@ final class ClosePayout
             }
             $payout->update(['state' => 'closed', 'sheet' => null]);
             $this->charges->write(array_values(array_filter(array_map(fn (Pair $pair) => $pair->parcel?->id, $found->pairs))));
+            // Now their orders wait for us. One that was taken off since we looked is not what the page showed.
+            $with = array_values(array_filter(array_map(fn (Pair $pair) => $pair->parcel?->off === false ? $pair->parcel->id : null, $found->pairs)));
+            foreach (array_chunk($with, 1000) as $some) {
+                if (Parcel::query()->whereKey($some)->where('state', '<>', 'booked')->exists()) {
+                    throw new PayoutRefused('changed');
+                }
+            }
             $this->audit->write('payout.closed', $payout, null, ['courier' => $payout->courier, 'reference' => $payout->reference, 'received' => $payout->received, 'lines' => count($found->pairs)]);
 
             return $payout->refresh();

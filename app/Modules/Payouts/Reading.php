@@ -87,7 +87,7 @@ final class Reading
             $empty = implode('', array_map($text, ['collected', 'charge', 'fee', 'return', 'paid'])) === '';
             // A last line without a word is a sum too, when it is the sum. Else it is money without a name, and that is said.
             $isSum = $code === '' && $about === '' && ($empty || $i === $last && $money['paid'] === array_sum(array_map(fn (Row $row) => $row->paid, $rows)));
-            if ($isSum || self::saysTotal($line, $code.$about !== '')) {
+            if ($isSum || $this->saysTotal($line, $code.$about !== '')) {
                 $total = $money['paid'] !== null && $text('paid') !== '' ? $money['paid'] : $total;
 
                 continue;
@@ -105,18 +105,24 @@ final class Reading
                 $both && $collected - abs($charge) - abs($back) - abs($fee) === $paid => [$charge <=> 0, $back <=> 0, $fee <=> 0],
                 default => $minus,
             };
-            $charge = $charge * $sign[0] + $back * $sign[1];
-            $fee *= $sign[2];
-            match (true) {
-                ! isset($this->where['paid']) => $paid = $collected - $charge - $fee,
-                ! isset($this->where['collected']) => $collected = $paid + $charge + $fee,
-                ! isset($this->where['charge']) && ! isset($this->where['return']) => $charge = $collected - $fee - $paid,
-                default => null,
-            };
-            $rows[] = new Row($i + 1, $code, $about, $collected, $charge, $fee, $paid, $unread);
+            $row = fn (array $sign, ?Row $other = null): Row => $this->row($i + 1, $code, $about, $collected, $charge * $sign[0] + $back * $sign[1], $fee * $sign[2], $paid, $unread, $other);
+            $rows[] = $row($sign ?? [1, 1, 1], $sign === null && $charge + $back + $fee < 0 ? $row([-1, -1, -1]) : null);
         }
 
         return ['rows' => $rows, 'total' => $total];
+    }
+
+    /** The sum that has no column of its own is worked out from the others. */
+    private function row(int $place, string $code, string $about, int $collected, int $charge, int $fee, int $paid, bool $unread, ?Row $other): Row
+    {
+        match (true) {
+            ! isset($this->where['paid']) => $paid = $collected - $charge - $fee,
+            ! isset($this->where['collected']) => $collected = $paid + $charge + $fee,
+            ! isset($this->where['charge']) && ! isset($this->where['return']) => $charge = $collected - $fee - $paid,
+            default => null,
+        };
+
+        return new Row($place, $code, $about, $collected, $charge, $fee, $paid, $unread, $other);
     }
 
     /** "1,850.00", "৳ ১৮৫০", "(130)", "-130" or "BDT 21.3325". An empty place is nothing, and null is not understood. */
@@ -178,19 +184,24 @@ final class Reading
      * How this courier writes a charge, a charge for a return and a fee: 1 as it is, -1 with a minus. A
      * parcel that brought money has a charge and gets nothing back, so those lines tell.
      *
-     * @return array{int, int, int}
+     * @return array{int, int, int}|null null when no parcel brought money
      */
-    private function minus(): array
+    private function minus(): ?array
     {
         $brings = isset($this->where['collected']) ? 'collected' : 'paid';
         $seen = ['charge' => 0, 'return' => 0, 'fee' => 0];
+        $brought = false;
         foreach (array_slice($this->sheet, $this->top + 1) as $line) {
             $money = fn (string $word): int => isset($this->where[$word]) ? self::amount($line[$this->where[$word]] ?? '') ?? 0 : 0;
             if ($money($brings) > 0) {
+                $brought = true;
                 foreach (array_keys($seen) as $word) {
                     $seen[$word] += $money($word) <=> 0;
                 }
             }
+        }
+        if (! $brought) {
+            return null;
         }
         $all = array_sum($seen);
         $sign = fn (string $word): int => ($seen[$word] ?: $all) < 0 ? -1 : 1;
@@ -200,12 +211,15 @@ final class Reading
 
     /**
      * @param  list<string>  $line
-     * @param  bool  $named  it names a parcel. Then only the bare word is a sum, for a buyer can be called Total Care
+     * @param  bool  $named  it names a parcel. Then only the bare word is a sum, for a buyer can be called Total Care.
+     *                       Where the word stands in the place of the parcel's own name, it is a sum
      */
-    private static function saysTotal(array $line, bool $named): bool
+    private function saysTotal(array $line, bool $named): bool
     {
-        foreach ($line as $cell) {
+        foreach ($line as $place => $cell) {
             if ($cell !== '') {
+                $named = $named && ! in_array($place, [$this->where['code'] ?? null, $this->where['about'] ?? null], true);
+
                 return preg_match($named ? '/^(?:(?:grand|sub)\s*-?\s*)?total[\s:.]*$|^(?:সর্ব)?মোট[\s:।]*$/iu' : '/^(?:(?:grand|sub)\s*-?\s*)?total\b|^(?:সর্ব)?মোট/iu', $cell) === 1;
             }
         }

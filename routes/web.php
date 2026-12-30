@@ -101,10 +101,12 @@ Route::middleware('auth')->group(function () {
             });
         });
 
+        // Which of the two a photo needs depends on who took it.
+        Route::get('/returns/photo/{photo}', [RequestController::class, 'photo'])->middleware('allow:orders,packing')->where('photo', '[0-9]{1,18}')->name('returns.photo');
+
         // Who packs also opens what comes back.
         Route::middleware('allow:packing')->group(function () {
             Route::get('/returns', [ReturnController::class, 'index'])->name('returns');
-            Route::get('/returns/photo/{photo}', [RequestController::class, 'photo'])->where('photo', '[0-9]{1,18}')->name('returns.photo');
             Route::get('/returns/{order}', [ReturnController::class, 'show'])->name('returns.show');
             Route::post('/returns/{order}', [ReturnController::class, 'store'])->middleware('throttle:writes')->name('returns.check');
         });

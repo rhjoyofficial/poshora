@@ -3,6 +3,8 @@
 namespace App\Support\Sheets;
 
 use App\Support\Words;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Cell\FormulaCell;
 use OpenSpout\Reader\XLSX\Reader;
 use Throwable;
 
@@ -81,7 +83,10 @@ final class SheetFile
             $lines = [];
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $row) {
-                    $lines[] = $this->line($row->toArray());
+                    $lines[] = $this->line(array_map(
+                        // Of a formula the last result counts, as it stood on the screen of the one who saved it.
+                        fn (Cell $cell) => $cell instanceof FormulaCell ? $cell->getComputedValue() : $cell->getValue(), $row->cells,
+                    ));
                     if (count($lines) >= $this->most) {
                         break;
                     }

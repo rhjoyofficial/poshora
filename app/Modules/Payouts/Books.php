@@ -29,7 +29,7 @@ final class Books
           from parcels p
           join orders o on o.id = p.order_id
           left join order_costs c on c.shop_id = p.shop_id and c.order_id = p.order_id and c.source = 'person' and p.state = 'booked'
-          left join lateral (select count(*) as lines, bool_or(l.charge <> 0 or l.fee <> 0) as charged, sum(l.collected) as collected, sum(l.charge) as charge, sum(l.fee) as fee, sum(l.paid) as paid
+          left join lateral (select count(*) as lines, bool_or(l.charge <> 0) as charged, sum(l.collected) as collected, sum(l.charge) as charge, sum(l.fee) as fee, sum(l.paid) as paid
                                from payout_lines l join payouts w on w.id = l.payout_id and w.state = 'closed'
                               where l.shop_id = p.shop_id and l.parcel_id = p.id) l on true
          where p.shop_id = ? and p.state in ('booked','cancelled')
@@ -77,7 +77,8 @@ final class Books
     }
 
     /**
-     * What is not even yet with a courier, or with all of them.
+     * What is not even yet with a courier, or with all of them. A parcel that was taken off is here when
+     * a payment named it, also when its order was cancelled.
      *
      * @return array<int, Known>
      */
@@ -86,7 +87,7 @@ final class Books
         // Most parcels are long even: all was collected and paid, for no more than was agreed. The database
         // leaves those out, so a shop with years of parcels opens as fast as a new one. The rest is for Known.
         $open = <<<'SQL'
-            and k.state in ('delivered','returned') and (k.parcel_state = 'booked' or k.lines > 0)
+            and (k.state in ('delivered','returned') and k.parcel_state = 'booked' or k.refused and k.lines > 0)
             and not (k.charged and k.let_go = 0 and k.charge >= 0 and k.fee >= 0 and k.paid = k.collected - k.charge - k.fee
                      and k.collected = case when k.reached then k.collect else 0 end
                      and (k.agreed is null or k.charge + k.fee <= k.agreed or k.charge <= k.agreed and k.fee <= 100 * ceil(k.collected * ? / 10000.0)))

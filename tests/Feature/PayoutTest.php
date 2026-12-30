@@ -7,8 +7,10 @@ use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Couriers\Actions\KeepAnswer;
 use App\Modules\Couriers\Actions\StartParcel;
+use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
+use App\Modules\Couriers\Said;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\WriteOrder;
 use App\Modules\Orders\Basket;
@@ -35,6 +37,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use OpenSpout\Common\Entity\Cell\FormulaCell;
+use OpenSpout\Common\Entity\Cell\NumericCell;
+use OpenSpout\Common\Entity\Cell\StringCell;
+use OpenSpout\Common\Entity\Row as SheetRow;
+use OpenSpout\Writer\XLSX\Writer;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
@@ -65,8 +72,8 @@ final class PayoutTest extends TestCase
         app(Tenant::class)->enter($this->shop);
     }
 
-    /** An order of 1,920 taka with a parcel whose code is known, up to where it has come. */
-    private function parcel(string $code, OrderState $to = OrderState::Delivered, ?int $charge = 13000): Order
+    /** An order of 1,920 taka with a parcel whose code is known, up to where it has come. Without a step it waits in the shop. */
+    private function parcel(string $code, ?OrderState $to = OrderState::Delivered, ?int $charge = 13000): Order
     {
         $order = app(WriteOrder::class)->take(
             new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14', 'dhaka'), Basket::of([$this->saree => 1]), 7000, 0, 192000), 'hand', (string) Str::uuid(),
@@ -76,7 +83,7 @@ final class PayoutTest extends TestCase
         }
         app(StartParcel::class)->byHand($order->id, $order->version, 'Pathao', $code);
         $order->refresh();
-        foreach (array_filter([$order->state === OrderState::Sent ? null : OrderState::Sent, $to === OrderState::Sent ? null : $to]) as $step) {
+        foreach ($to === null ? [] : array_filter([$order->state === OrderState::Sent ? null : OrderState::Sent, $to === OrderState::Sent ? null : $to]) as $step) {
             $order = app(MoveOrder::class)($order->id, $step, $order->version, true);
         }
         if ($charge !== null) {
@@ -258,6 +265,15 @@ final class PayoutTest extends TestCase
         $this->assertSame([[0, 6500, -6500], [0, -11000, 11000]], $read([['a1', '0', '-65', '-65'], ['a2', '0', '-110', '110']], [...$head, 'Payout']));
     }
 
+    public function test_a_file_of_returns_with_a_minus_is_full_of_charges(): void
+    {
+        foreach (['R1' => ['Tracking ID,Collected,Delivery Charge', 'R1,0,-65'], 'R2' => ['Tracking ID,Return Charge,Payout', 'R2,-65,-65']] as $code => [$head, $line]) {
+            $order = $this->parcel($code, OrderState::Returned, 6500);
+            $this->assertSame([], $this->pay($line, $head));
+            $this->assertSame([6500, 0], [$this->charge($order), $this->owed()], $code);
+        }
+    }
+
     public function test_a_payment_without_a_charge_leaves_the_known_charge(): void
     {
         $order = $this->parcel('A1', charge: 11000);
@@ -265,6 +281,38 @@ final class PayoutTest extends TestCase
         $this->assertSame([11000, -11000], [$this->charge($order), $this->owed()]);
         $this->pay('A1,,0,110,0,-110');
         $this->assertSame([11000, 0], [$this->charge($order), $this->owed()]);
+    }
+
+    public function test_the_fee_for_the_cash_alone_is_no_charge_for_the_way(): void
+    {
+        $order = $this->parcel('A1', charge: null);
+        Parcel::query()->where('order_id', $order->id)->update(['charge' => 11000]);
+        $typed = $this->parcel('A2', charge: 13000);
+        $this->assertSame([], $this->pay("A1,,1920,0,19.20,1900.80\nA2,,1920,0,19.20,1900.80"));
+        // The shop's own word has the fee in it, the courier's has not.
+        $this->assertSame([12920, 13000, -11000 - 11080], [$this->charge($order), $this->charge($typed), $this->owed()]);
+        $this->pay("A1,,0,110,0,-110\nA2,,0,110,0,-110");
+        $this->assertSame([12920, 12920, 0], [$this->charge($order), $this->charge($typed), $this->owed()]);
+    }
+
+    public function test_a_charge_the_courier_tells_after_the_payment_reaches_the_profit(): void
+    {
+        $order = $this->parcel('A1', charge: null);
+        Parcel::query()->where('order_id', $order->id)->update(['charge' => 11000]);
+        $this->pay('A1,,1920,0,0,1920');
+        $this->assertSame(11000, $this->charge($order));
+        $parcel = Parcel::query()->where('order_id', $order->id)->sole();
+        app(KeepAnswer::class)->said($parcel->id, new Said('Delivered', Phase::Delivered, null, 'A1', 13000), now()->addMinute());
+        $this->assertSame([13000, -13000], [$this->charge($order), $this->owed()]);
+    }
+
+    public function test_an_order_cancelled_after_its_payment_stays_in_the_dues(): void
+    {
+        $order = $this->parcel('A1', null, null);
+        $this->assertSame([['on_the_way']], $this->pay('A1,,1920,130,0,1790'));
+        app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->refresh()->version, true);
+        $this->assertSame('cancelled', Parcel::query()->where('order_id', $order->id)->value('state'));
+        $this->assertSame([13000, -192000], [$this->charge($order), $this->owed()]);
     }
 
     public function test_let_go_covers_only_what_is_still_missing(): void
@@ -331,6 +379,24 @@ final class PayoutTest extends TestCase
         $this->actingAs($this->owner)->post("/s/rongdhonu/parcels/$parcel/cancel")->assertSessionHasNoErrors();
     }
 
+    public function test_a_parcel_taken_off_while_its_payment_is_counted_stops_the_payment(): void
+    {
+        $order = $this->parcel('A1');
+        $this->send(self::HEAD."\nA1,,1920,130,0,1790");
+        $seen = $this->seen();
+        $done = false;
+        DB::listen(function ($query) use ($order, &$done): void {
+            if (! $done && str_starts_with($query->sql, 'insert into "payout_lines"')) {
+                $done = true;
+                DB::table('parcels')->where('order_id', $order->id)->update(['state' => 'cancelled']);
+            }
+        });
+        $this->actingAs($this->owner)->post("/s/rongdhonu/payouts/{$seen['id']}/close", ['seen' => $seen['seen']])->assertSessionHasErrors('payout');
+        $this->enter();
+        $this->assertTrue($done);
+        $this->assertSame(['open', 0], [Payout::query()->sole()->state, PayoutLine::query()->count()]);
+    }
+
     public function test_a_payment_closed_while_the_courier_answers_keeps_the_parcel_too(): void
     {
         $order = $this->parcel('A1');
@@ -382,6 +448,32 @@ final class PayoutTest extends TestCase
         $this->send("Customer,Tracking ID,Collected,Delivery Charge,Payout\nRahim,T1,1920,130,1790\nTotal Care,T2,1920,130,1790\nTotal,2,3840,260,3580");
         $seen = $this->seen();
         $this->assertSame([2, [], 358000], [$seen['right_count'], $seen['missing'], $seen['said']]);
+    }
+
+    public function test_a_sum_is_a_sum_whatever_word_stands_beside_it(): void
+    {
+        $this->parcel('A1');
+        foreach (['Total Amount,,', 'Total (1),,', 'Total 1 parcels,,', 'মোট টাকা,,', ',Total Amount,', 'Grand Total:,,'] as $at => $sum) {
+            $this->send(self::HEAD."\nA1,,1920,130,0,1790\n{$sum}1920,130,0,1790", "P-$at")->assertSessionHasNoErrors();
+            $seen = $this->seen();
+            $this->assertSame([1, [], 179000], [$seen['right_count'], $seen['wrong'], $seen['said']], $sum);
+            $this->actingAs($this->owner)->delete("/s/rongdhonu/payouts/{$seen['id']}")->assertRedirect();
+            $this->enter();
+        }
+    }
+
+    public function test_a_sheet_with_formulas_is_read_by_what_stood_on_the_screen(): void
+    {
+        $this->parcel('A1');
+        $path = (string) tempnam(sys_get_temp_dir(), 'pay');
+        $writer = new Writer;
+        $writer->openToFile($path);
+        $writer->addRow(SheetRow::fromValues(explode(',', self::HEAD)));
+        $writer->addRow(new SheetRow([new StringCell('A1'), new StringCell(''), new NumericCell(1920), new NumericCell(130), new NumericCell(0), new FormulaCell('=C2-D2-E2', 1790)]));
+        $writer->close();
+        $this->send((string) file_get_contents($path), name: 'pay.xlsx')->assertSessionHasNoErrors();
+        unlink($path);
+        $this->assertSame([1, []], [$this->seen()['right_count'], $this->seen()['wrong']]);
     }
 
     public function test_the_rest_of_a_short_payment_is_not_paid_twice(): void

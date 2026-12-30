@@ -16,6 +16,7 @@ use App\Modules\Returns\Actions\AskReturn;
 use App\Modules\Returns\Models\ReturnPhoto;
 use App\Modules\Returns\Models\ReturnRequest;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
@@ -253,10 +254,24 @@ final class AskReturnTest extends TestCase
         $base = "{$this->admin}/s/{$this->shop->slug}";
 
         $this->actingAs($packer)->get("$base/returns/photo/$photo->id")->assertNotFound();
+        // Who only reads orders sees what the buyer sent, but not the desk where returns are opened.
         $this->get("$base/returns?tab=asked")->assertInertia(fn (AssertableInertia $page) => $page->where('tab', 'wait')->where('asking', null)->etc());
         $this->get("$base")->assertInertia(fn (AssertableInertia $page) => $page->where('work.back', 0)->missing('work.asked')->etc());
         $this->get("$base/orders")->assertInertia(fn (AssertableInertia $page) => $page->where('asking', 0)->where('asked', [])->etc());
         $this->post("$base/orders/$order->id/return/$asked->id", ['yes' => true])->assertForbidden();
+    }
+
+    public function test_who_only_reads_orders_sees_what_the_buyer_sent(): void
+    {
+        $order = $this->order([$this->saree => 1]);
+        $this->ask($order, ['photos' => [$this->jpeg(40, 40)]])->assertRedirect();
+        $this->back();
+        $photo = ReturnPhoto::query()->sole();
+        $desk = $this->person('+8801712000003', 'Rafiq');
+        $this->seat($this->shop, $desk, Role::OrderStaff)->adjustments()->create(['permission' => Permission::Packing, 'allowed' => false]);
+        $base = "{$this->admin}/s/{$this->shop->slug}";
+        $this->actingAs($desk)->get("$base/returns/photo/$photo->id")->assertOk();
+        $this->get("$base/returns")->assertForbidden();
     }
 
     public function test_three_times_for_one_order_and_not_all_day_long(): void

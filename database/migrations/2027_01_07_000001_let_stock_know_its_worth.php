@@ -96,7 +96,8 @@ return new class extends Migration
                                 FOR i IN f..cardinality(ids) LOOP
                                     CONTINUE WHEN NOT ids[i] = ANY (own);
                                     take := least(pieces, open[i]);
-                                    whole := greatest(whole - round(take * guess[i]), 0);
+                                    -- Greatest passes over nothing, and a price that nobody knows must not become 0.
+                                    IF whole IS NOT NULL THEN whole := greatest(whole - round(take * guess[i]), 0); END IF;
                                     open[i] := open[i] - take; pieces := pieces - take; on_hand := on_hand + take;
                                 END LOOP;
                                 CONTINUE WHEN pieces = 0;

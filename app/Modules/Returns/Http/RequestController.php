@@ -35,7 +35,7 @@ final class RequestController extends Controller
     {
         $found = ReturnPhoto::query()->findOrFail($photo);
         $member = $request->attributes->get('member');
-        abort_unless($found->request_id === null || ($member instanceof Member && $member->may(Permission::Orders)), 404);
+        abort_unless($member instanceof Member && $member->may($found->request_id === null ? Permission::Packing : Permission::Orders), 404);
 
         return response($photos->bytes($found) ?? abort(404), 200, ['Content-Type' => 'image/webp', 'X-Content-Type-Options' => 'nosniff']);
     }

@@ -16,7 +16,7 @@ final readonly class Known
      * @param  int|null  $agreed  what the courier was going to take; null when nobody has said
      * @param  bool  $whole  a person of the shop said it, so the fee for the cash is in it. The courier's own word at booking is without
      * @param  int  $lines  how often it stands in closed payouts
-     * @param  bool  $charged  one of those lines named a charge
+     * @param  bool  $charged  one of those lines named a charge for the way. The fee for the cash alone is none
      */
     public function __construct(
         public int $id, public ?string $code, public ?string $outsideId, public string $ref, public string $courier, public bool $off,
@@ -47,7 +47,7 @@ final readonly class Known
         return new self(
             $this->id, $this->code, $this->outsideId, $this->ref, $this->courier, $this->off, $this->orderId, $this->number, $this->name, $this->deliveredAt,
             $this->collect, $this->reached, $this->refused, $this->agreed, $this->whole,
-            $this->lines + count($rows), $this->charged || array_filter($rows, fn (Row $row) => $row->charge !== 0 || $row->fee !== 0) !== [],
+            $this->lines + count($rows), $this->charged || array_filter($rows, fn (Row $row) => $row->charge !== 0) !== [],
             $this->collected + $sum('collected'), $this->charge + $sum('charge'), $this->fee + $sum('fee'), $this->paid + $sum('paid'), $this->letGo,
         );
     }
@@ -61,19 +61,21 @@ final readonly class Known
     /**
      * What the courier may take for it in all. Its own word in the payment is taken when nobody has
      * said anything, when it takes less, and when only the usual fee for the cash came on top. A
-     * payment that names no charge leaves the agreed one open, for it can come later.
+     * payment that names no charge for the way leaves the agreed one open, for it can come later.
      */
     public function due(): int
     {
-        if ($this->agreed === null || ! $this->charged) {
-            return $this->agreed ?? $this->took();
+        if ($this->agreed === null) {
+            return $this->took();
         }
         $usual = max(0, min($this->fee, self::usual($this->collected)));
-        if ($this->charge <= $this->agreed && $this->fee === $usual) {
+        if ($this->charged && $this->charge <= $this->agreed && $this->fee === $usual) {
             return $this->took();
         }
 
-        return min($this->took(), $this->agreed + ($this->whole ? 0 : $usual));
+        $most = $this->agreed + ($this->whole ? 0 : $usual);
+
+        return $this->charged ? min($this->took(), $most) : $most;
     }
 
     /** What couriers keep of the cash they carry, up to a whole taka. */
