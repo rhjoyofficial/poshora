@@ -7,14 +7,14 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Until the owner opens the shop, buyers see one quiet page. The owner's preview passes. */
+/** Until the owner opens the shop, buyers see one quiet page. A preview passes. */
 final class ShopIsOpen
 {
     public function handle(Request $request, Closure $next): Response
     {
         $shop = $request->attributes->get('shop');
 
-        if ($shop->status === 'live' || Preview::look($request, $shop) !== null) {
+        if ($shop->status === 'live' || Preview::shows($request, $shop) !== null) {
             return $next($request);
         }
 

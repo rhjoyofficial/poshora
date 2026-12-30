@@ -22,6 +22,6 @@
                 </li>
             @endforeach
         </ul>
-        @if ($more)<p class="mt-5"><a href="/products" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif
+        @if ($more)<p class="mt-5"><a href="{{ $all }}" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif
     </section>
 </div>

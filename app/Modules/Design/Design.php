@@ -97,10 +97,13 @@ final readonly class Design
         return substr(hash('sha256', json_encode($this->kept(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)), 0, 32);
     }
 
+    /** The goods of a shop that chose nothing. */
+    public const NEWEST = ['which' => 'newest', 'category' => null, 'products' => [], 'many' => 9];
+
     /** @return list<Section> what a shop has before anybody changed anything */
     public static function plain(): array
     {
-        return [['id' => self::MAIN, 'kind' => 'main', 'goods' => ['which' => 'newest', 'category' => null, 'products' => [], 'many' => 9]]];
+        return [['id' => self::MAIN, 'kind' => 'main', 'goods' => self::NEWEST]];
     }
 
     /**

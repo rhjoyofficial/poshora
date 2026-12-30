@@ -40,6 +40,8 @@ Schedule::call(function (): void {
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
+Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
+
 // All steps back or none: a "no" from an older step must not leave half of the tables gone.
 Artisan::command('tables:back {--sure : do not ask}', function (): int {
     $made = DB::connection('owner')->table('migrations');

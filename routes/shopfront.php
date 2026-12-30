@@ -3,6 +3,7 @@
 use App\Modules\Returns\Http\AskController;
 use App\Modules\Shopfront\Http\BasketController;
 use App\Modules\Shopfront\Http\CheckoutController;
+use App\Modules\Shopfront\Http\InFrame;
 use App\Modules\Shopfront\Http\ShopfrontController;
 use App\Modules\Shopfront\Http\ShopIsOpen;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,9 @@ Route::get('/o/{token}/return', [AskController::class, 'show'])->where('token', 
 Route::post('/o/{token}/return', [AskController::class, 'send'])->where('token', '[0-9a-f]{32}');
 Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token', '[0-9a-f]{32}');
 
+Route::get('/draft/{pass}/{address?}', [ShopfrontController::class, 'draft'])->middleware(InFrame::class)
+    ->where(['pass' => '[a-z0-9.-]{1,160}', 'address' => '[a-z0-9-]{1,40}']);
+
 Route::get('/thanks', [CheckoutController::class, 'placed']);
 Route::get('/thanks/order', [CheckoutController::class, 'toOrder']);
 
@@ -25,6 +29,7 @@ Route::middleware(ShopIsOpen::class)->group(function () {
     Route::get('/', [ShopfrontController::class, 'home']);
     Route::get('/products', [ShopfrontController::class, 'products']);
     Route::get('/product/{id}', [ShopfrontController::class, 'product'])->where('id', '[1-9][0-9]{0,17}');
+    Route::get('/page/{address}', [ShopfrontController::class, 'own'])->where('address', '[a-z0-9-]{1,40}');
     Route::get('/offer/{slug}', [ShopfrontController::class, 'landing'])->where('slug', '[a-z0-9-]{1,60}');
     Route::get('/sitemap.xml', [ShopfrontController::class, 'sitemap']);
 

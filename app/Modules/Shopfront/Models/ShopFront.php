@@ -2,12 +2,15 @@
 
 namespace App\Modules\Shopfront\Models;
 
+use App\Modules\Design\Design;
 use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * How the shop looks and what buyers may see of the seller. One row per shop,
  * made by the database together with the shop.
+ *
+ * @phpstan-import-type Section from Design
  *
  * @property int $shop_id
  * @property string $look
@@ -38,7 +41,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property 'placed'|'confirmed' $ads_count_on when an order counts for the ads
  * @property bool $ads_match
  * @property string|null $colour null: the colour of the look
- * @property list<array<string, mixed>> $sections
+ * @property list<Section> $sections
  */
 class ShopFront extends Model
 {

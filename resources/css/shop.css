@@ -66,6 +66,10 @@
     [data-look='orchard'] .choice { background: var(--color-tint); border-color: var(--color-tint); }
     [data-look='orchard'] .choice:has(:disabled) { background: transparent; border-color: var(--color-line); }
 
+    /* A row that is pushed aside with a finger. The card that is cut off at the edge says so. */
+    .row { scrollbar-width: none; }
+    .row :is(img, .blank) { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius-box); }
+
     .foot { background: var(--color-tint); }
     @media (width < 48rem) {
         [data-look='loom'] .foot { background: var(--color-brand); color: var(--color-on-brand); }

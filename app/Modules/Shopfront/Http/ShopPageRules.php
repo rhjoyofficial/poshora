@@ -3,6 +3,9 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Modules\Ads\AdsOnPage;
+use App\Modules\Shopfront\Preview;
+use App\Modules\Shopfront\ShopPage;
+use App\Support\Hosts;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -37,6 +40,14 @@ final class ShopPageRules
             'default-src' => ["'none'"], 'img-src' => [$images], 'style-src' => ["'self'"], 'script-src' => ["'self'"], 'font-src' => ["'self'"],
             'connect-src' => ["'self'"], 'form-action' => ["'self'"], 'base-uri' => ["'none'"], 'frame-ancestors' => ["'none'"],
         ];
+        $style = $request->attributes->get(ShopPage::STYLE);
+        if (is_string($style)) {
+            $rules['style-src'][] = "'sha256-".base64_encode(hash('sha256', $style, true))."'";
+        }
+        $framed = $request->attributes->has(Preview::FRAME);
+        if ($framed) {
+            $rules['frame-ancestors'] = [rtrim(Hosts::url(Hosts::admin()), '/')];
+        }
         $ads = $request->attributes->get(AdsOnPage::NOTE);
         if ($ads instanceof AdsOnPage) {
             foreach ($ads->rules((string) Vite::cspNonce()) as $rule => $more) {
@@ -46,13 +57,15 @@ final class ShopPageRules
 
         $headers = [
             'X-Content-Type-Options' => 'nosniff',
-            'X-Frame-Options' => 'DENY',
             // The address of an order is private and must not travel to other sites. Nor to the
             // next page of the shop, where an ad company's program could read it: with "origin"
             // the list of visited pages does not give it away either.
             'Referrer-Policy' => $private ? 'origin' : 'same-origin',
             'Cache-Control' => 'private, no-cache',
         ];
+        if (! $framed) {
+            $headers['X-Frame-Options'] = 'DENY';
+        }
         if ($private || $request->is('checkout')) {
             // Whoever opened it from another page keeps no hold on its window.
             $headers['Cross-Origin-Opener-Policy'] = 'same-origin';

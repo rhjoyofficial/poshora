@@ -77,13 +77,19 @@ final class LiveDesign
         Turn::open()->update(['closed_at' => now()]);
     }
 
+    /** Puts everything of a design into the row, except the own pages. Nothing is saved. */
+    public static function fill(ShopFront $front, Design $design): ShopFront
+    {
+        return $front->fill([
+            'look' => $design->look, 'colour' => $design->colour, 'headline' => $design->headline ?: null, 'intro' => $design->intro ?: null,
+            'picture' => $design->photo['path'] ?? null, 'picture_width' => $design->photo['width'] ?? null, 'picture_height' => $design->photo['height'] ?? null,
+            'sections' => $design->sections,
+        ]);
+    }
+
     private function write(ShopFront $front, Design $new): void
     {
-        $front->update([
-            'look' => $new->look, 'colour' => $new->colour, 'headline' => $new->headline ?: null, 'intro' => $new->intro ?: null,
-            'picture' => $new->photo['path'] ?? null, 'picture_width' => $new->photo['width'] ?? null, 'picture_height' => $new->photo['height'] ?? null,
-            'sections' => $new->sections,
-        ]);
+        self::fill($front, $new)->save();
         OwnPage::query()->delete();
         foreach ($new->pages as $position => $page) {
             OwnPage::query()->create($page + ['position' => $position]);

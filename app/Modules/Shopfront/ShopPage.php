@@ -4,6 +4,12 @@ namespace App\Modules\Shopfront;
 
 use App\Modules\Ads\AdsOnPage;
 use App\Modules\Ads\Enums\AdPlace;
+use App\Modules\Design\Colour;
+use App\Modules\Design\Design;
+use App\Modules\Design\LiveDesign;
+use App\Modules\Design\Models\OwnPage;
+use App\Modules\Design\Models\Turn;
+use App\Modules\Design\Models\Version;
 use App\Modules\Orders\Basket;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
@@ -17,6 +23,9 @@ final class ShopPage
 {
     public const BASKET = 'basket';
 
+    /** The one style inside a page that its rules let through. */
+    public const STYLE = 'style';
+
     /** In minutes. */
     public const A_YEAR = 60 * 24 * 365;
 
@@ -26,17 +35,65 @@ final class ShopPage
 
     public readonly bool $preview;
 
-    public function __construct(private readonly Request $request, public readonly Shelf $shelf)
+    /** It stands beside the tools of the seller: to look at, and nothing in it can be pressed. */
+    public readonly bool $framed;
+
+    private readonly ?Design $other;
+
+    public function __construct(private readonly Request $request, public readonly Shelf $shelf, private readonly LiveDesign $live)
     {
         $this->shop = $request->attributes->get('shop');
         $this->front = ShopFront::mine();
-        $look = Preview::look($request, $this->shop);
-        $this->preview = $look !== null;
+        $shows = Preview::shows($request, $this->shop);
+        $this->preview = $shows !== null;
+        $this->framed = $request->attributes->has(Preview::FRAME);
+        $this->other = $shows === null || $shows === Preview::LIVE ? null : $this->other($shows);
+        // Only for this page; it is never saved.
+        $this->other === null || LiveDesign::fill($this->front, $this->other);
+    }
 
-        if ($look !== null) {
-            // Only for this page; it is never saved.
-            $this->front->look = $look;
+    /** A design that is not the one buyers see now. */
+    private function other(string $shows): Design
+    {
+        [$kind, $id] = array_pad(explode('-', $shows), 2, '');
+
+        return match ($kind) {
+            'draft' => Design::read((array) (Turn::query()->whereNotNull('draft')->find((int) $id)->draft ?? abort(404))),
+            'version' => Design::read((array) (Version::query()->find((int) $id)->design ?? abort(404))),
+            default => $this->live->now($this->front)->with(['look' => $kind]),
+        };
+    }
+
+    /** @return list<array{address: string, title: string}> the shop's own pages with a place in the foot */
+    private function foot(): array
+    {
+        $pages = $this->other === null
+            ? OwnPage::query()->where('foot', true)->orderBy('position')->get(['address', 'title'])->toArray()
+            : array_filter($this->other->pages, fn (array $page) => $page['foot']);
+
+        return array_values(array_map(fn (array $page) => ['address' => $page['address'], 'title' => $page['title']], $pages));
+    }
+
+    /** @return array{title: string, text: string}|null */
+    public function own(string $address): ?array
+    {
+        if ($this->other !== null) {
+            return array_find($this->other->pages, fn (array $page) => $page['address'] === $address);
         }
+        $page = OwnPage::query()->where('address', $address)->first();
+
+        return $page === null ? null : ['title' => $page->title, 'text' => $page->text];
+    }
+
+    /** The seller's colour as a style of the page. The browser is told its sign, so no other style works. */
+    private function style(): ?string
+    {
+        if ($this->front->colour === null || ! in_array($this->front->look, ShopFront::LOOKS, true)) {
+            return null;
+        }
+        $colour = Colour::on($this->front->look, $this->front->colour);
+
+        return ':root[data-look]{--color-brand:'.$colour->hex.';--color-on-brand:'.Colour::PAGES[$this->front->look].';--color-tint:'.$colour->soft.'}';
     }
 
     public function basket(): Basket
@@ -64,8 +121,11 @@ final class ShopPage
             Vite::useCspNonce();
         }
 
+        $style = $this->style();
+        $this->request->attributes->set(self::STYLE, $style);
+
         $answer = response()->view("shopfront.$view", $data + [
-            'shop' => $this->shop, 'front' => $this->front, 'preview' => $this->preview,
+            'shop' => $this->shop, 'front' => $this->front, 'preview' => $this->preview, 'framed' => $this->framed, 'style' => $style, 'foot' => $this->foot(),
             'categories' => $this->shelf->categories(), 'pieces' => $this->basket()->pieces(),
             // Search engines see one address for each page, and no page of a shop that is not open.
             'hidden' => $this->preview || $this->shop->status !== 'live', 'main' => $this->request->getHost(),

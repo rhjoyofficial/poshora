@@ -28,6 +28,8 @@ return [
     'nothing_yet' => 'No products here yet.',
     'not_found' => 'Nothing found for ":words". Try another word.',
     'to_shop' => 'Back to the shop',
+    'own_pages' => 'The pages of the shop',
+    'shop_photo' => 'Photo of :shop',
     'see_all' => 'See all products',
     'all_products' => 'All products',
     'all' => 'All',

@@ -26,5 +26,5 @@
             @include('shopfront.parts.card', ['wide' => 22, 'phone' => 46, 'frame' => null])
         @endforeach
     </div>
-    @if ($more)<p class="md:col-span-2"><a href="/products" class="button button-plain w-full md:w-auto">{{ __('shopfront.see_all') }}</a></p>@endif
+    @if ($more)<p class="md:col-span-2"><a href="{{ $all }}" class="button button-plain w-full md:w-auto">{{ __('shopfront.see_all') }}</a></p>@endif
 </div>
