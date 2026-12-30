@@ -11,6 +11,7 @@
 <body class="on-{{ $paper }}">
 <header class="tools">
     <a href="{{ $back }}">{{ __('ui.back') }}</a>
+    <h1>{{ $orders->count() === 1 ? __('ui.order.number', ['number' => $orders[0]->number]) : __('ui.order.print_title', ['count' => $orders->count()]) }}</h1>
     <nav aria-label="{{ __('ui.order.paper') }}">
         @foreach (count($papers) > 1 ? $papers : [] as $one)
             <a href="{{ $link($one) }}" @if ($one === $paper) aria-current="page" @endif>{{ __("ui.order.papers.$one") }}</a>

@@ -250,6 +250,8 @@ return [
         'no_name' => 'No name given',
         'print' => 'Print',
         'print_many' => 'Print :count',
+        'all_pieces' => 'Pieces: :count',
+        'print_title' => ':count orders', 'bill_off' => 'Discount', 'bill_left' => 'Left to pay',
         'print_page' => 'Labels of this page',
         'paper' => 'Paper',
         'papers' => [

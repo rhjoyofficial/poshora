@@ -3,7 +3,7 @@
 @use('App\Support\Phone')
 <article class="sheet {{ $paper }}">
     <header>
-        <h1>{{ $shop->name }}</h1>
+        <h2>{{ $shop->name }}</h2>
         @if ($front->shown('address'))<p>{{ $front->shown('address') }}</p>@endif
         @if ($front->shown('phone'))<p>{{ Phone::local($front->shown('phone')) }}</p>@endif
         @if ($front->shown('licence'))<p>{{ __('ui.contact.licence') }}: {{ $front->shown('licence') }}</p>@endif
@@ -27,13 +27,14 @@
         </tbody>
     </table>
     <dl>
+        <div><dt>{{ __('ui.order.goods') }}</dt><dd>{{ Money::show($order->subtotal) }}</dd></div>
         @if ($order->discount > 0)<div><dt>{{ __('ui.order.coupon', ['code' => $order->coupon_code]) }}</dt><dd>- {{ Money::show($order->discount) }}</dd></div>@endif
-        @if ($order->lowered > 0)<div><dt>{{ __('ui.order.lowered') }}</dt><dd>- {{ Money::show($order->lowered) }}</dd></div>@endif
+        @if ($order->lowered > 0)<div><dt>{{ __('ui.order.bill_off') }}</dt><dd>- {{ Money::show($order->lowered) }}</dd></div>@endif
         <div><dt>{{ __('ui.order.delivery') }}</dt><dd>{{ Money::show($order->delivery) }}</dd></div>
         <div class="total"><dt>{{ __('ui.order.total') }}</dt><dd>৳ {{ Money::show($order->total) }}</dd></div>
         @if ($order->paid > 0)
             <div><dt>{{ __('ui.order.paid') }}</dt><dd>- {{ Money::show($order->paid) }}</dd></div>
-            <div class="total"><dt>{{ __('ui.order.collect') }}</dt><dd>৳ {{ Money::show($order->toCollect()) }}</dd></div>
+            <div class="total"><dt>{{ __('ui.order.bill_left') }}</dt><dd>৳ {{ Money::show($order->toCollect()) }}</dd></div>
         @endif
     </dl>
     @if ($front->bill_foot)<footer>{{ $front->bill_foot }}</footer>@endif

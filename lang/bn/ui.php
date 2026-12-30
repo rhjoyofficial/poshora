@@ -250,6 +250,8 @@ return [
         'no_name' => 'নাম লেখেননি',
         'print' => 'ছাপান',
         'print_many' => ':countটি ছাপান',
+        'all_pieces' => 'মোট :countটি',
+        'print_title' => ':countটি অর্ডার', 'bill_off' => 'ছাড়', 'bill_left' => 'বাকি',
         'print_page' => 'এই পাতার লেবেল',
         'paper' => 'কাগজ',
         'papers' => [

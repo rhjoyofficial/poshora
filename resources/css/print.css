@@ -5,10 +5,11 @@
 html { background: #e8ecea; color: #000; color-scheme: light; }
 body { font: 400 11pt/1.4 'Anek Bangla Variable', sans-serif; }
 ul { list-style: none; }
-b, h1, .name, .phone, .total, th { font-weight: 700; }
+b, h1, h2, .name, .phone, .total, th { font-weight: 700; }
 
 .tools { position: sticky; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; background: #fdfefd; border-bottom: 1px solid #d3dad6; font-size: 16px; }
-.tools nav { display: flex; gap: 4px; margin-right: auto; }
+.tools h1 { margin-right: auto; font-size: 20px; line-height: 1.3; }
+.tools nav { display: flex; gap: 4px; }
 .tools a, .tools button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 6px; color: #15201b; font: inherit; }
 .tools nav a { text-decoration: none; }
 .tools nav a[aria-current] { background: #fdebc2; font-weight: 600; }
@@ -17,6 +18,7 @@ main { display: grid; justify-content: center; gap: 24px; padding: 24px 12px; }
 .sheet { background: #fff; overflow-wrap: anywhere; }
 
 @page label { size: 105mm 148mm; margin: 0; }
+/* Each bill gets its own length in print.ts. This is what is left without scripts. */
 @page bill { size: 80mm 200mm; margin: 0; }
 @page a4 { size: A4; margin: 0; }
 
@@ -31,15 +33,19 @@ main { display: grid; justify-content: center; gap: 24px; padding: 24px 12px; }
 .label .take b { font-size: 25pt; line-height: 1.15; white-space: nowrap; }
 .label .take div { text-align: center; font-size: 10pt; }
 .barcode { display: block; width: 36mm; height: 14mm; }
-.label ul { flex: 1; overflow: hidden; font-size: 10pt; }
+.label ul { flex: 1; min-height: 0; overflow: hidden; font-size: 10pt; }
+.label.long .name { font-size: 13pt; }
+.label.long .address { font-size: 10.5pt; }
+.label footer p:first-child { display: flex; justify-content: space-between; }
 .label footer { padding-top: 2mm; font-size: 9.5pt; }
 
 .bill, .a4 { break-inside: avoid; }
-.bill { page: bill; width: 80mm; padding: 4mm; font-size: 10pt; }
+.bill { page: bill; width: 80mm; padding: 4mm; font-size: 10pt; font-weight: 500; }
 .bill header { text-align: center; padding-bottom: 2mm; border-bottom: 0.25mm solid; }
-.bill h1 { font-size: 14pt; line-height: 1.3; }
+.bill h2 { font-size: 14pt; line-height: 1.3; }
 .who { padding: 2mm 0; border-bottom: 0.25mm solid; }
 .who p, dl div { display: flex; justify-content: space-between; gap: 4mm; }
+.who span + span, dd { flex: none; white-space: nowrap; }
 .bill thead { display: none; }
 .bill table, .bill tbody { display: block; }
 .bill tr { display: grid; grid-template-columns: auto auto 1fr; gap: 0 1.5mm; padding: 1.5mm 0; border-bottom: 0.25mm dashed; }
@@ -52,7 +58,7 @@ dl .total { margin: 1mm 0; padding-top: 1mm; border-top: 0.25mm solid; font-size
 
 .a4 { page: a4; width: 210mm; min-height: 296mm; padding: 18mm; }
 .a4 header { padding-bottom: 5mm; border-bottom: 0.5mm solid; }
-.a4 h1 { font-size: 22pt; line-height: 1.3; }
+.a4 h2 { font-size: 22pt; line-height: 1.3; }
 .a4 .who { padding: 5mm 0; }
 .a4 table { width: 100%; margin: 6mm 0 2mm; border-collapse: collapse; }
 .a4 th, .a4 td { padding: 2mm 0; border-bottom: 0.25mm solid #999; text-align: right; }
@@ -60,6 +66,17 @@ dl .total { margin: 1mm 0; padding-top: 1mm; border-top: 0.25mm solid; font-size
 .a4 dl { width: 80mm; margin-left: auto; }
 .a4 dl div { padding: 1mm 0; }
 .a4 footer { margin-top: 10mm; }
+
+/* On a phone the paper is shown smaller. It prints at full size. */
+@media screen and (max-width: 860px) {
+    .a4 { zoom: 0.44; }
+    .label { zoom: 0.9; }
+}
+@media screen and (max-width: 385px) {
+    .a4 { zoom: 0.35; }
+    .label { zoom: 0.7; }
+    .bill { zoom: 0.9; }
+}
 
 @media print {
     html { background: none; }
