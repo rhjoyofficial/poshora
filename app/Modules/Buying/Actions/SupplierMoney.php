@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Modules\Buying\Actions;
+
+use App\Modules\Buying\Models\Supplier;
+use App\Modules\Buying\Models\SupplierMove;
+use App\Modules\Orders\Actions\History;
+use Illuminate\Database\UniqueConstraintViolationException;
+
+/** Money between the shop and a supplier that does not belong to a new purchase. */
+final class SupplierMoney
+{
+    /**
+     * @param  'opening'|'corrected'|'payment'  $kind
+     * @param  int  $amount  over zero when the shop owes more after it
+     */
+    public function __invoke(Supplier $supplier, string $kind, int $amount, string $day, ?string $how, ?string $note, string $onceKey): SupplierMove
+    {
+        $same = fn (): ?SupplierMove => SupplierMove::query()->where('once_key', $onceKey)->first();
+
+        try {
+            return $same() ?? SupplierMove::query()->create([
+                'supplier_id' => $supplier->id, 'once_key' => $onceKey, 'kind' => $kind, 'amount' => $amount,
+                'day' => $day, 'how' => $kind === 'payment' ? $how : null, 'note' => $note, 'by_name' => History::person(),
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            return $same() ?? throw $e;
+        }
+    }
+}
