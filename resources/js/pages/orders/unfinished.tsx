@@ -28,7 +28,7 @@ export default function Unfinished({ rows, before, after }: { rows: Row[]; befor
                         <div className="flex flex-wrap items-center gap-2.5">
                             <a href={`tel:+88${row.phone}`} className="inline-flex min-h-12 items-center gap-2 rounded-box bg-bar px-5 font-semibold text-on-bar tabular-nums"><PhoneIcon size={20} aria-hidden />{row.phone}</a>
                             <Link href={`${base}/new?from=${row.id}`} className={buttonClass('plain')}>{t('order/make')}</Link>
-                            <button type="button" onClick={() => router.delete(`${base}/unfinished/${row.id}`, { preserveScroll: true })} className="min-h-12 px-2 text-small text-muted underline underline-offset-4 hover:text-bad">{t('order/forget')}</button>
+                            <button type="button" onClick={() => router.delete(`${base}/unfinished/${row.id}`, { preserveScroll: true })} className="min-h-12 min-w-12 px-2 text-small text-muted underline underline-offset-4 hover:text-bad">{t('order/forget')}</button>
                         </div>
                     </li>
                 ))}

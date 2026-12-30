@@ -13,7 +13,7 @@ export function Ask({ box, title, go, danger = false, busy = false, onGo, childr
                 <h2 id={id} className="text-h3 font-semibold">{title}</h2>
                 <div className="mt-2 grid gap-4">{children}</div>
                 <div className="mt-5 grid grid-cols-2 gap-2.5">
-                    <Button type="button" look="plain" onClick={() => box.current?.close()}>{t('cancel')}</Button>
+                    <Button type="button" look="plain" onClick={() => box.current?.close()}>{t('order/not_now')}</Button>
                     <Button look={danger ? 'danger' : 'main'} busy={busy}>{go}</Button>
                 </div>
             </form>

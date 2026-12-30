@@ -415,6 +415,14 @@ final class OrderPagesTest extends TestCase
         $this->assertSame([0, 0], $this->inShop(fn () => [Order::query()->count(), Customer::query()->count()]));
     }
 
+    public function test_every_wrong_field_is_named_at_once(): void
+    {
+        $this->owner->update(['locale' => 'en']);
+        $this->post(self::AT.'/orders', $this->form(['name' => '', 'phone' => '0181933', 'area' => '', 'delivery' => 'ten', 'lines' => []]))
+            ->assertSessionHasErrors(['name', 'phone', 'area' => 'Choose where it goes.', 'delivery', 'lines' => 'Add at least one product.']);
+        $this->post(self::AT.'/orders', $this->form(['address' => '']))->assertSessionHasErrors(['address' => 'Fill in the address.']);
+    }
+
     public function test_an_order_is_changed_with_the_price_that_was_agreed(): void
     {
         $sent = $this->order('+8801711111111', OrderState::Sent);

@@ -137,7 +137,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
                         {!order && lines.some((line) => line.free !== null && line.free < line.pieces) && <p className="text-small text-muted">{t('order/short_ok')}</p>}
                     </section>
                 </div>
-                <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-6 border-t border-line bg-surface px-4 py-3 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0">
+                <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-6 border-t border-line bg-surface px-4 py-3 lg:static lg:mx-0 lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:px-0">
                     {errors.seen && <Stale text={errors.seen} {...(order ? { reload: `${base}/${order.id}/change` } : {})} />}
                     {wrong && <Stale text={wrong} />}
                     <Button busy={form.processing || prices.processing} disabled={lines.length === 0} className="w-full tabular-nums lg:w-auto">{t(order ? 'order/save_change' : 'order/save', { amount: taka(sum.total) })}</Button>
@@ -200,6 +200,9 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     const http = useHttp<Record<string, never>, Good[]>({});
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const wanted = useRef('');
+    // For which words the list was made, and for which ones Enter was pressed too early.
+    const shown = useRef('');
+    const eager = useRef('');
 
     const look = (typed: string) => {
         setText(typed);
@@ -208,7 +211,14 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
         wanted.current = words;
         if (words === '') { setFound(null); return; }
         timer.current = setTimeout(() => {
-            http.get(`${base}/goods?q=${encodeURIComponent(words)}`, { onSuccess: (goods) => { if (wanted.current === words) setFound(goods); } });
+            http.get(`${base}/goods?q=${encodeURIComponent(words)}`, {
+                onSuccess: (goods) => {
+                    if (wanted.current !== words) return;
+                    shown.current = words;
+                    if (eager.current === words && goods[0]) pick(goods[0]); else setFound(goods);
+                    eager.current = '';
+                },
+            });
         }, 250);
     };
     const pick = (good: Good) => { onPick(good); look(''); };
@@ -218,8 +228,13 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
             <Field
                 label={t('order/add_good')} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
                 onChange={(event) => look(event.target.value)}
-                // Enter takes the first one found, and never saves a half-written order.
-                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (found?.[0]) pick(found[0]); } }}
+                // Enter takes the first one found, also when the list is still on its way, as after
+                // a scanner. It never saves a half-written order.
+                onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    if (found?.[0] && shown.current === text.trim()) pick(found[0]); else eager.current = text.trim();
+                }}
             />
             {found && found.length > 0 && <GoodList goods={found} onPick={pick} />}
         </div>
@@ -264,7 +279,7 @@ function PickedLine({ line, onPieces, onDrop }: { line: Picked; onPieces: (piece
                 <span className="inline-flex items-center rounded-box border border-line bg-surface">
                     <button type="button" aria-label={t('order/fewer')} disabled={line.pieces <= 1} onClick={() => onPieces(line.pieces - 1)} className={step}><MinusIcon size={18} aria-hidden /></button>
                     <input
-                        aria-label={`${t('order/pieces')}: ${full(line)}`} inputMode="numeric" maxLength={4} value={typed ?? line.pieces} className="w-12 bg-transparent text-center font-semibold tabular-nums outline-none"
+                        aria-label={`${t('order/pieces')}: ${full(line)}`} inputMode="numeric" maxLength={4} value={typed ?? line.pieces} className="h-11 w-12 bg-transparent text-center font-semibold tabular-nums outline-none"
                         onChange={(event) => { const text = latin(event.target.value).replace(/\D/g, ''); setTyped(text); if (Number(text) > 0) onPieces(Math.min(MOST_PIECES, Number(text))); }}
                         onBlur={() => setTyped(null)}
                     />

@@ -22,11 +22,11 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Money;
 use App\Support\Phone;
 use App\Support\Typed;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -184,36 +184,28 @@ final class OrderFormController extends Controller
 
     private function typed(Request $request): StaffOrder
     {
-        $check = Validator::make($request->all(), [
-            'name' => ['required', 'string', 'min:2', 'max:80'], 'phone' => ['required', 'string', 'max:30'], 'address' => ['required', 'string', 'min:5', 'max:300'],
+        // Every rule sits in one list, so the person sees all the problems at once.
+        $money = function (string $field, mixed $value, Closure $fail): void {
+            $read = is_string($value) ? Money::read($value) : null;
+            match (true) {
+                $read === null => $fail(__('products.money_wrong')),
+                $field === 'delivery' && $read > self::MOST_DELIVERY => $fail(__('seller.delivery_most')),
+                default => null,
+            };
+        };
+        $phone = fn (string $field, mixed $value, Closure $fail) => is_string($value) && Phone::normalise($value) !== null ? null : $fail(__('auth.phone_wrong'));
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:80'], 'phone' => ['bail', 'required', 'string', 'max:30', $phone], 'address' => ['required', 'string', 'min:5', 'max:300'],
             'area' => ['required', Rule::in(['dhaka', 'outside'])], 'note' => ['nullable', 'string', 'max:300'],
-            'delivery' => ['nullable', 'string', 'max:20'], 'lowered' => ['nullable', 'string', 'max:20'], 'total' => ['required', 'integer'],
+            'delivery' => ['bail', 'nullable', 'string', 'max:20', $money], 'lowered' => ['bail', 'nullable', 'string', 'max:20', $money], 'total' => ['required', 'integer'],
             'lines' => ['required', 'array', 'list', 'max:'.Basket::MOST_LINES], 'lines.*.id' => ['required', 'integer', 'min:1', 'distinct'],
             'lines.*.pieces' => ['required', 'integer', 'min:1', 'max:'.Basket::MOST_PIECES],
-        ], attributes: ['address' => __('ui.address'), 'area' => __('ui.order.area'), 'note' => __('ui.order.note'), 'lines' => __('ui.order.goods')]);
-        $data = $check->validate();
-
-        $phone = Phone::normalise($data['phone']);
-        $money = [];
-        foreach (['delivery', 'lowered'] as $name) {
-            $money[$name] = isset($data[$name]) ? Money::read($data[$name]) : null;
-            if (isset($data[$name]) && $money[$name] === null) {
-                $check->errors()->add($name, __('products.money_wrong'));
-            }
-        }
-        if ($phone === null) {
-            $check->errors()->add('phone', __('auth.phone_wrong'));
-        }
-        if ($money['delivery'] > self::MOST_DELIVERY) {
-            $check->errors()->add('delivery', __('seller.delivery_most'));
-        }
-        if ($check->errors()->isNotEmpty()) {
-            throw ValidationException::withMessages($check->errors()->toArray());
-        }
+        ], ['area.required' => __('seller.choose_area'), 'lines.required' => __('seller.choose_goods')], ['address' => __('seller.the_address'), 'note' => __('ui.order.note'), 'lines' => __('ui.order.goods')]);
 
         return new StaffOrder(
-            new Buyer($data['name'], (string) $phone, $data['address'], $data['area'] === 'dhaka' ? 'dhaka' : 'outside', $data['note'] ?? null),
-            Basket::of(array_column($data['lines'], 'pieces', 'id')), $money['delivery'], $money['lowered'] ?? 0, (int) $data['total'],
+            new Buyer($data['name'], (string) Phone::normalise($data['phone']), $data['address'], $data['area'] === 'dhaka' ? 'dhaka' : 'outside', $data['note'] ?? null),
+            Basket::of(array_column($data['lines'], 'pieces', 'id')), isset($data['delivery']) ? Money::read($data['delivery']) : null, isset($data['lowered']) ? (int) Money::read($data['lowered']) : 0, (int) $data['total'],
         );
     }
 

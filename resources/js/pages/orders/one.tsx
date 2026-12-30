@@ -41,8 +41,8 @@ export function OneOrder({ order, keep, base }: { order: Order; keep: string; ba
                         <PhoneIcon size={20} aria-hidden /><span className="lg:hidden">{t('order/call')}</span><span className="hidden lg:inline">{order.phone.replace(/^(\d{5})/, '$1-')}</span>
                     </a>
                     <a href={`sms:${tel}`} className={`${buttonClass('plain')} lg:hidden`}><ChatTextIcon size={20} aria-hidden />{t('order/message')}</a>
-                    <a href={`${base}/print?paper=label&ids=${order.id}`} className={`${quiet} hidden lg:inline-flex`}><PrinterIcon size={18} aria-hidden />{t('order/print')}</a>
-                    {order.open && <Link href={`${here}/change`} className={`${quiet} hidden lg:inline-flex`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
+                    <a href={`${base}/print?paper=label&ids=${order.id}`} className={`${quiet} max-lg:hidden`}><PrinterIcon size={18} aria-hidden />{t('order/print')}</a>
+                    {order.open && <Link href={`${here}/change`} className={`${quiet} max-lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
                 </div>
 
                 {order.history && <Before said={order.history} {...(order.customer_id ? { href: `/s/${shop?.slug}/customers/${order.customer_id}` } : {})} />}
@@ -212,14 +212,18 @@ function Steps({ order, here, keep }: { order: Order; here: string; keep: string
     if (order.steps.length === 0) return null;
 
     return (
-        <footer className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mx-0 lg:bg-bg lg:pl-8">
+        <footer className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mx-0 lg:bg-bg lg:pr-0 lg:pl-8">
             {(errors.seen || errors.order) && <Stale text={errors.seen ?? errors.order ?? ''} {...(errors.seen ? { reload: `${here}?${keep}` } : {})} />}
-            {ask > 0 && <p className="mb-2 font-semibold lg:text-right">{t('order/ask_title', { amount: taka(ask) })}</p>}
+            {ask > 0 && (
+                <div className="mb-1 flex flex-wrap items-center gap-x-5 lg:justify-end">
+                    <p className="font-semibold">{t('order/ask_title', { amount: taka(ask) })}</p>
+                    {order.steps.includes('confirmed') && <button type="button" disabled={form.processing} onClick={() => go('confirmed', { without: true })} className={quiet}>{t('order/without')}</button>}
+                </div>
+            )}
             <div className="flex flex-wrap gap-2.5 lg:justify-end">
                 {ask > 0
                     ? <a href={`sms:+88${order.phone}?&body=${encodeURIComponent(order.ask_text ?? '')}`} onClick={() => tell('asked')} className={`${buttonClass()} w-full lg:order-last lg:w-auto`}>{t('order/ask_go')}</a>
                     : main && <Button type="button" busy={form.processing} onClick={() => go(main)} className="w-full lg:order-last lg:w-auto">{t(`order/go/${main}`)}</Button>}
-                {ask > 0 && small('confirmed', t('order/without'), 'plain', () => go('confirmed', { without: true }))}
                 {order.state === 'new' && order.total !== undefined && <Button type="button" look="plain" onClick={() => tell('no_answer')} className="flex-1 lg:flex-none">{t('order/no_answer')}</Button>}
                 {order.state === 'packed' && small('confirmed', t('order/unpack'), 'plain', () => go('confirmed'))}
                 {(order.state === 'delivered' || order.state === 'returned') && small('sent', t('order/correct'), 'plain', () => go('sent'))}
@@ -227,7 +231,7 @@ function Steps({ order, here, keep }: { order: Order; here: string; keep: string
                 {small('cancelled', t('order/go/cancelled'), 'danger', () => cancel.current?.showModal())}
             </div>
 
-            <Ask box={cancel} title={t('order/cancel_sure', { number: order.number })} go={t('order/go/cancelled')} danger busy={form.processing} onGo={() => go('cancelled', { note: form.data.note })}>
+            <Ask box={cancel} title={t('order/cancel_sure', { number: order.number })} go={t('order/cancel_go')} danger busy={form.processing} onGo={() => go('cancelled', { note: form.data.note })}>
                 {order.state !== 'new' && <p className="text-muted">{t('order/cancel_hint')}</p>}
                 {(order.paid ?? 0) > 0 && <p className="text-warn">{t('order/cancel_paid', { amount: taka(order.paid ?? 0) })}</p>}
                 <Area label={t('order/cancel_why')} maxLength={200} rows={2} error={errors.note} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
