@@ -633,6 +633,33 @@ final class OrderPagesTest extends TestCase
         $this->postJson(self::AT.'/orders/message', ['body' => 'cotton saree red'])->assertJsonPath('lines.0.id', $ids[0]);
     }
 
+    public function test_a_number_beside_the_goods_is_read_for_what_it_is(): void
+    {
+        $this->inShop(fn () => [$this->thing('সুতি পাঞ্জাবি'), $this->thing('কাপ সেট ৬ পিস')]);
+        foreach ([
+            'সুতি পাঞ্জাবি ৪২ - ২টা' => 2, 'সুতি পাঞ্জাবি ৯টা - ৫টা' => 1, 'সুতি পাঞ্জাবি ৮টা ৩০ মিনিটে' => 1, 'সুতি পাঞ্জাবি বেলা ৩টা' => 1,
+            'সুতি পাঞ্জাবি *2 (100*2)' => 2, 'সুতি পাঞ্জাবি *2*' => 2, '*সুতি পাঞ্জাবি* 2টা' => 2, 'সুতি পাঞ্জাবি 2 x 850' => 2, 'সুতি পাঞ্জাবি 850 x 2' => 2, 'সুতি পাঞ্জাবি 90 x 100' => 1,
+            'সুতি পাঞ্জাবি ২ ডজন' => 24, 'কাপ সেট ৬ পিস' => 1, 'কাপ সেট ৬ পিস ২টা' => 2,
+            "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ৫০০ গ্রাম" => 1, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: দুই" => 2, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ৩" => 3,
+        ] as $body => $pieces) {
+            $this->assertSame([$pieces], array_column($this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk()->json('lines'), 'pieces'), $body);
+        }
+    }
+
+    public function test_a_polite_line_or_an_empty_one_is_no_name_and_no_address(): void
+    {
+        $this->inShop(fn () => $this->thing('সুতি পাঞ্জাবি'));
+        $read = fn (string $body) => $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk();
+        foreach (['জি ভাইয়া', 'ওকে আপু', 'plz apu', 'Yes sir', 'শুভ সকাল', 'Cash on delivery', 'হুম'] as $line) {
+            $read("$line\nরিনা আক্তার\n01712345678\nবাসা ৫, বনানী, ঢাকা")->assertJsonPath('name', 'রিনা আক্তার');
+            $read("$line\n01712345678\nবাসা ৫, বনানী, ঢাকা")->assertJsonPath('name', null);
+        }
+        $read("জি এম কাদের\n01712345678\nবাসা ৫, বনানী, ঢাকা")->assertJsonPath('name', 'জি এম কাদের');
+        $read("নাম:\nসুতি পাঞ্জাবি\n01712345678")->assertJsonPath('name', null);
+        $read("নাম: ______\nঠিকানা: _______\nসুতি পাঞ্জাবি")->assertJsonPath('name', null)->assertJsonPath('address', null)->assertJsonCount(1, 'lines');
+        $read("ঠিকানা:\nধন্যবাদ\n01712345678")->assertJsonPath('address', null);
+    }
+
     public function test_every_product_keeps_its_own_number(): void
     {
         $quilt = $this->inShop(fn () => $this->thing('Nakshi quilt'));

@@ -163,7 +163,7 @@ function Message({ base, onFound }: { base: string; onFound: (found: Found) => v
     const t = useText();
     const http = useHttp<{ body: string }, Found>({ body: '' });
     const problem = (http.errors as Record<string, string | undefined>).body;
-    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound });
+    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound, onNetworkError: () => http.setError('body', t('no_line')) });
 
     return (
         <div className="mb-7 max-w-2xl">
@@ -205,6 +205,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     const t = useText();
     const [text, setText] = useState('');
     const [found, setFound] = useState<Good[] | null>(null);
+    const [lost, setLost] = useState(false);
     const http = useHttp<Record<string, never>, Good[]>({});
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const wanted = useRef('');
@@ -219,6 +220,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
         wanted.current = words;
         if (words === '') { setFound(null); return; }
         timer.current = setTimeout(() => {
+            setLost(false);
             http.get(`${base}/goods?q=${encodeURIComponent(words)}`, {
                 onSuccess: (goods) => {
                     if (wanted.current !== words) return;
@@ -226,6 +228,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
                     if (eager.current === words && goods[0]) pick(goods[0]); else setFound(goods);
                     eager.current = '';
                 },
+                onNetworkError: () => setLost(true),
             });
         }, 250);
     };
@@ -234,7 +237,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     return (
         <div>
             <Field
-                label={t('order/add_good')} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
+                label={t('order/add_good')} error={lost ? t('no_line') : undefined} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
                 onChange={(event) => look(event.target.value)}
                 // Enter takes the first one found, also when the list is still on its way, as after
                 // a scanner. It never saves a half-written order.

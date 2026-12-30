@@ -44,6 +44,9 @@ final class ReadMessage
 
     private const SPOKEN_TO = 'সালাম|আলাইকুম|ওয়ালাইকুম|ভাইয়া|ভাই|আপু|আপা|স্যার|ম্যাম|ম্যাডাম|salam|alaikum|walaikum|bhai|vai|bhaiya|vaiya|apu|sir|madam|mam';
 
+    /** Words before or instead of a greeting. A line of nothing else says no name. */
+    private const POLITE = 'জি|জ্বি|জী|জ্বী|হ্যাঁ|হ্যা|হুম|হুঁ|আচ্ছা|ওকে|ঠিক আছে|প্লিজ|প্লীজ|শুভ (?:সকাল|দুপুর|বিকাল|সন্ধ্যা|রাত্রি)|ক্যাশ অন ডেলিভারি|ji|jee|jii|ha|hae|yes|ok|okay|hmm?|accha|acha|thik ache|plz|pls|please|good (?:morning|afternoon|evening|night)|cash on delivery|cod';
+
     /** Somebody who asks or wants something does not write a name or an address there. */
     private const TALK = 'চাইছি|চাই|চাচ্ছি|লাগবে|নিতে|নিব|নিবো|নেব|নেবো|দিবেন|দেবেন|দিন|দেন|দাম|কত|আছেন|আছে|চার্জ|পাঠান|পাঠাবেন|কনফার্ম|করতে|করব|করবো|করেছি|করছি|করুন|হবে|chai|lagbe|nite|nibo|nebo|diben|den|dam|koto|ache|korte|korbo|korechi|hobe|want|need|price|charge|please|send|confirm|available|টাকা|পেমেন্ট|taka|tk|bkash|nagad|rocket|trx|trxid|payment|paid';
 
@@ -58,13 +61,14 @@ final class ReadMessage
     /** Fifty taka begin like fifty pieces. */
     private const NO_PIECES = '(?!কা|\x{09DF}|\x{09AF}\x{09BC})';
 
-    private const HOUR = '(?:\d{1,2}(?:[:.]\d\d)?|এক|একটা|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ|এগারো|বারো)';
+    private const HOUR = '(?:(?:1[0-2]|0?[1-9])(?:[:.]\d\d)?(?!\d)|এক|একটা|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ|এগারো|বারো)';
 
     /** A time of the day is no number of pieces. "In the morning, 2 pieces" is: there the word has an ending. */
     private const CLOCK = [
-        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টা|ta)? ?(?:থেকে|theke|to|-) ?'.self::HOUR.' ?(?:টা|ta)[\p{L}\p{M}]*/u',
-        '/(?<![\p{L}\p{M}])(?:সকাল|ভোর|দুপুর|বিকাল|বিকেল|সন্ধ্যা|সন্ধ্যে|রাত|সাড়ে|সোয়া|পৌনে|sokal|shokal|vor|bhor|dupur|bikal|bikel|sondha|shondha|sondhya|rat|raat|share|sare|shoya|poune) ?'.self::HOUR.' ?(?:টা|ta)[\p{L}\p{M}]*/u',
-        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টার? ?(?:বাজে|বাজলে|নাগাদ|পর্যন্ত|থেকে|সময়ে?)(?![\p{L}\p{M}])|টার (?:পর|আগে|দিকে|মধ্যে|সম)|টায়|ta (?:te|baje|bajle|nagad|porjonto|theke|somoy)(?![a-z])|ta[ry](?![a-z]))/u',
+        '/(?<![\p{L}\p{M}\d])'.self::HOUR.'(?: ?(?:টা|ta)? ?(?:থেকে|theke|to)| ?(?:টা|ta) ?-) ?'.self::HOUR.' ?(?:টা|ta)[\p{L}\p{M}]*/u',
+        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টা|ta) \d{1,2} ?(?:মিনিট|minute|min)[\p{L}\p{M}]*/u',
+        '/(?<![\p{L}\p{M}])(?:সকাল|ভোর|বেলা|দুপুর|বিকাল|বিকেল|সন্ধ্যা|সন্ধ্যে|রাত|সাড়ে|সোয়া|পৌনে|after|before|sokal|shokal|bela|vor|bhor|dupur|bikal|bikel|sondha|shondha|sondhya|rat|raat|share|sare|shoya|poune) ?'.self::HOUR.' ?(?:টা|ta)[\p{L}\p{M}]*/u',
+        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টার? ?(?:বাজে|বাজলে|নাগাদ|পর্যন্ত|অব্দি|অবধি|থেকে|সময়ে?)(?![\p{L}\p{M}])|টার (?:পর|আগে|দিকে|মধ্যে|সম)|টায়|ta (?:te(?! (?:koto|dam|price|charge|total))|baje|bajle|nagad|porjonto|obdi|theke|somoy)(?![a-z])|ta[ry](?![a-z]))/u',
     ];
 
     /** Clothes that are sold as "three piece": the number belongs to the name. */
@@ -84,7 +88,10 @@ final class ReadMessage
     {
         $text = strtr(Phone::latinDigits(mb_substr($message, 0, self::LONGEST)), ["\r" => "\n", "\u{0964}" => "\n", '|' => "\n", "\t" => ' ']);
         // *Name:* is how a chat writes thick letters.
-        $text = preg_replace('/(?<![\p{L}\d*])\*(?=\S)([^*\n]{1,80})\*/u', '$1', $text) ?? $text;
+        // A star before a number, as in "sari *2", is not one of those.
+        $text = preg_replace('/(?<![\p{L}\p{M}\d*])\*(?=\S)(?!\d+\*)([^*\n]{0,79}\S)\*(?:(?<=[:=]\*)|(?![\p{L}\p{M}\d*]))/u', '$1', $text) ?? $text;
+        // The empty lines of a form.
+        $text = preg_replace('/_{2,}|\.{4,}/', ' ', $text) ?? $text;
         [$phones, $text] = $this->phones($text);
         [$name, $address, $goods, $pieces, $rest, $top] = $this->sort($text);
 
@@ -126,7 +133,7 @@ final class ReadMessage
      */
     private function each(string $text): array
     {
-        $lines = $offered = [];
+        $lines = $offered = $short = [];
         $unclear = 0;
         foreach (preg_split('/[,\n;+&]|(?<!\S)\d{1,2}[).] | আর | এবং | ar | and /u', $text) ?: [] as $part) {
             [$found, $some] = $this->goods($part);
@@ -136,6 +143,8 @@ final class ReadMessage
                 if ($named !== [] && $this->inFull($named[0], $part) && array_diff($named, $offered) !== []) {
                     $offered = [...$offered, ...$named];
                     $unclear++;
+                } elseif (count($this->words($part)) <= 4 && ! $this->has(self::TALK.'|'.self::ADDRESS_WORDS, $part)) {
+                    $short = [...$short, ...$named];
                 }
 
                 continue;
@@ -145,6 +154,8 @@ final class ReadMessage
             }
             $lines[$found[0]] = ['id' => $found[0], 'pieces' => $pieces];
         }
+        // A few words that fit a product are worth a look, but only next to clear ones.
+        $offered = $lines === [] ? $offered : [...$offered, ...$short];
         $taken = array_map(fn (int $id) => $this->shelf()[$id]['product'], array_keys($lines));
         $offered = array_values(array_filter(array_unique($offered), fn (int $id) => ! in_array($this->shelf()[$id]['product'], $taken, true)));
 
@@ -201,10 +212,10 @@ final class ReadMessage
                 if ($kind === 'goods') {
                     $goods[] = $first;
                 } elseif ($kind === 'pieces') {
-                    $pieces ??= $this->number($first) ?? $this->pieces(mb_strtolower($first), []) ?? 1;
+                    $pieces ??= $this->pieces(mb_strtolower($first), []) ?? $this->number($first) ?? self::PIECES[mb_strtolower(trim($first, ' .'))] ?? 1;
                 } elseif ($kind !== 'phone') {
                     // A dot ends the sentence, but not behind a short form like Md.
-                    [$said, $more] = [...preg_split('/[,;]|(?<=\p{L}{4})\. |(?<=\S) (?=(?:আমার|আমি|বাসা|my|amar|ami|basa) )/iu', $first, 2) ?: [], '', ''];
+                    [$said, $more] = [...preg_split('/[,;]|(?<=\p{L}{4})\. |(?<=\S) (?=(?:আমার|আমি|বাসা|my|amar|ami(?= \S+ \S)|basa) )/iu', $first, 2) ?: [], '', ''];
                     $name ??= $this->tidy(mb_substr($said, 0, 80));
                     array_unshift($lines, ...$this->lines($more));
                 }
@@ -230,18 +241,23 @@ final class ReadMessage
         }
 
         return match ($kind) {
-            'name', 'called' => $this->opensAddress($first) || $this->has(self::TALK, $first) || $this->isCounted($first),
-            'address' => ! $this->isAddress($first) && $this->isCounted($first),
+            'name', 'called' => $this->opensAddress($first) || $this->has(self::TALK, $first) || $this->isGreeting($first) || $this->isOneOfOurs($first),
+            'address' => ! $this->isAddress($first) && ($this->isGreeting($first) || $this->isOneOfOurs($first)),
             default => false,
         };
     }
 
-    /** Goods with a number of pieces. */
-    private function isCounted(string $line): bool
+    /** Goods with a number of pieces, or a product by its full name. One word could also be a person. */
+    private function isOneOfOurs(string $line): bool
     {
         $line = mb_strtolower($line);
+        if (! $this->names($line)) {
+            return false;
+        }
+        [$found, $some] = $this->goods($line);
+        $id = $found[0] ?? $some[0] ?? null;
 
-        return $this->pieces($line, []) !== null && $this->names($line);
+        return $this->pieces($line, []) !== null || ($id !== null && count($this->shelf()[$id]['words']) > 1 && $this->inFull($id, $line));
     }
 
     /** A label has a sign behind it or stands at the start of a line. The word for "address" is enough anywhere. */
@@ -318,7 +334,7 @@ final class ReadMessage
     private function isGreeting(string $line): bool
     {
         return preg_match('/^(?:'.self::GREETING.')(?![\p{L}\p{M}])/iu', $line) === 1
-            || preg_match('/^(?:(?:'.self::SPOKEN_TO.')(?![\p{L}\p{M}])[ .!]*)+$/iu', $line) === 1;
+            || preg_match('/^(?:(?:'.self::SPOKEN_TO.'|'.self::POLITE.')(?![\p{L}\p{M}])[ .!]*)++$/iu', $line) === 1;
     }
 
     private function isGoods(string $part): bool
@@ -370,6 +386,10 @@ final class ReadMessage
     private function pieces(string $text, array $found): ?int
     {
         $text = preg_replace(self::CLOCK, ' ', $this->withoutSet($text, $found)) ?? $text;
+        $text = preg_replace_callback('/(?<![\d.,\/-])(\d{1,4}) ?[x\x{00D7}*] ?(\d{1,4})(?![\d\p{L}])/u', $this->times(...), $text) ?? $text;
+        if (preg_match('/(?<![\d.,\/-])(\d{1,2}|half|হাফ|আধা) ?(?:ডজন|dozen)/u', $text, $match) === 1) {
+            return max(1, is_numeric($match[1]) ? (int) $match[1] * 12 : 6);
+        }
         $count = '(\d{1,4})';
         $ways = [
             '/(?<![\d.,\/-])'.$count.' ?(?:(?:টা|টি|টো)'.self::NO_PIECES.'|পিস|পিছ|পিচ|pcs|pc|pieces?|(?:ta|ti)(?![a-z]))/u',
@@ -392,6 +412,18 @@ final class ReadMessage
     }
 
     /**
+     * "2 x 850" is two for 850 taka each, on whichever side the price stands. "90 x 100" is a size.
+     *
+     * @param  array<string>  $sides
+     */
+    private function times(array $sides): string
+    {
+        [$few, $many] = [min((int) $sides[1], (int) $sides[2]), max((int) $sides[1], (int) $sides[2])];
+
+        return $few >= 1 && $few <= 20 && $many >= 50 ? " x $few " : ' ';
+    }
+
+    /**
      * Takes "3 piece" out once if the product itself is called "Three Piece".
      *
      * @param  list<int>  $found
@@ -399,6 +431,13 @@ final class ReadMessage
     private function withoutSet(string $text, array $found): string
     {
         foreach ($found as $id) {
+            // "Cup set 6 pcs" is what it is called, not how many are wanted.
+            if (preg_match('/(?<!\d)(\d{1,3}) ?(pcs|pieces|পিস|পিছ|পিচ)/u', $this->shelf()[$id]['name'], $set) === 1) {
+                $less = preg_replace("/(?<!\\d)$set[1] ?$set[2]/u", ' ', $text, 1, $times) ?? $text;
+                if ($times > 0) {
+                    return $less;
+                }
+            }
             foreach (self::SETS as $number => $words) {
                 if (preg_match("/(?<![\\p{L}\\p{M}\\d])(?:$number|$words)".self::SET_PIECE.'/u', $this->shelf()[$id]['name']) !== 1) {
                     continue;
@@ -417,7 +456,7 @@ final class ReadMessage
 
     private function number(string $text): ?int
     {
-        $number = preg_match('/^\D{0,3}(\d{1,4})(?!\d)/u', $text, $found) === 1 ? (int) $found[1] : 0;
+        $number = preg_match('/^\D{0,3}(\d{1,4})(?!\d| ?(?:ml|gm|g|gram|মিলি|গ্রাম)(?![a-z]))/iu', $text, $found) === 1 ? (int) $found[1] : 0;
 
         return $number >= 1 && $number <= self::MOST_PIECES ? $number : null;
     }
