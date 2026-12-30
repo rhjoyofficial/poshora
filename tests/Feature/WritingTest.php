@@ -163,10 +163,13 @@ final class WritingTest extends TestCase
 
     public function test_words_of_somebody_else_do_not_come_along(): void
     {
-        foreach (['Call 01712-000001 now.', 'কল করুন ০১৭১২০০০০০১।', 'See www.other.com today.', 'Order at other-shop.com!', 'Follow @other.', 'Nice #saree.', 'More at evil.top today.', 'See bit.do/x for more.', 'http://x.y/z here.'] as $theirs) {
+        foreach (['Call 01712-000001 now.', 'কল করুন ০১৭১২০০০০০১।', 'See www.other.com today.', 'Order at other-shop.com!', 'Follow @other.', 'Nice #saree.', 'More at evil.top today.', 'See bit.do/x for more.', 'Join t.me/other now.', 'Visit x.com today.', 'Try 247shop.com today.', 'দেখুন দোকান.com এ।', 'দেখুন দোকান.বাংলা ঠিকানায়।', 'Go to other(dot)com now.', 'Go to other [dot] com now.', 'http://x.y/z here.'] as $theirs) {
             $this->assertSame('Soft saree. Easy to wash.', Tidy::text("Soft saree. $theirs Easy to wash.", 500), $theirs);
         }
         $this->assertSame("Soft, light.\nFor 6 yards of joy.", Tidy::text("<b>Soft</b> \u{2014} light.\nFor 6 yards of joy.", 500));
+        foreach (['Weight 1.5 kg, height 2.5 inch.', 'Weighs 1.5kg and 0.5mm thin.', 'দাম 1.5 হাজার।', 'Wash at 30 deg. Dry flat.', 'Sizes S, M, L etc. are here.'] as $ours) {
+            $this->assertSame($ours, Tidy::text($ours, 500));
+        }
         $this->assertSame('সাইজ 38, 40, 42।', Tidy::text('সাইজ 38, 40, 42।', 500));
     }
 

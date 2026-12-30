@@ -8,7 +8,7 @@ use App\Support\Words;
 /** What comes from a writer is text of a stranger: a photo can carry the words of somebody else into it. */
 final class Tidy
 {
-    private const NOT_OURS = '~https?://|www\.|\b[a-z][\w-]+(?:\.|\[\.\]| ?\(dot\) ?)[a-z]{2,}\b|(?:\+?88)?0?1[3-9][\d -]{8,10}|[০-৯]{6,}|@\w|#\w~iu';
+    private const NOT_OURS = '~https?://|www\.|(?<![\p{L}\p{M}\p{N}])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*(?:\.|\[\.\]|\(\.\)| ?[\[(]dot[\])] ?)(?:[a-z]{2,}(?![\p{L}\p{M}])|বাংলা)|(?:\+?88)?0?1[3-9][\d -]{8,10}|[০-৯]{6,}|@\w|#\w~iu';
 
     public static function text(string $text, int $most): string
     {
