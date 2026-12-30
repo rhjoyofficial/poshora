@@ -22,16 +22,20 @@ services:
     <<: *app
     profiles: [worker]
     command: php artisan queue:work --queue=default,couriers,messages --tries=3 --max-time=3600
+    # The worker ends itself after an hour to free its memory, so it has to be started again.
+    restart: unless-stopped
 
   slow-worker:
     <<: *app
     profiles: [worker]
     command: php artisan queue:work slow --queue=imports --tries=1 --timeout=1000 --max-time=3600
+    restart: unless-stopped
 
   clock:
     <<: *app
     profiles: [worker]
     command: php artisan schedule:work
+    restart: unless-stopped
 
   postgres:
     image: postgres:18.7

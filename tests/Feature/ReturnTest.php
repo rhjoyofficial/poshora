@@ -204,6 +204,24 @@ final class ReturnTest extends TestCase
         $this->assertSame([9, 50000.0], [$this->free($bowl), (float) Level::query()->findOrFail($bowl)->unit_cost]);
     }
 
+    public function test_a_price_nobody_knows_stays_unknown_when_more_comes_back_than_was_there(): void
+    {
+        $cap = $this->thing('Cap', 185000);
+        Variant::query()->whereKey($cap)->update(['sell_without_stock' => true]);
+        $this->saree = $cap;
+        app(StockBook::class)->move($cap, Kind::Opening, 2);
+        $this->sent(1, 0);
+        $order = $this->go($this->sent(3, 0), OrderState::Returned);
+        app(CheckReturn::class)($order->id, [$cap => $this->said(3, 0)]);
+        $this->assertSame([1, null], [$this->free($cap), Level::query()->findOrFail($cap)->unit_cost]);
+        $this->assertSame(0, DB::table('stock_moves')->where('variant_id', $cap)->where(fn ($query) => $query->whereNotNull('worth')->orWhereNotNull('total_cost'))->count());
+
+        $this->bought($cap, 1, 60000);
+        $rows = DB::table('stock_moves')->where('variant_id', $cap)->whereIn('kind', ['sold', 'returned'])->orderBy('id')->get();
+        $this->assertSame([60000.0, 60000.0, 60000.0], $rows->map(fn (object $row) => (float) $row->worth)->all());
+        $this->assertSame([180000, 60000.0], [$rows->firstWhere('kind', 'returned')?->total_cost, (float) Level::query()->findOrFail($cap)->unit_cost]);
+    }
+
     /** Sold before it was there, and back again: the sale's worth stands before the goods fill anything else. */
     public function test_pieces_that_come_back_first_fill_their_own_sale(): void
     {

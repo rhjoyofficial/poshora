@@ -14,6 +14,7 @@ use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Payouts\Books;
+use App\Modules\Payouts\Charges;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ final class KeepAnswer
     /** Minutes. So long after a call a parcel may still turn up in their books. */
     public const SURE_AFTER = 10;
 
-    public function __construct(private readonly MoveOrder $move, private readonly Books $books) {}
+    public function __construct(private readonly MoveOrder $move, private readonly Books $books, private readonly Charges $charges) {}
 
     /** @param Carbon $askedAt when the question was sent; an older answer never beats a newer one */
     public function said(int $parcelId, Said $said, Carbon $askedAt): void
@@ -51,6 +52,10 @@ final class KeepAnswer
                 $parcel->looked_at = null;
             }
             $parcel->save();
+            // Another charge than at the booking, after a payment has counted this parcel.
+            if ($parcel->wasChanged('charge')) {
+                $this->charges->write([$parcel->id]);
+            }
         });
     }
 

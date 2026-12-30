@@ -31,6 +31,8 @@ final class Matching
         $pairs = $of = [];
         foreach ($rows as $row) {
             [$parcel, $why] = $this->find($row, $byName, $byNumber);
+            // Only what was taken before can be given back. Without that, the minus is a charge.
+            $row = $row->other !== null && ($parcel === null || $parcel->took() <= 0) ? $row->other : $row;
             $faults = array_values(array_filter([$why, $row->unread ? 'unread' : null, ! $row->unread && $row->paid !== $row->collected - $row->charge - $row->fee ? 'sum' : null]));
             $pairs[] = $pair = new Pair($row, $parcel, $faults);
             if ($parcel !== null) {
