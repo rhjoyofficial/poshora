@@ -38,19 +38,33 @@ final class Picture
     }
 
     /**
-     * How wide the picture is shown, for the browser to choose a file. Nobody sees the
+     * How wide the picture is drawn, for the browser to choose a file. Nobody sees the
      * difference between two and three dots on a phone, but everybody pays for the third.
+     * So a phone is asked to take at least 1.4 dots of the photo for each dot of the layout.
+     * It takes the next larger file, which is often twice that.
      *
-     * @param  string  $wide  width on a computer, as in CSS
+     * @param  int  $wide  part of the screen on a computer, in percent
      * @param  int  $phone  part of the screen on a phone, in percent
-     * @param  float|null  $frame  width through height of the frame that cuts the picture
+     * @param  float|null  $frame  width through height of the frame that cuts the picture, null when nothing is cut
+     * @param  float|null  $wideFrame  the same on a computer, when it is another one
      */
-    public function sizes(string $wide, int $phone, ?float $frame = null): string
+    public function sizes(int $wide, int $phone, ?float $frame, ?float $wideFrame = null): string
     {
-        // A wide picture in a narrow frame is drawn larger than the frame.
-        $phone *= $frame === null ? 1 : max(1, $this->width / max($this->height, 1) / $frame);
+        $phone = $this->drawn($phone, $frame);
 
-        return "(min-width: 48rem) $wide, (min-resolution: 2.5dppx) ".(int) floor($phone * 0.6).'vw, '.(int) round($phone).'vw';
+        return implode(', ', [
+            '(min-width: 48rem) '.round($this->drawn($wide, $wideFrame ?? $frame)).'vw',
+            '(min-resolution: 2.9dppx) '.round($phone * 0.47).'vw',
+            '(min-resolution: 2.5dppx) '.round($phone * 0.53).'vw',
+            '(min-resolution: 1.9dppx) '.round($phone * 0.7).'vw',
+            round($phone).'vw',
+        ]);
+    }
+
+    /** A wide picture in a narrow frame is drawn larger than the frame, and its sides are cut off. */
+    private function drawn(int $part, ?float $frame): float
+    {
+        return $frame === null ? $part : $part * max(1, $this->width / max($this->height, 1) / $frame);
     }
 
     public function set(): string

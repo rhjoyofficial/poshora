@@ -42,27 +42,28 @@ final class CheckoutController extends Controller
         // The bag says what is wrong when something was sold out or taken down.
         $toBag = Quote::make($basket, $page->front)->hasProblem();
 
+        // The order may be made already, and the bag emptied, when the answer got lost on the way.
+        $made = Order::query()->with('lines')->where('once_key', $typed['key'])->first();
+        $away = redirect($made === null ? '/basket' : "/o/$made->token", 303);
+
         // Changing the language here keeps what was typed.
         if ($request->input('do') === 'language') {
             app()->setLocale(app()->getLocale() === 'bn' ? 'en' : 'bn');
 
-            return ($toBag ? redirect('/basket', 303) : $this->form($page, $typed))
+            return ($toBag ? $away : $this->form($page, $typed))
                 ->withCookie(ShopPage::cookie('lang', app()->getLocale(), ShopPage::A_YEAR));
         }
-        if ($page->preview) {
-            return $this->form($page, $typed, ['top' => __('shopfront.no_order_in_preview')], 422);
-        }
-
-        // The order may be made already, and the bag emptied, when the answer got lost on the way.
-        $made = Order::query()->with('lines')->where('once_key', $typed['key'])->first();
         if ($made !== null) {
             // An old page sent again. Things put in the bag since then stay there.
             $same = $made->lines->pluck('quantity', 'variant_id')->all() == $basket->lines;
 
-            return $same ? $this->thanks($made) : redirect("/o/$made->token", 303);
+            return $same ? $this->thanks($made) : $away;
         }
         if ($toBag) {
-            return redirect('/basket', 303);
+            return $away;
+        }
+        if ($page->preview) {
+            return $this->form($page, $typed, ['top' => __('shopfront.no_order_in_preview')], 422);
         }
         if ($request->input('do') === 'code') {
             return $this->form($page, $typed);

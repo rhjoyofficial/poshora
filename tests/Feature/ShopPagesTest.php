@@ -280,6 +280,7 @@ final class ShopPagesTest extends TestCase
         // It is for looking: no order comes out of it.
         $this->carry("{$this->sari->id}.1")->send('/checkout', $this->typed())->assertStatus(422);
         $this->assertSame(0, $this->inShop(fn () => Order::query()->count()));
+        $this->carry('')->send('/checkout', $this->typed())->assertStatus(303)->assertRedirect(self::AT.'/basket');
 
         $this->travel(61)->minutes();
         $this->look('/products')->assertNotFound();
@@ -591,6 +592,18 @@ final class ShopPagesTest extends TestCase
             $this->carry($bag)->send('/checkout', $this->typed($fields))->assertStatus(303)->assertRedirect(self::AT.'/basket');
         }
         $this->carry('')->send('/checkout', $this->typed(['do' => 'language']))->assertPlainCookie('lang', 'en');
+    }
+
+    /** @param array<string, string> $fields */
+    #[DataProvider('waysIn')]
+    public function test_an_order_that_was_made_is_shown_also_when_the_bag_is_empty(array $fields): void
+    {
+        $typed = $this->typed();
+        $this->carry("{$this->sari->id}.1")->send('/checkout', $typed)->assertStatus(303);
+        $token = $this->inShop(fn () => Order::query()->sole()->token);
+
+        $this->carry('')->send('/checkout', [...$typed, ...$fields])->assertStatus(303)->assertRedirect(self::AT."/o/$token");
+        $this->assertSame(1, $this->inShop(fn () => Order::query()->count()));
     }
 
     /** @return array<string, array{array<string, string>}> */
