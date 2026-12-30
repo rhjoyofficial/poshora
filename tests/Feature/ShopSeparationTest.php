@@ -35,6 +35,8 @@ use App\Modules\Payouts\Models\PayoutLine;
 use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Returns\Models\ReturnCheck;
+use App\Modules\Returns\Models\ReturnPhoto;
+use App\Modules\Returns\Models\ReturnRequest;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
@@ -154,9 +156,12 @@ final class ShopSeparationTest extends TestCase
             PayoutLine::query()->create(['payout_id' => $payout->id, 'place' => 1, 'collected' => 0, 'charge' => 0, 'fee' => 0, 'paid' => 0, 'faults' => []]);
             PayoutColumns::query()->create(['courier' => 'steadfast', 'columns' => []]);
             PayoutAccept::query()->create(['parcel_id' => Parcel::query()->value('id'), 'amount' => 1, 'why' => 'x']);
-            foreach (['packed', 'sent', 'returned'] as $step) {
+            foreach (['packed', 'sent', 'delivered'] as $step) {
                 Order::query()->update(['state' => $step]);
             }
+            $asked = ReturnRequest::query()->create(['order_id' => Order::query()->value('id'), 'kind' => 'return', 'reason' => 'fit', 'pieces' => [Variant::query()->value('id') => 1]]);
+            ReturnPhoto::query()->create(['order_id' => $asked->order_id, 'request_id' => $asked->id, 'name' => 'x']);
+            Order::query()->update(['state' => 'returned']);
             ReturnCheck::query()->create(['order_id' => Order::query()->value('id'), 'variant_id' => Variant::query()->value('id'), 'good' => 1, 'damaged' => 0, 'missing' => 0, 'wrong' => 0]);
         });
 

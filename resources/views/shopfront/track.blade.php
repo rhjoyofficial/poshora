@@ -29,6 +29,23 @@
             @if ($follow)<a href="{{ $follow }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{{ __('shopfront.track.follow') }}</a>@endif
         </p>
     @endif
+    @if ($asked->isNotEmpty() || $may_ask)
+        <div id="asked" class="mt-6 grid gap-4 border-t border-line pt-4">
+            @foreach ($asked as $one)
+                <div>
+                    <p class="font-semibold">{{ __("shopfront.ask.said.$one->state") }}</p>
+                    @if ($one->answer)<p class="whitespace-pre-line">{{ $one->answer }}</p>@endif
+                    <p class="text-small text-muted">{{ __("shopfront.ask.you.$one->kind", ['at' => App\Modules\Shopfront\Clock::show($one->created_at)]) }}</p>
+                </div>
+            @endforeach
+            @if ($may_ask)
+                <div>
+                    @if ($asked->isEmpty())<p>{{ __('shopfront.ask.problem') }}</p>@endif
+                    <a href="/o/{{ $order->token }}/return" class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{{ __($asked->isEmpty() ? 'shopfront.ask.go' : 'shopfront.ask.go_again') }}</a>
+                </div>
+            @endif
+        </div>
+    @endif
     @if ($order->state->isUnderWay())
         <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
     @endif

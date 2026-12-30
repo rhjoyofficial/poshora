@@ -70,7 +70,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // A wrong method on an address is the same as no such page.
             $status = $status === 405 ? 404 : $status;
 
-            if (in_array($status, [403, 404, 429, 503], true) || ($status === 500 && ! config('app.debug'))) {
+            if (in_array($status, [403, 404, 413, 429, 503], true) || ($status === 500 && ! config('app.debug'))) {
                 if ($request->expectsJson() && ! $request->inertia()) {
                     // The framework's text would tell a real shop from a missing one.
                     return response()->json(['message' => trans('ui.problem')[$status][0] ?? ''], $status);

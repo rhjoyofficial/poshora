@@ -6,6 +6,7 @@ use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Returns\Models\ReturnCheck;
+use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Returns\ReturnRefused;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Move;
@@ -24,14 +25,15 @@ final class CheckReturn
 
     /**
      * @param  array<int, array{good: int, damaged: int, missing: int, wrong: int}>  $found  by variant id, for every size of the order
+     * @param  list<string>  $photos
      *
      * @throws ReturnRefused
      */
-    public function __invoke(int $orderId, array $found, ?string $note = null): Order
+    public function __invoke(int $orderId, array $found, ?string $note = null, array $photos = []): Order
     {
         ksort($found);
 
-        return DB::transaction(function () use ($orderId, $found, $note): Order {
+        return DB::transaction(function () use ($orderId, $found, $note, $photos): Order {
             $order = Order::query()->with('lines')->lockForUpdate()->findOrFail($orderId);
             if (ReturnCheck::query()->where('order_id', $order->id)->exists()) {
                 throw new ReturnRefused('done');
@@ -52,6 +54,7 @@ final class CheckReturn
                 ReturnCheck::query()->create(['order_id' => $order->id, 'variant_id' => $id, ...$said, 'note' => $note, 'by_name' => History::person()]);
                 $this->book($order->id, $id, $sold[$id], $said, $worth[$id] ?? null);
             }
+            PrivatePhotos::write($photos, $order->id);
             $bad = array_sum(array_map(fn (array $said) => array_sum($said) - $said['good'], $found));
             History::add($order, $bad === 0 ? 'checked' : 'checked_bad', $note);
 

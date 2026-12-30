@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 final class PayoutTest extends TestCase
@@ -82,7 +83,7 @@ final class PayoutTest extends TestCase
         return $order;
     }
 
-    /** @return TestResponse<\Symfony\Component\HttpFoundation\Response> */
+    /** @return TestResponse<Response> */
     private function send(string $file, string $reference = 'P-1', string $received = '1790', string $name = 'pay.csv'): TestResponse
     {
         return $this->actingAs($this->owner)->post('/s/rongdhonu/payouts', [

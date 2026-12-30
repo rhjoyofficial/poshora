@@ -6,7 +6,7 @@ import { Shell, Stale } from '@/kit/shell';
 
 const contacts = ['phone', 'email', 'address', 'hours', 'licence'] as const;
 type Contact = (typeof contacts)[number];
-type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; advance_on: boolean; advance_under: string; advance_after: string; bill_foot: string; seen: string };
+type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; advance_on: boolean; advance_under: string; advance_after: string; bill_foot: string; return_days: string; seen: string };
 
 const longest = { phone: 30, email: 160, address: 160, hours: 60, licence: 60 };
 const hinted = ['phone', 'hours'];
@@ -71,6 +71,7 @@ export default function Settings({ values }: { values: Values }) {
                             </div>
                         )}
                         <Field label={t('bill_foot')} hint={t('bill_foot_hint')} error={errors.bill_foot} maxLength={120} autoComplete="off" value={data.bill_foot} onChange={(event) => form.setData('bill_foot', event.target.value)} />
+                        <Field label={t('return_days')} hint={t('return_days_hint')} error={errors.return_days} after={t('return_days_unit')} inputMode="numeric" maxLength={6} autoComplete="off" className="tabular-nums" value={data.return_days} onChange={(event) => form.setData('return_days', event.target.value)} />
                     </section>
                 </div>
                 <div className="mt-6">

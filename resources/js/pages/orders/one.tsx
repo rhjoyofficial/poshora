@@ -10,12 +10,13 @@ import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
 import { type NewsBox, NewsLine } from '../messages/box';
 import { type Earned, EarnedBox } from '../profit/earned';
+import { type Asked, AskedBox } from '../returns/asked';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
 const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
-export function OneOrder({ order, courier, sms, earned, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; earned: Earned | null; keep: string; base: string }) {
+export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; earned: Earned | null; asked: Asked[]; keep: string; base: string }) {
     const { shop } = useShared();
     const t = useText();
     const here = `${base}/${order.id}`;
@@ -56,6 +57,7 @@ export function OneOrder({ order, courier, sms, earned, keep, base }: { order: O
                     </p>
                 )}
 
+                <AskedBox asked={asked} order={order.id} base={`/s/${shop?.slug}`} />
                 <Goods lines={order.lines} />
                 <div className="grid gap-5 lg:grid-cols-2 lg:gap-12">
                     <div className="grid content-start gap-4 lg:order-none">

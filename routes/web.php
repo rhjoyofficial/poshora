@@ -20,8 +20,9 @@ use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
-use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Payouts\Http\PayoutController;
+use App\Modules\Profit\Http\AccountsController;
+use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
@@ -103,6 +104,7 @@ Route::middleware('auth')->group(function () {
         // Who packs also opens what comes back.
         Route::middleware('allow:packing')->group(function () {
             Route::get('/returns', [ReturnController::class, 'index'])->name('returns');
+            Route::get('/returns/photo/{photo}', [RequestController::class, 'photo'])->where('photo', '[0-9]{1,18}')->name('returns.photo');
             Route::get('/returns/{order}', [ReturnController::class, 'show'])->name('returns.show');
             Route::post('/returns/{order}', [ReturnController::class, 'store'])->middleware('throttle:writes')->name('returns.check');
         });
@@ -120,6 +122,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
                 Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
+                Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
             });

@@ -1,17 +1,19 @@
 import { Link, useForm } from '@inertiajs/react';
+import { CameraIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Thumb } from '@/kit/lists';
 import { Button, Choice, Field, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 import { count, full, latin, taka } from '@/kit/shop';
+import { Photos } from './asked';
 
 const answers = ['good', 'damaged', 'missing', 'wrong'] as const;
 type Answer = (typeof answers)[number];
 type Found = Record<Answer, number>;
 type Line = { id: number; name: string; label: string; pieces: number; photo: string | null; found?: Found; worth?: number | null };
 type Order = {
-    id: number; number: number; name: string; at: string | null; courier: string | null; code: string | null; opens: boolean; lines: Line[];
+    id: number; number: number; name: string; at: string | null; courier: string | null; code: string | null; opens: boolean; photos: number[]; lines: Line[];
     done: { by: string | null; at: string; note: string | null } | null; money?: { charge: number | null };
 };
 /** Text while somebody types, so an emptied field is not a zero that jumps back. */
@@ -25,7 +27,7 @@ export default function OneReturn({ order }: { order: Order }) {
     const { shop, locale } = useShared();
     const t = useText();
     const home = `/s/${shop?.slug}`;
-    const form = useForm<{ found: Record<string, Typed>; note: string }>(() => ({ found: Object.fromEntries(order.lines.map((line) => [line.id, nothing])), note: '' }));
+    const form = useForm<{ found: Record<string, Typed>; note: string; photos: File[] }>(() => ({ found: Object.fromEntries(order.lines.map((line) => [line.id, nothing])), note: '', photos: [] }));
     const errors = form.errors as Record<string, string | undefined>;
     const problem = errors.found ?? Object.entries(errors).find(([name]) => name.startsWith('found.'))?.[1];
     const ready = order.lines.every((line) => sum(form.data.found[line.id] ?? nothing) === line.pieces);
@@ -43,6 +45,7 @@ export default function OneReturn({ order }: { order: Order }) {
                     <p className="text-small text-muted wrap-anywhere">{about}</p>
                     {order.opens && <Link href={`${home}/orders/${order.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('returns/open_order')}</Link>}
                     {order.done && <p className="mt-2 rounded-box bg-sunken px-3.5 py-3 wrap-anywhere">{t('returns/by', { name: order.done.by ?? '', at: when(order.done.at, locale) })}{order.done.note && <span className="block text-muted">{order.done.note}</span>}</p>}
+                    {order.photos.length > 0 && <div className="mt-2.5"><Photos ids={order.photos} base={home} label={t('returns/ask/photo')} /></div>}
                 </div>
 
                 {order.lines.map((line) => (
@@ -62,12 +65,29 @@ export default function OneReturn({ order }: { order: Order }) {
                 {!order.done && (
                     <>
                         <Field label={t('returns/note')} hint={t('returns/note_hint')} {...(errors.note ? { error: errors.note } : {})} maxLength={200} autoComplete="off" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
+                        <Pictures files={form.data.photos} problem={Object.entries(errors).find(([name]) => name.startsWith('photos'))?.[1]} onFiles={(photos) => form.setData('photos', photos)} />
                         {problem && <Stale text={problem} />}
                         <Button busy={form.processing} disabled={!ready} className="w-full sm:w-auto sm:justify-self-start">{t('returns/save')}</Button>
                     </>
                 )}
             </form>
         </Shell>
+    );
+}
+
+/** A photo of the stain helps when the courier has to pay. */
+function Pictures({ files, problem, onFiles }: { files: File[]; problem: string | undefined; onFiles: (files: File[]) => void }) {
+    const t = useText();
+
+    return (
+        <div>
+            <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2.5 rounded-box border border-ink bg-surface px-4 py-3 text-center font-semibold hover:bg-sunken has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
+                <CameraIcon size={20} aria-hidden />
+                <span>{files.length === 0 ? t('returns/take') : t('returns/taken', { count: count(files.length) })}</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" aria-invalid={problem !== undefined} aria-describedby="photos-about" onChange={(event) => onFiles([...(event.target.files ?? [])])} />
+            </label>
+            <p id="photos-about" className={`mt-1.5 text-small ${problem ? 'text-bad' : 'text-muted'}`}>{problem ?? t('returns/take_hint')}</p>
+        </div>
     );
 }
 

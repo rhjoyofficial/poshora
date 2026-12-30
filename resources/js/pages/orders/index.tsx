@@ -9,15 +9,16 @@ import { count, taka } from '@/kit/shop';
 import type { Box } from '../couriers/parcel';
 import type { NewsBox } from '../messages/box';
 import type { Earned } from '../profit/earned';
+import type { Asked } from '../returns/asked';
 import { type Order, type Row, type State, tones } from './kinds';
 import { OneOrder } from './one';
 
-type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null; earned: Earned | null };
+type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null; earned: Earned | null; asked: Asked[]; asking: number };
 
 const newsOf: Partial<Record<State, string>> = { confirmed: 'confirmed', packed: 'confirmed', sent: 'sent', delivered: 'delivered' };
 
 /** On a computer the list and one order stand side by side. On a phone they are two pages. */
-export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms, earned }: Props) {
+export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms, earned, asked, asking }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
@@ -41,7 +42,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
     return (
         <Shell title={t('orders')} action={actions} bare={order !== null}>
             <div className={order ? 'hidden lg:block' : ''}>
-                <Tabs tab={search ? null : tab} counts={counts} unfinished={unfinished} base={base} />
+                <Tabs tab={search ? null : tab} counts={counts} unfinished={unfinished} asking={asking} base={base} />
             </div>
             <div className="lg:grid lg:grid-cols-[minmax(20rem,5fr)_7fr]">
                 <section aria-label={t('orders')} className={`min-w-0 lg:border-r lg:border-line ${order ? 'hidden lg:block' : ''}`}>
@@ -58,14 +59,14 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
                     </div>
                 </section>
                 <section className={`min-w-0 ${order ? '' : 'hidden lg:block'}`}>
-                    {order ? <OneOrder key={order.id} order={order} courier={courier} sms={sms} earned={earned} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
+                    {order ? <OneOrder key={order.id} order={order} courier={courier} sms={sms} earned={earned} asked={asked} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
                 </section>
             </div>
         </Shell>
     );
 }
 
-function Tabs({ tab, counts, unfinished, base }: { tab: State | null; counts: Partial<Record<State, number>>; unfinished: number | null; base: string }) {
+function Tabs({ tab, counts, unfinished, asking, base }: { tab: State | null; counts: Partial<Record<State, number>>; unfinished: number | null; asking: number; base: string }) {
     const t = useText();
     const line = useRef<HTMLElement>(null);
     const look = 'flex min-h-12 shrink-0 items-center gap-1.5 border-b-[3px] border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink';
@@ -79,6 +80,7 @@ function Tabs({ tab, counts, unfinished, base }: { tab: State | null; counts: Pa
                 <Link key={state} href={`${base}?tab=${state}`} aria-current={state === tab ? 'page' : undefined} className={look}>{t(`order/tabs/${state}`)} <span className="tabular-nums">{count(counts[state] ?? 0)}</span></Link>
             ))}
             {unfinished !== null && unfinished > 0 && <Link href={`${base}/unfinished`} className={look}>{t('order/unfinished')} <span className="tabular-nums">{count(unfinished)}</span></Link>}
+            {asking > 0 && <Link href={`${base.replace(/orders$/, 'returns')}?tab=asked`} className={look}>{t('returns/asked')} <span className="tabular-nums">{count(asking)}</span></Link>}
         </nav>
     );
 }

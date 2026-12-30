@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Returns\Http\AskController;
 use App\Modules\Shopfront\Http\BasketController;
 use App\Modules\Shopfront\Http\CheckoutController;
 use App\Modules\Shopfront\Http\ShopfrontController;
@@ -13,6 +14,8 @@ Route::post('/preview/end', [ShopfrontController::class, 'endPreview']);
 Route::post('/language', [ShopfrontController::class, 'language']);
 // A buyer can follow an order also while the shop is paused.
 Route::get('/o/{token}', [CheckoutController::class, 'track'])->where('token', '[0-9a-f]{32}');
+Route::get('/o/{token}/return', [AskController::class, 'show'])->where('token', '[0-9a-f]{32}');
+Route::post('/o/{token}/return', [AskController::class, 'send'])->where('token', '[0-9a-f]{32}');
 Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token', '[0-9a-f]{32}');
 
 Route::get('/thanks', [CheckoutController::class, 'placed']);
