@@ -337,6 +337,7 @@ final class ImportTest extends TestCase
         $pages = [
             'og tags' => [$tags('og:price'), 'USD'], 'product tags' => [$tags('product:price'), 'USD'],
             'around the offers' => [self::page(['name' => 'Shirt', 'offers' => ['@type' => 'AggregateOffer', 'priceCurrency' => 'USD', 'lowPrice' => '20', 'offers' => [$bare]]]), 'USD'],
+            'around, inside the price' => [self::page(['name' => 'Shirt', 'offers' => ['@type' => 'AggregateOffer', 'priceSpecification' => ['priceCurrency' => 'USD'], 'offers' => [$bare]]]), 'USD'],
             'inside the price' => [self::page(['name' => 'Shirt', 'offers' => ['@type' => 'Offer', 'priceSpecification' => [['price' => '20.00', 'priceCurrency' => 'USD']]]]), 'USD'],
             'second kind' => [self::page(['@type' => 'ProductGroup', 'name' => 'Shirt', 'hasVariant' => [['size' => 'S', 'offers' => $bare], ['size' => 'M', 'offers' => self::offer('22', money: 'USD')]]]), 'USD'],
             'two of them' => [self::page(['name' => 'Shirt', 'offers' => [['name' => 'Here'] + self::offer('2000'), ['name' => 'Abroad'] + self::offer('20', money: 'USD')]]), '?'],
@@ -526,6 +527,8 @@ final class ImportTest extends TestCase
         $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('/<sheetData>/', '<dimension ref="A1:XFD3000:A1"/><sheetData>', (string) preg_replace('/<dimension[^>]*>/', '', $xml), 1));
         $zip->close();
         $crooked = (string) file_get_contents($path);
+        // Every word of a description may look different: that is a full list and no trap.
+        $dressed = $with('<row r="3"><c r="A3" t="s"><v>0</v></c><c r="B3"><v>700</v></c></row>', implode('', array_map(fn () => '</si><si>'.str_repeat('<r><rPr><b/><sz val="11"/><color rgb="FF333333"/><rFont val="Arial"/></rPr><t>Ghee</t></r>', 12), range(1, 4000))));
         $usual = $with('<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><t>Ghee</t></is></c><c r="B3"><v>700</v></c><c r="D3" t="inlineStr"><is><t>'.str_repeat('ঘি ', 3000).'</t></is></c></row>');
         @unlink($path);
 
@@ -539,6 +542,10 @@ final class ImportTest extends TestCase
         RateLimiter::clear("import-files:{$this->mine->id}");
         $this->sheet($usual, 'list.xlsx')->assertSessionHasNoErrors();
         $this->assertSame(70000, $this->row('Ghee')->about['kinds'][0]['price']);
+        RateLimiter::clear("import-files:{$this->mine->id}");
+        $this->inShop(fn () => Import::query()->update(['state' => 'left']));
+        $this->sheet($dressed, 'list.xlsx')->assertSessionHasNoErrors();
+        $this->inShop(fn () => Import::query()->update(['state' => 'left']));
         $this->sheet($outside, 'list.xlsx')->assertSessionHasErrors('file');
         $this->assertSame(0, $this->inShop(fn () => ImportRow::query()->whereRaw("name || about::text like '%root:%'")->count()));
     }
