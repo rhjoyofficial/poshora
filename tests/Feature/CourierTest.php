@@ -501,6 +501,8 @@ final class CourierTest extends TestCase
         }
         $this->travel(11)->minutes();
         $no($parcel)->assertSessionHasNoErrors();
+        // They never confirmed it, so nobody reads that they did.
+        $this->assertSame('looked_not_there', $parcel->refresh()->reason);
         $this->assertSame(['refused', 'refused'], [$parcel->refresh()->state, $this->accountOf($parcel)->refresh()->state]);
     }
 
@@ -565,6 +567,13 @@ final class CourierTest extends TestCase
         $this->assertSame([$number, null], [$next->refresh()->outside_id, $first->refresh()->outside_id]);
         $this->assertDatabaseSays('PS006', fn () => DB::table('parcels')->where('id', $first->id)->update(['outside_id' => null, 'state' => 'booked']));
         $this->assertDatabaseSays('PS006', fn () => DB::table('parcels')->where('id', $first->id)->update(['outside_id' => 'x']));
+
+        // The same with the code for the buyer instead of the number: the number comes along.
+        app(NotThere::class)($this->unknown($next)->load('account'));
+        $last = $this->start($next->order->refresh());
+        app(KeepAnswer::class)->failed($last->id, new CourierFailed('unsure'));
+        app(KeepAnswer::class)->settle($last->id, 'SFR-SAME-ORDER');
+        $this->assertSame([$number, 'SFR-SAME-ORDER', null], [$last->refresh()->outside_id, $last->code, $next->refresh()->outside_id]);
 
         $other = $this->start();
         app(KeepAnswer::class)->failed($other->id, new CourierFailed('unsure'));
@@ -921,6 +930,16 @@ final class CourierTest extends TestCase
         DB::table('parcels')->where('id', $parcel->id)->update(['next_ask_at' => now()->subMinute()]);
         $this->accountOf($parcel)->update(['state' => 'refused']);
         $this->assertSame([], DB::select('select * from parcels_due(10)'));
+    }
+
+    /** The courier has lost sight of it, and shows another code for it than its number. */
+    private function unknown(Parcel $parcel): Parcel
+    {
+        $parcel->update(['phase' => Phase::Unknown, 'code' => 'SFR-SAME-ORDER']);
+        Http::swap(new Factory);
+        Http::fake(['*/status_by_*' => Http::response([], 404)]);
+
+        return $parcel->refresh();
     }
 
     private function accountOf(Parcel $parcel): CourierAccount
