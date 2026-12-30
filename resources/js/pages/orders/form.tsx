@@ -163,7 +163,7 @@ function Message({ base, onFound }: { base: string; onFound: (found: Found) => v
     const t = useText();
     const http = useHttp<{ body: string }, Found>({ body: '' });
     const problem = (http.errors as Record<string, string | undefined>).body;
-    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound, onNetworkError: () => http.setError('body', t('no_line')) });
+    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound, onNetworkError: () => http.setError('body', t('no_line')) }).catch(() => undefined);
 
     return (
         <div className="mb-7 max-w-2xl">
@@ -229,7 +229,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
                     eager.current = '';
                 },
                 onNetworkError: () => setLost(true),
-            });
+            }).catch(() => undefined);
         }, 250);
     };
     const pick = (good: Good) => { onPick(good); look(''); };
