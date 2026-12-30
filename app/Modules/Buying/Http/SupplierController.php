@@ -17,7 +17,6 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -55,7 +54,7 @@ final class SupplierController extends Controller
             'moves' => array_map(fn (SupplierMove $move) => [
                 ...$move->only(['id', 'kind', 'amount', 'day', 'how', 'note', 'purchase_id']), 'after' => $move->due_after, 'by' => $move->by_name,
             ], $page->items()),
-            'key' => (string) Str::uuid(), 'today' => BuyingInput::today(),
+            'today' => BuyingInput::today(),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
         ]);
     }

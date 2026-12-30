@@ -12,7 +12,7 @@ type Good = { id: number; name: string; label: string; photo: string | null; fre
 /** The seller knows either the price of one or of all. The other one is worked out. */
 type Line = Good & { pieces: string; typed: string; by: 'one' | 'all' };
 type Supplier = { id: number; name: string; due: number };
-type Props = { key: string; today: string; lines: Good[]; suppliers: Supplier[]; supplier: number | null };
+type Props = { today: string; lines: Good[]; suppliers: Supplier[]; supplier: number | null };
 
 export const ways = ['cash', 'bkash', 'nagad', 'rocket', 'bank'];
 const MOST_LINES = 50;
@@ -28,12 +28,12 @@ const all = (line: Line) => {
 };
 const plain = (amount: number) => (amount / 100).toFixed(amount % 100 === 0 ? 0 : 2);
 
-export default function PurchaseForm({ today, lines: given, suppliers, supplier, ...props }: Props) {
+export default function PurchaseForm({ today, lines: given, suppliers, supplier }: Props) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/purchases`;
     const [lines, setLines] = useState<Line[]>(() => given.map(fresh));
-    const form = useForm({ key: props.key, day: today, supplier: supplier ? String(supplier) : '', new_supplier: '', transport: '', paid: '', how: 'cash', bill: '', note: '' });
+    const form = useForm(() => ({ key: crypto.randomUUID(), day: today, supplier: supplier ? String(supplier) : '', new_supplier: '', transport: '', paid: '', how: 'cash', bill: '', note: '' }));
     const { data, setData } = form;
     const errors = form.errors as Record<string, string | undefined>;
     useFirstError(form.errors);
@@ -53,7 +53,7 @@ export default function PurchaseForm({ today, lines: given, suppliers, supplier,
     };
 
     return (
-        <Editor title={t('buying/new')} back={base} problem={errors.lines} onSave={save} actions={<><p className="mr-auto"><span className="block text-small text-muted">{t('buying/total')}</span><b className="text-h3 font-semibold tabular-nums">৳ {taka(total)}</b></p><Button busy={form.processing}>{t('buying/save')}</Button></>}>
+        <Editor title={t('buying/new')} back={base} problem={errors.lines ?? errors.key} onSave={save} actions={<><p className="mr-auto"><span className="block text-small text-muted">{t('buying/total')}</span><b className="text-h3 font-semibold tabular-nums">৳ {taka(total)}</b></p><Button busy={form.processing}>{t('buying/save')}</Button></>}>
             <section>
                 {lines.length > 0 && (
                     <ul className="mb-4 border-t border-ink">

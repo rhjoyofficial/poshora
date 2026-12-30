@@ -89,6 +89,15 @@ final class AccountsPagesTest extends TestCase
         return $props;
     }
 
+    /** React keeps these two names for itself: a page would never get them. */
+    public function test_no_page_is_given_a_name_that_react_keeps(): void
+    {
+        $bought = $this->buy();
+        foreach (['/purchases', '/purchases/new', "/purchases/$bought->id", '/purchases/suppliers', '/purchases/suppliers/'.$this->inShop(fn () => Supplier::query()->value('id')), '/accounts', '/accounts/products', '/accounts/costs', '/accounts/missing'] as $page) {
+            $this->assertSame([], array_intersect(['key', 'ref'], array_keys($this->shown($page))), $page);
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $change
      * @return array<string, mixed>

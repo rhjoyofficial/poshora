@@ -71,7 +71,7 @@ final class AccountsController extends Controller
         $undone = CostEntry::query()->whereIn('undoes', array_map(fn (CostEntry $row) => $row->id, $page->items()))->get()->keyBy('undoes');
 
         return Inertia::render('profit/costs', [
-            ...self::frame($in), 'today' => BuyingInput::today(), 'key' => (string) Str::uuid(),
+            ...self::frame($in), 'today' => BuyingInput::today(),
             'sum' => (int) CostEntry::query()->whereBetween('day', [$in->first, $in->last])->sum('amount'),
             'products' => Product::query()->where('status', 'live')->orderBy('name')->limit(500)->get(['id', 'name'])->map->only(['id', 'name']),
             'rows' => array_map(fn (CostEntry $row) => [

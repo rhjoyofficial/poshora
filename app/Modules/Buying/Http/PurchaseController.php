@@ -23,7 +23,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -63,7 +62,7 @@ final class PurchaseController extends Controller
         $costs = self::mayCosts($request);
 
         return Inertia::render('buying/form', [
-            'key' => (string) Str::uuid(), 'today' => BuyingInput::today(), 'lines' => $lines->map(fn (Variant $variant) => self::good($variant, $costs))->values(),
+            'today' => BuyingInput::today(), 'lines' => $lines->map(fn (Variant $variant) => self::good($variant, $costs))->values(),
             'suppliers' => Supplier::query()->orderBy('name')->limit(500)->get(['id', 'name', 'due'])->map->only(['id', 'name', 'due']),
             'supplier' => $request->integer('supplier') ?: null,
         ]);
