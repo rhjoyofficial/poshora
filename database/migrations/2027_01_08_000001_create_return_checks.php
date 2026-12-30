@@ -33,11 +33,6 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             ALTER TABLE return_checks ADD CONSTRAINT return_checks_pieces CHECK (good >= 0 AND damaged >= 0 AND missing >= 0 AND wrong >= 0 AND good + damaged + missing + wrong > 0);
 
-            -- Goods that come back are worth what they were worth when they left.
-            ALTER TABLE stock_moves DROP CONSTRAINT moves_total;
-            ALTER TABLE stock_moves ADD CONSTRAINT moves_total CHECK (total_cost IS NULL OR (kind IN ('bought','sent_back') AND total_cost BETWEEN 0 AND 100000000000000)
-                OR (kind = 'returned' AND change > 0 AND total_cost BETWEEN 0 AND 100000000000000));
-
             CREATE OR REPLACE FUNCTION add_return_check() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE o public.orders; sold bigint;
@@ -87,8 +82,6 @@ return new class extends Migration
             DROP TRIGGER checked_stays ON orders;
             DROP TABLE return_checks;
             DROP FUNCTION add_return_check(), checked_return_stays();
-            ALTER TABLE stock_moves DROP CONSTRAINT moves_total;
-            ALTER TABLE stock_moves ADD CONSTRAINT moves_total CHECK (total_cost IS NULL OR (kind IN ('bought','sent_back') AND total_cost BETWEEN 0 AND 100000000000000));
         SQL);
     }
 };
