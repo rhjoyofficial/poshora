@@ -2,6 +2,7 @@
 
 namespace App\Modules\Shopfront\Http;
 
+use App\Modules\Ads\AdsOnPage;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -26,15 +27,27 @@ final class ShopPageRules
 
         $photos = parse_url((string) config('filesystems.disks.photos.url'), PHP_URL_HOST);
         $images = "'self'".(is_string($photos) ? " https://$photos" : '');
+        $rules = [
+            'default-src' => ["'none'"], 'img-src' => [$images], 'style-src' => ["'self'"], 'script-src' => ["'self'"], 'font-src' => ["'self'"],
+            'connect-src' => ["'self'"], 'form-action' => ["'self'"], 'base-uri' => ["'none'"], 'frame-ancestors' => ["'none'"],
+        ];
+        $ads = $request->attributes->get(AdsOnPage::NOTE);
+        if ($ads instanceof AdsOnPage) {
+            foreach ($ads->rules((string) Vite::cspNonce()) as $rule => $more) {
+                $rules[$rule] = [...$rules[$rule] ?? [], ...$more];
+            }
+        }
+
         $headers = [
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'DENY',
-            // The address of an order is private and must not travel to other sites.
-            'Referrer-Policy' => 'same-origin',
+            // The address of an order is private and must not travel to other sites. Nor to the
+            // next page of the shop, where an ad company's program could read it.
+            'Referrer-Policy' => $request->is('o/*') ? 'strict-origin' : 'same-origin',
             'Cache-Control' => 'private, no-cache',
         ];
         if (! Vite::isRunningHot()) {
-            $headers['Content-Security-Policy'] = "default-src 'none'; img-src $images; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+            $headers['Content-Security-Policy'] = implode('; ', array_map(fn (string $rule, array $from) => $rule.' '.implode(' ', array_unique($from)), array_keys($rules), $rules));
         }
         foreach ($headers as $name => $value) {
             if (! ($name === 'Cache-Control' && $response->isRedirect())) {

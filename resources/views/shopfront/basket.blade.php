@@ -43,7 +43,7 @@
         <p class="mt-4 flex justify-between text-h3 font-semibold"><span>{{ __('shopfront.goods') }}</span><span>৳ {{ Money::show($quote->subtotal) }}</span></p>
         <p class="text-small text-muted">@include('shopfront.parts.delivery')</p>
         @unless ($quote->hasProblem())
-            <p class="mt-6"><a href="/checkout" class="button w-full">{{ __('shopfront.order') }}</a></p>
+            <p class="mt-6"><a href="/checkout" @if ($counted) data-ad-checkout="{{ json_encode(['value' => $quote->subtotal / 100, 'goods' => array_map(fn ($line) => ['id' => (string) $line->variant->product_id, 'quantity' => $line->quantity, 'price' => $line->total() / $line->quantity / 100], $quote->lines)], JSON_THROW_ON_ERROR) }}" @endif class="button w-full">{{ __('shopfront.order') }}</a></p>
         @endunless
     @endif
 </div>

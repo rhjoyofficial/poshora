@@ -45,7 +45,7 @@
     <p class="mt-4 text-small text-muted">{{ __('shopfront.track.link') }}</p>
     <form id="sms" method="post" action="/o/{{ $order->token }}/sms" class="mt-1 flex flex-wrap items-center gap-x-3 text-small text-muted">
         <span>{{ __($silent ? 'shopfront.track.sms_off' : 'shopfront.track.sms_on') }}</span>
-        <button name="sms" value="{{ $silent ? 'on' : 'off' }}" class="min-h-11 cursor-pointer font-semibold text-ink underline underline-offset-4">{{ __($silent ? 'shopfront.track.sms_start' : 'shopfront.track.sms_stop') }}</button>
+        @if (! $silent || $undo)<button name="sms" value="{{ $silent ? 'on' : 'off' }}" class="min-h-11 cursor-pointer font-semibold text-ink underline underline-offset-4">{{ __($silent ? 'shopfront.track.sms_start' : 'shopfront.track.sms_stop') }}</button>@endif
     </form>
     @if ($front->shown('phone'))
         <p class="mt-6"><a href="tel:{{ $front->shown('phone') }}" class="button w-full md:w-auto">@include('icons.phone') {{ __('shopfront.call') }}</a></p>

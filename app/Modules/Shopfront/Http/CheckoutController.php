@@ -3,6 +3,8 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Ads\Actions\KeepVisit;
+use App\Modules\Ads\Sale;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Orders\Actions\KeepUnfinished;
@@ -28,6 +30,9 @@ final class CheckoutController extends Controller
 {
     private const KEEPS_AN_HOUR = 60;
 
+    /** Holds the secret of the order just made. Scripts cannot read it. */
+    private const PLACED = 'placed';
+
     public function show(ShopPage $page): Response|RedirectResponse
     {
         // The bag says what is wrong when something was sold out or taken down.
@@ -36,7 +41,7 @@ final class CheckoutController extends Controller
             : $this->form($page, ['key' => (string) Str::uuid()]);
     }
 
-    public function send(Request $request, ShopPage $page, PlaceOrder $place): Response|RedirectResponse
+    public function send(Request $request, ShopPage $page, PlaceOrder $place, KeepVisit $keepVisit): Response|RedirectResponse
     {
         $typed = $this->typed($request);
         $basket = $page->basket();
@@ -59,7 +64,7 @@ final class CheckoutController extends Controller
             // An old page sent again. Things put in the bag since then stay there.
             $same = $made->lines->pluck('quantity', 'variant_id')->all() == $basket->lines;
 
-            return $same ? $this->thanks($made) : $away;
+            return $same ? $this->thanks($page, $made) : $away;
         }
         if ($toBag) {
             return $away;
@@ -99,7 +104,12 @@ final class CheckoutController extends Controller
             };
         }
 
-        return $this->thanks($order);
+        // The order is made. Nothing about ads may turn that into an error.
+        if ($page->ads() !== null) {
+            rescue(fn () => $keepVisit($order, $page->front, $request));
+        }
+
+        return $this->thanks($page, $order);
     }
 
     /** Called when the phone field is left with a full number. The page says so above the field. */
@@ -124,15 +134,15 @@ final class CheckoutController extends Controller
 
         $parcel = Parcel::query()->with('account')->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('code')->first();
 
-        return $page->show('track', ['order' => $order, 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists()]);
+        return $page->show('track', ['order' => $order, 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists(), 'undo' => NoMessage::justSaid($order->phone)->exists()]);
     }
 
-    /** The buyer says no to messages from this shop, or takes that back. */
+    /** The buyer says no to messages from this shop, or takes that back at once. */
     public function sms(Request $request, string $token): RedirectResponse
     {
         $phone = Order::query()->where('token', $token)->value('phone') ?? abort(404);
 
-        Typed::text($request, 'sms') === 'on' ? NoMessage::query()->where('phone', $phone)->delete() : NoMessage::stop((string) $phone, 'buyer');
+        Typed::text($request, 'sms') === 'on' ? NoMessage::justSaid((string) $phone)->delete() : NoMessage::stop((string) $phone, 'buyer');
 
         return redirect("/o/$token#sms", 303);
     }
@@ -173,10 +183,39 @@ final class CheckoutController extends Controller
         ], $status);
     }
 
-    private function thanks(Order $order): RedirectResponse
+    private function thanks(ShopPage $page, Order $order): RedirectResponse
     {
-        return redirect("/o/$order->token", 303)->withCookie(ShopPage::keepBasket(Basket::of([])))
+        $answer = redirect($page->ads() === null ? "/o/$order->token" : '/thanks', 303)->withCookie(ShopPage::keepBasket(Basket::of([])))
             ->withCookie(ShopPage::cookie(BasketController::FROM, '', -1));
+
+        return $page->ads() === null ? $answer : $answer->withCookie(ShopPage::cookie(self::PLACED, $order->token, 60));
+    }
+
+    /**
+     * Where an order is counted for the ads. The page of the order itself has its secret
+     * in the address, and that must not be seen by the programs of ad companies.
+     */
+    public function placed(Request $request, ShopPage $page): Response|RedirectResponse
+    {
+        $order = $this->justPlaced($request);
+
+        return $order === null ? redirect('/') : $page->show('thanks', [
+            'order' => $order, 'hidden' => true, 'event' => $page->front->ads_count_on === 'placed' ? Sale::of($order)->inBrowser() : null,
+        ]);
+    }
+
+    public function toOrder(Request $request): RedirectResponse
+    {
+        $order = $this->justPlaced($request);
+
+        return redirect($order === null ? '/' : "/o/$order->token", 303);
+    }
+
+    private function justPlaced(Request $request): ?Order
+    {
+        $token = $request->cookies->get(self::PLACED);
+
+        return is_string($token) && preg_match('/^[0-9a-f]{32}$/D', $token) === 1 ? Order::query()->where('token', $token)->first() : null;
     }
 
     /** @return array{key: string, name: string, phone: string, address: string, area: string, note: string, code: string} */

@@ -15,6 +15,7 @@ return [
         'stopped' => 'SMS is off for this number.',
         'no_code' => 'The parcel has no code yet.',
         'no_phone' => 'Buyers cannot see your phone number. Switch it on in Settings.',
+        'link' => 'The text makes another link. Please change it.',
         'long' => 'The text is very long. Make it shorter.',
         'limit' => 'No SMS left for today. Send the rest tomorrow.',
     ],

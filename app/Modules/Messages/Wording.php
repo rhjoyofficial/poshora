@@ -15,7 +15,7 @@ final class Wording
     public const LONGEST = 300;
 
     /** Anything a phone would turn into a link. */
-    private const LINK = '~https?:|www\.|[a-z0-9-]\.[a-z]{2,}~i';
+    private const LINK = '~https?:|www\.|[\p{L}\p{M}\p{N}-]\.(?:[a-z]{2,}|xn--|বাংলা|ভারত)|\d{1,3}(?:\.\d{1,3}){3}~iu';
 
     /** @return array<string, string> news => text */
     public static function all(): array
@@ -49,12 +49,12 @@ final class Wording
 
     /**
      * @param  string|null  $phone  the shop's number, if buyers may see it
-     * @return array{string, string|null} the text, and the place that could not be filled
+     * @return array{string, string|null} the text, and why it cannot go: no_code, no_phone or link
      */
     public static function fill(string $text, News $news, Order $order, Shop $shop, int $due, ?string $code, ?string $phone): array
     {
         $values = [
-            'shop' => $shop->name,
+            'shop' => self::apart($shop->name),
             'number' => (string) $order->number,
             'name' => self::name($order->name),
             'amount' => Money::show(match ($news) {
@@ -66,9 +66,18 @@ final class Wording
             'code' => $code,
             'phone' => $phone,
         ];
-        $missing = array_find(['code', 'phone'], fn (string $place) => ($values[$place] ?? '') === '' && str_contains($text, '{'.$place.'}'));
+        $empty = array_find(['code', 'phone'], fn (string $place) => ($values[$place] ?? '') === '' && str_contains($text, '{'.$place.'}'));
+        $places = array_combine(array_map(fn (string $place) => '{'.$place.'}', array_keys($values)), array_map(strval(...), $values));
 
-        return [strtr($text, array_combine(array_map(fn (string $place) => '{'.$place.'}', array_keys($values)), array_map(strval(...), $values))), $missing];
+        // Harmless parts can make a link together, so the whole is looked at once more without our own.
+        $link = preg_match(self::LINK, strtr($text, [...$places, '{link}' => ' '])) === 1;
+
+        return [strtr($text, $places), $empty !== null ? "no_$empty" : ($link ? 'link' : null)];
+    }
+
+    private static function apart(string $name): string
+    {
+        return (string) preg_replace(['~://~', '/\.(?=[^ ])/u', '/ {2,}/'], [' ', '. ', ' '], $name);
     }
 
     /**
@@ -78,7 +87,7 @@ final class Wording
     private static function name(string $typed): string
     {
         // Behind a dot comes a space: "Md. Rahim" is a name, "shop.xyz" would be a link.
-        $name = (string) preg_replace(['/[^\p{L}\p{M}\x{200C}\x{200D} .-]+/u', '/\.(?=[^ ])/u', '/ {2,}/'], [' ', '. ', ' '], $typed);
+        $name = self::apart((string) preg_replace('/[^\p{L}\p{M}\x{200C}\x{200D} .-]+/u', ' ', $typed));
         $name = trim(mb_substr(trim($name), 0, 30));
 
         return preg_match('/\p{L}/u', $name) === 1 ? $name : __('messages.buyer', [], 'bn');

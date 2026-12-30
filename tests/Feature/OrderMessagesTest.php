@@ -20,7 +20,9 @@ use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
@@ -182,10 +184,59 @@ final class OrderMessagesTest extends TestCase
         $this->post(self::AT."/customers/$second->customer_id/sms", ['on' => true])->assertSessionHasErrors('on');
         $this->get(self::AT."/customers/$second->customer_id")->assertInertia(fn (Page $page) => $page->where('customer.no_sms', 'buyer'));
 
+        // Pressed by mistake: it can be taken back at once. Later it stands (see OldMessagesTest).
         $this->post("$home/sms", ['sms' => 'on'])->assertRedirect();
         $this->tell('sent', [$second->id])->assertSessionHasNoErrors();
         $this->work();
         $this->assertCount(1, $this->sms->sent);
+    }
+
+    public function test_the_no_of_the_buyer_stands_above_that_of_the_shop(): void
+    {
+        $order = $this->order();
+        $at = config('app.url').self::AT."/customers/$order->customer_id/sms";
+        $home = Hosts::url('rongdhonu.'.config('poshora.shop_domain'), "/o/$order->token");
+        $this->post($at, ['on' => false])->assertSessionHasNoErrors();
+        // The page of the order cannot undo what the shop has switched off.
+        $this->post("$home/sms", ['sms' => 'on'])->assertRedirect();
+        $this->assertSame(['shop'], $this->inShop(fn () => NoMessage::query()->pluck('by')->all()));
+
+        $this->post("$home/sms", ['sms' => 'off'])->assertRedirect();
+        $this->assertSame(['buyer'], $this->inShop(fn () => NoMessage::query()->pluck('by')->all()));
+        $this->post($at, ['on' => false])->assertSessionHasNoErrors();
+        $this->post($at, ['on' => true])->assertSessionHasErrors('on');
+        $this->assertSame(['buyer'], $this->inShop(fn () => NoMessage::query()->pluck('by')->all()));
+    }
+
+    public function test_no_link_but_ours_comes_out_of_the_parts(): void
+    {
+        $order = $this->order(name: 'com');
+        $fill = fn (string $text, string $shop = 'Rongdhonu') => $this->inShop(fn () => Wording::fill($text, News::Confirmed, $order, (new Shop)->forceFill(['name' => $shop, 'slug' => 'rongdhonu']), 0, null, null));
+
+        foreach (['win.{name}', 'http://{number}', 'bit.{name}/x', '10.0.0.{number}', 'দোকান.বাংলা'] as $text) {
+            $this->assertSame('link', $fill($text)[1], $text);
+        }
+        $this->assertSame('link', Wording::wrong(News::Confirmed, 'দেখুন 192.168.10.12'));
+        $this->assertSame(['Daraz. com. bd: 1', null], $fill('{shop}: 1', 'Daraz.com.bd'));
+        $this->assertNull($fill('{shop}: {number}, {amount}. {link}')[1]);
+
+        $this->inShop(fn () => MessageText::query()->create(['news' => 'confirmed', 'text' => 'win.{name}']));
+        $this->tell('confirmed', [$order->id])->assertSessionHasErrors(['sms' => __('messages.why.link')]);
+    }
+
+    public function test_the_example_shows_no_order_to_those_who_may_not_see_orders(): void
+    {
+        $order = $this->order(name: 'Labonee Akter');
+        $this->inShop(fn () => MessageText::query()->create(['news' => 'confirmed', 'text' => '{name}, {link}']));
+        $page = $this->get(self::AT.'/sms/texts')->assertOk();
+        $page->assertInertia(fn (Page $page) => $page->where('tries.confirmed.text', fn (string $text) => str_contains($text, 'Labonee')));
+        $this->assertStringNotContainsString($order->token, (string) $page->getContent());
+
+        $helper = $this->person('+8801712000044', 'Helper');
+        $this->inShop(fn () => Member::query()->create(['user_id' => $helper->id, 'phone' => $helper->phone, 'name' => 'Helper', 'role' => Role::Packer, 'status' => 'active'])
+            ->adjustments()->create(['permission' => Permission::Settings, 'allowed' => true]));
+        $this->actingAs($helper)->get(self::AT.'/sms/texts')->assertOk()
+            ->assertInertia(fn (Page $page) => $page->where('tries.confirmed.text', __('messages.sample_name', [], 'bn').', '.Hosts::url('rongdhonu.'.config('poshora.shop_domain'), '/o/'.str_repeat('8', 32))));
     }
 
     public function test_the_shop_can_switch_one_buyer_off_and_on(): void

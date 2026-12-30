@@ -3,6 +3,7 @@
 use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
+use App\Modules\Ads\Http\AdController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
@@ -134,6 +135,8 @@ Route::middleware('auth')->group(function () {
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
+            Route::get('/ads', [AdController::class, 'show'])->name('ads');
+            Route::post('/ads', [AdController::class, 'save'])->middleware('throttle:writes')->name('ads.save');
             Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');
             Route::post('/sms/texts', [TextController::class, 'save'])->middleware('throttle:writes')->name('sms.texts.save');
             Route::post('/sms/texts/try', [TextController::class, 'try'])->middleware('throttle:typing')->name('sms.texts.try');

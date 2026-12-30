@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Modules\Ads\AdDesk;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Domains\Contracts\Dns;
 use App\Modules\Domains\Contracts\DomainHost;
@@ -39,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
             config('poshora.couriers.driver') === 'practice' && ! $this->app->isProduction() => new CourierDesk(practice: true),
             config('poshora.couriers.driver') === 'real' => new CourierDesk,
             default => throw new RuntimeException('No couriers are set up.'),
+        });
+
+        $this->app->bind(AdDesk::class, fn () => match (true) {
+            config('poshora.ads.driver') === 'practice' && ! $this->app->isProduction() => new AdDesk(practice: true),
+            config('poshora.ads.driver') === 'real' => new AdDesk,
+            default => throw new RuntimeException('No ad accounts are set up.'),
         });
 
         $this->app->bind(Dns::class, SystemDns::class);

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Ads\Models\AdAccount;
+use App\Modules\Ads\Models\AdEvent;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
@@ -126,6 +128,8 @@ final class ShopSeparationTest extends TestCase
             MessageText::query()->create(['news' => 'sent', 'text' => 'x']);
             SentMessage::query()->create(['order_id' => Order::query()->value('id'), 'news' => 'confirmed', 'text' => 'x', 'parts' => 1]);
             NoMessage::stop('+8801712000008', 'shop');
+            AdAccount::query()->create(['place' => 'meta', 'code' => '123456789012345']);
+            AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
         });
 
         foreach ($this->shopTables() as $table) {

@@ -25,6 +25,13 @@ return [
         'redx' => env('REDX_ADDRESS', 'https://openapi.redx.com.bd/v1.0.0-beta'),
     ],
 
+    'ads' => [
+        // practice = nothing leaves this computer (local work only), real = the shops' own ad accounts
+        'driver' => env('ADS_DRIVER', 'practice'),
+        'meta' => env('META_ADDRESS', 'https://graph.facebook.com/v27.0'),
+        'tiktok' => env('TIKTOK_ADDRESS', 'https://business-api.tiktok.com/open_api/v1.3'),
+    ],
+
     'shops_per_person' => 10,
 
     // Addresses of our own proxy, comma separated. Empty means none is trusted.

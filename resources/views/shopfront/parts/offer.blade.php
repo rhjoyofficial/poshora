@@ -1,5 +1,5 @@
 {{-- The pictures, the choice and the order button. Used by a product and by a landing page. --}}
-<form method="post" action="/basket" class="md:wide md:grid md:grid-cols-2 md:gap-14 md:px-14 md:py-10">
+<form method="post" action="/basket" @if ($counted) data-ad-goods="{{ json_encode(['id' => (string) $product->id, 'name' => $product->name, 'price' => $card->price / 100], JSON_THROW_ON_ERROR) }}" @endif class="md:wide md:grid md:grid-cols-2 md:gap-14 md:px-14 md:py-10">
     <input type="hidden" name="product" value="{{ $product->id }}">
     @isset($landing)<input type="hidden" name="landing" value="{{ $landing->id }}">@endisset
     @if ($pictures !== [])

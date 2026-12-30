@@ -42,14 +42,14 @@ final class Letters
 
         return $orders->map(function (Order $order) use ($news, $shop, $text, $front, $shown, $told, $stopped, $codes, $history): Letter {
             $due = $news === News::Ask ? Advance::due($order, $front, $history[$order->phone]) : 0;
-            [$filled, $missing] = Wording::fill($text, $news, $order, $shop, $due, $codes->get($order->id), $shown === null ? null : Phone::local($shown));
+            [$filled, $wrong] = Wording::fill($text, $news, $order, $shop, $due, $codes->get($order->id), $shown === null ? null : Phone::local($shown));
             $size = Parts::of($filled);
 
             return new Letter($order, $filled, $size, match (true) {
                 ! in_array($order->state, $news->states(), true), $news === News::Ask && $due === 0 => 'step',
                 $told->has($order->id) => 'told',
                 $stopped->has($order->phone) => 'stopped',
-                $missing !== null => "no_$missing",
+                $wrong !== null => $wrong,
                 $size->parts > self::MOST_PARTS => 'long',
                 default => null,
             }, $due);

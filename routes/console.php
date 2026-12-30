@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,14 @@ Schedule::call(function (): void {
         AskParcel::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('ask-couriers')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from ad_events_due(500)') as $row) {
+        SendAdEvent::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('tell-ad-accounts')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_ad_events()'))->name('forget-ad-events')->hourlyAt(20)->onOneServer();
 
 Schedule::call(function (): void {
     foreach (DB::select('select * from domains_due(100)') as $row) {

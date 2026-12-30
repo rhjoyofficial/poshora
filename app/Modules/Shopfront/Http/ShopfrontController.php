@@ -66,7 +66,7 @@ final class ShopfrontController extends Controller
     {
         $product = $page->shelf->find((int) $id) ?? abort(404);
 
-        return $page->show('product', ['product' => $product, 'card' => Card::of($product), 'pictures' => $this->pictures($product)]);
+        return $page->show('product', ['product' => $product, 'card' => $card = Card::of($product), 'pictures' => $this->pictures($product), 'event' => $this->seen($product, $card)]);
     }
 
     public function landing(ShopPage $page, string $slug): Response
@@ -74,7 +74,13 @@ final class ShopfrontController extends Controller
         $landing = LandingPage::query()->where('slug', $slug)->when(! $page->preview, fn ($query) => $query->where('live', true))->first() ?? abort(404);
         $product = $page->shelf->find($landing->product_id) ?? abort(404);
 
-        return $page->show('landing', ['landing' => $landing, 'product' => $product, 'card' => Card::of($product), 'pictures' => $this->pictures($product)]);
+        return $page->show('landing', ['landing' => $landing, 'product' => $product, 'card' => $card = Card::of($product), 'pictures' => $this->pictures($product), 'event' => $this->seen($product, $card)]);
+    }
+
+    /** @return array<string, mixed> what the shop's ads may count here */
+    private function seen(Product $product, Card $card): array
+    {
+        return ['name' => 'ViewContent', 'value' => $card->price / 100, 'goods' => [['id' => (string) $product->id, 'name' => $product->name, 'quantity' => 1, 'price' => $card->price / 100]]];
     }
 
     public function preview(Request $request): RedirectResponse

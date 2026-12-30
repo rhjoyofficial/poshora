@@ -29,8 +29,11 @@
 @endif
     @stack('head')
     @vite(['resources/css/shop.css', 'resources/js/shop.ts'])
+@if ($counted)
+    @vite('resources/js/ads.ts')
+@endif
 </head>
-<body class="flex min-h-dvh flex-col">
+<body class="flex min-h-dvh flex-col" @if ($counted) data-ads="{{ json_encode(['codes' => $counted->codes, 'event' => $event], JSON_THROW_ON_ERROR) }}" @endif>
 <a href="#content" class="sr-only focus:not-sr-only focus:p-4">{{ __('shopfront.skip') }}</a>
 @if ($preview)
     <form method="post" action="/preview/end" class="wide flex flex-wrap items-center justify-between gap-x-4 bg-tint py-2 text-small md:px-14">
@@ -76,6 +79,7 @@
                 </form>
             @endisset
         </div>
+        @if ($ads)<p class="text-small text-muted md:col-span-2">{{ $ads->told((bool) $front->ads_match) }}</p>@endif
     </div>
 </footer>
 </body>

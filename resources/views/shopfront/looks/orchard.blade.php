@@ -9,7 +9,7 @@
 </section>
 <div class="wide grid gap-10 py-6 md:grid-cols-2 md:px-14 md:py-14">
     @if ($first)
-        <form method="post" action="/basket" class="grid content-start gap-3">
+        <form method="post" action="/basket" @if ($counted) data-ad-goods="{{ json_encode(['id' => (string) $first->id, 'name' => $first->name, 'price' => $cards[0]->price / 100], JSON_THROW_ON_ERROR) }}" @endif class="grid content-start gap-3">
             <input type="hidden" name="product" value="{{ $first->id }}">
             @if ($front->picture && $cards[0]->picture)
                 @include('shopfront.parts.picture', ['picture' => $cards[0]->picture, 'wide' => 45, 'phone' => 100, 'frame' => 0.8, 'first' => false, 'class' => 'aspect-[4/5] w-full rounded-box object-cover'])

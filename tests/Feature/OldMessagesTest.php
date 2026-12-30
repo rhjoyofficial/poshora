@@ -7,6 +7,7 @@ use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Messages\Actions\SendNews;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Jobs\SendText;
+use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\WriteOrder;
@@ -68,6 +69,14 @@ final class OldMessagesTest extends TestCase
             $job->handle(app(Tenant::class), $this->sms);
         }
         $this->assertSame([], $this->sms->sent);
+
+        // A buyer's "no" can be taken back at once, not by whoever finds the address a day later.
+        $tenant->run($shop, function (): void {
+            NoMessage::stop('+8801712000008', 'buyer');
+            $this->assertTrue(NoMessage::justSaid('+8801712000008')->exists());
+            DB::statement("update no_messages set created_at = now() - interval '61 minutes' where phone = '+8801712000008'");
+            $this->assertFalse(NoMessage::justSaid('+8801712000008')->exists());
+        });
 
         DB::statement("update sent_messages set created_at = now() - interval '89 days' where shop_id = $shop->id");
         DB::statement('select forget_messages()');

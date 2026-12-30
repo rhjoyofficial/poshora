@@ -15,6 +15,9 @@ Route::post('/language', [ShopfrontController::class, 'language']);
 Route::get('/o/{token}', [CheckoutController::class, 'track'])->where('token', '[0-9a-f]{32}');
 Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token', '[0-9a-f]{32}');
 
+Route::get('/thanks', [CheckoutController::class, 'placed']);
+Route::get('/thanks/order', [CheckoutController::class, 'toOrder']);
+
 Route::middleware(ShopIsOpen::class)->group(function () {
     Route::get('/', [ShopfrontController::class, 'home']);
     Route::get('/products', [ShopfrontController::class, 'products']);
