@@ -9,7 +9,7 @@ use RuntimeException;
 final class OrderRefused extends RuntimeException
 {
     /**
-     * @param  'closed'|'basket'|'changed'|'coupon'|'busy'|'old_page'|'step'|'short'|'advance'|'lowered'|'delivery'|'paid'|'payment'|'parcel'|'twice'  $reason
+     * @param  'closed'|'basket'|'changed'|'coupon'|'busy'|'old_page'|'step'|'short'|'advance'|'lowered'|'delivery'|'paid'|'payment'|'parcel'|'twice'|'checked'  $reason
      * @param  int|null  $variantId  the size that stands in the way
      * @param  int|null  $number  the order that was already made from this page
      */
@@ -34,7 +34,12 @@ final class OrderRefused extends RuntimeException
         try {
             return $work();
         } catch (QueryException $e) {
-            throw $e->getCode() === 'PS008' ? new self('parcel') : $e;
+            throw match ($e->getCode()) {
+                'PS008' => new self('parcel'),
+                // The goods are on the shelf again.
+                'PS010' => new self('checked'),
+                default => $e,
+            };
         }
     }
 }

@@ -30,6 +30,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Profit\Models\OrderCost;
+use App\Modules\Returns\Models\ReturnCheck;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
@@ -145,6 +146,10 @@ final class ShopSeparationTest extends TestCase
             CostEntry::query()->create(['once_key' => Str::uuid(), 'day' => now()->format('Y-m-d'), 'kind' => 'rent', 'amount' => 100]);
             OrderCost::query()->create(['order_id' => Order::query()->value('id'), 'source' => 'person', 'amount' => 100]);
             Writing::query()->create(['kind' => 'product', 'user_id' => DB::table('shop_members')->value('user_id')]);
+            foreach (['packed', 'sent', 'returned'] as $step) {
+                Order::query()->update(['state' => $step]);
+            }
+            ReturnCheck::query()->create(['order_id' => Order::query()->value('id'), 'variant_id' => Variant::query()->value('id'), 'good' => 1, 'damaged' => 0, 'missing' => 0, 'wrong' => 0]);
         });
 
         foreach ($this->shopTables() as $table) {

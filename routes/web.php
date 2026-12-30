@@ -21,6 +21,7 @@ use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
 use App\Modules\Profit\Http\AccountsController;
+use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
@@ -77,6 +78,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/orders/print', PrintController::class)->name('orders.print');
             Route::post('/orders/{order}/move', [OrderController::class, 'move'])->middleware('throttle:writes')->name('orders.move');
+        });
+
+        // Who packs also opens what comes back.
+        Route::middleware('allow:packing')->group(function () {
+            Route::get('/returns', [ReturnController::class, 'index'])->name('returns');
+            Route::get('/returns/{order}', [ReturnController::class, 'show'])->name('returns.show');
+            Route::post('/returns/{order}', [ReturnController::class, 'store'])->middleware('throttle:writes')->name('returns.check');
         });
 
         Route::middleware('allow:orders')->group(function () {

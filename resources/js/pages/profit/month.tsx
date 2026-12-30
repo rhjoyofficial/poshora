@@ -1,14 +1,16 @@
-import { useText } from '@/kit/shared';
+import { Link } from '@inertiajs/react';
+import { useShared, useText } from '@/kit/shared';
 import { count, taka } from '@/kit/shop';
 import { Accounts, Empty, type Frame, MissingNote } from './frame';
 
 type Khata = {
     delivered: number; sales: number; goods: number; courier: number; back_orders: number; back: number; refused_orders: number; refused: number; damaged: number;
-    costs: Record<'ads' | 'packing' | 'staff' | 'rent' | 'other', number>; left: number; on_the_way: { orders: number; total: number }; missing: { cost: number; charge: number; damaged: number };
+    costs: Record<'ads' | 'packing' | 'staff' | 'rent' | 'other', number>; left: number; on_the_way: { orders: number; total: number }; unchecked: { orders: number; worth: number }; missing: { cost: number; charge: number; damaged: number };
 };
 
 /** The month the way a shopkeeper writes it: what came in, each thing it cost, a double line, what is left. */
 export default function Month({ khata, ...frame }: Frame & { khata: Khata }) {
+    const { shop, seat } = useShared();
     const t = useText();
     const costs = Object.entries(khata.costs).filter(([, amount]) => amount !== 0);
     const off = [
@@ -35,6 +37,13 @@ export default function Month({ khata, ...frame }: Frame & { khata: Khata }) {
                     )}
                 <div className="grid content-start gap-6">
                     <MissingNote missing={khata.missing} month={frame.month} />
+                    {khata.unchecked.orders > 0 && (
+                        <section className="rounded-box bg-warn-soft px-3.5 py-3">
+                            <h2 className="font-semibold">{t('profit/unchecked', { count: count(khata.unchecked.orders) })}</h2>
+                            {khata.unchecked.worth > 0 && <p className="mt-0.5 text-small">{t('profit/unchecked_hint', { worth: taka(khata.unchecked.worth) })}</p>}
+                            {seat?.may.includes('packing') && <Link href={`/s/${shop?.slug}/returns`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('profit/unchecked_go')}</Link>}
+                        </section>
+                    )}
                     {khata.on_the_way.orders > 0 && (
                         <section>
                             <h2 className="flex items-baseline justify-between gap-4 font-semibold"><span>{t('profit/on_the_way')}</span><span className="tabular-nums">৳ {taka(khata.on_the_way.total)}</span></h2>

@@ -1,0 +1,250 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Accounts\Models\User;
+use App\Modules\Buying\Actions\Buy;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Orders\Actions\MoveOrder;
+use App\Modules\Orders\Actions\WriteOrder;
+use App\Modules\Orders\Basket;
+use App\Modules\Orders\Buyer;
+use App\Modules\Orders\Enums\OrderState;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\OrderRefused;
+use App\Modules\Orders\StaffOrder;
+use App\Modules\Profit\Khata;
+use App\Modules\Profit\Models\OrderCost;
+use App\Modules\Profit\Period;
+use App\Modules\Returns\Actions\CheckReturn;
+use App\Modules\Returns\Models\ReturnCheck;
+use App\Modules\Returns\ReturnRefused;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Shop;
+use App\Modules\Stock\Models\Level;
+use App\Support\Tenancy\Tenant;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
+use Tests\TestCase;
+
+final class ReturnTest extends TestCase
+{
+    private User $owner;
+
+    private Shop $shop;
+
+    private int $saree;
+
+    private int $mug;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->owner = $this->person();
+        $this->shop = $this->shop($this->owner);
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        $this->saree = $this->thing('Saree', 185000);
+        $this->mug = $this->thing('Mug', 40000);
+        $this->bought($this->saree, 10, 1200000);
+        $this->bought($this->mug, 10, 200000);
+    }
+
+    private function thing(string $name, int $price): int
+    {
+        $product = Product::query()->create(['name' => $name, 'status' => 'live']);
+
+        return Variant::query()->create(['product_id' => $product->id, 'price' => $price])->id;
+    }
+
+    private function bought(int $variant, int $pieces, int $amount): void
+    {
+        app(Buy::class)(
+            ['day' => now('Asia/Dhaka')->toDateString(), 'supplier_id' => null, 'transport' => 0, 'paid' => $amount, 'how' => 'cash', 'bill' => null, 'note' => null],
+            [$variant => ['quantity' => $pieces, 'amount' => $amount]], (string) Str::uuid(),
+        );
+    }
+
+    private function sent(int $sarees = 3, int $mugs = 1): Order
+    {
+        $order = app(WriteOrder::class)->take(
+            new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14', 'dhaka'), Basket::of([$this->saree => $sarees, $this->mug => $mugs]), 7000, 0, 7000 + 185000 * $sarees + 40000 * $mugs),
+            'hand', (string) Str::uuid(),
+        );
+
+        return $this->go($order, OrderState::Confirmed, OrderState::Packed, OrderState::Sent);
+    }
+
+    private function go(Order $order, OrderState ...$steps): Order
+    {
+        foreach ($steps as $to) {
+            $order = app(MoveOrder::class)($order->id, $to, $order->version, true);
+        }
+
+        return $order;
+    }
+
+    /** @return array{good: int, damaged: int, missing: int, wrong: int} */
+    private function said(int $good = 0, int $damaged = 0, int $missing = 0, int $wrong = 0): array
+    {
+        return ['good' => $good, 'damaged' => $damaged, 'missing' => $missing, 'wrong' => $wrong];
+    }
+
+    private function free(int $variant): int
+    {
+        return Level::query()->findOrFail($variant)->on_hand;
+    }
+
+    private function left(): int
+    {
+        return $this->khata()['left'];
+    }
+
+    /** @return array<string, mixed> */
+    private function khata(): array
+    {
+        $month = Period::month(now('Asia/Dhaka')->format('Y-m'));
+        $this->assertNotNull($month);
+
+        return app(Khata::class)->of($month);
+    }
+
+    /** What the shelf is worth, in poisha. Money that leaves it has to be seen in the month, and the other way round. */
+    private function shelf(): float
+    {
+        return (float) Level::query()->toBase()->selectRaw('sum(on_hand * unit_cost) as worth')->value('worth');
+    }
+
+    public function test_good_pieces_are_sold_again_and_the_others_are_a_loss_of_the_month(): void
+    {
+        $order = $this->go($this->sent(), OrderState::Returned);
+        OrderCost::query()->create(['order_id' => $order->id, 'source' => 'person', 'amount' => 11000]);
+        $this->assertSame([7, 9], [$this->free($this->saree), $this->free($this->mug)]);
+        $this->assertSame(-11000, $this->left());
+        $this->assertSame(['orders' => 1, 'worth' => 380000], $this->khata()['unchecked']);
+
+        app(CheckReturn::class)($order->id, [$this->saree => $this->said(1, 1, 1), $this->mug => $this->said(wrong: 1)], 'Wet box');
+
+        // 1 of 3 sarees back; the lost ones are 120,000 each and the mug 20,000.
+        $this->assertSame([8, 9], [$this->free($this->saree), $this->free($this->mug)]);
+        $khata = $this->khata();
+        $this->assertSame([260000, 11000, -271000], [$khata['damaged'], $khata['refused'], $khata['left']]);
+        $this->assertSame(['orders' => 0, 'worth' => 0], $khata['unchecked']);
+        // 1,400,000 was bought. What is not on the shelf any more is exactly the loss.
+        $this->assertSame(1400000.0 - 260000, $this->shelf());
+        $this->assertSame('checked_bad', $order->events()->reorder()->orderByDesc('id')->first()?->kind);
+    }
+
+    public function test_a_delivered_order_that_comes_back_leaves_only_the_courier_when_all_is_good(): void
+    {
+        $order = $this->go($this->sent(), OrderState::Delivered, OrderState::Returned);
+        OrderCost::query()->create(['order_id' => $order->id, 'source' => 'person', 'amount' => 11000]);
+        app(CheckReturn::class)($order->id, [$this->saree => $this->said(3), $this->mug => $this->said(1)]);
+
+        $this->assertSame([10, 10], [$this->free($this->saree), $this->free($this->mug)]);
+        $this->assertSame(-11000, $this->left());
+        $this->assertSame(1400000.0, $this->shelf());
+    }
+
+    public function test_pieces_come_back_at_the_worth_they_left_with(): void
+    {
+        $order = $this->go($this->sent(), OrderState::Returned);
+        // Bought dearer in between: 7 of 1,200 and 7 of 1,600 are 1,400 each.
+        $this->bought($this->saree, 7, 1120000);
+        app(CheckReturn::class)($order->id, [$this->saree => $this->said(3), $this->mug => $this->said(1)]);
+
+        // Nothing was lost, so the shelf holds all that was ever paid.
+        $this->assertEqualsWithDelta(1400000 + 1120000, $this->shelf(), 1);
+        $this->assertSame(17, $this->free($this->saree));
+    }
+
+    public function test_it_is_looked_at_once_and_every_piece_has_an_answer(): void
+    {
+        $order = $this->sent();
+        $all = [$this->saree => $this->said(3), $this->mug => $this->said(1)];
+        $this->refused('step', $order, $all);
+        $order = $this->go($order, OrderState::Returned);
+        $this->refused('pieces', $order, [$this->saree => $this->said(3)]);
+        $this->refused('pieces', $order, [$this->saree => $this->said(2), $this->mug => $this->said(1)]);
+        $this->refused('pieces', $order, [$this->saree => $this->said(4, -1), $this->mug => $this->said(1)]);
+        $this->refused('pieces', $order, [...[$this->thing('Other', 100) => $this->said(1)], ...$all]);
+        $this->assertSame([7, 9], [$this->free($this->saree), $this->free($this->mug)]);
+
+        app(CheckReturn::class)($order->id, $all);
+        $this->refused('done', $order, $all);
+        $this->assertSame([10, 10], [$this->free($this->saree), $this->free($this->mug)]);
+
+        // The goods are on the shelf, so the parcel can not be on its way again.
+        try {
+            $this->go($order->refresh(), OrderState::Sent);
+            $this->fail('It went back to the courier');
+        } catch (OrderRefused $e) {
+            $this->assertSame('checked', $e->reason);
+        }
+    }
+
+    /** @param array<int, array{good: int, damaged: int, missing: int, wrong: int}> $found */
+    private function refused(string $why, Order $order, array $found): void
+    {
+        try {
+            app(CheckReturn::class)($order->id, $found);
+            $this->fail("Not refused: $why");
+        } catch (ReturnRefused $e) {
+            $this->assertSame($why, $e->reason);
+        }
+    }
+
+    public function test_the_database_keeps_the_rule_too(): void
+    {
+        $order = $this->sent();
+        $line = ['order_id' => $order->id, 'variant_id' => $this->saree, ...$this->said(3)];
+        /** @param Closure(): mixed $try */
+        $no = function (Closure $try): void {
+            try {
+                DB::transaction($try);
+                $this->fail('The database said yes');
+            } catch (QueryException) {
+                $this->addToAssertionCount(1);
+            }
+        };
+        $no(fn () => ReturnCheck::query()->create($line));
+        $this->go($order, OrderState::Returned);
+        $no(fn () => ReturnCheck::query()->create([...$line, 'good' => 2]));
+        $kept = ReturnCheck::query()->create($line);
+        $no(fn () => ReturnCheck::query()->create($line));
+        $no(fn () => $kept->update(['good' => 0]));
+        $no(fn () => $kept->delete());
+    }
+
+    public function test_the_person_who_packs_looks_and_never_sees_a_cost(): void
+    {
+        $order = $this->go($this->sent(1), OrderState::Returned);
+        $packer = $this->person('+8801712000002', 'Rahim');
+        $this->seat($this->shop, $packer, Role::Packer);
+        $base = '/s/rongdhonu/returns';
+
+        $page = $this->actingAs($packer)->get("$base/$order->id")->assertOk();
+        $page->assertInertia(fn (AssertableInertia $at) => $at->component('returns/one')->missing('order.money')->missing('order.lines.0.worth')->where('order.opens', false));
+        $this->assertSame(['id', 'name', 'label', 'pieces', 'photo', 'found'], array_keys($page->inertiaProps('order')['lines'][0]));
+        $this->actingAs($this->owner)->get("$base/$order->id")->assertInertia(fn (AssertableInertia $at) => $at->where('order.lines.0.worth', 120000)->where('order.money.charge', null));
+
+        $this->actingAs($packer)->get($base)->assertInertia(fn (AssertableInertia $at) => $at->where('waiting', 1)->where('rows.0.number', $order->number));
+        $this->actingAs($packer)->post("$base/$order->id", ['found' => [$this->saree => $this->said(1)]])->assertSessionHasErrors('found');
+        $this->actingAs($packer)->post("$base/$order->id", ['found' => [$this->saree => $this->said(1), $this->mug => $this->said(0, 1)]])->assertSessionHasNoErrors()->assertRedirect($base);
+        $this->actingAs($packer)->get($base)->assertInertia(fn (AssertableInertia $at) => $at->where('waiting', 0)->has('rows', 0));
+        $this->actingAs($packer)->get("$base?tab=done")->assertInertia(fn (AssertableInertia $at) => $at->where('rows.0.bad', 1));
+
+        // Not for the person who does the accounts, and not for another shop.
+        $books = $this->person('+8801712000003', 'Karim');
+        $this->seat($this->shop, $books, Role::Accounts);
+        $this->actingAs($books)->get($base)->assertForbidden();
+        $other = $this->person('+8801712000004', 'Mitu');
+        $this->shop($other, 'other');
+        $this->actingAs($other)->get("/s/other/returns/$order->id")->assertNotFound();
+        $this->actingAs($other)->post("/s/other/returns/$order->id", ['found' => [$this->saree => $this->said(1)]])->assertNotFound();
+    }
+}

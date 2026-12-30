@@ -14,7 +14,7 @@ final class Khata
     /**
      * @return array{delivered: int, sales: int, goods: int, courier: int, back_orders: int, back: int, refused_orders: int, refused: int,
      *     damaged: int, costs: array<value-of<CostEntry::KINDS>, int>, left: int, on_the_way: array{orders: int, total: int},
-     *     missing: array{cost: int, charge: int, damaged: int}}
+     *     missing: array{cost: int, charge: int, damaged: int}, unchecked: array{orders: int, worth: int}}
      */
     public function of(Period $in): array
     {
@@ -28,8 +28,10 @@ final class Khata
                    count(*) filter (where counts and refused) as refused_orders,
                    coalesce(sum(charge) filter (where counts and refused), 0) as refused,
                    count(*) filter (where not refused and cost is null) as no_cost,
-                   count(*) filter (where charge is null and (refused or cost is not null)) as no_charge
-              from known
+                   count(*) filter (where charge is null and (refused or cost is not null)) as no_charge,
+                   count(*) filter (where unchecked) as unchecked_orders,
+                   coalesce(sum(cost) filter (where unchecked), 0) as unchecked_worth
+              from (select known.*, (back or refused) and not exists (select 1 from return_checks r where r.order_id = known.id) as unchecked from known) known
             SQL)[0];
         $goods = Move::query()->toBase()->whereIn('kind', ['damaged', 'lost'])->where('created_at', '>=', $in->from)->where('created_at', '<', $in->to)
             ->selectRaw('coalesce(sum(round(-change * worth)), 0) as gone, count(distinct variant_id) filter (where worth is null) as unknown')->first();
@@ -49,6 +51,8 @@ final class Khata
             'left' => (int) $row->sales - (int) $row->goods - (int) $row->courier - (int) $row->back - (int) $row->refused - $damaged - array_sum($costs),
             'on_the_way' => ['orders' => (int) ($way->orders ?? 0), 'total' => (int) ($way->total ?? 0)],
             'missing' => ['cost' => (int) $row->no_cost, 'charge' => (int) $row->no_charge, 'damaged' => (int) ($goods->unknown ?? 0)],
+            // Counted as if they were all good, until somebody has opened the parcel.
+            'unchecked' => ['orders' => (int) $row->unchecked_orders, 'worth' => (int) $row->unchecked_worth],
         ];
     }
 }
