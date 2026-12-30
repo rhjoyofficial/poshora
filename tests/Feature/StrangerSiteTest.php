@@ -128,6 +128,35 @@ final class StrangerSiteTest extends TestCase
         Http::assertSentCount(6);
     }
 
+    public function test_the_signs_in_the_rules_are_read_as_meant(): void
+    {
+        foreach (['/a*z$' => ['/az', '/abcz', '/azz'], '/*.json$' => ['/x.json', '/a.json.json'], '/a*b*c' => ['/abc', '/axbxcx'], '/a$' => ['/a'], '/*' => ['/', '/x'], '/a*$' => ['/a', '/ab']] as $rule => $closed) {
+            foreach (['/az', '/abcz', '/azz', '/x.json', '/a.json.json', '/x.jsonp', '/abc', '/axbxcx', '/acb', '/a', '/ab', '/', '/x', '/b'] as $path) {
+                Http::swap(new Factory);
+                Http::fake(['*/robots.txt' => Http::response("User-agent: *\nDisallow: $rule"), '*' => Http::response('ok')]);
+                // The same meaning, said in the slow way.
+                $meant = preg_match('#^'.str_replace(['\*', '\$'], ['.*', '$'], preg_quote($rule, '#')).'#', $path) === 1;
+                in_array($path, $closed, true) && $this->assertTrue($meant, "$rule $path");
+                $this->assertSame($meant ? 'unwelcome' : 'read', $this->why(fn () => $this->site()->get("https://shop.example$path")), "$rule $path");
+            }
+        }
+    }
+
+    public function test_rules_made_to_keep_us_busy_cost_nothing(): void
+    {
+        $many = str_repeat("User-agent: *\n", 1000).str_repeat("Disallow: /x\n", 990);
+        $stars = "User-agent: *\n".str_repeat('Disallow: /'.str_repeat('*a', 240)."b\n", 990);
+        foreach ([$many, $stars] as $robots) {
+            Http::swap(new Factory);
+            Http::fake(['*/robots.txt' => Http::response($robots), '*' => Http::response('ok')]);
+            [$start, $before] = [microtime(true), memory_get_usage()];
+            $site = $this->site();
+            $this->assertSame('read', $this->why(fn () => $site->get('https://shop.example/'.str_repeat('a', 1900))));
+            $this->assertLessThan(1.0, microtime(true) - $start);
+            $this->assertLessThan(8_000_000, memory_get_usage() - $before);
+        }
+    }
+
     public function test_what_people_type_becomes_an_address(): void
     {
         foreach (['shop.example' => 'https://shop.example/', ' HTTPS://Shop.Example/a?b=1#c ' => 'https://shop.example/a?b=1', 'http://shop.example.' => 'http://shop.example/',

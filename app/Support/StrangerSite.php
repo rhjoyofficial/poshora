@@ -17,6 +17,8 @@ final class StrangerSite
 {
     private const MOST_JUMPS = 4;
 
+    private const MOST_RULES = 500;
+
     private const AGENT = 'ShopImport/1.0';
 
     /** @var array<string, list<string>|null> what a site asks programs to leave alone */
@@ -221,13 +223,40 @@ final class StrangerSite
         $longest = ['', true];
         foreach ($this->rules[$root] ?? [] as $rule) {
             [$open, $path] = [$rule[0] === '+', substr($rule, 1)];
-            $shape = '#^'.str_replace(['\*', '\$'], ['.*?', '$'], preg_quote($path, '#')).'#';
-            if (strlen($path) >= strlen($longest[0]) && @preg_match($shape, $parts['path']) === 1) {
+            if (strlen($path) >= strlen($longest[0]) && self::fits($path, $parts['path'])) {
                 $longest = [$path, strlen($path) === strlen($longest[0]) ? $longest[1] || $open : $open];
             }
         }
 
         return $longest[1];
+    }
+
+    /**
+     * A rule may hold "*" for anything and "$" for the end. Looked up piece by piece and
+     * never backwards, so a rule full of stars costs no more than a plain one.
+     */
+    private static function fits(string $rule, string $path): bool
+    {
+        $ends = str_ends_with($rule, '$');
+        $pieces = explode('*', $ends ? substr($rule, 0, -1) : $rule);
+        $first = array_shift($pieces);
+        if (! str_starts_with($path, $first)) {
+            return false;
+        }
+        $at = strlen($first);
+        $last = $ends ? array_pop($pieces) : null;
+        foreach ($pieces as $piece) {
+            $found = strpos($path, $piece, $at);
+            if ($found === false) {
+                return false;
+            }
+            $at = $found + strlen($piece);
+        }
+        if (! $ends) {
+            return true;
+        }
+
+        return $last === null ? $at === strlen($path) : strlen($path) - strlen($last) >= $at && str_ends_with($path, $last);
     }
 
     /** @return list<string> "+/path" may be read, "-/path" not */
@@ -242,16 +271,16 @@ final class StrangerSite
             if ($key === 'user-agent') {
                 $for = $named ? $for : [];
                 $named = true;
-                $value === '*' && $for[] = '*';
-                $value !== '' && $value !== '*' && stripos(self::AGENT, $value) === 0 && $for[] = 'us';
+                $value === '*' && $for['*'] = true;
+                $value !== '' && $value !== '*' && stripos(self::AGENT, $value) === 0 && $for['us'] = true;
             } elseif ($key === 'allow' || $key === 'disallow') {
                 $named = false;
-                foreach (strlen($value) > 0 && strlen($value) < 500 ? $for : [] as $who) {
-                    $rules[$who][] = ($key === 'allow' ? '+' : '-').$value;
+                foreach ($value !== '' && strlen($value) < 500 ? array_keys($for) : [] as $who) {
+                    count($rules[$who]) < self::MOST_RULES && $rules[$who][] = ($key === 'allow' ? '+' : '-').$value;
                 }
             }
         }
 
-        return array_slice($rules['us'] === [] ? $rules['*'] : $rules['us'], 0, 500);
+        return $rules['us'] === [] ? $rules['*'] : $rules['us'];
     }
 }
