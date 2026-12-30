@@ -56,6 +56,7 @@ return [
     'cash' => 'Pay when you receive it',
     'sum' => 'Products :goods + delivery :delivery',
     'send' => 'Send order',
+    'stop' => '.',
     'to_order' => 'See the order',
     'to_order_hint' => 'That page also shows where the parcel is.',
     'ads_told' => 'To see what its ads bring, this shop tells :names about visits and orders.',

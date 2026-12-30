@@ -30,7 +30,9 @@ export default function Texts({ words, seen, tries, places, usual, silent, left 
         const timer = setTimeout(() => {
             asked.current = typed;
             http.transform(() => ({ words: JSON.parse(typed) as Words }));
-            http.post(`${base}/texts/try`, { onSuccess: (answer) => { if (asked.current === typed) setShown(answer.tries); } });
+            http.post(`${base}/texts/try`, { onSuccess: (answer) => { if (asked.current === typed) setShown(answer.tries); } })
+                // Saving says it when the connection is gone. The next letter asks again.
+                .catch(() => undefined);
         }, 400);
 
         return () => clearTimeout(timer);

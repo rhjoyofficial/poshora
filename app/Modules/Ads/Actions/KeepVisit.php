@@ -38,7 +38,8 @@ final class KeepVisit
             }
         }
         if ($front->ads_match) {
-            $visit['ip'] = (string) $request->ip();
+            // Kept with the order: this buyer was told about it.
+            $visit += ['match' => 'yes', 'ip' => (string) $request->ip()];
         }
 
         foreach (AdAccount::query()->whereNotNull('secret')->pluck('place') as $place) {

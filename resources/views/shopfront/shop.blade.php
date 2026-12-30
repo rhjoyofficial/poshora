@@ -79,7 +79,7 @@
                 </form>
             @endisset
         </div>
-        @if ($ads)<p class="text-small text-muted md:col-span-2">{{ $ads->told((bool) $front->ads_match) }}</p>@endif
+        @if ($ads)<p class="mt-2 max-w-[60ch] text-small md:col-span-2">{{ $ads->told((bool) $front->ads_match) }}</p>@endif
     </div>
 </footer>
 </body>

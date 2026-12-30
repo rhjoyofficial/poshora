@@ -174,7 +174,17 @@ final class AdsTest extends TestCase
             $page = $this->get(self::SHOP.$path)->assertOk()->assertDontSee('data-ads', false)->assertSee($told);
             $this->assertStringNotContainsString('facebook', (string) $page->headers->get('Content-Security-Policy'));
         }
-        $this->assertSame('strict-origin', $this->get(self::SHOP."/o/{$this->order()->token}")->headers->get('Referrer-Policy'));
+
+        // Nor can a program on another page of the shop fetch it, or read its address in the list of pages.
+        $order = "/o/{$this->order()->token}";
+        $this->get(self::SHOP.$order, ['Sec-Fetch-Dest' => 'document'])->assertOk()->assertHeader('Referrer-Policy', 'origin')->assertHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        $this->withUnencryptedCookie('placed', $this->order()->token);
+        foreach ([$order, '/thanks/order'] as $path) {
+            foreach (['empty', 'iframe', 'image'] as $for) {
+                $page = $this->get(self::SHOP.$path, ['Sec-Fetch-Dest' => $for])->assertForbidden();
+                $this->assertStringNotContainsString($this->order()->token, $page->getContent().$page->headers->get('Location'));
+            }
+        }
     }
 
     public function test_an_order_is_counted_on_a_page_that_gives_nothing_away(): void
@@ -239,6 +249,24 @@ final class AdsTest extends TestCase
             && (array) $request['data'][0]['user'] === ['user_agent' => 'Phone 1.0', 'ip' => '127.0.0.1', 'ttclid' => 'E.C.P.abcdefghij-123', 'phone' => hash('sha256', '+8801819336200')]
             && $request['data'][0]['event_id'] === Sale::idOf($this->order()));
         Http::assertSent(fn (Request $request) => ! str_contains($request->body(), '1819336200') && ! str_contains($request->body(), 'Labonee') && ! str_contains($request->body(), 'Dhanmondi'));
+    }
+
+    #[DataProvider('switches')]
+    public function test_the_owners_word_counts_only_for_buyers_who_were_told(bool $before, bool $after): void
+    {
+        $this->inShop(fn () => ShopFront::mine()->update(['ads_match' => $before]));
+        $this->connect();
+        Http::fake(['*' => Http::response(['events_received' => 1])]);
+        $this->buy();
+        $this->inShop(fn () => ShopFront::mine()->update(['ads_match' => $after]));
+        $this->work();
+        Http::assertSent(fn (Request $request) => array_keys($request['data'][0]['user_data']) === ['client_user_agent', 'fbp']);
+    }
+
+    /** @return array<string, array{bool, bool}> */
+    public static function switches(): array
+    {
+        return ['switched off since' => [true, false], 'switched on since' => [false, true]];
     }
 
     public function test_an_order_that_must_be_confirmed_first_waits_for_it(): void

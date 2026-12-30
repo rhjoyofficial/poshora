@@ -26,6 +26,12 @@ final class Sale
     /** @param array<string, string> $visit */
     public static function of(Order $order, array $visit = [], bool $match = false): self
     {
+        // Only if the shop does it now and also did when this buyer ordered.
+        $match = $match && ($visit['match'] ?? '') === 'yes';
+        if (! $match) {
+            unset($visit['ip']);
+        }
+
         $goods = DB::table('order_lines')->join('variants', 'variants.id', '=', 'order_lines.variant_id')->where('order_lines.order_id', $order->id)
             ->orderBy('order_lines.id')->get(['variants.product_id', 'order_lines.quantity', 'order_lines.price'])
             ->map(fn ($line) => ['id' => (string) $line->product_id, 'quantity' => (int) $line->quantity, 'price' => $line->price / 100]);
