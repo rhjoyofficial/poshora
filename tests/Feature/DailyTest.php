@@ -282,12 +282,13 @@ final class DailyTest extends TestCase
         $this->assertNull($this->now($order)->phone2);
     }
 
-    public function test_the_history_of_a_number_counts_in_either_place(): void
+    public function test_a_second_number_never_speaks_against_its_owner(): void
     {
         $this->order(['confirmed', 'packed', 'sent', 'returned'], self::PHONE, self::OTHER);
         $this->order(['confirmed', 'packed', 'sent', 'delivered'], self::OTHER);
         $said = $this->inShop(fn () => BuyerHistory::of([self::PHONE, self::OTHER]));
-        $this->assertSame([[0, 1], [1, 1]], [[$said[self::PHONE]->took, $said[self::PHONE]->returned], [$said[self::OTHER]->took, $said[self::OTHER]->returned]]);
+        // Anybody can type the number of somebody else there and then refuse the parcel.
+        $this->assertSame([[0, 1], [1, 0]], [[$said[self::PHONE]->took, $said[self::PHONE]->returned], [$said[self::OTHER]->took, $said[self::OTHER]->returned]]);
     }
 
     public function test_the_checkout_asks_for_it_only_when_the_shop_wants_to(): void
