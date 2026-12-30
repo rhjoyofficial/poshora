@@ -5,7 +5,7 @@
     @if ($pictures !== [])
         <div class="flex snap-x snap-mandatory overflow-x-auto md:grid md:grid-cols-2 md:content-start md:gap-4 md:overflow-visible">
             @foreach ($pictures as $i => $picture)
-                @include('shopfront.parts.picture', ['wide' => '50vw', 'phone' => 100, 'first' => $i === 0, 'alt' => $i === 0 ? $product->name : '',
+                @include('shopfront.parts.picture', ['wide' => $i === 0 ? 50 : 25, 'phone' => 100, 'frame' => 1.0, 'first' => $i === 0, 'alt' => $i === 0 ? $product->name : '',
                     'class' => 'aspect-square w-full shrink-0 snap-start object-cover md:rounded-box '.($i === 0 ? 'md:col-span-2' : '')])
             @endforeach
         </div>

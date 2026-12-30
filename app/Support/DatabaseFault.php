@@ -13,6 +13,9 @@ use Throwable;
  */
 final class DatabaseFault
 {
+    /** Not null, foreign key, unique, check, exclusion; no such column, table, function. */
+    private const NAMES_ONLY = ['23502', '23503', '23505', '23514', '23P01', '42703', '42P01', '42883'];
+
     /** @return false|null false when this was one, so nothing else writes it down */
     public static function report(Throwable $e): ?bool
     {
@@ -41,14 +44,14 @@ final class DatabaseFault
     }
 
     /**
-     * The broken rule, or the table or column that is not there. Only these two kinds of
-     * errors name nothing but parts of the database; others quote what somebody typed.
+     * The broken rule, or the table or column that is not there. Only these errors name
+     * nothing but parts of the database; others quote what somebody typed.
      */
     private static function name(PDOException $e): ?string
     {
         [$code, , $said] = ($e->errorInfo ?? []) + [null, null, null];
 
-        if (! is_string($said) || preg_match('/^(23|42)/', (string) $code) !== 1) {
+        if (! is_string($said) || ! in_array($code, self::NAMES_ONLY, true)) {
             return null;
         }
         // The lines after the first quote the row.

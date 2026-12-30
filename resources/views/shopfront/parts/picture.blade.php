@@ -1,2 +1,2 @@
-{{-- picture, sizes, first (loads before the rest), frame (width through height, when it cuts), class, alt --}}
-<img src="{{ $picture->large() }}" srcset="{{ $picture->set() }}" sizes="{{ $picture->sizes($wide, $phone, $frame ?? null) }}" width="{{ $picture->width }}" height="{{ $picture->height }}" alt="{{ $alt ?? '' }}" class="{{ $class ?? '' }}" @if ($first ?? false) fetchpriority="high" @else loading="lazy" @endif decoding="async">
+{{-- picture, wide + phone (part of the screen in percent), frame + wideFrame (width through height, null when nothing is cut), first (loads before the rest), class, alt --}}
+<img src="{{ $picture->large() }}" srcset="{{ $picture->set() }}" sizes="{{ $picture->sizes($wide, $phone, $frame, $wideFrame ?? null) }}" width="{{ $picture->width }}" height="{{ $picture->height }}" alt="{{ $alt ?? '' }}" class="{{ $class ?? '' }}" @if ($first ?? false) fetchpriority="high" @else loading="lazy" @endif decoding="async">
