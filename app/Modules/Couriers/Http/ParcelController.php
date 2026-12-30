@@ -46,8 +46,8 @@ final class ParcelController extends Controller
         $page = match ($tab) {
             // What is packed goes first.
             'book' => $waiting->clone()->orderByRaw("state = 'packed' desc")->orderByDesc('id')->simplePaginate(self::MOST),
-            'look' => Parcel::query()->forAPerson()->with('order')->orderBy('id')->simplePaginate(self::MOST),
-            default => Parcel::query()->away()->with('order')->orderByDesc('id')->simplePaginate(self::MOST),
+            'look' => Parcel::query()->forAPerson()->with(['order', 'account'])->orderBy('id')->simplePaginate(self::MOST),
+            default => Parcel::query()->away()->with(['order', 'account'])->orderByDesc('id')->simplePaginate(self::MOST),
         };
         $page->withQueryString();
         /** @var list<Order|Parcel> $items */
@@ -157,7 +157,9 @@ final class ParcelController extends Controller
      */
     private function toBook(array $orders): array
     {
-        $tried = Parcel::query()->with('account')->whereIn('order_id', array_map(fn (Order $order) => $order->id, $orders))->where('state', 'refused')->orderBy('id')->get()->keyBy('order_id');
+        $tried = Parcel::query()->with('account')->whereIn('order_id', array_map(fn (Order $order) => $order->id, $orders))->where(fn (Builder $either) => $either->where('state', 'refused')->orWhere(fn (Builder $over) => $over->ended()))
+            // The one that counts comes last: a parcel the courier may still have weighs more than a refused one.
+            ->orderByRaw("state = 'cancelled'")->orderBy('id')->get()->keyBy('order_id');
 
         return array_map(fn (Order $order) => [
             'id' => $order->id, 'number' => $order->number, 'seen' => $order->version, 'name' => $order->name, 'address' => $order->address,
@@ -183,7 +185,7 @@ final class ParcelController extends Controller
         if ($ids === []) {
             return null;
         }
-        $parcels = Parcel::query()->with('order')->whereKey($ids)->whereIn('order_id', $this->within($request)->select('id'))->get();
+        $parcels = Parcel::query()->with(['order', 'account'])->whereKey($ids)->whereIn('order_id', $this->within($request)->select('id'))->get();
 
         return [
             'open' => $parcels->where('state', 'booking')->count(), 'booked' => $parcels->where('state', 'booked')->count(),

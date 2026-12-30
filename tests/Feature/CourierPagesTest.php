@@ -279,6 +279,40 @@ final class CourierPagesTest extends TestCase
         $this->post(self::AT."/parcels/$held->id/looked")->assertRedirect();
     }
 
+    public function test_the_lists_open_with_many_parcels(): void
+    {
+        $this->account();
+        foreach ([Phase::Moving, Phase::Moving, Phase::Held, Phase::Held] as $phase) {
+            $this->booked($this->order(), $phase);
+        }
+        foreach (['away' => 4, 'look' => 2] as $tab => $count) {
+            $this->get(self::AT."/couriers?tab=$tab")->assertOk()->assertInertia(fn (Page $page) => $page->has('parcels', $count));
+        }
+    }
+
+    public function test_who_books_next_is_told_of_a_parcel_that_was_ended(): void
+    {
+        $this->account();
+        $order = $this->order();
+        $parcel = $this->booked($order);
+        $this->inShop(fn () => $parcel->update(['phase' => Phase::Unknown]));
+        $this->inShop(fn () => app(KeepAnswer::class)->gone($parcel->id));
+        $told = __('couriers.why.ended', ['courier' => 'Steadfast', 'code' => $parcel->code]);
+        $this->assertStringContainsString((string) $parcel->code, $told);
+
+        $manager = User::query()->create(['phone' => '+8801712000077', 'name' => 'Rafi', 'locale' => 'bn'])->refresh();
+        $this->seat($this->mine, $manager, Role::Manager);
+        $this->actingAs($manager);
+        // With a reason beside it the page does not choose it by itself.
+        $this->get(self::AT.'/couriers')->assertInertia(fn (Page $page) => $page->where('orders.0.why', $told));
+        $this->get(self::AT."/orders/$order->id")->assertInertia(fn (Page $page) => $page->where('courier.before', $told)->where('courier.may_book', true));
+
+        // It stays the thing to know, also after another try that failed.
+        $this->post(self::AT."/orders/$order->id/parcel", ['account' => $parcel->account_id, 'seen' => $order->version, 'weight' => 500])->assertSessionHasNoErrors();
+        $this->inShop(fn () => app(KeepAnswer::class)->failed((int) $this->parcel($order)?->id, new CourierFailed('away')));
+        $this->get(self::AT.'/couriers')->assertInertia(fn (Page $page) => $page->where('orders.0.why', $told));
+    }
+
     public function test_an_unsure_parcel_is_settled_by_a_person(): void
     {
         $this->account();

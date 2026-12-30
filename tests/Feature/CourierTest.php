@@ -494,7 +494,12 @@ final class CourierTest extends TestCase
         $steadfast(503);
         $no($parcel)->assertSessionHasNoErrors();
         $parcel = $lost();
-        $steadfast(401);
+        // Twice: the second time the account is shut and nobody can be asked.
+        foreach ([401, 401] as $status) {
+            $steadfast($status);
+            $no($parcel)->assertSessionHasErrors(['parcel' => __('couriers.refused.early')]);
+        }
+        $this->travel(11)->minutes();
         $no($parcel)->assertSessionHasNoErrors();
         $this->assertSame(['refused', 'refused'], [$parcel->refresh()->state, $this->accountOf($parcel)->refresh()->state]);
     }
@@ -529,6 +534,59 @@ final class CourierTest extends TestCase
         $this->says('pending');
         $this->assertParcelRefused('is_there', fn () => app(NotThere::class)($parcel));
         $this->assertSame(['booked', Phase::Moving], [$parcel->refresh()->state, $parcel->phase]);
+    }
+
+    public function test_what_they_still_have_is_not_ended(): void
+    {
+        $parcel = $this->booked();
+        $this->travel(1)->minutes();
+        $this->says('teleported');
+        $this->ask($parcel);
+        $this->travel(1)->minutes();
+        $this->assertParcelRefused('is_there', fn () => app(NotThere::class)($parcel->refresh()->load('account')));
+        $this->assertSame('booked', $parcel->refresh()->state);
+        // Lost is their own word for "we have it no more".
+        $this->travel(1)->minutes();
+        app(KeepAnswer::class)->said($parcel->id, new Said('lost', Phase::Lost), now());
+        $this->accountOf($parcel)->update(['state' => 'refused']);
+        app(NotThere::class)($parcel->refresh()->load('account'));
+        $this->assertSame(['cancelled', 'ended'], [$parcel->refresh()->state, $parcel->reason]);
+    }
+
+    public function test_a_parcel_ended_by_mistake_gives_its_number_back(): void
+    {
+        $first = $this->booked();
+        $number = (string) $first->outside_id;
+        $first->update(['phase' => Phase::Unknown]);
+        app(KeepAnswer::class)->gone($first->id);
+        $next = $this->start($first->order->refresh());
+        app(KeepAnswer::class)->failed($next->id, new CourierFailed('unsure'));
+        app(KeepAnswer::class)->settle($next->id, $number);
+        $this->assertSame([$number, null], [$next->refresh()->outside_id, $first->refresh()->outside_id]);
+        $this->assertDatabaseSays('PS006', fn () => DB::table('parcels')->where('id', $first->id)->update(['outside_id' => null, 'state' => 'booked']));
+        $this->assertDatabaseSays('PS006', fn () => DB::table('parcels')->where('id', $first->id)->update(['outside_id' => 'x']));
+
+        $other = $this->start();
+        app(KeepAnswer::class)->failed($other->id, new CourierFailed('unsure'));
+        $this->assertParcelRefused('code_used', fn () => app(KeepAnswer::class)->settle($other->id, $number));
+    }
+
+    public function test_a_booking_that_was_dropped_can_be_ended_when_the_account_is_closed(): void
+    {
+        $parcel = $this->start();
+        $this->travel(11)->minutes();
+        $this->assertFalse($parcel->refresh()->load('account')->mayEnd());
+        $this->accountOf($parcel)->update(['state' => 'refused']);
+        app(NotThere::class)($parcel->refresh()->load('account'));
+        $this->assertSame(['cancelled', 'ended'], [$parcel->refresh()->state, $parcel->reason]);
+        app(MoveOrder::class)($parcel->order_id, OrderState::Cancelled, $parcel->order->refresh()->version);
+        $this->assertSame(OrderState::Cancelled, $parcel->order->refresh()->state);
+
+        $this->travelBack();
+        $this->accountOf($parcel)->update(['state' => 'ready']);
+        $young = $this->start(account: $this->accountOf($parcel));
+        $this->accountOf($parcel)->update(['state' => 'refused']);
+        $this->assertParcelRefused('step', fn () => app(NotThere::class)($young->load('account')));
     }
 
     public function test_a_closed_account_can_be_left_behind(): void

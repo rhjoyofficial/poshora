@@ -2,6 +2,7 @@
 
 namespace App\Modules\Couriers\Models;
 
+use App\Modules\Couriers\Actions\KeepAnswer;
 use App\Modules\Couriers\Enums\CourierName;
 use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Orders\Models\Order;
@@ -90,11 +91,26 @@ class Parcel extends Model
     }
 
     /**
+     * Ended by a person and not by the courier, who may still have it.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeEnded(Builder $query): void
+    {
+        $query->where('state', 'cancelled')->where('reason', 'ended');
+    }
+
+    /**
      * Whether a person may say that it is over. Only when the courier can tell us nothing
      * more: they do not know it, they lost it, they closed our account, or they are silent.
      */
     public function mayEnd(): bool
     {
+        // A worker stopped in the middle, and with a closed account no other one takes it up.
+        if ($this->state === 'booking') {
+            return $this->account?->state === 'refused' && $this->lastHeard()->diffInMinutes(now()) >= KeepAnswer::SURE_AFTER;
+        }
+
         return $this->state === 'booked' && $this->account !== null && ! $this->phase->isLast()
             && (in_array($this->phase, [Phase::Unknown, Phase::Lost], true) || $this->account->state === 'refused' || $this->lastHeard()->diffInDays(now()) >= 7);
     }

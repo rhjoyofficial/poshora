@@ -24,8 +24,12 @@ final class NotThere
         if ($account === null || ! $unsure && ! $parcel->mayEnd()) {
             throw new ParcelRefused('step');
         }
-        if ($account->state === 'ready' && (! $unsure || $account->courier->findsByRef())) {
+        if ($account->state === 'ready' && $parcel->state !== 'booking' && (! $unsure || $account->courier->findsByRef())) {
             $this->askFirst($parcel, $unsure);
+        }
+        // Whatever anybody says: so soon after a lost answer it can still turn up.
+        if ($unsure && ($parcel->called_at ?? $parcel->created_at)->diffInMinutes(now()) < KeepAnswer::SURE_AFTER) {
+            throw new ParcelRefused('early');
         }
         $this->keep->gone($parcel->id);
     }
@@ -52,11 +56,10 @@ final class NotThere
 
         if ($said !== null) {
             $this->keep->said($parcel->id, $said, $askedAt);
-            if ($unsure || ! in_array($said->phase, [Phase::Unknown, Phase::Lost], true)) {
+            // A word that we do not know still means that they have it.
+            if ($unsure || $said->phase !== Phase::Lost) {
                 throw new ParcelRefused('is_there');
             }
-        } elseif ($unsure && ($parcel->called_at ?? $parcel->created_at)->diffInMinutes(now()) < KeepAnswer::SURE_AFTER) {
-            throw new ParcelRefused('early');
         }
     }
 }

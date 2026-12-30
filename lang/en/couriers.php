@@ -39,6 +39,7 @@ return [
         'busy' => ':courier is busy. Book again a little later.',
         'unsure' => 'The answer of :courier got lost on the way. The parcel may be booked, so do not book it again yet.',
         'not_taken' => ':courier does not have this parcel. You can book it again.',
+        'ended' => 'An earlier parcel with :courier (:code) was ended here by hand. Make sure they do not have it before you send another.',
         'not_known' => ':courier no longer finds this parcel. Call them.',
         'disagrees' => ':courier and your order say different things. See which one is right.',
         'order_stuck' => 'News came from the courier but the order could not move. Open the order.',

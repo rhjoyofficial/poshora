@@ -107,9 +107,12 @@ final class KeepAnswer
             if ($parcel->state !== 'unsure' && ($parcel->account === null || $parcel->state !== 'booked' || $parcel->phase !== Phase::Unknown)) {
                 throw new ParcelRefused('step');
             }
-            if (Parcel::query()->whereKeyNot($parcel->id)->where('account_id', $parcel->account_id)->where(fn ($query) => $query->where('outside_id', $code)->orWhere('code', $code))->exists()) {
+            $same = Parcel::query()->whereKeyNot($parcel->id)->where('account_id', $parcel->account_id)->where(fn ($query) => $query->where('outside_id', $code)->orWhere('code', $code));
+            if ($same->clone()->where('order_id', '<>', $order->id)->exists()) {
                 throw new ParcelRefused('code_used');
             }
+            // The same order had it before and somebody ended it by mistake: the number goes to this one.
+            $same->whereNotNull('outside_id')->update(['outside_id' => null]);
             // People copy the code for the buyer, and that is not always the number the courier
             // answers to. Where our own name for the parcel works, we go on asking with that.
             $byRef = $parcel->account?->courier->findsByRef() === true && ! ctype_digit($code);
@@ -134,7 +137,8 @@ final class KeepAnswer
             if (! $parcel->mayEnd()) {
                 throw new ParcelRefused('step');
             }
-            $parcel->update(['state' => 'cancelled', 'reason' => null, 'next_ask_at' => null]);
+            // Whoever books this order next is told.
+            $parcel->update(['state' => 'cancelled', 'reason' => 'ended', 'next_ask_at' => null]);
             History::add($order, 'parcel_over', trim($parcel->courierLabel().' '.$parcel->code));
         });
     }

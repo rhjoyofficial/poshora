@@ -126,6 +126,11 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION keep_parcel() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
+                    -- One that is over may give its number back to the same order, and nothing else.
+                    IF OLD.state IN ('refused','cancelled') AND NEW.outside_id IS NULL
+                       AND to_jsonb(NEW) - 'outside_id' - 'updated_at' = to_jsonb(OLD) - 'outside_id' - 'updated_at' THEN
+                        RETURN NEW;
+                    END IF;
                     IF OLD.state IN ('refused','cancelled') OR (OLD.state = 'booked' AND NEW.state NOT IN ('booked','cancelled')) THEN
                         RAISE EXCEPTION 'A parcel cannot go from % to %', OLD.state, NEW.state USING ERRCODE = 'PS006';
                     END IF;

@@ -36,6 +36,8 @@ final class ParcelView
 
         return [
             'parcel' => $parcel === null ? null : self::one($parcel), 'accounts' => $free && $waits ? self::choices(app(CourierDesk::class)) : [],
+            // One that was ended by hand can still be with the courier.
+            'before' => $free && $waits && ($ended = Parcel::query()->ended()->where('order_id', $order->id)->latest('id')->first()) !== null ? self::why($ended) : null,
             'may_book' => $free && $waits, 'may_type' => $free, 'over' => ! $waits && $order->state !== OrderState::Sent,
         ];
     }
@@ -77,7 +79,7 @@ final class ParcelView
         [$why, $fields] = [strtok($parcel->reason, ','), array_slice(explode(',', $parcel->reason), 1)];
         $names = implode(', ', array_map(fn (string $field) => (string) __("couriers.fields.$field"), $fields));
 
-        return (string) __($names === '' ? "couriers.why.$why" : 'couriers.why.fields', ['courier' => $parcel->courierLabel(), 'fields' => $names]);
+        return (string) __($names === '' ? "couriers.why.$why" : 'couriers.why.fields', ['courier' => $parcel->courierLabel(), 'fields' => $names, 'code' => $parcel->code ?? $parcel->ref]);
     }
 
     public static function refusal(ParcelRefused $e): string
