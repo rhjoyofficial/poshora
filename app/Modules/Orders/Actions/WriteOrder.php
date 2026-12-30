@@ -64,7 +64,7 @@ final class WriteOrder
      */
     public function change(int $orderId, int $seen, StaffOrder $typed): Order
     {
-        return DB::transaction(function () use ($orderId, $seen, $typed): Order {
+        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $seen, $typed): Order {
             $order = Order::query()->with('lines')->lockForUpdate()->findOrFail($orderId);
 
             if ($order->version !== $seen) {
@@ -106,7 +106,7 @@ final class WriteOrder
             $this->audit->write('order.changed', $order, $before, ['pieces' => $typed->basket->lines, 'total' => $money['total']]);
 
             return $order->refresh();
-        }, 3);
+        }, 3));
     }
 
     /** @return array<string, mixed> */

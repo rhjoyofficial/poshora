@@ -1,11 +1,20 @@
 <?php
 
+use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 // A checkout that was left is kept for two weeks, as the page promises.
 Schedule::call(fn () => DB::select('select forget_unfinished_orders()'))->name('forget-unfinished-orders')->dailyAt('03:30')->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_courier_messages()'))->name('forget-courier-messages')->dailyAt('03:40')->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from parcels_due(200)') as $row) {
+        AskParcel::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('ask-couriers')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 Schedule::call(function (): void {
     foreach (DB::select('select * from domains_due(100)') as $row) {

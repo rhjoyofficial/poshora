@@ -31,6 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             $admin = Hosts::admin();
 
+            // Services write here. No session and no cookie, so it stands before the pages.
+            Route::middleware('throttle:hooks')->domain($admin)->group(base_path('routes/hooks.php'));
             Route::middleware('web')->domain($admin)->group(base_path('routes/web.php'));
             // Every other name belongs to a shop, or to nobody.
             Route::middleware('shopfront')->domain('{host}')->where(['host' => '(?!'.preg_quote($admin).'$).+'])

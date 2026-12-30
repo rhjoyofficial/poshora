@@ -1,0 +1,628 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Accounts\Models\User;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Actions\CancelParcel;
+use App\Modules\Couriers\Actions\KeepAnswer;
+use App\Modules\Couriers\Actions\SaveAccount;
+use App\Modules\Couriers\Actions\StartParcel;
+use App\Modules\Couriers\CourierDesk;
+use App\Modules\Couriers\CourierFailed;
+use App\Modules\Couriers\Enums\CourierName;
+use App\Modules\Couriers\Enums\Phase;
+use App\Modules\Couriers\Jobs\AskParcel;
+use App\Modules\Couriers\Jobs\SendParcel;
+use App\Modules\Couriers\Models\CourierAccount;
+use App\Modules\Couriers\Models\CourierMessage;
+use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Couriers\ParcelRefused;
+use App\Modules\Couriers\Said;
+use App\Modules\Orders\Actions\MoveOrder;
+use App\Modules\Orders\Actions\TakePayment;
+use App\Modules\Orders\Actions\WriteOrder;
+use App\Modules\Orders\Basket;
+use App\Modules\Orders\Buyer;
+use App\Modules\Orders\Enums\OrderState;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\OrderRefused;
+use App\Modules\Orders\StaffOrder;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Models\Shop;
+use App\Modules\Stock\Enums\Kind;
+use App\Modules\Stock\Models\Level;
+use App\Modules\Stock\StockBook;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
+
+final class CourierTest extends TestCase
+{
+    private User $owner;
+
+    private Shop $shop;
+
+    private Variant $sari;
+
+    private int $number = 1424107;
+
+    private const KEYS = [
+        'steadfast' => ['api_key' => 'key-abcd', 'secret_key' => 'secret-1'],
+        'pathao' => ['client_id' => 'id-wxyz', 'client_secret' => 'cs', 'username' => 'a@b.c', 'password' => 'pw'],
+        'redx' => ['token' => 'Bearer jwt-7788'],
+    ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+        $this->owner = $this->person();
+        $this->shop = $this->shop($this->owner);
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        $this->shop->update(['status' => 'live']);
+        ShopFront::mine()->update(['delivery_dhaka' => 7000, 'delivery_outside' => 13000]);
+        $product = Product::query()->create(['name' => 'Sari', 'status' => 'live']);
+        $this->sari = Variant::query()->create(['product_id' => $product->id, 'price' => 100000]);
+        app(StockBook::class)->move($this->sari->id, Kind::Opening, 20);
+    }
+
+    private function account(CourierName $courier = CourierName::Steadfast): CourierAccount
+    {
+        // A shop has one account at each courier.
+        $kept = CourierAccount::query()->where('courier', $courier)->first();
+        if ($kept !== null) {
+            return $kept;
+        }
+        $door = bin2hex(random_bytes(20));
+
+        return CourierAccount::query()->create([
+            'courier' => $courier, 'keys' => self::KEYS[$courier->value], 'key_end' => 'abcd', 'place' => $courier->needsPlace() ? '101' : null,
+            'door' => $door, 'door_hash' => hash('sha256', $door), 'door_secret' => 'knock-knock',
+        ])->refresh();
+    }
+
+    private function order(OrderState $state = OrderState::Packed, int $lowered = 0): Order
+    {
+        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14, Road 3', 'dhaka'), Basket::of([$this->sari->id => 1]), null, $lowered, 107000 - $lowered), 'hand', (string) Str::uuid());
+        foreach ([OrderState::Confirmed, OrderState::Packed] as $to) {
+            if ($order->state !== $state) {
+                $order = app(MoveOrder::class)($order->id, $to, $order->version, true);
+            }
+        }
+
+        return $order;
+    }
+
+    private function start(?Order $order = null, ?CourierAccount $account = null): Parcel
+    {
+        $order ??= $this->order();
+
+        return app(StartParcel::class)($order->id, $order->version, $account ?? $this->account());
+    }
+
+    private function send(Parcel $parcel): Parcel
+    {
+        $this->work(new SendParcel($this->shop->id, $parcel->id));
+
+        return $parcel->refresh();
+    }
+
+    private function ask(Parcel $parcel): Parcel
+    {
+        $this->work(new AskParcel($this->shop->id, $parcel->id));
+
+        return $parcel->refresh();
+    }
+
+    private function work(SendParcel|AskParcel $job): void
+    {
+        app(Tenant::class)->forget();
+        $job->handle(app(Tenant::class), app(CourierDesk::class), app(KeepAnswer::class));
+        app(Tenant::class)->enter($this->shop);
+        app(Tenant::class)->actAs($this->owner->id);
+    }
+
+    /**
+     * @param  array<string, mixed>  $more
+     * @return array<string, mixed>
+     */
+    private function taken(array $more = []): array
+    {
+        return ['status' => 200, 'consignment' => ['consignment_id' => 1424107, 'tracking_code' => '15BAEB8A', 'status' => 'in_review', ...$more]];
+    }
+
+    private function booked(?Order $order = null): Parcel
+    {
+        $parcel = $this->start($order);
+        // Every parcel gets its own number, as with a true courier.
+        Http::fake(['*/create_order' => fn () => Http::response($this->taken(['consignment_id' => $this->number++]))]);
+
+        return $this->send($parcel);
+    }
+
+    private function says(string $status): void
+    {
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['*/status_by_*' => Http::response(['status' => 200, 'delivery_status' => $status])]);
+    }
+
+    public function test_a_parcel_is_booked_with_what_the_order_says(): void
+    {
+        $parcel = $this->booked();
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://portal.packzy.com/api/v1/create_order'
+            && $request->hasHeader('Api-Key', 'key-abcd') && $request->hasHeader('Secret-Key', 'secret-1')
+            && $request['invoice'] === $parcel->ref && $request['cod_amount'] === 1070 && $request['recipient_phone'] === '01819336200'
+            && $request['item_description'] === 'Sari x1');
+        $this->assertSame(['booked', '1424107', '15BAEB8A', 107000, Phase::Waiting], [$parcel->state, $parcel->outside_id, $parcel->code, $parcel->collect, $parcel->phase]);
+        $this->assertSame(OrderState::Packed, $parcel->order->state);
+        $this->assertContains('booked', $parcel->order->events->pluck('kind')->all());
+    }
+
+    public function test_the_same_job_given_out_again_does_not_book_again(): void
+    {
+        $parcel = $this->booked();
+        $this->send($parcel);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_an_order_has_one_parcel_at_a_time(): void
+    {
+        $account = $this->account();
+        $order = $this->order();
+        $this->start($order, $account);
+
+        $this->assertRefused('has_one', fn () => $this->start($order, $account));
+        $this->assertDatabaseSays('23505', fn () => Parcel::query()->create(['order_id' => $order->id, 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'other']));
+    }
+
+    public function test_the_amount_comes_from_the_order_and_not_from_the_caller(): void
+    {
+        $order = $this->order();
+        app(TakePayment::class)($order->id, 7000, 'bkash', null, (string) Str::uuid());
+        $parcel = $this->start($order->refresh());
+
+        $this->assertSame(100000, $parcel->collect);
+        $this->assertDatabaseSays('42501', fn () => DB::table('parcels')->where('id', $parcel->id)->update(['collect' => 1]));
+    }
+
+    public function test_only_an_order_that_is_ready_can_go(): void
+    {
+        $account = $this->account();
+        $new = $this->order(OrderState::New);
+
+        $this->assertRefused('step', fn () => $this->start($new, $account));
+        $this->assertDatabaseSays('PS006', fn () => Parcel::query()->create(['order_id' => $new->id, 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'x']));
+        $order = $this->order();
+        $this->assertRefused('old_page', fn () => app(StartParcel::class)($order->id, $order->version - 1, $account));
+        $this->assertRefused('poisha', fn () => $this->start($this->order(OrderState::Packed, 50), $account));
+        $account->update(['state' => 'refused']);
+        $this->assertRefused('keys', fn () => $this->start($order, $account));
+    }
+
+    public function test_a_no_ends_the_try_and_a_new_one_gets_a_new_name(): void
+    {
+        $account = $this->account();
+        $first = $this->start($order = $this->order(), $account);
+        Http::fake(['*' => Http::response(['status' => 422, 'errors' => ['recipient_phone' => ['01819336200 is wrong']]], 422)]);
+        $first = $this->send($first);
+
+        $this->assertSame(['refused', 'refused,phone'], [$first->state, $first->reason]);
+        $second = $this->start($order->refresh(), $account);
+        $this->assertNotSame($first->ref, $second->ref);
+    }
+
+    public function test_a_number_that_another_parcel_already_has_is_not_believed(): void
+    {
+        $first = $this->booked();
+        $this->number--;
+        $second = $this->booked();
+
+        $this->assertSame(['booked', '1424107'], [$first->refresh()->state, $first->outside_id]);
+        $this->assertSame(['unsure', null], [$second->state, $second->outside_id]);
+    }
+
+    public function test_wrong_keys_stop_every_later_call(): void
+    {
+        $account = $this->account();
+        [$one, $two] = [$this->start(null, $account), $this->start(null, $account)];
+        Http::fake(['*' => Http::response([], 401)]);
+
+        $this->assertSame('refused', $this->send($one)->state);
+        $this->assertSame(['refused', 'keys'], [$this->send($two)->state, $two->reason]);
+        Http::assertSentCount(1);
+        $this->assertSame('refused', $account->refresh()->state);
+        $this->assertRefused('keys', fn () => $this->start(null, $account));
+    }
+
+    public function test_silence_is_not_a_no(): void
+    {
+        $parcel = $this->start();
+        Http::fake(['*/create_order' => fn () => throw new ConnectionException('timed out')]);
+        $parcel = $this->send($parcel);
+
+        $this->assertSame('unsure', $parcel->state);
+        // It still counts as being out there.
+        $this->assertRefused('has_one', fn () => app(StartParcel::class)($parcel->order_id, $parcel->order->version, $this->accountOf($parcel)));
+
+        $this->says('pending');
+        $parcel = $this->ask($parcel);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), "/status_by_invoice/$parcel->ref"));
+        $this->assertSame(['booked', null, Phase::Moving], [$parcel->state, $parcel->code, $parcel->phase]);
+        $this->assertSame(OrderState::Sent, $parcel->order->refresh()->state);
+    }
+
+    public function test_a_parcel_they_do_not_know_is_given_up_only_after_ten_minutes(): void
+    {
+        $parcel = $this->start();
+        Http::fake(['*/create_order' => Http::response('<html>', 502), '*/status_by_invoice/*' => Http::response([], 404)]);
+        $this->assertSame('unsure', $this->send($parcel)->state);
+
+        $this->assertSame('unsure', $this->ask($parcel)->state);
+        $this->travel(11)->minutes();
+        $this->assertSame(['refused', 'not_taken'], [$this->ask($parcel)->state, $parcel->reason]);
+    }
+
+    public function test_an_answer_without_a_number_is_not_sure(): void
+    {
+        $parcel = $this->start();
+        Http::fake(['*' => Http::response(['status' => 200, 'message' => 'ok'])]);
+
+        $this->assertSame('unsure', $this->send($parcel)->state);
+    }
+
+    public function test_a_worker_that_died_leaves_a_question_and_not_a_second_parcel(): void
+    {
+        $called = $this->start();
+        DB::table('parcels')->where('id', $called->id)->update(['asked' => 1]);
+        $never = $this->start(null, $called->account);
+        $this->assertSame('booking', $this->ask($called)->state);
+
+        $this->travel(10)->minutes();
+        $this->assertSame('unsure', $this->ask($called)->state);
+        $this->assertSame(['refused', 'away'], [$this->ask($never)->state, $never->reason]);
+        // The late job finds nothing to do any more.
+        $this->send($never);
+        Http::assertNothingSent();
+    }
+
+    public function test_the_seller_settles_what_a_courier_cannot_tell(): void
+    {
+        $parcel = $this->start(null, $this->account(CourierName::Pathao));
+        Http::fake(['*/issue-token' => Http::response(['access_token' => 't', 'expires_in' => 3600]), '*/orders' => fn () => throw new ConnectionException('x')]);
+        $this->assertSame(['unsure', null], [$this->send($parcel)->state, $parcel->next_ask_at]);
+
+        app(KeepAnswer::class)->settle($parcel->id, 'DL121224VS8TTJ');
+        $this->assertSame(['booked', 'DL121224VS8TTJ'], [$parcel->refresh()->state, $parcel->outside_id]);
+        // Only a question can be settled.
+        app(KeepAnswer::class)->settle($parcel->id, null);
+        $this->assertSame('booked', $parcel->refresh()->state);
+    }
+
+    public function test_the_order_stands_still_while_the_courier_has_it(): void
+    {
+        $order = $this->order(OrderState::Confirmed);
+        $parcel = $this->booked($order);
+        $order->refresh();
+
+        $change = new StaffOrder(new Buyer('Labonee', '+8801819336200', 'Another road', 'dhaka'), Basket::of([$this->sari->id => 1]), null, 0, 107000);
+        foreach ([
+            fn () => app(WriteOrder::class)->change($order->id, $order->version, $change),
+            fn () => app(TakePayment::class)($order->id, 7000, 'cash', null, (string) Str::uuid()),
+            fn () => app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version),
+        ] as $work) {
+            try {
+                DB::transaction($work);
+                $this->fail('It was changed.');
+            } catch (OrderRefused $e) {
+                $this->assertSame('parcel', $e->reason);
+            }
+        }
+        $this->assertDatabaseSays('PS008', fn () => DB::table('orders')->where('id', $order->id)->update(['address' => 'x']));
+        $this->assertDatabaseSays('PS008', fn () => DB::table('order_lines')->where('order_id', $order->id)->update(['quantity' => 2]));
+
+        app(KeepAnswer::class)->letGo($parcel->id);
+        $this->assertSame('Another road', app(WriteOrder::class)->change($order->id, $order->version, $change)->address);
+    }
+
+    public function test_the_order_follows_the_courier(): void
+    {
+        $parcel = $this->booked($this->order(OrderState::Confirmed));
+        foreach (['in_review' => OrderState::Confirmed, 'pending' => OrderState::Sent, 'delivered_approval_pending' => OrderState::Sent, 'delivered' => OrderState::Delivered] as $word => $state) {
+            $this->travel(1)->minutes();
+            $this->says($word);
+            $this->assertSame($state, $this->ask($parcel)->order->refresh()->state, $word);
+        }
+
+        $this->assertNull($parcel->next_ask_at);
+        $this->assertSame(19, Level::query()->where('variant_id', $this->sari->id)->value('on_hand'));
+    }
+
+    public function test_what_comes_back_waits_for_a_look_and_what_never_left_is_let_go(): void
+    {
+        $gone = $this->booked();
+        $here = $this->booked();
+        $this->travel(1)->minutes();
+        $this->says('pending');
+        $this->ask($gone);
+        $this->travel(1)->minutes();
+        $this->says('cancelled');
+
+        $this->assertSame(['booked', OrderState::Returned], [$this->ask($gone)->state, $gone->order->refresh()->state]);
+        $this->assertSame(['cancelled', OrderState::Packed], [$this->ask($here)->state, $here->order->refresh()->state]);
+        $this->assertSame(19, Level::query()->where('variant_id', $this->sari->id)->value('on_hand'));
+    }
+
+    public function test_a_word_nobody_knows_is_shown_and_changes_nothing(): void
+    {
+        $parcel = $this->booked();
+        $this->travel(1)->minutes();
+        $this->says('teleported');
+
+        $this->assertSame(['teleported', Phase::Unknown, OrderState::Packed], [$this->ask($parcel)->said, $parcel->phase, $parcel->order->refresh()->state]);
+        $this->assertTrue($parcel->phase->needsPerson());
+    }
+
+    public function test_an_older_answer_never_beats_a_newer_one(): void
+    {
+        $parcel = $this->booked();
+        $this->travel(5)->minutes();
+        $this->says('delivered');
+        $this->ask($parcel);
+
+        app(KeepAnswer::class)->said($parcel->id, new Said('pending', Phase::Moving), now()->subMinutes(3));
+        $this->assertSame(Phase::Delivered, $parcel->refresh()->phase);
+    }
+
+    public function test_a_step_by_hand_is_shown_beside_the_couriers_word_and_not_undone(): void
+    {
+        $parcel = $this->booked();
+        $this->travel(1)->minutes();
+        $this->says('pending');
+        $order = $this->ask($parcel)->order->refresh();
+        app(MoveOrder::class)($order->id, OrderState::Returned, $order->version);
+        $this->travel(1)->minutes();
+        $this->says('delivered');
+
+        $this->assertSame(['disagrees', OrderState::Returned], [$this->ask($parcel)->reason, $order->refresh()->state]);
+    }
+
+    public function test_taking_a_parcel_back(): void
+    {
+        $steadfast = $this->booked();
+        $this->assertParcelRefused('step', fn () => app(CancelParcel::class)($steadfast));
+        app(CancelParcel::class)($steadfast, calledThem: true);
+        $this->assertSame('cancelled', $steadfast->refresh()->state);
+
+        $pathao = $this->start(null, $this->account(CourierName::Pathao));
+        Http::fake([
+            '*/issue-token' => Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            '*/cancel' => Http::sequence()->push([], 500)->push(['code' => 200]),
+            '*/orders' => Http::response(['code' => 200, 'data' => ['consignment_id' => 'DL1', 'order_status' => 'Pending', 'delivery_fee' => 80]]),
+        ]);
+        $this->assertSame(['booked', 8000], [$this->send($pathao)->state, $pathao->charge]);
+        $this->assertParcelRefused('away', fn () => app(CancelParcel::class)($pathao));
+        $this->assertSame('booked', $pathao->refresh()->state);
+        app(CancelParcel::class)($pathao);
+        $this->assertSame('cancelled', $pathao->refresh()->state);
+
+        $moving = $this->booked();
+        $moving->update(['phase' => Phase::Moving]);
+        $this->assertParcelRefused('moving', fn () => app(CancelParcel::class)($moving, calledThem: true));
+    }
+
+    public function test_pathao_asks_for_a_new_pass_once(): void
+    {
+        $parcel = $this->start(null, $this->account(CourierName::Pathao));
+        Http::fake([
+            '*/issue-token' => Http::sequence()->push(['access_token' => 'old', 'expires_in' => 3600])->push(['access_token' => 'new', 'expires_in' => 3600]),
+            '*/orders' => fn (Request $request) => $request->hasHeader('Authorization', 'Bearer new')
+                ? Http::response(['code' => 200, 'data' => ['consignment_id' => 'DL1', 'order_status' => 'Pending']]) : Http::response([], 401),
+        ]);
+
+        $this->assertSame('booked', $this->send($parcel)->state);
+        Http::assertSentCount(4);
+    }
+
+    public function test_redx_wants_an_area(): void
+    {
+        $account = $this->account(CourierName::Redx);
+        $order = $this->order();
+        $this->assertSame('refused,area', $this->send($this->start($order, $account))->reason);
+
+        $parcel = app(StartParcel::class)($order->id, $order->refresh()->version, $account, 750, null, ['id' => '12', 'name' => 'Mirpur DOHS']);
+        Http::fake(['https://openapi.redx.com.bd/v1.0.0-beta/parcel' => Http::response(['tracking_id' => '21A427TU4BN3R'])]);
+        $this->assertSame(['booked', '21A427TU4BN3R'], [$this->send($parcel)->state, $parcel->code]);
+        Http::assertSent(fn (Request $request) => $request->hasHeader('API-ACCESS-TOKEN', 'Bearer jwt-7788') && $request['delivery_area_id'] === 12 && $request['parcel_weight'] === 750 && $request['cash_collection_amount'] === '1070');
+    }
+
+    public function test_a_code_typed_by_hand_needs_no_account_and_ends_with_its_order(): void
+    {
+        $order = $this->order();
+        $parcel = app(StartParcel::class)->byHand($order->id, $order->version, 'Sundarban', 'SB-77');
+        $this->assertSame(['booked', 'Sundarban', null], [$parcel->state, $parcel->courierLabel(), $parcel->next_ask_at]);
+
+        app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version);
+        $this->assertSame('cancelled', $parcel->refresh()->state);
+    }
+
+    public function test_keys_are_kept_only_after_the_courier_took_them_and_never_in_the_clear(): void
+    {
+        Http::fake(['*/get_balance' => Http::sequence()->push([], 401)->push(['status' => 200, 'current_balance' => 0])]);
+        try {
+            app(SaveAccount::class)->keys(CourierName::Steadfast, self::KEYS['steadfast']);
+            $this->fail('Wrong keys were kept.');
+        } catch (CourierFailed $e) {
+            $this->assertSame('keys', $e->why);
+        }
+        $this->assertSame(0, CourierAccount::query()->count());
+
+        app(SaveAccount::class)->keys(CourierName::Steadfast, self::KEYS['steadfast']);
+        $row = (array) DB::table('courier_accounts')->first();
+        $account = CourierAccount::query()->firstOrFail();
+        $this->assertSame(['abcd', true, self::KEYS['steadfast']], [$account->key_end, $account->usual, $account->keys]);
+        $this->assertStringNotContainsString('secret-1', implode('|', $row).DB::table('audit_entries')->get()->toJson().$account->toJson());
+        $this->assertStringNotContainsString($account->door, implode('|', $row));
+    }
+
+    public function test_new_keys_keep_the_address_the_courier_writes_to(): void
+    {
+        $account = $this->account();
+        $account->update(['state' => 'refused']);
+        Http::fake(['*/get_balance' => Http::response(['status' => 200])]);
+        app(SaveAccount::class)->keys(CourierName::Steadfast, ['api_key' => 'other-9999', 'secret_key' => 's']);
+
+        $this->assertSame([$account->door, 'ready', '9999'], [$account->refresh()->door, $account->state, $account->key_end]);
+    }
+
+    public function test_an_account_cannot_be_forgotten_while_a_parcel_is_out(): void
+    {
+        $parcel = $this->booked();
+        $this->assertFalse(app(SaveAccount::class)->forget($this->accountOf($parcel)));
+
+        app(KeepAnswer::class)->letGo($parcel->id);
+        $this->assertTrue(app(SaveAccount::class)->forget($this->accountOf($parcel)));
+        $this->assertSame(['refused', []], [$this->accountOf($parcel)->refresh()->state, $this->accountOf($parcel)->keys]);
+    }
+
+    public function test_a_knock_makes_us_ask_and_never_moves_an_order_itself(): void
+    {
+        $parcel = $this->booked();
+        $this->travel(1)->minutes();
+        $body = ['consignment_id' => 1424107, 'invoice' => $parcel->ref, 'status' => 'delivered', 'cod_amount' => 1070, 'updated_at' => '2026-12-30 10:00:00'];
+
+        $this->knock($this->accountOf($parcel), $body)->assertOk()->assertExactJson(['status' => 'success'])->assertCookieMissing('poshora-session');
+        $this->assertSame(OrderState::Packed, $parcel->order->refresh()->state);
+        Queue::assertPushed(AskParcel::class, 1);
+
+        // The same one a hundred times is one.
+        for ($i = 0; $i < 5; $i++) {
+            $this->knock($this->accountOf($parcel), $body)->assertOk();
+        }
+        Queue::assertPushed(AskParcel::class, 1);
+        $this->assertSame(1, CourierMessage::query()->count());
+        $this->assertNotNull($this->accountOf($parcel)->refresh()->heard_at);
+    }
+
+    public function test_a_drum_roll_of_different_knocks_waits_for_the_clock(): void
+    {
+        $parcel = $this->booked();
+        for ($i = 0; $i < 5; $i++) {
+            $this->knock($this->accountOf($parcel), ['consignment_id' => 1424107, 'status' => "s$i"])->assertOk();
+        }
+
+        Queue::assertNotPushed(AskParcel::class);
+        $this->assertTrue($parcel->refresh()->next_ask_at?->lessThan(now()->addMinute()));
+    }
+
+    public function test_strangers_at_the_door(): void
+    {
+        $parcel = $this->booked();
+        $account = $this->accountOf($parcel);
+        $body = ['consignment_id' => 1424107, 'status' => 'delivered'];
+
+        $this->knock($account, $body, 'Bearer wrong')->assertUnauthorized();
+        $this->knock($account, $body, 'knock-knock')->assertUnauthorized();
+        $this->postJson('/hooks/courier/'.str_repeat('a', 40), $body)->assertNotFound();
+        $this->postJson('/hooks/courier/x', $body)->assertNotFound();
+        $this->getJson("/hooks/courier/$account->door")->assertNotFound();
+        $this->call('POST', "/hooks/courier/$account->door", server: ['HTTP_AUTHORIZATION' => 'Bearer knock-knock'], content: 'not json')->assertStatus(400);
+        $this->call('POST', "/hooks/courier/$account->door", server: ['HTTP_AUTHORIZATION' => 'Bearer knock-knock'], content: (string) json_encode(['x' => str_repeat('a', 70000)]))->assertStatus(413);
+        app(Tenant::class)->enter($this->shop);
+        $this->assertSame(0, CourierMessage::query()->count());
+        Queue::assertNotPushed(AskParcel::class);
+    }
+
+    public function test_a_knock_about_another_shops_parcel_finds_nothing(): void
+    {
+        $theirs = $this->booked();
+        $other = $this->shop($this->person('+8801712000002', 'Karim'), 'karim-store');
+        $mine = app(Tenant::class)->run($other, fn () => $this->account());
+
+        $this->knock($mine, ['consignment_id' => 1424107, 'invoice' => $theirs->ref, 'status' => 'delivered'])->assertOk();
+        Queue::assertNotPushed(AskParcel::class);
+    }
+
+    public function test_pathao_sets_its_address_up_and_is_known_by_its_secret(): void
+    {
+        $account = $this->account(CourierName::Pathao);
+        $word = 'f3992ecc-59da-4cbe-a049-a13da2018d51';
+        $this->postJson("/hooks/courier/$account->door", ['event' => 'webhook_integration'], ['X-Pathao-Merchant-Webhook-Integration-Secret' => $word])
+            ->assertStatus(202)->assertHeader('X-Pathao-Merchant-Webhook-Integration-Secret', $word);
+
+        $this->postJson("/hooks/courier/$account->door", ['event' => 'order.delivered'])->assertUnauthorized();
+        $this->postJson("/hooks/courier/$account->door", ['event' => 'order.delivered', 'consignment_id' => 'DL1'], ['X-Pathao-Signature' => 'knock-knock'])->assertStatus(202);
+    }
+
+    public function test_the_clock_hands_every_due_parcel_out_once_and_skips_refused_keys(): void
+    {
+        $parcel = $this->booked();
+        DB::table('parcels')->where('id', $parcel->id)->update(['next_ask_at' => now()->subMinute()]);
+        app(Tenant::class)->forget();
+
+        $this->assertSame([$parcel->id], array_map(fn ($row) => $row->id, DB::select('select * from parcels_due(10)')));
+        $this->assertSame([], DB::select('select * from parcels_due(10)'));
+
+        app(Tenant::class)->enter($this->shop);
+        DB::table('parcels')->where('id', $parcel->id)->update(['next_ask_at' => now()->subMinute()]);
+        $this->accountOf($parcel)->update(['state' => 'refused']);
+        $this->assertSame([], DB::select('select * from parcels_due(10)'));
+    }
+
+    private function accountOf(Parcel $parcel): CourierAccount
+    {
+        return $parcel->account ?? $this->fail('The parcel has no account.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return TestResponse<Response>
+     */
+    private function knock(CourierAccount $account, array $body, string $sign = 'Bearer knock-knock'): TestResponse
+    {
+        $answer = $this->postJson("/hooks/courier/$account->door", $body, ['Authorization' => $sign]);
+        app(Tenant::class)->enter($this->shop);
+
+        return $answer;
+    }
+
+    private function assertRefused(string $reason, callable $work): void
+    {
+        $this->assertParcelRefused($reason, $work);
+    }
+
+    private function assertParcelRefused(string $reason, callable $work): void
+    {
+        try {
+            $work();
+            $this->fail("Not refused, wanted $reason.");
+        } catch (ParcelRefused $e) {
+            $this->assertSame($reason, $e->reason);
+        }
+    }
+
+    private function assertDatabaseSays(string $code, \Closure $work): void
+    {
+        try {
+            DB::transaction($work);
+            $this->fail("The database allowed it, wanted $code.");
+        } catch (QueryException $e) {
+            $this->assertSame($code, (string) $e->getCode());
+        }
+    }
+}

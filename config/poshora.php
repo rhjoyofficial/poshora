@@ -14,6 +14,17 @@ return [
         'driver' => env('DOMAIN_DRIVER', 'local'),
     ],
 
+    'couriers' => [
+        // practice = a courier that exists only in this program (local work only), real = the true ones
+        'driver' => env('COURIER_DRIVER', 'practice'),
+        // Only couriers that were proved with a true parcel are offered: "steadfast,pathao"
+        'on' => array_filter(explode(',', (string) env('COURIERS_ON', 'steadfast,pathao,redx'))),
+        'steadfast' => env('STEADFAST_ADDRESS', 'https://portal.packzy.com/api/v1'),
+        'pathao' => env('PATHAO_ADDRESS', 'https://api-hermes.pathao.com'),
+        'pathao_word' => env('PATHAO_WORD', ''),
+        'redx' => env('REDX_ADDRESS', 'https://openapi.redx.com.bd/v1.0.0-beta'),
+    ],
+
     'shops_per_person' => 10,
 
     // Addresses of our own proxy, comma separated. Empty means none is trusted.

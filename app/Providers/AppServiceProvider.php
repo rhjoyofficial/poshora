@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Modules\Couriers\CourierDesk;
 use App\Modules\Domains\Contracts\Dns;
 use App\Modules\Domains\Contracts\DomainHost;
 use App\Modules\Domains\Outside\CloudflareDomainHost;
@@ -32,6 +33,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(SmsSender::class, fn () => match (true) {
             config('poshora.sms') === 'log' && ! $this->app->isProduction() => new LogSmsSender,
             default => throw new RuntimeException('No SMS sender is set up.'),
+        });
+
+        $this->app->bind(CourierDesk::class, fn () => match (true) {
+            config('poshora.couriers.driver') === 'practice' && ! $this->app->isProduction() => new CourierDesk(practice: true),
+            config('poshora.couriers.driver') === 'real' => new CourierDesk,
+            default => throw new RuntimeException('No couriers are set up.'),
         });
 
         $this->app->bind(Dns::class, SystemDns::class);
@@ -68,6 +75,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));
+        // One courier may have a lot to say, a stranger who guesses addresses may not.
+        RateLimiter::for('hooks', fn (Request $request) => Limit::perMinute(600)->by($request->path().'|'.$request->ip()));
         // Small questions a form asks while somebody types.
         RateLimiter::for('typing', fn (Request $request) => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('writes', fn (Request $request) => Limit::perMinute(60)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
