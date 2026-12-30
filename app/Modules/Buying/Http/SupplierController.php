@@ -11,6 +11,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Phone;
 use App\Support\Stamp;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -69,7 +70,7 @@ final class SupplierController extends Controller
     public function update(Request $request, Shop $shop, int $supplier, AuditLog $audit): RedirectResponse
     {
         $new = $this->read($request);
-        $saved = $this->once(fn () => DB::transaction(function () use ($request, $supplier, $new, $audit): Supplier {
+        $saved = $this->once(function () use ($request, $supplier, $new, $audit): Supplier {
             $found = Supplier::query()->lockForUpdate()->findOrFail($supplier);
             Stamp::check($found, self::FIELDS, $request->input('seen'));
             $before = $found->only(self::FIELDS);
@@ -80,7 +81,7 @@ final class SupplierController extends Controller
             }
 
             return $found;
-        }));
+        });
 
         return redirect()->route('suppliers.show', [$shop, $saved->id])->with('note', __('products.saved', ['name' => $saved->name]));
     }
@@ -114,11 +115,11 @@ final class SupplierController extends Controller
         return ['name' => trim($data['name']), 'phone' => $phone, 'note' => $data['note'] ?? null];
     }
 
-    /** @param callable(): Supplier $save */
-    private function once(callable $save): Supplier
+    /** @param Closure(): Supplier $save */
+    private function once(Closure $save): Supplier
     {
         try {
-            return $save();
+            return DB::transaction($save);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['name' => __('buying.name_taken')]);
         }

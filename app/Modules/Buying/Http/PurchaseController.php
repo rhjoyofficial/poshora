@@ -18,9 +18,11 @@ use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -99,24 +101,31 @@ final class PurchaseController extends Controller
             throw ValidationException::withMessages(['lines' => __('products.money_wrong')]);
         }
         $day = BuyingInput::day('day', $data['day']);
-        $supplier = $this->supplier($data['supplier'] ?? null, trim($data['new_supplier'] ?? ''));
-        // The market gives nothing on credit, so there nothing is asked.
-        $paid = $supplier === null ? $sum + $transport : BuyingInput::money('paid', $data['paid'] ?? null);
-        if ($paid > 0 && ! isset($data['how'])) {
-            throw ValidationException::withMessages(['how' => __('buying.how_missing')]);
-        }
         $known = $this->variants()->where('active', true)->whereKey(array_keys($lines))->pluck('id')->all();
         if (count($known) !== count($lines)) {
             throw ValidationException::withMessages(['lines' => __('buying.goods_gone')]);
         }
 
         try {
-            $made = $buy([
-                'day' => $day, 'supplier_id' => $supplier?->id, 'transport' => $transport, 'paid' => $paid,
-                'how' => $data['how'] ?? null, 'bill' => $data['bill'] ?? null, 'note' => $data['note'] ?? null,
-            ], $lines, $data['key']);
+            // A new supplier comes with the purchase or not at all.
+            $made = DB::transaction(function () use ($data, $lines, $sum, $transport, $day, $buy): Purchase {
+                $supplier = $this->supplier($data['supplier'] ?? null, trim($data['new_supplier'] ?? ''));
+                // The market gives nothing on credit, so there nothing is asked.
+                $paid = $supplier === null ? $sum + $transport : BuyingInput::money('paid', $data['paid'] ?? null);
+                if ($paid > 0 && ! isset($data['how'])) {
+                    throw ValidationException::withMessages(['how' => __('buying.how_missing')]);
+                }
+
+                return $buy([
+                    'day' => $day, 'supplier_id' => $supplier?->id, 'transport' => $transport, 'paid' => $paid,
+                    'how' => $data['how'] ?? null, 'bill' => $data['bill'] ?? null, 'note' => $data['note'] ?? null,
+                ], $lines, $data['key']);
+            }, 3);
         } catch (BuyingRefused $e) {
             throw ValidationException::withMessages(['paid' => BuyingInput::why($e)]);
+        } catch (UniqueConstraintViolationException) {
+            // The same form twice at one moment is one purchase. Else somebody just wrote this supplier.
+            $made = Purchase::query()->where('once_key', $data['key'])->first() ?? throw ValidationException::withMessages(['new_supplier' => __('buying.name_taken')]);
         }
 
         return redirect()->route('purchases.show', [$shop, $made->id])->with('note', __('buying.saved'));
