@@ -153,7 +153,7 @@ return new class extends Migration
             ALTER TABLE order_costs ADD CONSTRAINT order_costs_source CHECK (source IN ('person','payout'));
             ALTER TABLE order_costs ADD CONSTRAINT order_costs_amount CHECK (amount BETWEEN 0 AND 100000000);
 
-            CREATE FUNCTION stamp_person() RETURNS trigger
+            CREATE OR REPLACE FUNCTION stamp_person() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     NEW.user_id := public.current_person();
@@ -164,7 +164,7 @@ return new class extends Migration
             CREATE TRIGGER stamp BEFORE INSERT ON order_costs FOR EACH ROW EXECUTE FUNCTION stamp_person();
 
             -- The head of a purchase and its lines tell the same story.
-            CREATE FUNCTION purchase_adds_up() RETURNS trigger
+            CREATE OR REPLACE FUNCTION purchase_adds_up() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE head public.purchases; one bigint;
                 BEGIN
@@ -180,7 +180,7 @@ return new class extends Migration
             CREATE CONSTRAINT TRIGGER adds_up AFTER INSERT ON purchase_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION purchase_adds_up();
 
             -- Undone once, and never again.
-            CREATE FUNCTION undo_once() RETURNS trigger
+            CREATE OR REPLACE FUNCTION undo_once() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     IF OLD.undone_at IS NOT NULL OR NEW.undone_at IS NULL THEN
@@ -192,7 +192,7 @@ return new class extends Migration
             CREATE TRIGGER undo_once BEFORE UPDATE ON purchases FOR EACH ROW EXECUTE FUNCTION undo_once();
 
             -- A line and the due of the supplier are one step.
-            CREATE FUNCTION add_supplier_move() RETURNS trigger
+            CREATE OR REPLACE FUNCTION add_supplier_move() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     UPDATE public.suppliers s SET due = s.due + NEW.amount
@@ -213,7 +213,7 @@ return new class extends Migration
             CREATE TRIGGER add BEFORE INSERT ON supplier_moves FOR EACH ROW EXECUTE FUNCTION add_supplier_move();
 
             -- A counter line is the first line turned round: same day, same kind, same money.
-            CREATE FUNCTION add_cost_entry() RETURNS trigger
+            CREATE OR REPLACE FUNCTION add_cost_entry() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     IF NEW.undoes IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.cost_entries c

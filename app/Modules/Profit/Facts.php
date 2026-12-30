@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Modules\Profit;
+
+use App\Support\Tenancy\Tenant;
+use Illuminate\Support\Facades\DB;
+use stdClass;
+
+/**
+ * What an order brought and what it took. The month, the products, the missing list and
+ * the order page all ask here, so they cannot say different things.
+ *
+ * sold      it reached the buyer in these days
+ * back      it had reached the buyer and came back in these days
+ * refused   it never reached the buyer and came back in these days
+ * cost      what its pieces were worth when they left; null when not all of them are known
+ * charge    the courier: what the payout says, else a person, else the courier's own word
+ * counts    everything needed is known. What does not count is listed, never taken as zero
+ */
+final class Facts
+{
+    private const ORDERS = <<<'SQL'
+        picked as materialized (
+            select o.id, o.number, o.total, o.state, o.delivered_at, o.ended_at, true as sold,
+                   coalesce(o.state = 'returned' and o.ended_at >= :from2 and o.ended_at < :to2, false) as back, false as refused
+              from orders o
+             where o.shop_id = :shop1 and o.delivered_at >= :from1 and o.delivered_at < :to1
+            union all
+            select o.id, o.number, o.total, o.state, o.delivered_at, o.ended_at, false, o.delivered_at is not null, o.delivered_at is null
+              from orders o
+             where o.shop_id = :shop2 and o.state = 'returned' and o.ended_at >= :from3 and o.ended_at < :to3
+               and (o.delivered_at is null or o.delivered_at < :from4 or o.delivered_at >= :to4)
+        )
+        SQL;
+
+    private const ONE = <<<'SQL'
+        picked as materialized (
+            select o.id, o.number, o.total, o.state, o.delivered_at, o.ended_at, o.delivered_at is not null as sold,
+                   o.state = 'returned' and o.delivered_at is not null as back, o.state = 'returned' and o.delivered_at is null as refused
+              from orders o where o.shop_id = :shop1 and o.id = :order
+        )
+        SQL;
+
+    private const KNOWN = <<<'SQL'
+        , pieces as materialized (
+            select m.ref_id as order_id, m.variant_id, sum(-m.change) as quantity, sum(round(-m.change * m.worth)) as cost, bool_or(m.worth is null) as unknown
+              from stock_moves m
+             where m.shop_id = :shop3 and m.ref_type = 'order' and m.kind = 'sold' and m.ref_id in (select id from picked)
+             group by m.ref_id, m.variant_id
+        ), costs as (
+            select order_id, case when bool_or(unknown) then null else sum(cost) end as cost from pieces group by order_id
+        ), charges as (
+            select c.order_id, max(c.amount) filter (where c.source = 'payout') as payout, max(c.amount) filter (where c.source = 'person') as person
+              from order_costs c where c.shop_id = :shop4 and c.order_id in (select id from picked) group by c.order_id
+        ), known as (
+            select p.*, k.cost, coalesce(c.payout, c.person, w.charge) as charge,
+                   case when c.payout is not null then 'payout' when c.person is not null then 'person' when w.charge is not null then 'courier' end as source,
+                   coalesce(c.payout, c.person, w.charge) is not null and (p.refused or k.cost is not null) as counts
+              from picked p
+              left join costs k on k.order_id = p.id
+              left join charges c on c.order_id = p.id
+              left join parcels w on w.shop_id = :shop5 and w.order_id = p.id and w.state in ('booking','unsure','booked')
+        )
+        SQL;
+
+    /** Each line of the orders that count, with its part of the money. The parts add up to the order. */
+    private const LINES = <<<'SQL'
+        , weighed as (
+            select k.id, k.sold, k.back, k.refused, k.total, k.charge, k.delivered_at, v.product_id, l.quantity, coalesce(p.cost, 0) as cost,
+                   case when sum(l.price * l.quantity) over o = 0 then 1 else l.price * l.quantity end::numeric as weight,
+                   row_number() over (partition by k.id order by l.price * l.quantity desc, l.id) as place
+              from known k
+              join order_lines l on l.shop_id = :shop6 and l.order_id = k.id
+              join variants v on v.id = l.variant_id
+              left join pieces p on p.order_id = k.id and p.variant_id = l.variant_id
+             where k.counts
+            window o as (partition by k.id)
+        ), parts as (
+            select w.*, trunc(w.total * w.weight / sum(w.weight) over o) as sale_part, trunc(w.charge * w.weight / sum(w.weight) over o) as charge_part
+              from weighed w window o as (partition by w.id)
+        ), lines as (
+            select p.*, sale_part + case when place = 1 then p.total - sum(sale_part) over o else 0 end as sale,
+                   charge_part + case when place = 1 then p.charge - sum(charge_part) over o else 0 end as courier
+              from parts p window o as (partition by p.id)
+        )
+        SQL;
+
+    public function __construct(private readonly Tenant $tenant) {}
+
+    /**
+     * @param  string  $select  what to read from "known"
+     * @param  array<string, mixed>  $more
+     * @return list<stdClass>
+     */
+    public function orders(Period $in, string $select, array $more = []): array
+    {
+        return $this->ask('with '.self::ORDERS.self::KNOWN.' '.$select, [...$this->days($in), ...$more]);
+    }
+
+    /**
+     * @param  string  $select  what to read from "lines"
+     * @return list<stdClass>
+     */
+    public function lines(Period $in, string $select): array
+    {
+        return $this->ask('with '.self::ORDERS.self::KNOWN.self::LINES.' '.$select, [...$this->days($in), 'shop6' => $this->tenant->requireShopId()]);
+    }
+
+    /** One order, also before it has reached anybody. */
+    public function order(int $id): ?stdClass
+    {
+        return $this->ask('with '.self::ONE.self::KNOWN.' select * from known', ['order' => $id])[0] ?? null;
+    }
+
+    /** @return array<string, mixed> */
+    private function days(Period $in): array
+    {
+        [$from, $to] = [$in->from->format('Y-m-d H:i:sP'), $in->to->format('Y-m-d H:i:sP')];
+
+        return ['shop2' => $this->tenant->requireShopId(), 'from1' => $from, 'to1' => $to, 'from2' => $from, 'to2' => $to, 'from3' => $from, 'to3' => $to, 'from4' => $from, 'to4' => $to];
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return list<stdClass>
+     */
+    private function ask(string $sql, array $values): array
+    {
+        $shop = $this->tenant->requireShopId();
+
+        return DB::select($sql, [...$values, 'shop1' => $shop, 'shop3' => $shop, 'shop4' => $shop, 'shop5' => $shop]);
+    }
+}
