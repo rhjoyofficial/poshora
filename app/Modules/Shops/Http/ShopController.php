@@ -10,6 +10,7 @@ use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
+use App\Modules\Returns\Waiting;
 use App\Modules\Shopfront\Actions\SwitchShop;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Actions\CreateShop;
@@ -141,7 +142,9 @@ final class ShopController extends Controller
         return [
             'pack' => $counts['confirmed'], 'pack_since' => $moment($oldest('confirmed', 'confirmed_at')), 'packed' => $counts['packed'],
             ...($books ? ['look' => Parcel::query()->forAPerson()->count()] : []),
+            ...($member->may(Permission::Packing) ? ['back' => Waiting::toOpen()->count()] : []),
             ...($all ? [
+                'asked' => Waiting::toAnswer()->count(), 'asked_since' => $moment(Waiting::toAnswer()->toBase()->min('created_at')),
                 'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
                 'unfinished' => UnfinishedOrder::query()->count(),
             ] : []),

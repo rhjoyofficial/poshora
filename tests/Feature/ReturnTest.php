@@ -25,7 +25,9 @@ use App\Modules\Returns\Models\ReturnCheck;
 use App\Modules\Returns\ReturnRefused;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Level;
+use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use Closure;
 use Illuminate\Database\QueryException;
@@ -175,6 +177,31 @@ final class ReturnTest extends TestCase
         // One saree of 1,200 is broken. The rest of what was really paid lies on the shelf.
         $this->assertSame([9, 120000], [$this->free($this->saree), $this->khata()['damaged']]);
         $this->assertSame(1400000.0 - 120000, $this->shelf());
+    }
+
+    public function test_what_came_back_before_any_price_was_known_gets_the_first_price_too(): void
+    {
+        // Sold and back from stock whose price nobody ever wrote down.
+        $lamp = $this->thing('Lamp', 185000);
+        app(StockBook::class)->move($lamp, Kind::Opening, 10);
+        // Sold and back from a purchase that turns out never to have been.
+        $bowl = $this->thing('Bowl', 185000);
+        $wrong = $this->bought($bowl, 10, 999000);
+
+        foreach ([$lamp, $bowl] as $id) {
+            $this->saree = $id;
+            $order = $this->go($this->sent(3, 0), OrderState::Returned);
+            app(CheckReturn::class)($order->id, [$id => $this->said(2, 1)]);
+            $this->bought($id, 10, 500000);
+            if ($id === $bowl) {
+                app(UndoPurchase::class)($wrong, 'Typed wrong');
+            }
+            $rows = DB::table('stock_moves')->where('variant_id', $id)->whereIn('kind', ['sold', 'returned', 'damaged'])->orderBy('id')->get();
+            $this->assertSame([50000.0, 50000.0, 50000.0], $rows->map(fn (object $row) => (float) $row->worth)->all());
+            $this->assertSame(150000, $rows->firstWhere('kind', 'returned')?->total_cost);
+        }
+        // Of the bowls 10 were really bought and one is broken.
+        $this->assertSame([9, 50000.0], [$this->free($bowl), (float) Level::query()->findOrFail($bowl)->unit_cost]);
     }
 
     /** Sales, returns, purchases and undone purchases in any order: what was paid is on the shelf, with a buyer, or lost. */

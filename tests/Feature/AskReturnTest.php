@@ -136,6 +136,8 @@ final class AskReturnTest extends TestCase
         $this->get("{$this->admin}/s/{$this->shop->slug}/returns?tab=asked")->assertInertia(fn (AssertableInertia $page) => $page->where('tab', 'asked')->where('rows.0.id', $order->id)->where('rows.0.pieces', 3)->etc());
         $this->get("{$this->admin}/s/{$this->shop->slug}/returns/photo/$photo->id")->assertOk()->assertHeader('Content-Type', 'image/webp')->assertHeader('X-Content-Type-Options', 'nosniff');
 
+        $this->get("{$this->admin}/s/{$this->shop->slug}")->assertInertia(fn (AssertableInertia $page) => $page->where('work.asked', 1)->where('work.asked_since', $asked->created_at->toIso8601String())->etc());
+
         // A no needs a reason, a yes does not.
         $this->post("$here/return/$asked->id", ['yes' => false, 'answer' => ' '])->assertSessionHasErrors('answer');
         $this->post("$here/return/$asked->id", ['yes' => true, 'answer' => 'A rider comes on Sunday'])->assertSessionHasNoErrors();
@@ -252,6 +254,7 @@ final class AskReturnTest extends TestCase
 
         $this->actingAs($packer)->get("$base/returns/photo/$photo->id")->assertNotFound();
         $this->get("$base/returns?tab=asked")->assertInertia(fn (AssertableInertia $page) => $page->where('tab', 'wait')->where('asking', null)->etc());
+        $this->get("$base")->assertInertia(fn (AssertableInertia $page) => $page->where('work.back', 0)->missing('work.asked')->etc());
         $this->get("$base/orders")->assertInertia(fn (AssertableInertia $page) => $page->where('asking', 0)->where('asked', [])->etc());
         $this->post("$base/orders/$order->id/return/$asked->id", ['yes' => true])->assertForbidden();
     }

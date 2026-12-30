@@ -642,6 +642,9 @@ return [
     'work_left' => ':count buyers did not finish',
     'work_left_hint' => 'A call often brings them back',
     'work_send_hint' => 'Packed and ready',
+    'work_asked' => 'Answer :count buyers who ask for a return',
+    'work_back' => 'Open :count parcels that came back',
+    'work_back_hint' => 'Then the good ones are in stock again',
     'work_none' => 'Nothing is waiting',
     'work_none_hint' => 'New orders show up here.',
     'oldest' => [

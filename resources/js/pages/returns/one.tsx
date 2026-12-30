@@ -115,8 +115,10 @@ function Look({ line, found, onFound }: { line: Line; found: Typed; onFound: (fo
         <div className="grid gap-2.5">
             {answers.map((answer) => (
                 <Choice key={answer} name={`found-${line.id}`} on={number(found[answer]) === line.pieces} onChoose={() => onFound({ ...nothing, [answer]: String(line.pieces) })}>
-                    <b className="block font-semibold">{t(`returns/${answer}`)}</b>
-                    <span className="text-small text-muted">{t(`returns/${answer}_hint`)}</span>
+                    <span className="py-2">
+                        <b className="block font-semibold">{t(`returns/${answer}`)}</b>
+                        <span className="block text-small font-normal text-muted">{t(`returns/${answer}_hint`)}</span>
+                    </span>
                 </Choice>
             ))}
             {line.pieces > 1 && <button type="button" onClick={() => { onFound(nothing); setSplit(true); }} className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4">{t('returns/split')}</button>}

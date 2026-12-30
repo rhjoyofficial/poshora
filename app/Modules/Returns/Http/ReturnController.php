@@ -15,6 +15,7 @@ use App\Modules\Returns\Models\ReturnPhoto;
 use App\Modules\Returns\Models\ReturnRequest;
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Returns\ReturnRefused;
+use App\Modules\Returns\Waiting;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -39,7 +40,7 @@ final class ReturnController extends Controller
         if (Typed::text($request, 'tab') === 'asked' && self::may($request, Permission::Orders)) {
             return $this->asked();
         }
-        $waiting = self::back()->whereNotIn('id', ReturnCheck::query()->select('order_id'));
+        $waiting = Waiting::toOpen();
 
         // Who has waited longest stands first.
         $page = ($done ? self::back()->whereIn('id', ReturnCheck::query()->select('order_id'))->orderByDesc('ended_at')->orderByDesc('id') : $waiting->clone()->orderBy('ended_at')->orderBy('id'))
@@ -49,7 +50,7 @@ final class ReturnController extends Controller
         $checks = $done ? ReturnCheck::query()->whereIn('order_id', array_map(fn (Order $order) => $order->id, $orders))->get()->groupBy('order_id') : collect();
 
         return Inertia::render('returns/index', [
-            'tab' => $done ? 'done' : 'wait', 'waiting' => $waiting->count(), 'asking' => self::may($request, Permission::Orders) ? self::open()->count() : null,
+            'tab' => $done ? 'done' : 'wait', 'waiting' => $waiting->count(), 'asking' => self::may($request, Permission::Orders) ? Waiting::toAnswer()->count() : null,
             'rows' => array_map(fn (Order $order) => [
                 'id' => $order->id, 'number' => $order->number, 'name' => $order->name, 'at' => $order->ended_at?->toIso8601String(),
                 'goods' => $order->lines->map(fn (OrderLine $line) => trim("$line->name $line->label"))->values(), 'pieces' => (int) $order->lines->sum('quantity'),
@@ -62,12 +63,12 @@ final class ReturnController extends Controller
     /** What buyers asked for and nobody has answered yet. */
     private function asked(): Response
     {
-        $page = self::open()->with('order.lines')->orderBy('created_at')->orderBy('id')->simplePaginate(self::PER_PAGE)->withQueryString();
+        $page = Waiting::toAnswer()->with('order.lines')->orderBy('created_at')->orderBy('id')->simplePaginate(self::PER_PAGE)->withQueryString();
         /** @var list<ReturnRequest> $asked */
         $asked = array_values($page->items());
 
         return Inertia::render('returns/index', [
-            'tab' => 'asked', 'waiting' => self::back()->whereNotIn('id', ReturnCheck::query()->select('order_id'))->count(), 'asking' => self::open()->count(),
+            'tab' => 'asked', 'waiting' => Waiting::toOpen()->count(), 'asking' => Waiting::toAnswer()->count(),
             'rows' => array_map(fn (ReturnRequest $one) => [
                 'id' => $one->order_id, 'number' => $one->order->number, 'name' => $one->order->name, 'at' => $one->created_at->toIso8601String(),
                 'goods' => array_column(self::goods($one), 'name'), 'pieces' => array_sum($one->pieces), 'bad' => 0, 'kind' => $one->kind,
@@ -138,12 +139,6 @@ final class ReturnController extends Controller
         }
 
         return redirect()->route('returns', $shop)->with('note', __('returns.saved'));
-    }
-
-    /** @return Builder<ReturnRequest> */
-    private static function open(): Builder
-    {
-        return ReturnRequest::query()->where('state', 'open');
     }
 
     /** @return Builder<Order> */

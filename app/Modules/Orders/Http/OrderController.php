@@ -18,7 +18,7 @@ use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Returns\Http\ReturnController;
-use App\Modules\Returns\Models\ReturnRequest;
+use App\Modules\Returns\Waiting;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -144,7 +144,7 @@ final class OrderController extends Controller
             'courier' => fn () => $order === null ? null : ParcelView::box($order, $view),
             'earned' => fn () => $order === null ? null : $view->earned($order),
             'asked' => fn () => $order === null || ! $view->all() ? [] : ReturnController::of($order),
-            'asking' => $view->all() ? ReturnRequest::query()->where('state', 'open')->count() : 0,
+            'asking' => $view->all() ? Waiting::toAnswer()->count() : 0,
             'sms' => fn () => $order === null || ! $view->all() ? null : NewsBox::of($order, $shop),
         ]);
     }

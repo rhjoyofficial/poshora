@@ -88,6 +88,8 @@ return new class extends Migration
                         IF before IS NULL AND cost IS NOT NULL THEN
                             UPDATE public.stock_moves s SET worth = cost
                              WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.id < m.id AND s.kind NOT IN ('opening','bought','sent_back','cost') AND s.worth IS DISTINCT FROM cost;
+                            UPDATE public.stock_moves s SET total_cost = round(cost * s.change)
+                             WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.id < m.id AND s.kind = 'returned' AND s.ref_type = 'order';
                             guess := array_fill(cost, ARRAY[cardinality(ids)]);
                         END IF;
                         IF before IS NOT NULL AND m.kind NOT IN ('opening','bought','cost') AND m.worth IS DISTINCT FROM before THEN
@@ -169,7 +171,8 @@ return new class extends Migration
                     NEW.worth := CASE WHEN NEW.kind IN ('opening','bought','sent_back','cost') THEN NULL ELSE level.unit_cost END;
                     -- The first price that is known counts for what left before it, too.
                     IF level.unit_cost IS NULL AND cost IS NOT NULL THEN
-                        UPDATE public.stock_moves m SET worth = cost
+                        UPDATE public.stock_moves m SET worth = cost,
+                               total_cost = CASE WHEN m.kind = 'returned' AND m.ref_type = 'order' THEN round(cost * m.change) ELSE m.total_cost END
                          WHERE m.shop_id = NEW.shop_id AND m.variant_id = NEW.variant_id AND m.worth IS NULL
                            AND m.kind NOT IN ('opening','bought','sent_back','cost');
                     END IF;
