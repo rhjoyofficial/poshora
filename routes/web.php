@@ -6,6 +6,11 @@ use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Domains\Http\DomainController;
 use App\Modules\Orders\Http\CouponController;
+use App\Modules\Orders\Http\CustomerController;
+use App\Modules\Orders\Http\OrderController;
+use App\Modules\Orders\Http\OrderFormController;
+use App\Modules\Orders\Http\PrintController;
+use App\Modules\Orders\Http\UnfinishedController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
@@ -50,6 +55,41 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('/s/{shop}')->middleware('in.shop')->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
+
+        Route::pattern('order', '[0-9]{1,18}');
+        Route::pattern('customer', '[0-9]{1,18}');
+        Route::pattern('left', '[0-9]{1,18}');
+
+        // Somebody who only packs comes here too. The pages show and allow less for them.
+        Route::middleware('allow:orders,packing')->group(function () {
+            Route::get('/orders', [OrderController::class, 'index'])->name('orders');
+            Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+            Route::get('/orders/print', PrintController::class)->name('orders.print');
+            Route::post('/orders/{order}/move', [OrderController::class, 'move'])->middleware('throttle:writes')->name('orders.move');
+        });
+
+        Route::middleware('allow:orders')->group(function () {
+            Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
+            Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
+            Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
+            Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
+            Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/orders', [OrderFormController::class, 'store'])->name('orders.store');
+                Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
+                Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
+                Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
+                Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
+                Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
+            });
+        });
+
+        Route::middleware('allow:customers')->group(function () {
+            Route::post('/orders/buyer', [OrderFormController::class, 'buyer'])->middleware('throttle:typing')->name('orders.buyer');
+            Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
+            Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
+            Route::post('/customers/{customer}/note', [CustomerController::class, 'note'])->middleware('throttle:writes')->name('customers.note');
+        });
 
         Route::middleware('allow:domain')->group(function () {
             Route::get('/address', [DomainController::class, 'show'])->name('domain');

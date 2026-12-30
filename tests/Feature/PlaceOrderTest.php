@@ -76,7 +76,7 @@ final class PlaceOrderTest extends TestCase
         $order = $this->order([$sari->id => 2], 383000);
 
         $this->assertSame([1001, 370000, 0, 13000, 383000, 'new', 'cod'],
-            [$order->number, $order->subtotal, $order->discount, $order->delivery, $order->total, $order->state, $order->pay_by]);
+            [$order->number, $order->subtotal, $order->discount, $order->delivery, $order->total, $order->state->value, $order->pay_by]);
         $this->assertSame(1, preg_match('/^[0-9a-f]{32}$/', $order->token));
 
         $sari->update(['price' => 1]);
@@ -294,7 +294,9 @@ final class PlaceOrderTest extends TestCase
     public static function frozen(): array
     {
         return [
-            ['update orders set total = 1'], ['delete from orders'], ['update order_lines set price = 1'], ['delete from order_lines'],
+            ['update orders set paid = 1'], ['update orders set number = 1'], ['update orders set token = \'x\''], ['delete from orders'],
+            ['update order_lines set price = 1'], ['update order_payments set amount = 1'], ['delete from order_payments'],
+            ['update customer_notes set text = \'x\''], ['delete from customer_notes'],
             ['update order_events set kind = \'x\''], ['delete from order_events'], ['update order_counters set last = 1'], ['delete from customers'],
         ];
     }

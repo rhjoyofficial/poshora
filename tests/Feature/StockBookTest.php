@@ -147,41 +147,41 @@ final class StockBookTest extends TestCase
         $this->book->move($few, Kind::Opening, 1);
 
         try {
-            $this->book->hold(['order', 1], [$many => 2, $few => 2]);
+            $this->book->hold(['parcel', 1], [$many => 2, $few => 2]);
             $this->fail('Two were held from one.');
         } catch (StockRefused $e) {
             $this->assertSame($few, $e->variantId);
         }
         $this->assertSame([0, 0], [$this->level($many)->held, $this->level($few)->held]);
 
-        $this->book->hold(['order', 2], [$many => 2, $few => 1]);
+        $this->book->hold(['parcel', 2], [$many => 2, $few => 1]);
         $this->assertSame([3, 0], [$this->level($many)->free(), $this->level($few)->free()]);
         $this->expectException(StockRefused::class);
-        $this->book->hold(['order', 3], [$few => 1]);
+        $this->book->hold(['parcel', 3], [$few => 1]);
     }
 
     public function test_a_cancelled_order_gives_back_once_and_a_sent_one_sells_once(): void
     {
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 5);
-        $this->book->hold(['order', 1], [$id => 2]);
-        $this->book->release(['order', 1]);
-        $this->book->release(['order', 1]);
+        $this->book->hold(['parcel', 1], [$id => 2]);
+        $this->book->release(['parcel', 1]);
+        $this->book->release(['parcel', 1]);
         $this->assertSame([5, 0], [$this->level($id)->on_hand, $this->level($id)->held]);
 
-        $this->book->hold(['order', 1], [$id => 3]);
-        $this->book->sell(['order', 1]);
-        $this->book->sell(['order', 1]);
-        $this->book->release(['order', 1]);
+        $this->book->hold(['parcel', 1], [$id => 3]);
+        $this->book->sell(['parcel', 1]);
+        $this->book->sell(['parcel', 1]);
+        $this->book->release(['parcel', 1]);
         $this->assertSame([2, 0], [$this->level($id)->on_hand, $this->level($id)->held]);
-        $this->assertSame(1, DB::table('stock_moves')->where(['kind' => 'sold', 'ref_type' => 'order', 'ref_id' => 1])->count());
+        $this->assertSame(1, DB::table('stock_moves')->where(['kind' => 'sold', 'ref_type' => 'parcel', 'ref_id' => 1])->count());
     }
 
     public function test_a_direct_sale_cannot_take_what_is_kept_for_an_order(): void
     {
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 4);
-        $this->book->hold(['order', 1], [$id => 2]);
+        $this->book->hold(['parcel', 1], [$id => 2]);
         $this->book->move($id, Kind::Sold, -2);
 
         try {
@@ -191,10 +191,10 @@ final class StockBookTest extends TestCase
             $this->assertSame('short', $e->reason);
         }
         // The order itself can still leave, and a broken piece can still be written down.
-        $this->book->sell(['order', 1]);
+        $this->book->sell(['parcel', 1]);
         $this->assertSame([0, 0], [$this->level($id)->on_hand, $this->level($id)->held]);
         $this->book->move($id, Kind::Returned, 1);
-        $this->book->hold(['order', 2], [$id => 1]);
+        $this->book->hold(['parcel', 2], [$id => 1]);
         $this->assertSame(0, $this->book->move($id, Kind::Damaged, -1)->left_after);
     }
 
@@ -203,17 +203,17 @@ final class StockBookTest extends TestCase
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 10);
         foreach (range(1, 10) as $order) {
-            $this->book->hold(['order', $order], [$id => 1]);
+            $this->book->hold(['parcel', $order], [$id => 1]);
         }
         $this->book->count($id, 10, 9, Kind::Damaged);
 
         foreach (range(1, 9) as $order) {
-            $this->book->sell(['order', $order]);
+            $this->book->sell(['parcel', $order]);
         }
         $this->assertSame([0, 1], [$this->level($id)->on_hand, $this->level($id)->held]);
 
         // The piece for the tenth is not there. Its hold stays until somebody decides.
-        $this->assertThrows(fn () => $this->book->sell(['order', 10]), StockRefused::class);
+        $this->assertThrows(fn () => $this->book->sell(['parcel', 10]), StockRefused::class);
         $this->assertSame([0, 1], [$this->level($id)->on_hand, $this->level($id)->held]);
     }
 
@@ -221,24 +221,140 @@ final class StockBookTest extends TestCase
     {
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 5);
-        $this->book->hold(['order', 1], [$id => 2]);
-        $this->book->hold(['order', 2], [$id => 3]);
-        $this->book->sell(['order', 1]);
+        $this->book->hold(['parcel', 1], [$id => 2]);
+        $this->book->hold(['parcel', 2], [$id => 3]);
+        $this->book->sell(['parcel', 1]);
 
         // Its two pieces have left. In its name nothing more can be taken from order 2.
-        $this->assertThrows(fn () => $this->book->move($id, Kind::Sold, -1, ref: ['order', 1]), StockRefused::class);
-        $this->assertThrows(fn () => $this->book->move($id, Kind::Sold, -1, ref: ['order', 2]), StockRefused::class);
-        $this->book->sell(['order', 2]);
+        $this->assertThrows(fn () => $this->book->move($id, Kind::Sold, -1, ref: ['parcel', 1]), StockRefused::class);
+        $this->assertThrows(fn () => $this->book->move($id, Kind::Sold, -1, ref: ['parcel', 2]), StockRefused::class);
+        $this->book->sell(['parcel', 2]);
         $this->assertSame([0, 0], [$this->level($id)->on_hand, $this->level($id)->held]);
+    }
+
+    public function test_an_older_sale_in_the_name_of_an_order_does_not_block_what_is_kept_for_it(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 5);
+        $this->book->move($id, Kind::Sold, -2, ref: ['parcel', 1]);
+        $this->book->hold(['parcel', 1], [$id => 2]);
+        $this->book->hold(['parcel', 2], [$id => 1]);
+        // One piece breaks, so everything on the shelf is kept for somebody.
+        $this->book->move($id, Kind::Damaged, -1);
+        $this->book->sell(['parcel', 1]);
+
+        $this->assertSame([0, 1], [$this->level($id)->on_hand, $this->level($id)->held]);
+    }
+
+    public function test_a_hold_leaves_whole_and_once(): void
+    {
+        $id = $this->variant();
+        $this->book->move($id, Kind::Opening, 9);
+        $this->book->hold(['parcel', 1], [$id => 3]);
+        $this->book->hold(['parcel', 2], [$id => 6]);
+        $other = $this->variant();
+        $this->book->move($other, Kind::Opening, 9);
+        $hold = Hold::query()->where('ref_id', 1)->sole();
+        $sale = fn (array $change) => ['shop_id' => $this->mine->id, 'variant_id' => $id, 'kind' => 'sold', 'change' => -3,
+            'ref_type' => 'parcel', 'ref_id' => 1, 'hold_id' => $hold->id, ...$change];
+
+        // Still held, so nothing has left yet.
+        $this->refused('PS003', fn () => DB::table('stock_moves')->insert($sale([])));
+        Hold::query()->whereKey($hold->id)->update(['state' => 'used']);
+        // It cannot be used and forgotten.
+        $this->refused('PS003', fn () => DB::statement('set constraints all immediate'));
+
+        foreach ([['change' => -2], ['change' => -4], ['ref_id' => 2], ['ref_type' => null, 'ref_id' => null], ['variant_id' => $other]] as $wrong) {
+            $this->refused('PS003', fn () => DB::table('stock_moves')->insert($sale($wrong)));
+        }
+        $this->refused('23514', fn () => DB::table('stock_moves')->insert($sale(['kind' => 'lost'])));
+        DB::table('stock_moves')->insert($sale([]));
+        $this->refused('23505', fn () => DB::table('stock_moves')->insert($sale([])));
+        DB::statement('set constraints all immediate');
+        $this->assertSame([6, 6], [$this->level($id)->on_hand, $this->level($id)->held]);
+    }
+
+    /** Random steps against the simplest possible picture of a shelf. */
+    public function test_random_work_never_leaves_the_book_wrong(): void
+    {
+        mt_srand(20270104);
+        $ids = [$this->variant(), $this->variant()];
+        $shelf = $kept = array_fill_keys($ids, 0);
+        $orders = [];
+        foreach ($ids as $id) {
+            $this->book->move($id, Kind::Opening, 6);
+            $shelf[$id] = 6;
+        }
+
+        for ($step = 0; $step < 500; $step++) {
+            $id = $ids[mt_rand(0, 1)];
+            $order = mt_rand(1, 8);
+            $many = mt_rand(1, 4);
+            $mine = $orders[$order] ?? [];
+            $free = $shelf[$id] - $kept[$id];
+
+            [$ok, $work, $after] = match (mt_rand(0, 6)) {
+                0 => [true, fn () => $this->book->move($id, Kind::Returned, $many), function () use (&$shelf, $id, $many): void {
+                    $shelf[$id] += $many;
+                }],
+                1 => [$free >= $many, fn () => $this->book->move($id, Kind::Sold, -$many, ref: ['parcel', $order]), function () use (&$shelf, $id, $many): void {
+                    $shelf[$id] -= $many;
+                }],
+                2 => [$shelf[$id] >= $many, fn () => $this->book->move($id, Kind::Lost, -$many), function () use (&$shelf, $id, $many): void {
+                    $shelf[$id] -= $many;
+                }],
+                3, 4 => [$mine === [] && $free >= $many, fn () => $mine === [] ? $this->book->hold(['parcel', $order], [$id => $many]) : throw new StockRefused('short', $id),
+                    function () use (&$orders, &$kept, $order, $id, $many): void {
+                        $orders[$order] = [$id, $many];
+                        $kept[$id] += $many;
+                    }],
+                5 => [true, fn () => $this->book->release(['parcel', $order]), function () use (&$orders, &$kept, $order, $mine): void {
+                    if ($mine !== []) {
+                        $kept[$mine[0]] -= $mine[1];
+                    }
+                    unset($orders[$order]);
+                }],
+                default => [$mine === [] || $shelf[$mine[0]] >= $mine[1], fn () => $this->book->sell(['parcel', $order]), function () use (&$orders, &$kept, &$shelf, $order, $mine): void {
+                    if ($mine !== []) {
+                        $kept[$mine[0]] -= $mine[1];
+                        $shelf[$mine[0]] -= $mine[1];
+                    }
+                    unset($orders[$order]);
+                }],
+            };
+
+            try {
+                $work();
+                $this->assertTrue($ok, "Step $step was allowed.");
+                $after();
+            } catch (StockRefused) {
+                $this->assertFalse($ok, "Step $step was refused.");
+            }
+            foreach ($ids as $each) {
+                $level = $this->level($each);
+                $this->assertSame([$shelf[$each], $kept[$each]], [$level->on_hand, $level->held], "Step $step.");
+            }
+        }
+        DB::statement('set constraints all immediate');
+    }
+
+    private function refused(string $code, callable $work): void
+    {
+        try {
+            DB::transaction(fn () => $work());
+            $this->fail("It should have been refused with $code.");
+        } catch (QueryException $e) {
+            $this->assertSame($code, $e->getCode());
+        }
     }
 
     public function test_the_same_order_cannot_hold_twice(): void
     {
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 5);
-        $this->book->hold(['order', 1], [$id => 1]);
+        $this->book->hold(['parcel', 1], [$id => 1]);
 
-        $error = rescue(fn () => $this->book->hold(['order', 1], [$id => 1]), fn (Throwable $e) => $e, report: false);
+        $error = rescue(fn () => $this->book->hold(['parcel', 1], [$id => 1]), fn (Throwable $e) => $e, report: false);
         $this->assertInstanceOf(QueryException::class, $error);
         $this->assertSame('23505', $error->getCode());
         $this->assertSame(1, $this->level($id)->held);
@@ -283,7 +399,7 @@ final class StockBookTest extends TestCase
     {
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 3);
-        $this->book->hold(['order', 1], [$id => 2]);
+        $this->book->hold(['parcel', 1], [$id => 2]);
 
         try {
             DB::transaction(fn () => DB::statement($sql));
@@ -297,8 +413,8 @@ final class StockBookTest extends TestCase
     {
         $id = $this->variant();
         $this->book->move($id, Kind::Opening, 3);
-        $this->book->hold(['order', 1], [$id => 2]);
-        $this->book->release(['order', 1]);
+        $this->book->hold(['parcel', 1], [$id => 2]);
+        $this->book->release(['parcel', 1]);
 
         foreach (['held', 'used', 'released'] as $state) {
             try {
@@ -323,7 +439,7 @@ final class StockBookTest extends TestCase
 
         $tries = [
             'move' => fn () => $this->book->move($id, Kind::Sold, -1),
-            'hold' => fn () => $this->book->hold(['order', 1], [$id => 1]),
+            'hold' => fn () => $this->book->hold(['parcel', 1], [$id => 1]),
             'variant' => fn () => Variant::query()->create(['product_id' => app(Tenant::class)->run($theirs, fn () => Product::query()->firstOrFail()->id), 'price' => 1]),
         ];
         foreach ($tries as $name => $try) {

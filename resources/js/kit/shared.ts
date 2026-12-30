@@ -65,3 +65,10 @@ export function when(iso: string, locale: 'bn' | 'en'): string {
 
     return `${get('day')} ${name}, ${get('hour')}:${get('minute')} ${get('dayPeriod')}`;
 }
+
+/** In a list: the hour for today, the day for everything before. */
+export function shortly(iso: string, locale: 'bn' | 'en'): string {
+    const [day = '', hour = ''] = when(iso, locale).split(', ');
+
+    return day === when(new Date().toISOString(), locale).split(', ')[0] ? hour : day;
+}

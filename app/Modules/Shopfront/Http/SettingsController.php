@@ -24,6 +24,7 @@ final class SettingsController extends Controller
     private const FIELDS = [
         'phone', 'email', 'address', 'hours', 'licence', 'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
+        'advance_on', 'advance_under', 'advance_after', 'bill_foot',
     ];
 
     private const MONEY = ['delivery_dhaka', 'delivery_outside', 'free_from'];
@@ -34,7 +35,8 @@ final class SettingsController extends Controller
     public function show(Shop $shop): Response
     {
         $front = ShopFront::mine();
-        $values = ['seen' => Stamp::of($front, self::FIELDS), 'keep_unfinished' => $front->keep_unfinished];
+        $values = ['seen' => Stamp::of($front, self::FIELDS), 'keep_unfinished' => $front->keep_unfinished,
+            'advance_on' => $front->advance_on, 'advance_under' => (string) $front->advance_under, 'advance_after' => (string) $front->advance_after, 'bill_foot' => (string) $front->bill_foot];
 
         foreach (ShopFront::CONTACTS as $name) {
             $value = $front->getAttribute($name);
@@ -95,6 +97,7 @@ final class SettingsController extends Controller
         $rules = [
             'phone' => ['nullable', 'string', 'max:30'], 'email' => ['nullable', 'string', 'email', 'max:160'], 'address' => ['nullable', 'string', 'max:160'],
             'hours' => ['nullable', 'string', 'max:60'], 'licence' => ['nullable', 'string', 'max:60'], 'keep_unfinished' => ['required', 'boolean'],
+            'advance_on' => ['required', 'boolean'], 'advance_under' => ['required', 'string', 'max:6'], 'advance_after' => ['required', 'string', 'max:6'], 'bill_foot' => ['nullable', 'string', 'max:120'],
             ...array_fill_keys(self::MONEY, ['nullable', 'string', 'max:20']),
             ...array_fill_keys(array_map(fn (string $name) => "show_$name", ShopFront::CONTACTS), ['required', 'boolean']),
         ];
@@ -135,10 +138,18 @@ final class SettingsController extends Controller
             }
         }
 
+        foreach (['advance_under' => 100, 'advance_after' => 50] as $name => $most) {
+            $number = Phone::latinDigits($typed[$name]);
+            $new[$name] = preg_match('/^[1-9]\d{0,2}$/D', $number) === 1 && (int) $number <= $most ? (int) $number : null;
+            if ($new[$name] === null) {
+                $check->errors()->add($name, __('seller.number_to', ['most' => $most]));
+            }
+        }
+
         if ($check->errors()->isNotEmpty()) {
             throw ValidationException::withMessages($check->errors()->toArray());
         }
 
-        return [...$new, 'keep_unfinished' => (bool) $typed['keep_unfinished']];
+        return [...$new, 'keep_unfinished' => (bool) $typed['keep_unfinished'], 'advance_on' => (bool) $typed['advance_on'], 'bill_foot' => $typed['bill_foot'] ?? null];
     }
 }

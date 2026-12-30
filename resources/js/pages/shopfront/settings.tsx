@@ -6,7 +6,7 @@ import { Shell, Stale } from '@/kit/shell';
 
 const contacts = ['phone', 'email', 'address', 'hours', 'licence'] as const;
 type Contact = (typeof contacts)[number];
-type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; seen: string };
+type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; advance_on: boolean; advance_under: string; advance_after: string; bill_foot: string; seen: string };
 
 const longest = { phone: 30, email: 160, address: 160, hours: 60, licence: 60 };
 const hinted = ['phone', 'hours'];
@@ -62,6 +62,15 @@ export default function Settings({ values }: { values: Values }) {
                         <div className="grid grid-cols-2 items-start gap-3">{money('delivery_dhaka')}{money('delivery_outside')}</div>
                         {money('free_from', t('free_from_hint'))}
                         <SwitchLine title={t('unfinished_title')} hint={t('unfinished_hint')} on={data.keep_unfinished} onChange={(on) => form.setData('keep_unfinished', on)} />
+                        <h2 className="mt-4 text-h3 font-semibold">{t('orders_rules')}</h2>
+                        <SwitchLine title={t('advance_title')} hint={t('advance_hint')} on={data.advance_on} onChange={(on) => form.setData('advance_on', on)} />
+                        {data.advance_on && (
+                            <div className="grid grid-cols-2 items-start gap-3">
+                                <Field label={t('advance_under')} error={errors.advance_under} after={t('percent_mark')} inputMode="numeric" maxLength={6} autoComplete="off" className="tabular-nums" value={data.advance_under} onChange={(event) => form.setData('advance_under', event.target.value)} />
+                                <Field label={t('advance_after')} error={errors.advance_after} after={t('advance_parcels')} inputMode="numeric" maxLength={6} autoComplete="off" className="tabular-nums" value={data.advance_after} onChange={(event) => form.setData('advance_after', event.target.value)} />
+                            </div>
+                        )}
+                        <Field label={t('bill_foot')} hint={t('bill_foot_hint')} error={errors.bill_foot} maxLength={120} autoComplete="off" value={data.bill_foot} onChange={(event) => form.setData('bill_foot', event.target.value)} />
                     </section>
                 </div>
                 <div className="mt-6">

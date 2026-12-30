@@ -8,9 +8,13 @@ use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Orders\Actions\PlaceOrder;
+use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Models\Coupon;
+use App\Modules\Orders\Models\Customer;
+use App\Modules\Orders\Models\CustomerNote;
+use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -102,6 +106,10 @@ final class ShopSeparationTest extends TestCase
             Basket::of([Variant::query()->value('id') => 1]),
             new Buyer('Rahim', '+8801712000008', 'Road 1', 'dhaka'), (string) Str::uuid(), 100,
         ));
+        $tenant->run($other, function (): void {
+            app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
+            CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
+        });
 
         foreach ($this->shopTables() as $table) {
             $tenant->enter($other);

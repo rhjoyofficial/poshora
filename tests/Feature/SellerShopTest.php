@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Orders\Models\Coupon;
+use App\Modules\Orders\Models\Customer;
+use App\Modules\Orders\Models\Order;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Permission;
@@ -15,6 +17,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -87,6 +90,7 @@ final class SellerShopTest extends TestCase
 
         return $this->post('/s/rongdhonu/settings', [
             ...$off, 'delivery_dhaka' => '60', 'delivery_outside' => '120', 'keep_unfinished' => true,
+            'advance_on' => false, 'advance_under' => '60', 'advance_after' => '3',
             'seen' => $seen ?? $this->sign('/s/rongdhonu/settings', 'values.seen'), ...$change,
         ]);
     }
@@ -155,7 +159,12 @@ final class SellerShopTest extends TestCase
     public function test_no_page_hides_what_every_page_needs(): void
     {
         $product = $this->product();
-        foreach (['', '/look', '/settings', '/offers', '/offers/coupon/new', '/offers/page/new', '/products', '/products/new', "/products/$product->id", '/stock', '/stock/count', '/staff', '/address'] as $page) {
+        $this->post('/s/rongdhonu/orders', [
+            'key' => (string) Str::uuid(), 'source' => 'hand', 'name' => 'Labonee', 'phone' => '01819336200', 'address' => 'House 14', 'area' => 'dhaka',
+            'delivery' => '70', 'total' => 192000, 'lines' => [['id' => $this->inShop(fn () => $product->variants()->value('id')), 'pieces' => 1]],
+        ])->assertSessionHasNoErrors();
+        [$order, $buyer] = $this->inShop(fn () => [Order::query()->value('id'), Customer::query()->value('id')]);
+        foreach (['', '/look', '/settings', '/offers', '/offers/coupon/new', '/offers/page/new', '/products', '/products/new', "/products/$product->id", '/stock', '/stock/count', '/staff', '/address', '/orders', "/orders/$order", '/orders/new', '/orders/message', '/orders/unfinished', "/orders/$order/change", '/customers', "/customers/$buyer"] as $page) {
             $this->get("/s/rongdhonu$page")->assertOk()->assertInertia(fn (Page $view) => $view
                 ->where('texts.save', __('ui.save'))->where('locale', 'bn')->where('shop.slug', 'rongdhonu')->where('seat.role', 'owner')->where('person.name', 'Sabrina'));
         }

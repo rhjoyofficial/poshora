@@ -60,7 +60,7 @@ final class Quote
     }
 
     /** @param int $goods what the buyer really pays for the goods; the free limit looks at that */
-    private static function charge(ShopFront $front, ?string $area, int $goods): ?int
+    public static function charge(ShopFront $front, ?string $area, int $goods): ?int
     {
         $charge = match ($area) {
             'dhaka' => $front->delivery_dhaka,

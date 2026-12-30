@@ -5,14 +5,20 @@ namespace App\Modules\Shops\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\UnfinishedOrder;
+use App\Modules\Orders\OrderList;
 use App\Modules\Shopfront\Actions\SwitchShop;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Actions\CreateShop;
 use App\Modules\Shops\Actions\SuggestAddresses;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -105,11 +111,34 @@ final class ShopController extends Controller
         return to_route('today', $shop);
     }
 
-    public function today(): Response
+    public function today(Request $request, OrderList $orders): Response
     {
         return Inertia::render('shops/today', [
+            'work' => $this->work($request, $orders),
             'has_products' => Product::query()->exists(),
             'ready' => SwitchShop::ready(ShopFront::mine()),
         ]);
+    }
+
+    /** @return array<string, mixed>|null what waits for this person, or null if orders are not their work */
+    private function work(Request $request, OrderList $orders): ?array
+    {
+        $member = $request->attributes->get('member');
+        $all = $member instanceof Member && $member->may(Permission::Orders);
+        if (! $member instanceof Member || (! $all && ! $member->may(Permission::Packing))) {
+            return null;
+        }
+
+        $counts = $orders->counts();
+        $oldest = fn (string $state, string $since) => Order::query()->where('state', $state)->toBase()->min($since);
+        $moment = fn (?string $at) => $at === null ? null : Carbon::parse($at)->toIso8601String();
+
+        return [
+            'pack' => $counts['confirmed'], 'pack_since' => $moment($oldest('confirmed', 'confirmed_at')), 'packed' => $counts['packed'],
+            ...($all ? [
+                'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
+                'unfinished' => UnfinishedOrder::query()->count(),
+            ] : []),
+        ];
     }
 }

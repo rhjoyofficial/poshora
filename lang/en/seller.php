@@ -9,6 +9,9 @@ return [
     'not_ready' => 'First put one product in the shop and set the delivery charge.',
     'delivery_needed' => 'Your shop is open, so the delivery charge cannot be empty.',
     'delivery_most' => 'A delivery charge can be 10,000 taka at most.',
+    'choose_area' => 'Choose where it goes.',
+    'choose_goods' => 'Add at least one product.',
+    'the_address' => 'the address',
     'both_charges' => 'Fill in both charges. Write 0 if it is free.',
     'free_zero' => 'Leave this empty if delivery is never free.',
     'nothing_to_show' => 'Write it first, then switch it on.',
@@ -24,4 +27,5 @@ return [
     'slug_taken' => 'You already have a page at this address.',
     'product_gone' => 'Choose a product.',
     'page_removed' => 'The page is gone. Its orders are still here.',
+    'number_to' => 'Write a whole number from 1 to :most.',
 ];
