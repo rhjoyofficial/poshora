@@ -49,7 +49,7 @@ export default function Look({ looks, design, draft, claims, categories, goods, 
     const shows = old ? `version-${old.id}` : has ? `draft-${draft.seen}` : 'live';
     const src = `${base}/look/frame/${shows}${page && !old ? `/${page}` : ''}${!has && !old ? `?v=${versions[0]?.id ?? 0}` : ''}${spot && !page && !old ? `#s-${spot}` : ''}`;
     // While a wish is worked on, the page asks for the answer.
-    const { start, stop } = usePoll(1500, { only: ['chat', 'design', 'draft'] }, { autoStart: false });
+    const { start, stop } = usePoll(1500, { only: ['chat', 'design', 'draft', 'claims'] }, { autoStart: false });
     useEffect(() => {
         if (draft.busy) start(); else stop();
 

@@ -73,7 +73,8 @@ final class Carry
         }
         if ($asked > 0) {
             try {
-                $offers = $this->offers->sum($offers);
+                [$offers, $over] = $this->offers->sum($offers);
+                $over === [] || $lines[] = ['say' => 'over', 'with' => ['names' => implode(', ', array_slice($over, 0, 5)).(count($over) > 5 ? ' +'.(count($over) - 5) : '')], 'needs' => Permission::Products->value];
                 $lines[] = ['say' => 'offer', 'needs' => Permission::Products->value];
                 $done += $asked;
             } catch (DesignRefused $e) {

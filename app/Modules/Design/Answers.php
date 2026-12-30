@@ -60,13 +60,14 @@ final class Answers
     {
         $in = self::period($when);
         $khata = $this->khata->of($in);
+        $open = $khata['missing']['cost'] + $khata['missing']['charge'];
         $came = Order::query()->toBase()->where('created_at', '>=', $in->from)->where('created_at', '<', $in->to)->whereNotIn('state', ['cancelled'])
             ->selectRaw('count(*) as orders, coalesce(sum(total), 0) as total')->first();
 
         return [
             ['say' => 'ask.came', 'with' => ['when' => $when, 'orders' => (int) ($came->orders ?? 0), 'money' => Money::show((int) ($came->total ?? 0))]],
             ['say' => 'ask.delivered', 'with' => ['orders' => $khata['delivered'], 'money' => Money::show($khata['sales'])]],
-            ...($khata['missing']['cost'] === 0 ? [] : [['say' => 'ask.uncounted', 'with' => ['orders' => $khata['missing']['cost']]]]),
+            ...($open === 0 ? [] : [['say' => 'ask.uncounted', 'with' => ['orders' => $open]]]),
             ...($khata['back_orders'] === 0 ? [] : [['say' => 'ask.back', 'with' => ['orders' => $khata['back_orders']]]]),
         ];
     }
@@ -162,8 +163,15 @@ final class Answers
         'profit' => [['লাভ', 'labh', 'lav', 'profit'], ['কত', 'কতো', 'কতটা', 'koto', 'kotota', 'much', 'what']],
         'courier' => [['কুরিয়ার', 'কুরিয়ারে', 'কুরিয়ারের', 'courier', 'couriers', 'kuriar', 'kuriare', 'kuriarer'], ['পাওনা', 'পাব', 'পাবো', 'বাকি', 'pabo', 'paona', 'baki', 'owe', 'owes'], ['', 'কাছে', 'থেকে', 'kache', 'theke', 'me', 'us']],
         'low' => [['স্টক', 'স্টকে', 'মাল', 'পণ্য', 'পণ্যের', 'প্রোডাক্ট', 'stock', 'mal', 'ponno', 'product', 'products', 'items'], ['কম', 'কমে', 'শেষ', 'kom', 'kome', 'shesh', 'low', 'out'], ['', 'গেছে', 'যাচ্ছে', 'হয়ে', 'gese', 'geche', 'jacche', 'hoye', 'running', 'in', 'of', 'on']],
-        'best' => [['বেশি', 'beshi', 'best', 'most'], ['বিক্রি', 'bikri', 'sold', 'sell', 'sells', 'selling', 'seller', 'sellers'], ['', 'সবচেয়ে', 'সব', 'থেকে', 'sobcheye', 'shobcheye', 'পণ্য', 'পণ্যটা', 'মাল', 'প্রোডাক্ট', 'জিনিস', 'ponno', 'mal', 'product', 'products', 'item', 'items']],
+        'best' => [['কোন', 'কোনটা', 'কোনটি', 'কোনগুলো', 'কী', 'kon', 'konta', 'kongulo', 'what', 'which', 'best', 'সবচেয়ে', 'sobcheye', 'shobcheye'], ['বেশি', 'beshi', 'best', 'most'], ['বিক্রি', 'bikri', 'sold', 'sell', 'sells', 'selling', 'seller', 'sellers'], ['', 'পণ্য', 'পণ্যটা', 'মাল', 'প্রোডাক্ট', 'জিনিস', 'ponno', 'mal', 'product', 'products', 'item', 'items']],
         'sales' => [['বিক্রি', 'বিক্রয়', 'সেল', 'বেচা', 'অর্ডার', 'bikri', 'becha', 'order', 'orders', 'sale', 'sales', 'sold', 'sell'], ['কত', 'কতো', 'কতটা', 'কতগুলো', 'কয়টা', 'কয়টি', 'koto', 'kotota', 'kotogulo', 'koyta', 'much', 'many'], ['', 'এসেছে', 'আসছে', 'এলো', 'esheche', 'asche', 'elo', 'came', 'come', 'get', 'got']],
+    ];
+
+    /** One of these turns the question into another one: who owes whom, and what is cheap and not what runs low. */
+    private const NOT = [
+        'courier' => ['i', 'we'],
+        'low' => ['টাকা', 'টাকার', 'taka', 'takar', 'money', 'er'],
+        'sales' => ['কোন', 'কোনটা', 'কোনটি', 'কোনগুলো', 'kon', 'konta', 'kongulo', 'which'],
     ];
 
     /**
@@ -176,6 +184,8 @@ final class Answers
     public static function plain(string $said): ?array
     {
         $said = trim((string) preg_replace(['/[?।!.,]+/u', '/\s+/u'], ' ', mb_strtolower(Words::clean($said))));
+        // "Than all", which is "most", and not "than last month".
+        $said = (string) preg_replace('/(?:সব ?থেকে|sob ?theke|shob ?theke)(?![\p{L}\p{M}])/u', Words::clean('সবচেয়ে'), $said);
         $when = null;
         foreach (self::DAYS as $day => $ways) {
             $said = (string) preg_replace('/(?<![\p{L}\p{M}\p{N}])(?:'.Words::clean($ways).')(?![\p{L}\p{M}\p{N}])/u', ' ', $said, -1, $times);
@@ -188,7 +198,7 @@ final class Answers
         foreach (self::PLAIN as $about => $groups) {
             $known = array_map(Words::clean(...), [...explode(' ', self::ASKS), ...array_merge(...$groups)]);
             $has = fn (array $group): bool => $group[0] === '' || array_intersect(array_map(Words::clean(...), $group), $words) !== [];
-            if (array_diff($words, $known) === [] && array_all($groups, $has)) {
+            if (array_diff($words, $known) === [] && array_all($groups, $has) && array_intersect(array_map(Words::clean(...), self::NOT[$about] ?? []), $words) === []) {
                 // What is low or owed is so now, and not of a day.
                 return $when !== null && in_array($about, ['low', 'courier'], true) && $when !== 'today' ? null : [$about, $when];
             }
