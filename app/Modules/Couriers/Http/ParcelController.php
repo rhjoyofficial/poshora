@@ -131,7 +131,8 @@ final class ParcelController extends Controller
 
     public function looked(Shop $shop, int $parcel): RedirectResponse
     {
-        Parcel::query()->findOrFail($parcel)->update(['looked_at' => now()]);
+        // One that ended meanwhile needs no look any more.
+        Parcel::query()->whereKey(Parcel::query()->findOrFail($parcel)->id)->alive()->update(['looked_at' => now()]);
 
         return back();
     }

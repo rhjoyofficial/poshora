@@ -70,6 +70,11 @@ final class OldMessagesTest extends TestCase
         }
         $this->assertSame([], $this->sms->sent);
 
+        // A worker that died in the middle may have sent it.
+        DB::statement("update sent_messages set state = 'sending' where shop_id = $shop->id");
+        DB::statement('select give_up_messages()');
+        $this->assertSame(['unsure'], $states());
+
         // A buyer's "no" can be taken back at once, not by whoever finds the address a day later.
         $tenant->run($shop, function (): void {
             NoMessage::stop('+8801712000008', 'buyer');

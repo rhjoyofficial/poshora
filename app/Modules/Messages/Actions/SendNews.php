@@ -62,7 +62,7 @@ final class SendNews
     /** How many SMS this shop may still send today. */
     public static function left(): int
     {
-        $used = (int) SentMessage::query()->where('created_at', '>=', Day::start(Day::first(now())))->whereIn('state', SentMessage::DONE)->sum('parts');
+        $used = (int) SentMessage::query()->where('created_at', '>=', Day::start(Day::first(now())))->whereNotIn('state', SentMessage::FREE)->sum('parts');
 
         return max(0, (int) config('poshora.sms_limits.shop') - $used);
     }

@@ -14,8 +14,11 @@ final class Wording
 {
     public const LONGEST = 300;
 
-    /** Anything a phone would turn into a link. */
-    private const LINK = '~https?:|www\.|[\p{L}\p{M}\p{N}-]\.(?:[a-z]{2,}|xn--|বাংলা|ভারত)|\d{1,3}(?:\.\d{1,3}){3}~iu';
+    /** Anything a phone would turn into a link. Names of sites can be in any alphabet, and there are new ones every year. */
+    private const LINK = '~https?:|www[.。．｡]|[^\s.]\s?[。．｡]\s?\p{L}|[^\s.]\.\p{L}[\p{L}\p{M}-]|\d{1,3}(?:\.\d{1,3}){3}~iu';
+
+    /** Signs nobody sees. One before the dot would hide a link from us and not from every phone. */
+    private const UNSEEN = '~[\p{Cf}\x{034F}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}]+~u';
 
     /** @return array<string, string> news => text */
     public static function all(): array
@@ -42,7 +45,7 @@ final class Wording
         return match (true) {
             array_diff($found[0], array_map(fn (string $place) => '{'.$place.'}', $news->places())) !== [] => 'place',
             // Buyers trust these messages. The only link in them is the one to their own order.
-            preg_match(self::LINK, $text) === 1 => 'link',
+            self::links($text) => 'link',
             default => null,
         };
     }
@@ -70,9 +73,14 @@ final class Wording
         $places = array_combine(array_map(fn (string $place) => '{'.$place.'}', array_keys($values)), array_map(strval(...), $values));
 
         // Harmless parts can make a link together, so the whole is looked at once more without our own.
-        $link = preg_match(self::LINK, strtr($text, [...$places, '{link}' => ' '])) === 1;
+        $link = self::links(strtr($text, [...$places, '{link}' => ' ']));
 
         return [strtr($text, $places), $empty !== null ? "no_$empty" : ($link ? 'link' : null)];
+    }
+
+    private static function links(string $text): bool
+    {
+        return preg_match(self::LINK, (string) preg_replace(self::UNSEEN, '', $text)) === 1;
     }
 
     private static function apart(string $name): string

@@ -21,6 +21,7 @@ return [
         'code_used' => 'This code already belongs to another order.',
     ],
     'failed' => [
+        'other' => 'These keys belong to another account, and the first one still has parcels of yours. You can change it once they have arrived.',
         'keys' => 'The courier does not accept these keys. Copy them once more.',
         'refused' => 'The courier did not accept the question. See in their panel if your account is active.',
         'away' => 'The courier does not answer now. Try again in a few minutes.',

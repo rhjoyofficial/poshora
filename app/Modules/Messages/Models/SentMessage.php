@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $phone
  * @property string $text
  * @property int $parts
- * @property string $state waiting, sending, sent, failed or stopped
+ * @property string $state waiting, sending, sent, failed, stopped or unsure (it may have gone)
  * @property Carbon $created_at
  * @property Carbon|null $sent_at
  * @property-read Order $order
@@ -29,6 +29,9 @@ class SentMessage extends Model
 
     /** The states in which the buyer has the news or is about to get it. */
     public const DONE = ['waiting', 'sending', 'sent'];
+
+    /** The states in which it surely cost nothing. */
+    public const FREE = ['failed', 'stopped'];
 
     protected $fillable = ['order_id', 'news', 'text', 'parts'];
 

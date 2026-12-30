@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $knocked_at
  * @property Carbon|null $looked_at
  * @property int $asked
+ * @property Carbon|null $called_at
  * @property string|null $reason
  * @property Carbon $created_at
  * @property-read Order $order
@@ -49,12 +50,12 @@ class Parcel extends Model
 
     protected $fillable = [
         'order_id', 'account_id', 'courier', 'ref', 'state', 'outside_id', 'code', 'weight', 'note', 'area_id', 'area_name',
-        'charge', 'said', 'phase', 'said_at', 'next_ask_at', 'looked_at', 'asked', 'reason',
+        'charge', 'said', 'phase', 'said_at', 'next_ask_at', 'looked_at', 'asked', 'called_at', 'reason',
     ];
 
     protected $casts = [
         'collect' => 'integer', 'weight' => 'integer', 'charge' => 'integer', 'asked' => 'integer',
-        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime', 'looked_at' => 'datetime',
+        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime', 'looked_at' => 'datetime', 'called_at' => 'datetime',
     ];
 
     /** @return BelongsTo<Order, $this> */

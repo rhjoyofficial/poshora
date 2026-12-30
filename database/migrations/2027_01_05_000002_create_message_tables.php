@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,7 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             ALTER TABLE message_texts ADD CONSTRAINT texts_news CHECK (news IN ('confirmed','sent','delivered','ask'));
             ALTER TABLE sent_messages ADD CONSTRAINT messages_news CHECK (news IN ('confirmed','sent','delivered','ask'));
-            ALTER TABLE sent_messages ADD CONSTRAINT messages_state CHECK (state IN ('waiting','sending','sent','failed','stopped'));
+            ALTER TABLE sent_messages ADD CONSTRAINT messages_state CHECK (state IN ('waiting','sending','sent','failed','stopped','unsure'));
             ALTER TABLE sent_messages ADD CONSTRAINT messages_parts CHECK (parts BETWEEN 1 AND 20);
             ALTER TABLE no_messages ADD CONSTRAINT no_messages_by CHECK (by IN ('buyer','shop'));
             -- The same news about the same order goes out once.
@@ -84,10 +85,11 @@ return new class extends Migration
             CREATE TRIGGER stamp BEFORE INSERT ON no_messages FOR EACH ROW EXECUTE FUNCTION stamp_no_message();
 
             -- News that waited a quarter of an hour is old. It is given back to a person
-            -- instead of going out by surprise when a stopped worker starts again.
+            -- instead of going out by surprise when a stopped worker starts again. If the
+            -- worker had already begun to send, the buyer may have it.
             CREATE OR REPLACE FUNCTION give_up_messages() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ UPDATE public.sent_messages m SET state = 'failed' WHERE m.state IN ('waiting','sending') AND m.created_at < now() - interval '15 minutes' $$;
+                AS $$ UPDATE public.sent_messages m SET state = CASE m.state WHEN 'sending' THEN 'unsure' ELSE 'failed' END WHERE m.state IN ('waiting','sending') AND m.created_at < now() - interval '15 minutes' $$;
 
             CREATE OR REPLACE FUNCTION forget_messages() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
@@ -113,10 +115,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Losing this list would send messages to people who said no.
-        if (DB::table('no_messages')->exists() || DB::table('message_texts')->exists()) {
-            throw new RuntimeException('There are message texts or people who want no messages. The older version would lose them.');
-        }
+        OlderVersion::refuseIfUsed(OlderVersion::COURIERS_SMS_ADS);
 
         foreach (['no_messages', 'sent_messages', 'message_texts'] as $table) {
             Schema::dropIfExists($table);

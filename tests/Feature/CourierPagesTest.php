@@ -274,6 +274,9 @@ final class CourierPagesTest extends TestCase
         $this->get(self::AT.'/couriers?tab=look')->assertInertia(fn (Page $page) => $page->has('parcels', 0));
         $this->inShop(fn () => app(KeepAnswer::class)->said($held->id, new Said('lost', Phase::Lost), now()->addMinutes(2)));
         $this->get(self::AT.'/couriers?tab=look')->assertInertia(fn (Page $page) => $page->has('parcels', 1)->where('parcels.0.phase', 'lost'));
+        // One that ended while the page was open.
+        $this->inShop(fn () => Parcel::query()->whereKey($held->id)->update(['state' => 'cancelled']));
+        $this->post(self::AT."/parcels/$held->id/looked")->assertRedirect();
     }
 
     public function test_an_unsure_parcel_is_settled_by_a_person(): void

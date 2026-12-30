@@ -42,7 +42,8 @@ final class SendParcel implements ShouldQueue
     private function send(CourierDesk $desk, KeepAnswer $keep): void
     {
         // Whoever turns 0 into 1 may call. A second worker, or the same job given out again, may not.
-        $mine = Parcel::query()->whereKey($this->parcelId)->where('state', 'booking')->where('asked', 0)->update(['asked' => 1]) === 1;
+        $mine = Parcel::query()->whereKey($this->parcelId)->where('state', 'booking')->where('asked', 0)
+            ->update(['asked' => 1, 'called_at' => now(), 'next_ask_at' => now()->addMinutes(10)]) === 1;
         $parcel = $mine ? Parcel::query()->with(['order.lines', 'account'])->find($this->parcelId) : null;
 
         if ($parcel === null || $parcel->account === null) {

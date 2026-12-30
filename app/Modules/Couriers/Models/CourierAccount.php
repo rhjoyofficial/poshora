@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $place
  * @property string|null $place_name
  * @property 'ready'|'refused' $state
+ * @property Carbon|null $keys_at
  * @property bool $usual
  * @property string $door_hash
  * @property string $door
@@ -28,12 +29,12 @@ class CourierAccount extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['courier', 'keys', 'key_end', 'place', 'place_name', 'state', 'usual', 'door_hash', 'door', 'door_secret', 'heard_at'];
+    protected $fillable = ['courier', 'keys', 'key_end', 'place', 'place_name', 'state', 'keys_at', 'usual', 'door_hash', 'door', 'door_secret', 'heard_at'];
 
     protected $hidden = ['keys', 'door', 'door_hash', 'door_secret'];
 
     protected $casts = [
         'courier' => CourierName::class, 'keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted',
-        'usual' => 'boolean', 'heard_at' => 'datetime',
+        'usual' => 'boolean', 'keys_at' => 'datetime', 'heard_at' => 'datetime',
     ];
 }

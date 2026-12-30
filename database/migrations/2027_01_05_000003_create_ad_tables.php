@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -94,9 +95,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('ad_accounts')->exists()) {
-            throw new RuntimeException('Shops have connected ad accounts. The older version would lose them.');
-        }
+        OlderVersion::refuseIfUsed(OlderVersion::COURIERS_SMS_ADS);
 
         DB::unprepared('DROP FUNCTION ad_events_due(integer), forget_ad_events();');
         Schema::dropIfExists('ad_events');

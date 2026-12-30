@@ -80,9 +80,13 @@ final class KeepAnswer
     public function notKnown(int $parcelId): void
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order): void {
+            // Counted from the call and not from the tap: the queue can be far behind.
+            $called = $parcel->called_at ?? $parcel->created_at;
             match (true) {
                 $parcel->state === 'booked' => $parcel->update(['phase' => Phase::Unknown, 'reason' => 'not_known', ...($parcel->reason === 'not_known' ? [] : ['looked_at' => null])]),
-                $parcel->created_at->diffInMinutes(now()) < 10 => $parcel->update(['next_ask_at' => now()->addMinutes(3)]),
+                $called->diffInMinutes(now()) < 10 => $parcel->update(['next_ask_at' => now()->addMinutes(3)]),
+                // It was sent with other keys. That this account does not have it proves nothing, so a person looks.
+                $parcel->account?->keys_at?->greaterThanOrEqualTo($called) === true => $parcel->update(['next_ask_at' => null]),
                 default => $this->end($parcel, $order, 'not_taken'),
             };
         });
@@ -104,20 +108,33 @@ final class KeepAnswer
 
                 return;
             }
-            if (Parcel::query()->where('account_id', $parcel->account_id)->where('outside_id', $code)->exists()) {
+            if (Parcel::query()->where('account_id', $parcel->account_id)->where(fn ($query) => $query->where('outside_id', $code)->orWhere('code', $code))->exists()) {
                 throw new ParcelRefused('code_used');
             }
-            $parcel->update(['state' => 'booked', 'outside_id' => $code, 'code' => $code, 'reason' => null, 'next_ask_at' => now()]);
+            // People copy the code for the buyer, and that is not always the number the courier
+            // answers to. Where our own name for the parcel works, we go on asking with that.
+            $byRef = $parcel->account?->courier->findsByRef() === true && ! ctype_digit($code);
+            $parcel->update(['state' => 'booked', 'outside_id' => $byRef ? null : $code, 'code' => $code, 'reason' => null, 'next_ask_at' => now()]);
             History::add($order, 'booked', $parcel->courierLabel().' '.$code);
         });
     }
 
-    public function letGo(int $parcelId): void
+    /** @return bool false if the courier has said meanwhile that it is on its way */
+    public function letGo(int $parcelId): bool
     {
-        $this->with($parcelId, function (Parcel $parcel, Order $order): void {
+        $gone = true;
+        $this->with($parcelId, function (Parcel $parcel, Order $order) use (&$gone): void {
+            if ($parcel->account_id !== null && $parcel->phase !== Phase::Waiting) {
+                $gone = false;
+                $parcel->update(['next_ask_at' => now()]);
+
+                return;
+            }
             $parcel->update(['state' => 'cancelled', 'next_ask_at' => null]);
             History::add($order, 'parcel_off', trim($parcel->courierLabel().' '.$parcel->code));
         });
+
+        return $gone;
     }
 
     private function end(Parcel $parcel, Order $order, string $reason): void

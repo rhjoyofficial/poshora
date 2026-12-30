@@ -328,6 +328,96 @@ final class CourierTest extends TestCase
         $this->assertSame(['refused', 'not_taken'], [$this->ask($parcel)->state, $parcel->reason]);
     }
 
+    public function test_the_ten_minutes_begin_with_the_call_and_not_with_the_tap(): void
+    {
+        $parcel = $this->start();
+        Http::fake(['*/create_order' => Http::response('<html>', 502), '*/status_by_invoice/*' => Http::response([], 404)]);
+        // The queue was far behind.
+        $this->travel(10)->minutes();
+        $this->assertSame('unsure', $this->send($parcel)->state);
+        $this->assertSame('unsure', $this->ask($parcel)->state);
+        $this->assertRefused('has_one', fn () => app(StartParcel::class)($parcel->order_id, $parcel->order->version, $this->accountOf($parcel)));
+
+        $this->travel(11)->minutes();
+        $this->assertSame('refused', $this->ask($parcel)->state);
+        Http::assertSentCount(3);
+    }
+
+    public function test_a_call_that_began_late_is_not_given_up_while_it_runs(): void
+    {
+        $parcel = $this->start();
+        $this->travel(9)->minutes();
+        DB::table('parcels')->where('id', $parcel->id)->update(['asked' => 1, 'called_at' => now()]);
+        $this->travel(2)->minutes();
+
+        $this->assertSame('booking', $this->ask($parcel)->state);
+        $this->assertEqualsWithDelta(8, now()->diffInMinutes($parcel->next_ask_at), 0.1);
+        $this->travel(8)->minutes();
+        $this->assertSame('unsure', $this->ask($parcel)->state);
+    }
+
+    public function test_an_account_that_does_not_know_our_parcels_is_not_taken(): void
+    {
+        $parcel = $this->booked();
+        $knows = function (int $status): void {
+            Http::swap(new Factory);
+            Http::fake(['*/get_balance' => Http::response(['status' => 200]), '*/status_by_*' => Http::response(['status' => $status, 'delivery_status' => 'in_review'], $status)]);
+        };
+        $change = fn () => app(SaveAccount::class)->keys(CourierName::Steadfast, ['api_key' => 'other-9999', 'secret_key' => 's']);
+
+        $knows(404);
+        try {
+            $change();
+            $this->fail('Another account was taken.');
+        } catch (CourierFailed $e) {
+            $this->assertSame('other', $e->why);
+        }
+        $this->assertSame('abcd', $this->accountOf($parcel)->refresh()->key_end);
+
+        // New keys of the same account are fine, and so is another one once nothing is out.
+        $knows(200);
+        $change();
+        $this->assertSame('9999', $this->accountOf($parcel)->refresh()->key_end);
+        app(KeepAnswer::class)->letGo($parcel->id);
+        $knows(404);
+        $change();
+    }
+
+    public function test_after_other_keys_a_lost_parcel_is_settled_by_a_person(): void
+    {
+        $parcel = $this->start();
+        Http::fake(['*/create_order' => Http::response('<html>', 502), '*/status_by_*' => Http::response([], 404), '*/get_balance' => Http::response(['status' => 200])]);
+        $this->send($parcel);
+        app(SaveAccount::class)->keys(CourierName::Steadfast, ['api_key' => 'other-9999', 'secret_key' => 's']);
+        $this->travel(30)->minutes();
+
+        $this->assertSame(['unsure', null], [$this->ask($parcel)->state, $parcel->next_ask_at]);
+        $this->assertSame([$parcel->id], Parcel::query()->forAPerson()->pluck('id')->all());
+        app(KeepAnswer::class)->settle($parcel->id, null);
+        $this->assertSame('refused', $parcel->refresh()->state);
+    }
+
+    public function test_a_code_for_the_buyer_is_not_taken_for_the_number_of_the_courier(): void
+    {
+        $settled = function (string $code): Parcel {
+            $parcel = $this->start();
+            Http::fake(['*/create_order' => Http::response('<html>', 502)]);
+            $this->send($parcel);
+            app(KeepAnswer::class)->settle($parcel->id, $code);
+            $this->says('pending');
+
+            return $this->ask($parcel);
+        };
+        $parcel = $settled('SFR99ABC');
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), "/status_by_invoice/$parcel->ref"));
+        $this->assertSame(['SFR99ABC', Phase::Moving], [$parcel->code, $parcel->phase]);
+        $this->assertParcelRefused('code_used', fn () => $settled('SFR99ABC'));
+
+        Parcel::query()->alive()->where('state', 'unsure')->update(['state' => 'refused']);
+        $settled('1424199');
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/status_by_cid/1424199'));
+    }
+
     public function test_an_answer_without_a_number_is_not_sure(): void
     {
         $parcel = $this->start();
@@ -470,6 +560,20 @@ final class CourierTest extends TestCase
         $this->assertSame('booked', $pathao->refresh()->state);
         app(CancelParcel::class)($pathao);
         $this->assertSame('cancelled', $pathao->refresh()->state);
+
+        // By phone only where there is no other way.
+        $second = $this->start(null, $this->account(CourierName::Pathao));
+        Parcel::query()->whereKey($second->id)->update(['state' => 'booked', 'outside_id' => 'DL2']);
+        $this->assertParcelRefused('step', fn () => app(CancelParcel::class)($second->refresh(), calledThem: true));
+        // While we take it back, they say that it is on its way.
+        Http::swap(new Factory);
+        Http::fake(['*/issue-token' => Http::response(['access_token' => 't', 'expires_in' => 3600]), '*/cancel' => function () use ($second) {
+            app(KeepAnswer::class)->said($second->id, new Said('In_Transit', Phase::Moving), now());
+
+            return Http::response(['code' => 200]);
+        }]);
+        $this->assertParcelRefused('moving', fn () => app(CancelParcel::class)($second));
+        $this->assertSame(['booked', OrderState::Sent], [$second->refresh()->state, $second->order->refresh()->state]);
 
         $moving = $this->booked();
         $moving->update(['phase' => Phase::Moving]);
