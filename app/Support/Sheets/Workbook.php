@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Modules\Import\Sources;
+namespace App\Support\Sheets;
 
 use XMLReader;
 use ZipArchive;

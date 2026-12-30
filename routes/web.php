@@ -21,6 +21,7 @@ use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
 use App\Modules\Profit\Http\AccountsController;
+use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
@@ -78,6 +79,25 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/orders/print', PrintController::class)->name('orders.print');
             Route::post('/orders/{order}/move', [OrderController::class, 'move'])->middleware('throttle:writes')->name('orders.move');
+        });
+
+        // Money that couriers hold.
+        Route::middleware('allow:courier_money')->group(function () {
+            Route::pattern('payout', '[0-9]{1,18}');
+            Route::pattern('parcel', '[0-9]{1,18}');
+            Route::get('/payouts', [PayoutController::class, 'index'])->name('payouts');
+            Route::get('/payouts/new', [PayoutController::class, 'create'])->name('payouts.new');
+            Route::get('/payouts/owed', [PayoutController::class, 'owed'])->name('payouts.owed');
+            Route::get('/payouts/{payout}', [PayoutController::class, 'show'])->name('payouts.show');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/payouts', [PayoutController::class, 'store'])->name('payouts.store');
+                Route::post('/payouts/{payout}/file', [PayoutController::class, 'file'])->name('payouts.file');
+                Route::post('/payouts/{payout}/columns', [PayoutController::class, 'columns'])->name('payouts.columns');
+                Route::post('/payouts/{payout}/close', [PayoutController::class, 'close'])->name('payouts.close');
+                Route::post('/payouts/{payout}/turn', [PayoutController::class, 'turn'])->name('payouts.turn');
+                Route::delete('/payouts/{payout}', [PayoutController::class, 'remove'])->name('payouts.remove');
+                Route::post('/payouts/let-go/{parcel}', [PayoutController::class, 'letGo'])->name('payouts.let-go');
+            });
         });
 
         // Who packs also opens what comes back.
