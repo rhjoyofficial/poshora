@@ -23,7 +23,7 @@ final class AuditLog
         // A plain insert on purpose: asking for the new id back would need the
         // right to read the line, which sign-in events without a shop do not have.
         // Who and when are stamped by the database.
-        $seat = request()->attributes->get('member');
+        $seat = $this->tenant->seat() ?? request()->attributes->get('member');
         $person = Auth::user();
 
         DB::table('audit_entries')->insert([

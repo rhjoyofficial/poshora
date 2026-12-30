@@ -44,6 +44,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Work of many minutes. It has its own worker, so nobody's courier waits for it,
+        // and it is not handed out a second time while the first is still busy.
+        'slow' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'imports',
+            'retry_after' => 1200,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

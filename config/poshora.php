@@ -32,6 +32,14 @@ return [
         'tiktok' => env('TIKTOK_ADDRESS', 'https://business-api.tiktok.com/open_api/v1.3'),
     ],
 
+    'writer' => [
+        // practice = a stand-in that costs nothing (local work only), real = the company below, off = no button
+        'driver' => env('WRITER_DRIVER', 'off'),
+        // The name of the company as the package knows it, and its model. The key has its own line for each company.
+        'company' => env('WRITER_COMPANY'),
+        'model' => env('WRITER_MODEL'),
+    ],
+
     'shops_per_person' => 10,
 
     // Addresses of our own proxy, comma separated. Empty means none is trusted.

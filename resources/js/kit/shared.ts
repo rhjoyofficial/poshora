@@ -34,6 +34,13 @@ export function useText() {
     };
 }
 
+/** Why a question from an open form got no answer, in words. Nothing that was typed is lost by it. */
+export function useRefused() {
+    const t = useText();
+
+    return ({ status }: { status: number }): string => t(status === 429 ? 'problem/429/1' : status === 401 || status === 419 ? 'page_expired' : 'problem/500/1');
+}
+
 /** Once the page shows the errors: the first wrong field, so nobody has to look for it. */
 export function useFirstError(errors: object) {
     useEffect(() => {

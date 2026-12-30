@@ -19,10 +19,14 @@ final class Money
         return ($poisha < 0 ? '-' : '').$text.($rest === 0 ? '' : '.'.str_pad((string) $rest, 2, '0', STR_PAD_LEFT));
     }
 
-    /** Reads "3,700", "৩৭০০" or "3700.50". Null if it is not a clear amount. */
+    /** Reads "3,700", "৩৭০০" or "3700.50". Null if it is not a clear amount, as "12,50" from another country. */
     public static function read(string|int|null $typed): ?int
     {
-        $text = str_replace([',', ' ', "\u{09F3}"], '', Phone::latinDigits((string) $typed));
+        $text = str_replace([' ', "\u{09F3}"], '', Phone::latinDigits((string) $typed));
+        // A comma stands before three digits, or before two when three follow at the end.
+        if (preg_match('/^\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.|$)/D', $text) === 1) {
+            $text = str_replace(',', '', $text);
+        }
 
         if (preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/D', $text, $found) !== 1) {
             return null;

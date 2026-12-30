@@ -3,7 +3,7 @@ import { MinusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Thumb } from '@/kit/lists';
 import { Area, Button, Field } from '@/kit/parts';
-import { useFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 import { count, latin, poisha, taka } from '@/kit/shop';
 import { type Good, type Said, full } from './kinds';
@@ -163,7 +163,12 @@ function Message({ base, onFound }: { base: string; onFound: (found: Found) => v
     const t = useText();
     const http = useHttp<{ body: string }, Found>({ body: '' });
     const problem = (http.errors as Record<string, string | undefined>).body;
-    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound, onNetworkError: () => http.setError('body', t('no_line')) }).catch(() => undefined);
+    const refused = useRefused();
+    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, {
+        onSuccess: onFound,
+        onHttpException: (answer) => http.setError('body', refused(answer)),
+        onNetworkError: () => http.setError('body', t('no_line')),
+    }).catch(() => undefined);
 
     return (
         <div className="mb-7 max-w-2xl">
@@ -205,7 +210,8 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     const t = useText();
     const [text, setText] = useState('');
     const [found, setFound] = useState<Good[] | null>(null);
-    const [lost, setLost] = useState(false);
+    const [lost, setLost] = useState('');
+    const refused = useRefused();
     const http = useHttp<Record<string, never>, Good[]>({});
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const wanted = useRef('');
@@ -218,9 +224,9 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
         clearTimeout(timer.current);
         const words = typed.trim();
         wanted.current = words;
-        if (words === '') { setFound(null); setLost(false); return; }
+        if (words === '') { setFound(null); setLost(''); return; }
         timer.current = setTimeout(() => {
-            setLost(false);
+            setLost('');
             http.get(`${base}/goods?q=${encodeURIComponent(words)}`, {
                 onSuccess: (goods) => {
                     if (wanted.current !== words) return;
@@ -228,7 +234,8 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
                     if (eager.current === words && goods[0]) pick(goods[0]); else setFound(goods);
                     eager.current = '';
                 },
-                onNetworkError: () => setLost(true),
+                onHttpException: (answer) => setLost(refused(answer)),
+                onNetworkError: () => setLost(t('no_line')),
             }).catch(() => undefined);
         }, 250);
     };
@@ -237,7 +244,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     return (
         <div>
             <Field
-                label={t('order/add_good')} error={lost ? t('no_line') : undefined} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
+                label={t('order/add_good')} error={lost || undefined} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
                 onChange={(event) => look(event.target.value)}
                 // Enter takes the first one found, also when the list is still on its way, as after
                 // a scanner. It never saves a half-written order.

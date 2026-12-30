@@ -115,6 +115,12 @@ class Parcel extends Model
             && (in_array($this->phase, [Phase::Unknown, Phase::Lost], true) || $this->account->state === 'refused' || $this->lastHeard()->diffInDays(now()) >= 7);
     }
 
+    /** What this account says now is then no proof about the parcel. */
+    public function sentWithOtherKeys(): bool
+    {
+        return $this->account?->keys_at?->greaterThanOrEqualTo($this->called_at ?? $this->created_at) === true;
+    }
+
     public function lastHeard(): Carbon
     {
         return $this->said_at ?? $this->called_at ?? $this->created_at;

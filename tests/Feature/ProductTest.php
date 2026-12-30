@@ -14,6 +14,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
+use App\Support\Words;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -466,6 +467,50 @@ final class ProductTest extends TestCase
 
         $this->get("/s/rongdhonu/stock/$new")->assertInertia(fn (Page $page) => $page->where('moves.0.kind', 'opening')->where('moves.0.left', 6)->where('variant.on_hand', 6));
         $this->get("/s/rongdhonu/stock/$old")->assertInertia(fn (Page $page) => $page->where('moves.0.kind', 'damaged')->where('moves.0.change', -1)->where('moves.0.by', 'Sabrina'));
+    }
+
+    public function test_what_needs_a_proof_does_not_go_live_without_one(): void
+    {
+        $at = '/s/rongdhonu/products';
+        $honey = ['name' => 'Black seed honey', 'description' => "Good with bread.\nডায়াবেটিস সারায়। কোনো পার্শ্বপ্রতিক্রিয়া নেই"];
+        $words = ['ডায়াবেটিস সারায়', 'কোনো পার্শ্বপ্রতিক্রিয়া নেই'];
+        $words = array_map(fn (string $text) => Words::clean($text), $words);
+
+        $this->post($at, $this->form($honey))->assertSessionHasErrors(['claims.0' => $words[0], 'claims.1' => $words[1]]);
+        $this->post($at, $this->form([...$honey, 'papers' => [$words[0]]]))->assertSessionHasErrors(['claims.0' => $words[1]]);
+        $this->assertSame(0, $this->inShop(fn () => Product::query()->count()));
+
+        // A draft may say anything, and the page asks when it is opened again.
+        $this->post($at, $this->form([...$honey, 'status' => 'draft']))->assertSessionHasNoErrors();
+        $id = $this->product()->id;
+        $this->get("$at/$id")->assertInertia(fn (Page $page) => $page->where('product.claims', $words));
+
+        $again = fn (array $change) => $this->post("$at/$id", $this->form([...$honey, 'variants' => [['id' => (string) $this->product()->variants->sole()->id, 'price' => '900']], ...$change]));
+        $again(['papers' => $words])->assertSessionHasNoErrors();
+        $this->assertSame(['live', 2], [$this->product()->status, count($this->product()->papers)]);
+        $log = $this->inShop(fn () => DB::table('audit_entries')->where('action', 'product.papers')->sole());
+        $this->assertSame($words, json_decode((string) $log->after, true)['words']);
+        $this->get("$at/$id")->assertInertia(fn (Page $page) => $page->where('product.claims', []));
+
+        // The proof stays with its sentence. Another illness in it is another claim.
+        $again(['description' => $honey['description']."\nNew stock."])->assertSessionHasNoErrors();
+        $again(['description' => 'ক্যান্সার ও ডায়াবেটিস সারায়'])->assertSessionHasErrors('claims.0');
+        $again(['description' => 'Good with bread.'])->assertSessionHasNoErrors();
+        $this->assertSame([], $this->product()->papers);
+        $again([])->assertSessionHasErrors('claims.0');
+        // Also in the name, the category and the kinds.
+        $again(['name' => 'Miracle honey', 'description' => ''])->assertSessionHasErrors('claims.0');
+        $again(['category' => 'Weight loss', 'description' => ''])->assertSessionHasErrors('claims.0');
+        $again(['description' => '', 'option1_name' => 'Kind', 'variants' => [['id' => (string) $this->product()->variants->sole()->id, 'price' => '900', 'option1' => 'Cures cough']]])->assertSessionHasErrors('claims.0');
+        // So many that nobody can have papers for them all.
+        $many = implode("\n", array_map(fn (int $i) => "$i cures cough", range(1, 201)));
+        $again(['description' => $many, 'papers' => ['cures cough']])->assertSessionHasErrors('claims.0');
+        // What was proved is kept in full, also when more than fits on the page.
+        $ill = ['cough', 'cancer', 'fever', 'asthma', 'ulcer', 'acne', 'eczema', 'piles', 'migraine', 'jaundice'];
+        $words = array_map(fn (string $one) => "cures $one", $ill);
+        $again(['description' => implode(".\n", $words), 'papers' => $words])->assertSessionHasNoErrors();
+        $log = $this->inShop(fn () => DB::table('audit_entries')->where('action', 'product.papers')->latest('id')->first());
+        $this->assertSame($words, json_decode((string) $log?->after, true)['words']);
     }
 
     private function photo(int $width = 60, int $height = 40, string $hidden = ''): UploadedFile

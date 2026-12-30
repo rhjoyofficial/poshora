@@ -4,10 +4,12 @@ use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
+use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
+use App\Modules\Import\Http\ImportController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\CouponController;
@@ -23,6 +25,7 @@ use App\Modules\Shopfront\Http\SettingsController;
 use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use App\Modules\Stock\Http\StockController;
+use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/shops');
@@ -122,6 +125,13 @@ Route::middleware('auth')->group(function () {
             });
         });
 
+        // Setting up a new shop is for its owner, as the list on the first page is.
+        Route::middleware('allow:staff')->group(function () {
+            Route::get('/begin', [BeginController::class, 'show'])->name('begin');
+            Route::post('/begin', [BeginController::class, 'use'])->middleware('throttle:writes')->name('begin.use');
+            Route::post('/begin/draft', [BeginController::class, 'draft'])->middleware('throttle:looks')->name('begin.draft');
+        });
+
         Route::get('/preview', [LookController::class, 'preview'])->name('preview');
 
         Route::middleware('allow:design')->group(function () {
@@ -179,6 +189,16 @@ Route::middleware('auth')->group(function () {
             Route::pattern('product', '[0-9]{1,18}');
             Route::pattern('variant', '[0-9]{1,18}');
             Route::get('/products', [ProductController::class, 'index'])->name('products');
+            Route::pattern('row', '[0-9]{1,18}');
+            Route::get('/products/import', [ImportController::class, 'show'])->name('imports');
+            Route::get('/products/import/sheet', [ImportController::class, 'sheet'])->name('imports.sheet');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/products/import', [ImportController::class, 'start'])->name('imports.start');
+                Route::post('/products/import/rows/{row}', [ImportController::class, 'change'])->name('imports.change');
+                Route::post('/products/import/bring', [ImportController::class, 'bring'])->name('imports.bring');
+                Route::delete('/products/import', [ImportController::class, 'leave'])->name('imports.leave');
+            });
+            Route::post('/products/text', ProductTextController::class)->middleware('throttle:looks')->name('products.text');
             Route::get('/products/new', [ProductController::class, 'create'])->name('products.new');
             Route::get('/products/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::get('/stock', [StockController::class, 'index'])->name('stock');

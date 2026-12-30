@@ -16,6 +16,8 @@ final class OlderVersion
         'parcels', 'courier_accounts', 'courier_messages', 'sent_messages', 'message_texts', 'no_messages', 'ad_accounts', 'ad_events',
     ];
 
+    public const IMPORT_TEXTS = ['imports', 'import_rows', 'writings'];
+
     /** @param list<string> $tables */
     public static function refuseIfUsed(array $tables): void
     {
@@ -23,6 +25,16 @@ final class OlderVersion
 
         if ($used !== []) {
             throw new RuntimeException('Shops already use '.implode(', ', $used).'. Go back with the code only and leave the tables: the older code does not mind them.');
+        }
+    }
+
+    /** Imports, texts and what sellers said about their papers came together. */
+    public static function refuseIfImported(): void
+    {
+        self::refuseIfUsed(self::IMPORT_TEXTS);
+
+        if (Schema::hasColumn('products', 'papers') && DB::table('products')->whereRaw("papers <> '[]'")->exists()) {
+            throw new RuntimeException('Sellers have said that they have papers. Go back with the code only and leave the column.');
         }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Modules\Shops\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
+use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Models\Order;
@@ -109,7 +110,7 @@ final class ShopController extends Controller
         $shop = $create($user, $name, $data['slug']);
         $request->session()->forget('start');
 
-        return to_route('today', $shop);
+        return to_route('begin', $shop);
     }
 
     public function today(Request $request, OrderList $orders): Response
@@ -117,7 +118,9 @@ final class ShopController extends Controller
         return Inertia::render('shops/today', [
             'work' => $this->work($request, $orders),
             'has_products' => Product::query()->exists(),
-            'ready' => SwitchShop::ready(ShopFront::mine()),
+            'ready' => SwitchShop::ready($front = ShopFront::mine()),
+            // Nothing set up yet: the page that does it in one go comes first.
+            'fresh' => $front->headline === null && ! Category::query()->exists(),
         ]);
     }
 

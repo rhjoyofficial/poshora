@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
@@ -7,7 +7,7 @@ import { count } from '@/kit/shop';
 
 type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number };
 
-export default function Today({ has_products: hasProducts, ready, work }: { has_products: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
+export default function Today({ has_products: hasProducts, ready, work, fresh }: { has_products: boolean; fresh: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
     const { shop, seat } = useShared();
     const t = useText();
     const form = useForm({});
@@ -35,6 +35,7 @@ export default function Today({ has_products: hasProducts, ready, work }: { has_
                 <h2 className="mt-5 text-h3 font-semibold">{t('before_first_order')}</h2>
                 <ul>
                     <Task Icon={StorefrontIcon} title={t('task_name')} done />
+                    {fresh && shop?.status === 'draft' && <Task Icon={ChatTextIcon} title={t('first/task')} hint={t('first/task_hint')} href={`${base}/begin`} />}
                     <Task Icon={PackageIcon} title={t('task_products')} hint={t('task_products_hint')} href={`${base}/products`} done={hasProducts && ready.product} />
                     <Task Icon={TruckIcon} title={t('task_delivery')} hint={t('task_delivery_hint')} href={`${base}/settings`} done={ready.delivery} />
                     <Task Icon={SwatchesIcon} title={t('task_look')} hint={t('task_look_hint')} href={`${base}/look`} />

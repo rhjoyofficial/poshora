@@ -13,6 +13,8 @@ use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Writing\DayBook;
+use App\Modules\Writing\Writer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,6 +22,8 @@ use Inertia\Response;
 
 final class ProductController extends Controller
 {
+    public function __construct(private readonly Writer $writer, private readonly DayBook $book) {}
+
     public function index(Request $request, ProductList $list): Response
     {
         $costs = self::member($request)->may(Permission::Costs);
@@ -79,6 +83,8 @@ final class ProductController extends Controller
         return Inertia::render('catalogue/product', [
             'categories' => Category::query()->orderBy('name')->pluck('name'),
             'isOwner' => $member->role === Role::Owner,
+            // How many texts are left today. Null = there is no writer.
+            'writer' => $this->writer->isThere() ? $this->book->left() : null,
             'product' => $product === null ? null : [
                 'id' => $product->id,
                 'name' => $product->name,
@@ -86,6 +92,7 @@ final class ProductController extends Controller
                 'category' => $product->category?->name,
                 'status' => $product->status,
                 'version' => $product->version,
+                'claims' => $product->openClaims(),
                 'option1_name' => $product->option1_name,
                 'option2_name' => $product->option2_name,
                 'sell_without_stock' => $product->variants->contains('sell_without_stock', true),

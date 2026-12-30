@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue\Actions;
 
+use App\Modules\Catalogue\Claims;
 use App\Modules\Catalogue\Http\ProductForm;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
@@ -73,6 +74,7 @@ final class SaveProduct
             throw ValidationException::withMessages(['version' => __('products.changed_by_other')]);
         }
         $product->version = $product->exists ? $product->version + 1 : 1;
+        $proved = $this->papers($product, $form);
 
         $product->fill([
             'name' => $about['name'], 'description' => $about['description'], 'status' => $about['status'],
@@ -84,8 +86,34 @@ final class SaveProduct
             $this->audit->write($before === null ? 'product.added' : 'product.status_changed', $product,
                 $before === null ? null : ['status' => $before], ['name' => $product->name, 'status' => $product->status]);
         }
+        if ($proved !== []) {
+            $this->audit->write('product.papers', $product, null, ['name' => $product->name, 'words' => $proved]);
+        }
 
         return $product;
+    }
+
+    /**
+     * A draft may say anything. In the shop stands only what the seller says to have papers for.
+     *
+     * @return list<string> the words that were proved just now
+     */
+    private function papers(Product $product, ProductForm $form): array
+    {
+        $claims = $form->claims();
+        $before = $product->exists ? $product->papers : [];
+        $shown = array_filter((array) $form->input('papers', []), is_string(...));
+        // Only the words that stood on the page when the box was ticked.
+        $now = array_filter(array_diff_key($claims, array_flip($before)), fn (array $words) => array_diff($words, $shown) === []);
+        // More than this is never proved, so the rest stays open and the product stays a draft.
+        $product->papers = array_slice(array_values(array_unique([...array_intersect($before, array_keys($claims)), ...array_keys($now)])), 0, 200);
+
+        $open = Claims::flat(array_diff_key($claims, array_flip($product->papers)));
+        if ($open !== [] && $form->about()['status'] === 'live') {
+            throw ValidationException::withMessages(array_combine(array_map(fn (int $i) => "claims.$i", array_keys($open)), $open));
+        }
+
+        return Claims::all($now);
     }
 
     private function category(string $name): int

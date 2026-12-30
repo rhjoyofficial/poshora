@@ -59,6 +59,11 @@ return Application::configure(basePath: dirname(__DIR__))
             $status = $response->getStatusCode();
 
             if ($status === 419) {
+                // A question from an open form is not a page, so it cannot be sent back to one.
+                if ($request->expectsJson() && ! $request->inertia()) {
+                    return response()->json(['message' => __('ui.page_expired')], 419);
+                }
+
                 return back()->with('note', __('ui.page_expired'));
             }
 

@@ -24,7 +24,7 @@ final class ShopStartTest extends TestCase
         $this->post('/start', ['name' => 'Rongdhonu Sari Ghor'])->assertRedirect('/start/address');
         $this->get('/start/address')->assertInertia(fn (Page $page) => $page->component('shops/address')
             ->has('addresses', 3)->where('addresses.0', 'rongdhonu-sari-ghor'));
-        $this->post('/start/address', ['slug' => 'rongdhonu-sari-ghor'])->assertRedirect('/s/rongdhonu-sari-ghor');
+        $this->post('/start/address', ['slug' => 'rongdhonu-sari-ghor'])->assertRedirect('/s/rongdhonu-sari-ghor/begin');
 
         $this->get('/s/rongdhonu-sari-ghor')->assertInertia(fn (Page $page) => $page->component('shops/today')
             ->where('shop.name', 'Rongdhonu Sari Ghor')->where('seat.role', 'owner'));

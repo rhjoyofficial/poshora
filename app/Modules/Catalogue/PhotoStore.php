@@ -44,6 +44,25 @@ final class PhotoStore
         return ['path' => $path, 'width' => $size[0][0], 'height' => $size[0][1]];
     }
 
+    /** The picture alone at 800 px, for somebody outside. Null if this is not a photo. */
+    public function small(UploadedFile $file): ?string
+    {
+        $picture = $this->read($file);
+        if ($picture === null) {
+            return null;
+        }
+        ob_start();
+        imagewebp($this->upright($this->fit($picture, 800), $this->turned($file)), null, 80);
+
+        return (string) ob_get_clean();
+    }
+
+    /** One of our own files. Null if it is gone. */
+    public function bytes(string $path, int $side): ?string
+    {
+        return Storage::disk('photos')->get("$path-$side.webp");
+    }
+
     public function drop(string $path): void
     {
         Storage::disk('photos')->delete(array_map(fn (int $side) => "$path-$side.webp", self::SIZES));
@@ -54,25 +73,23 @@ final class PhotoStore
         return Storage::disk('photos')->url("$path-$side.webp");
     }
 
+    /** Looks without opening the picture, so it costs little. */
+    public static function isPhoto(string $name): bool
+    {
+        // The size is in the first bytes. Looking there first means a small file
+        // that opens into a giant picture is never opened.
+        $about = @getimagesize($name);
+
+        return $about !== false && in_array($about[2], self::KINDS, true)
+            && $about[0] > 0 && $about[1] > 0 && $about[0] * $about[1] <= self::MOST_PIXELS
+            && ($about[2] !== IMAGETYPE_JPEG || self::isWhole((string) file_get_contents($name)));
+    }
+
     private function read(UploadedFile $file): ?GdImage
     {
         $name = $file->getRealPath();
-        // The size is in the first bytes. Looking there first means a small file
-        // that opens into a giant picture is never opened.
-        $about = $name === false ? false : @getimagesize($name);
 
-        if ($about === false || ! in_array($about[2], self::KINDS, true)
-            || $about[0] < 1 || $about[1] < 1 || $about[0] * $about[1] > self::MOST_PIXELS) {
-            return null;
-        }
-
-        $bytes = (string) file_get_contents((string) $name);
-
-        if ($about[2] === IMAGETYPE_JPEG && ! self::isWhole($bytes)) {
-            return null;
-        }
-
-        return @imagecreatefromstring($bytes) ?: null;
+        return $name !== false && self::isPhoto($name) ? (@imagecreatefromstring((string) file_get_contents($name)) ?: null) : null;
     }
 
     /**
