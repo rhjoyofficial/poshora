@@ -65,11 +65,14 @@ final class DoorController extends Controller
         ]) === 1;
 
         if ($isNew && $parcel !== null && $parcel->state !== 'booking') {
-            // The first knock is answered at once. A drum roll waits for the clock.
-            $quiet = Parcel::query()->whereKey($parcel->id)->where(fn ($q) => $q->whereNull('said_at')->orWhere('said_at', '<', now()->subSeconds(20)))->exists();
-            Parcel::query()->whereKey($parcel->id)->update(['next_ask_at' => $quiet ? now()->addMinutes(5) : now()->addSeconds(30)]);
-            if ($quiet) {
+            // The first knock is answered at once. A drum roll waits for the clock. Whoever
+            // sets the time may ask, so it does not matter how slow the courier is.
+            $first = Parcel::query()->whereKey($parcel->id)->where(fn ($q) => $q->whereNull('knocked_at')->orWhere('knocked_at', '<', now()->subSeconds(20)))
+                ->update(['knocked_at' => now(), 'next_ask_at' => now()->addMinutes(5)]) === 1;
+            if ($first) {
                 AskParcel::dispatch($account->shop_id, $parcel->id);
+            } else {
+                Parcel::query()->whereKey($parcel->id)->update(['next_ask_at' => now()->addSeconds(30)]);
             }
         }
 

@@ -8,13 +8,14 @@ use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /** Asks a courier where one parcel is. Asking twice does no harm. */
-final class AskParcel implements ShouldQueue
+final class AskParcel implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
@@ -22,9 +23,17 @@ final class AskParcel implements ShouldQueue
 
     public int $timeout = 60;
 
+    /** One question about a parcel waits in the queue, not ten. A lost job blocks no longer than this. */
+    public int $uniqueFor = 300;
+
     public function __construct(public readonly int $shopId, public readonly int $parcelId)
     {
         $this->onQueue('couriers');
+    }
+
+    public function uniqueId(): string
+    {
+        return (string) $this->parcelId;
     }
 
     public function handle(Tenant $tenant, CourierDesk $desk, KeepAnswer $keep): void

@@ -20,7 +20,7 @@ final class Redx implements Courier
 
     public function check(CourierAccount $account): array
     {
-        $body = Line::answer(fn () => $this->line($account)->get('pickup/stores'));
+        $body = Line::answer(fn () => $this->line($account)->get('pickup/stores'), aboutKeys: true);
 
         return Places::read($body['pickup_stores'] ?? $body['data'] ?? [], 'id', ['name']);
     }

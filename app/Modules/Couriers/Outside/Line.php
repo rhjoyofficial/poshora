@@ -27,11 +27,12 @@ final class Line
      * @param  Closure(): Response  $call
      * @param  bool  $takes  the call makes something there, so silence is not a no
      * @param  array<string, string>  $names  their field name => ours
+     * @param  bool  $aboutKeys  nothing but the keys was sent
      * @return array<mixed>|null null when they do not know it
      *
      * @throws CourierFailed
      */
-    public static function answer(Closure $call, bool $takes = false, array $names = []): ?array
+    public static function answer(Closure $call, bool $takes = false, array $names = [], bool $aboutKeys = false): ?array
     {
         try {
             $answer = $call();
@@ -47,7 +48,10 @@ final class Line
         $code = $answer->successful() && is_int($inside) && $inside >= 400 && $inside < 600 ? $inside : $answer->status();
 
         return match (true) {
-            $code === 401 || $code === 403 => throw new CourierFailed('keys'),
+            $code === 401 || $code === 403 && $aboutKeys => throw new CourierFailed('keys'),
+            // Often a guard in front of them that dislikes a word in the address. One buyer
+            // must not be able to switch off the account of the shop.
+            $code === 403 => throw new CourierFailed($takes ? 'refused' : 'away'),
             $code === 404 && ! $takes => null,
             $code === 429 => throw new CourierFailed('busy'),
             $code >= 400 && $code < 500 && $code !== 408 => throw new CourierFailed('refused', self::fields($body, $names)),

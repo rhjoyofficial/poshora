@@ -250,6 +250,30 @@ final class CourierTest extends TestCase
         $this->assertRefused('keys', fn () => $this->start(null, $account));
     }
 
+    public function test_a_guard_at_their_gate_stops_one_parcel_and_not_the_account(): void
+    {
+        // Their firewall dislikes something in one buyer's address. The keys are fine.
+        $account = $this->account();
+        [$odd, $good] = [$this->start(null, $account), $this->start(null, $account)];
+        Http::fake(['*/create_order' => Http::sequence()->push('<html>Forbidden</html>', 403)->push($this->taken())]);
+
+        $this->assertSame(['refused', 'refused'], [$this->send($odd)->state, $odd->reason]);
+        $this->assertSame('ready', $account->refresh()->state);
+        $this->assertSame('booked', $this->send($good)->state);
+
+        Http::swap(new Factory);
+        Http::fake(['*' => Http::response('<html>Forbidden</html>', 403)]);
+        $this->assertSame(['booked', Phase::Waiting], [$this->ask($good)->state, $good->phase]);
+        $this->assertSame('ready', $account->refresh()->state);
+        // When only the keys were sent, it is about the keys.
+        try {
+            app(SaveAccount::class)->keys(CourierName::Steadfast, self::KEYS['steadfast']);
+            $this->fail('Wrong keys were kept.');
+        } catch (CourierFailed $e) {
+            $this->assertSame('keys', $e->why);
+        }
+    }
+
     public function test_silence_is_not_a_no(): void
     {
         $parcel = $this->start();
@@ -521,13 +545,20 @@ final class CourierTest extends TestCase
 
     public function test_a_drum_roll_of_different_knocks_waits_for_the_clock(): void
     {
+        // The courier's last answer is old and stays old, as when it does not answer at all.
         $parcel = $this->booked();
+        $this->travel(5)->minutes();
         for ($i = 0; $i < 5; $i++) {
             $this->knock($this->accountOf($parcel), ['consignment_id' => 1424107, 'status' => "s$i"])->assertOk();
         }
 
-        Queue::assertNotPushed(AskParcel::class);
+        Queue::assertPushed(AskParcel::class, 1);
         $this->assertTrue($parcel->refresh()->next_ask_at?->lessThan(now()->addMinute()));
+
+        $this->travel(21)->seconds();
+        $this->knock($this->accountOf($parcel), ['consignment_id' => 1424107, 'status' => 's9'])->assertOk();
+        // The first question still waits in the queue, so there is no second one behind it.
+        Queue::assertPushed(AskParcel::class, 1);
     }
 
     public function test_strangers_at_the_door(): void
@@ -619,7 +650,7 @@ final class CourierTest extends TestCase
     private function assertDatabaseSays(string $code, \Closure $work): void
     {
         try {
-            DB::transaction($work);
+            DB::transaction(fn () => $work());
             $this->fail("The database allowed it, wanted $code.");
         } catch (QueryException $e) {
             $this->assertSame($code, (string) $e->getCode());

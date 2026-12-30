@@ -55,6 +55,8 @@ return new class extends Migration
             $table->string('phase', 10)->default('waiting');
             $table->timestampTz('said_at')->nullable();
             $table->timestampTz('next_ask_at')->nullable();
+            // When a message from the courier last made us ask.
+            $table->timestampTz('knocked_at')->nullable();
             $table->smallInteger('asked')->default(0);
             // Why it stopped or needs a person, in our own short words.
             $table->string('reason', 80)->nullable();
@@ -169,7 +171,7 @@ return new class extends Migration
 
             GRANT SELECT, INSERT, UPDATE, DELETE ON courier_accounts TO poshora_app;
             GRANT SELECT, INSERT ON parcels, courier_messages TO poshora_app;
-            GRANT UPDATE (state, outside_id, code, charge, said, phase, said_at, next_ask_at, asked, reason, updated_at) ON parcels TO poshora_app;
+            GRANT UPDATE (state, outside_id, code, charge, said, phase, said_at, next_ask_at, knocked_at, asked, reason, updated_at) ON parcels TO poshora_app;
             GRANT USAGE ON SEQUENCE courier_accounts_id_seq, parcels_id_seq, courier_messages_id_seq TO poshora_app;
         SQL);
 

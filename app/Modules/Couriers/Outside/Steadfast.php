@@ -19,7 +19,7 @@ final class Steadfast implements Courier
 
     public function check(CourierAccount $account): array
     {
-        Line::answer(fn () => $this->line($account)->get('get_balance'));
+        Line::answer(fn () => $this->line($account)->get('get_balance'), aboutKeys: true);
 
         return [];
     }

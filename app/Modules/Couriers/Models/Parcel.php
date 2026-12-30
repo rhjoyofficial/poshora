@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Phase $phase
  * @property Carbon|null $said_at
  * @property Carbon|null $next_ask_at
+ * @property Carbon|null $knocked_at
  * @property int $asked
  * @property string|null $reason
  * @property Carbon $created_at
@@ -52,7 +53,7 @@ class Parcel extends Model
 
     protected $casts = [
         'collect' => 'integer', 'weight' => 'integer', 'charge' => 'integer', 'asked' => 'integer',
-        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime',
+        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime',
     ];
 
     /** @return BelongsTo<Order, $this> */
