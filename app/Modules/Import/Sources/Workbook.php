@@ -23,6 +23,9 @@ final class Workbook
     /** Everything that is no cell: styles, shared texts, names of sheets. The library keeps each of them. */
     private const MOST_PARTS = 200_000;
 
+    /** A cell or a shared text holds a value, a formula and a text. This many for each, and some to spare. */
+    private const MOST_INSIDE = 4;
+
     private const MOST_IN_A_ROW = 67_108_864;
 
     /** Excel itself allows 32,767 letters in one cell. */
@@ -46,7 +49,7 @@ final class Workbook
         }
 
         // Which part is a sheet stands inside the file, so every part is looked at.
-        $sum = ['cells' => 0, 'parts' => 0, 'longest' => 0, 'fullest' => 0];
+        $sum = ['cells' => 0, 'parts' => 0, 'small' => 0, 'longest' => 0, 'fullest' => 0];
         foreach ($names as $name) {
             $why = self::part("zip://$path#$name", $sum);
             if ($why !== null) {
@@ -78,7 +81,7 @@ final class Workbook
     }
 
     /**
-     * @param  array{cells: int, parts: int, longest: int, fullest: int}  $sum
+     * @param  array{cells: int, parts: int, small: int, longest: int, fullest: int}  $sum
      * @return 'kind'|'large'|null
      */
     private static function part(string $address, array &$sum): ?string
@@ -119,11 +122,14 @@ final class Workbook
                     $column = $width;
                 } elseif (! in_array($xml->localName, ['v', 'f', 'is', 't'], true)) {
                     $sum['parts']++;
+                } else {
+                    $sum['small']++;
                 }
                 if ($inside === null && ! $xml->isEmptyElement && in_array($xml->localName, ['c', 'si', 'comment'], true)) {
                     [$inside, $text] = [$xml->depth, 0];
                 }
-                $why = $width > self::MOST_COLUMNS || $sum['cells'] > self::MOST_CELLS || $sum['parts'] > self::MOST_PARTS ? 'large' : null;
+                $why = $width > self::MOST_COLUMNS || $sum['cells'] > self::MOST_CELLS || $sum['parts'] > self::MOST_PARTS
+                    || $sum['small'] > self::MOST_INSIDE * ($sum['cells'] + $sum['parts']) + 1000 ? 'large' : null;
             } elseif ($xml->nodeType === XMLReader::END_ELEMENT) {
                 $inside = $inside === $xml->depth ? null : $inside;
             } elseif (in_array($xml->nodeType, [XMLReader::TEXT, XMLReader::CDATA, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE], true)) {
