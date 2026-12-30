@@ -70,6 +70,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
 
         Route::pattern('order', '[0-9]{1,18}');
+        Route::pattern('parcel', '[0-9]{1,18}');
         Route::pattern('customer', '[0-9]{1,18}');
         Route::pattern('left', '[0-9]{1,18}');
 
@@ -84,7 +85,6 @@ Route::middleware('auth')->group(function () {
         // Money that couriers hold.
         Route::middleware('allow:courier_money')->group(function () {
             Route::pattern('payout', '[0-9]{1,18}');
-            Route::pattern('parcel', '[0-9]{1,18}');
             Route::get('/payouts', [PayoutController::class, 'index'])->name('payouts');
             Route::get('/payouts/new', [PayoutController::class, 'create'])->name('payouts.new');
             Route::get('/payouts/owed', [PayoutController::class, 'owed'])->name('payouts.owed');
@@ -126,7 +126,6 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::middleware('allow:couriers')->group(function () {
-            Route::pattern('parcel', '[0-9]{1,18}');
             Route::get('/couriers', [ParcelController::class, 'index'])->name('couriers');
             Route::get('/couriers/areas', [ParcelController::class, 'areas'])->middleware('throttle:typing')->name('couriers.areas');
             Route::middleware('throttle:writes')->group(function () {
@@ -171,6 +170,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');
                 Route::post('/accounts/costs/{cost}/undo', [AccountsController::class, 'undoCost'])->name('accounts.costs.undo');
                 Route::post('/accounts/missing/{variant}', [AccountsController::class, 'sizeCost'])->name('accounts.size-cost');
+                Route::post('/accounts/filled/{move}', [AccountsController::class, 'filledCost'])->whereNumber('move')->name('accounts.filled-cost');
                 Route::post('/accounts/charges', [AccountsController::class, 'charges'])->name('accounts.charges');
             });
         });

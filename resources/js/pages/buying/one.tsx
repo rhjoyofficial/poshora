@@ -82,7 +82,7 @@ function SendBack({ purchase, today, here }: { purchase: Purchase; today: string
         <>
             <Button type="button" look="plain" onClick={open}>{t('buying/send_back')}</Button>
             <Ask box={box} title={t('buying/send_back')} go={t('buying/back_go')} busy={form.processing} onGo={() => form.post(`${here}/back`, { preserveScroll: true, onSuccess: () => box.current?.close() })}>
-                <p className="text-muted">{t('buying/send_back_hint')}</p>
+                <p className="text-muted">{t(purchase.supplier ? 'buying/send_back_hint' : 'buying/send_back_market')}</p>
                 {purchase.lines.filter((line) => line.gone < line.pieces).map((line) => (
                     <Field
                         key={line.id} label={full(line)} {...(errors[`pieces.${line.id}`] ? { error: errors[`pieces.${line.id}`] } : {})} after={t('buying/of', { count: count(line.pieces - line.gone) })} inputMode="numeric" maxLength={7} autoComplete="off" className="tabular-nums"

@@ -3,6 +3,7 @@
 namespace App\Modules\Profit;
 
 use App\Modules\Buying\Models\Purchase;
+use App\Modules\Buying\SentBack;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Profit\Models\CostEntry;
 use App\Support\Day;
@@ -62,6 +63,7 @@ final class MonthFile
         $this->line();
         $this->head('line', 'amount');
         $this->line(__('profit.lines.sales'), $khata['sales'] / 100.0);
+        $this->line(__('ui.profit.kept'), $khata['kept'] / 100.0);
         foreach (['goods', 'courier', 'refused', 'back', 'damaged'] as $name) {
             $this->line(__("profit.lines.$name"), -$khata[$name] / 100.0);
         }
@@ -73,6 +75,8 @@ final class MonthFile
         $this->line(__('profit.lines.on_the_way'), $khata['on_the_way']['total'] / 100.0);
         $this->line(__('profit.lines.no_cost'), $khata['missing']['cost']);
         $this->line(__('profit.lines.no_charge'), $khata['missing']['charge']);
+        $this->line(__('profit.lines.no_worth'), $khata['missing']['damaged']);
+        $this->line(__('profit.lines.unchecked'), $khata['unchecked']['orders']);
     }
 
     private function products(Period $in): void
@@ -93,8 +97,8 @@ final class MonthFile
     {
         $this->sheet('orders');
         $this->head('order', 'delivered', 'came_back', 'total', 'goods', 'courier', 'left', 'why');
-        foreach ($this->facts->orders($in, 'select number, total, sold, back, refused, delivered_at, ended_at, cost, charge, counts from known order by number') as $row) {
-            $sale = ($row->sold ? $row->total : 0) - ($row->back ? $row->total : 0);
+        foreach ($this->facts->orders($in, 'select number, total, paid, sold, back, refused, delivered_at, ended_at, cost, charge, counts from known order by number') as $row) {
+            $sale = ($row->sold ? $row->total : 0) - ($row->back ? $row->total : 0) + ($row->refused ? $row->paid : 0);
             $goods = ($row->sold ? (int) $row->cost : 0) - ($row->back ? (int) $row->cost : 0);
             $charge = $row->sold || $row->refused ? (int) $row->charge : 0;
             $this->line(
@@ -118,13 +122,17 @@ final class MonthFile
     private function purchases(Period $in): void
     {
         $this->sheet('purchases');
-        $this->head('day', 'supplier', 'bill', 'goods_name', 'pieces', 'for_goods', 'transport', 'by');
-        foreach (Purchase::query()->with(['supplier', 'lines'])->whereNull('undone_at')->whereBetween('day', [$in->first, $in->last])->orderBy('day')->orderBy('id')->lazy(200) as $row) {
-            foreach ($row->lines as $line) {
-                $this->line(
-                    $row->day, $row->supplier->name ?? __('ui.buying.market'), $row->bill, trim("$line->name $line->label"),
-                    $line->quantity, $line->amount / 100.0, $line->share / 100.0, $row->by_name,
-                );
+        $this->head('day', 'supplier', 'bill', 'goods_name', 'pieces', 'for_goods', 'transport', 'gone', 'gone_amount', 'by');
+        foreach (Purchase::query()->with(['supplier', 'lines'])->whereNull('undone_at')->whereBetween('day', [$in->first, $in->last])->orderBy('day')->orderBy('id')->lazy(200)->chunk(200) as $some) {
+            $gone = SentBack::all($some);
+            foreach ($some as $row) {
+                foreach ($row->lines as $line) {
+                    $back = $gone[$row->id][$line->variant_id] ?? ['pieces' => 0, 'amount' => 0];
+                    $this->line(
+                        $row->day, $row->supplier->name ?? __('ui.buying.market'), $row->bill, trim("$line->name $line->label"),
+                        $line->quantity, $line->amount / 100.0, $line->share / 100.0, $back['pieces'], $back['amount'] / 100.0, $row->by_name,
+                    );
+                }
             }
         }
     }

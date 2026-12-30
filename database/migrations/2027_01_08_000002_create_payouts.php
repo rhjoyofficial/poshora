@@ -151,7 +151,19 @@ return new class extends Migration
             CREATE TRIGGER add BEFORE INSERT ON payout_lines FOR EACH ROW EXECUTE FUNCTION add_payout_line();
             CREATE TRIGGER stamp BEFORE INSERT ON payout_accepts FOR EACH ROW EXECUTE FUNCTION stamp_person();
 
-            REVOKE ALL ON FUNCTION start_payout(), move_payout(), add_payout_line() FROM PUBLIC;
+            -- When no payout speaks of an order any more, its word about the charge goes. What a person wrote stays.
+            CREATE OR REPLACE FUNCTION drop_payout_charge() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    IF OLD.source <> 'payout' AND EXISTS (SELECT 1 FROM public.orders o WHERE o.id = OLD.order_id) THEN
+                        RAISE EXCEPTION 'What a person wrote is not taken away' USING ERRCODE = 'PS006';
+                    END IF;
+                    RETURN OLD;
+                END $$;
+            CREATE TRIGGER drop_charge BEFORE DELETE ON order_costs FOR EACH ROW EXECUTE FUNCTION drop_payout_charge();
+            GRANT DELETE ON order_costs TO poshora_app;
+
+            REVOKE ALL ON FUNCTION start_payout(), move_payout(), add_payout_line(), drop_payout_charge() FROM PUBLIC;
         SQL);
 
         foreach (self::TABLES as $table) {
@@ -175,6 +187,6 @@ return new class extends Migration
         foreach (array_reverse(self::TABLES) as $table) {
             Schema::dropIfExists($table);
         }
-        DB::unprepared('DROP FUNCTION start_payout(), move_payout(), add_payout_line(); DROP INDEX parcels_own, parcels_courier;');
+        DB::unprepared('REVOKE DELETE ON order_costs FROM poshora_app; DROP TRIGGER drop_charge ON order_costs; DROP FUNCTION start_payout(), move_payout(), add_payout_line(), drop_payout_charge(); DROP INDEX parcels_own, parcels_courier;');
     }
 };

@@ -6,6 +6,7 @@ use App\Modules\Buying\Actions\Buy;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Orders\Actions\MoveOrder;
+use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Actions\WriteOrder;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
@@ -14,10 +15,12 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Profit\ByProduct;
 use App\Modules\Profit\Facts;
+use App\Modules\Profit\Http\Earned;
 use App\Modules\Profit\Khata;
 use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Profit\Period;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
@@ -264,6 +267,36 @@ final class ProfitTest extends TestCase
         OrderCost::query()->create(['order_id' => $order->id, 'source' => 'payout', 'amount' => 6500]);
         $this->assertSame(170500, $khata()['left']);
         $this->assertSame(['cost' => 0, 'charge' => 0, 'damaged' => 0], $khata()['missing']);
+    }
+
+    public function test_money_that_was_paid_ahead_for_a_refused_parcel_stays_with_the_shop(): void
+    {
+        $this->thing('saree', 185000);
+        $this->bought('saree', 5, 100000);
+        $order = $this->order(['saree' => 1]);
+        $order = app(TakePayment::class)($order->id, 13000, 'bkash', null, (string) Str::uuid());
+        $order = $this->move($this->sent($order), OrderState::Returned);
+        $this->charge($order, 13000);
+        $khata = app(Khata::class)->of(Period::thisMonth());
+        $this->assertSame([13000, 13000, 0], [$khata['kept'], $khata['refused'], $khata['left']]);
+        $this->assertSame([0], array_column(app(ByProduct::class)->of(Period::thisMonth())['products'], 'left'));
+
+        app(TakePayment::class)($order->id, -13000, 'bkash', null, (string) Str::uuid());
+        $khata = app(Khata::class)->of(Period::thisMonth());
+        $this->assertSame([0, -13000], [$khata['kept'], $khata['left']]);
+        $this->assertSame([-13000], array_column(app(ByProduct::class)->of(Period::thisMonth())['products'], 'left'));
+    }
+
+    public function test_the_order_and_the_month_say_the_same_about_an_unknown_price(): void
+    {
+        $this->thing('saree', 185000);
+        app(StockBook::class)->move($this->sizes['saree'], Kind::Opening, 5);
+        $order = $this->move($this->sent($this->order(['saree' => 1])), OrderState::Delivered, OrderState::Returned);
+        $this->charge($order, 6000);
+        $owner = Member::query()->firstOrFail();
+        $this->assertSame([null, 0], [Earned::of($order, $owner)['left'] ?? null, $this->left(now('Asia/Dhaka')->format('Y-m'))]);
+        app(StockBook::class)->move($this->sizes['saree'], Kind::Cost, 0, 100000);
+        $this->assertSame([-6000, -6000], [Earned::of($order, $owner)['left'] ?? null, $this->left(now('Asia/Dhaka')->format('Y-m'))]);
     }
 
     public function test_the_parts_always_make_the_whole(): void

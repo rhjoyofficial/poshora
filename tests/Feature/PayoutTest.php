@@ -152,6 +152,13 @@ final class PayoutTest extends TestCase
         $this->send(self::HEAD."\nA1,,1920,220,20,1680", received: '1680');
         $this->close();
         $this->assertSame([24000, 'payout'], [(int) $left()?->charge, $left()?->source]);
+        // What a person wrote stays below it and is not taken away.
+        try {
+            DB::transaction(fn () => DB::table('order_costs')->where('source', 'person')->delete());
+            $this->fail('A written charge was taken away.');
+        } catch (QueryException $e) {
+            $this->assertSame('PS006', $e->getCode());
+        }
 
         $id = Payout::query()->value('id');
         $this->actingAs($this->owner)->post("/s/rongdhonu/payouts/$id/turn", ['why' => ''])->assertSessionHasErrors('why');
@@ -294,10 +301,11 @@ final class PayoutTest extends TestCase
         $this->send(self::HEAD."\nA1,,1920,110,20,1790");
         $this->close();
         $one = Payout::query()->firstOrFail();
-        /** @param Closure(): mixed $try */
         $no = function (Closure $try): void {
             try {
-                DB::transaction($try);
+                DB::transaction(function () use ($try): void {
+                    $try();
+                });
                 $this->fail('The database said yes');
             } catch (QueryException) {
                 $this->addToAssertionCount(1);

@@ -31,11 +31,26 @@ final class Buy
         $same = fn (): ?Purchase => Purchase::query()->where('once_key', $onceKey)->first();
 
         try {
-            return $same() ?? DB::transaction(fn () => $this->write($head, $lines, $onceKey), 3);
+            return ($before = $same()) === null ? DB::transaction(fn () => $this->write($head, $lines, $onceKey), 3) : $this->only($before, $head, $lines);
         } catch (UniqueConstraintViolationException $e) {
             // The same form came twice at one moment. The other one was first.
-            return $same() ?? throw $e;
+            return $this->only($same() ?? throw $e, $head, $lines);
         }
+    }
+
+    /**
+     * The same form twice says the same. Anything else was put right in between and must not vanish.
+     *
+     * @param  array{day: string, supplier_id: int|null, transport: int, paid: int, how: string|null, bill: string|null, note: string|null}  $head
+     * @param  array<int, array{quantity: int, amount: int}>  $lines
+     */
+    private function only(Purchase $before, array $head, array $lines): Purchase
+    {
+        ksort($lines);
+        $was = $before->lines()->orderBy('variant_id')->get()->mapWithKeys(fn (PurchaseLine $line) => [$line->variant_id => ['quantity' => $line->quantity, 'amount' => $line->amount]])->all();
+        $head['how'] = $head['paid'] > 0 ? $head['how'] : null;
+
+        return $was === $lines && $before->only(array_keys($head)) === $head ? $before : throw new BuyingRefused('twice');
     }
 
     /**

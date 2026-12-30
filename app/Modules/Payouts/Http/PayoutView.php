@@ -46,7 +46,7 @@ final class PayoutView
         $pairs = $sums = [];
         $seen = [];
         foreach ($lines as $line) {
-            $pair = new Pair(new Row($line->place, (string) $line->code, (string) $line->about, $line->collected, $line->charge, $line->fee, $line->paid), $known[$line->parcel_id] ?? null, $line->faults);
+            $pair = new Pair(new Row($line->place, (string) $line->code, (string) $line->about, $line->collected, $line->charge, $line->fee, $line->paid), $known[$line->parcel_id ?? 0] ?? null, $line->faults);
             // What is still open today, not on the day it was closed.
             if ($pair->parcel !== null && ! isset($seen[$pair->parcel->id]) && $payout->state === 'closed') {
                 $pair->short = $pair->parcel->owed();

@@ -279,6 +279,70 @@ final class AccountsPagesTest extends TestCase
         $this->assertCount(1, $this->shown('/purchases/suppliers?q=mia')['rows']);
     }
 
+    public function test_a_new_supplier_needs_a_name(): void
+    {
+        foreach (['', '   '] as $name) {
+            $this->post(self::AT.'/purchases', $this->form(['is_new' => true, 'new_supplier' => $name, 'paid' => '', 'how' => 'cash']))->assertSessionHasErrors(['new_supplier' => __('buying.supplier_name')]);
+        }
+        $this->assertSame(0, $this->inShop(fn () => Purchase::query()->count()));
+    }
+
+    public function test_a_form_that_was_put_right_is_answered(): void
+    {
+        $key = (string) Str::uuid();
+        $this->post(self::AT.'/purchases', $this->form(['key' => $key]))->assertSessionHasNoErrors();
+        $this->post(self::AT.'/purchases', $this->form(['key' => $key]))->assertSessionHasNoErrors();
+        $this->post(self::AT.'/purchases', $this->form(['key' => $key, 'transport' => '5']))->assertSessionHasErrors(['key' => __('buying.refused.twice')]);
+        $cost = ['key' => $key, 'day' => now('Asia/Dhaka')->format('Y-m-d'), 'kind' => 'staff', 'product' => null, 'note' => null];
+        $this->post(self::AT.'/accounts/costs', [...$cost, 'amount' => '50'])->assertSessionHasNoErrors();
+        $this->post(self::AT.'/accounts/costs', [...$cost, 'amount' => '500'])->assertSessionHasErrors('amount');
+        $this->assertSame(1, $this->inShop(fn () => Purchase::query()->count()));
+    }
+
+    public function test_odd_answers_about_goods_that_go_back(): void
+    {
+        $bought = $this->buy();
+        $day = now('Asia/Dhaka')->format('Y-m-d');
+        $this->post(self::AT."/purchases/$bought->id/back", ['seen' => 0, 'day' => $day, 'pieces' => ['x' => '1']])->assertSessionHasErrors(['pieces' => __('buying.nothing_back')]);
+        $this->post(self::AT."/purchases/$bought->id/back", ['seen' => 0, 'day' => now('Asia/Dhaka')->subMonth()->format('Y-m-d'), 'pieces' => [$this->saree => '1']])->assertSessionHasErrors(['day' => __('buying.refused.early')]);
+    }
+
+    public function test_a_first_price_that_was_typed_wrong_is_put_right_everywhere(): void
+    {
+        $this->inShop(fn () => app(StockBook::class)->move($this->saree, Kind::Opening, 5));
+        $order = $this->delivered($this->saree, 185000);
+        $this->post(self::AT.'/accounts/charges', ['orders' => [$order->id], 'charge' => '110']);
+        $this->post(self::AT."/accounts/missing/$this->saree", ['cost' => '12'])->assertSessionHasNoErrors();
+        $this->inShop(fn () => app(StockBook::class)->move($this->saree, Kind::Bought, 4, totalCost: 520000));
+        $this->assertSame(1200, $this->shown('/accounts')['khata']['goods']);
+        $filled = $this->shown('/accounts/missing')['filled'];
+        $this->assertSame([['Saree', 1200]], array_map(fn (array $row) => [$row['name'], $row['cost']], $filled));
+
+        $at = self::AT."/accounts/filled/{$filled[0]['id']}";
+        $this->post($at, ['cost' => '0'])->assertSessionHasErrors('cost');
+        foreach (['1100' => 110000, '1200' => 120000] as $typed => $cost) {
+            $this->post($at, ['cost' => $typed])->assertSessionHasNoErrors();
+            $this->assertSame([$cost, $cost], [$this->shown('/accounts')['khata']['goods'], $this->shown('/accounts/missing')['filled'][0]['cost']]);
+        }
+        // Four of the first, four of the later ones.
+        $this->assertSame('125000.0000', $this->inShop(fn () => DB::table('stock_levels')->where('variant_id', $this->saree)->value('unit_cost')));
+        $this->post(self::AT.'/accounts/filled/999999', ['cost' => '5'])->assertNotFound();
+        $this->as(Role::Packer);
+        $this->post($at, ['cost' => '5'])->assertForbidden();
+    }
+
+    public function test_an_old_charge_is_kept_when_it_is_put_right(): void
+    {
+        $this->inShop(fn () => app(StockBook::class)->move($this->saree, Kind::Opening, 5));
+        $order = $this->delivered($this->saree, 185000);
+        foreach (['60', '600', '600'] as $charge) {
+            $this->post(self::AT.'/accounts/charges', ['orders' => [$order->id], 'charge' => $charge])->assertSessionHasNoErrors();
+        }
+        $kept = $this->inShop(fn () => DB::table('audit_entries')->where('action', 'order_cost.changed')->get(['before', 'after', 'subject_id']));
+        $this->assertCount(1, $kept);
+        $this->assertSame([6000, 60000, $order->id], [json_decode($kept[0]->before)->amount, json_decode($kept[0]->after)->amount, $kept[0]->subject_id]);
+    }
+
     public function test_a_month_grows_from_what_was_missing(): void
     {
         $this->inShop(function (): void {

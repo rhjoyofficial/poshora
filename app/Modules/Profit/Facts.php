@@ -13,6 +13,7 @@ use stdClass;
  * sold      it reached the buyer in these days
  * back      it had reached the buyer and came back in these days
  * refused   it never reached the buyer and came back in these days
+ * paid      what the buyer has paid ahead. For a refused parcel that is all the shop gets, unless it gives it back
  * cost      what its pieces were worth when they left; null when not all of them are known
  * charge    the courier: what the payout says, else a person, else the courier's own word
  * counts    everything needed is known. What does not count is listed, never taken as zero
@@ -21,12 +22,12 @@ final class Facts
 {
     private const ORDERS = <<<'SQL'
         picked as materialized (
-            select o.id, o.number, o.total, o.state, o.delivered_at, o.ended_at, true as sold,
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, true as sold,
                    coalesce(o.state = 'returned' and o.ended_at >= :from2 and o.ended_at < :to2, false) as back, false as refused
               from orders o
              where o.shop_id = :shop1 and o.delivered_at >= :from1 and o.delivered_at < :to1
             union all
-            select o.id, o.number, o.total, o.state, o.delivered_at, o.ended_at, false, o.delivered_at is not null, o.delivered_at is null
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, false, o.delivered_at is not null, o.delivered_at is null
               from orders o
              where o.shop_id = :shop2 and o.state = 'returned' and o.ended_at >= :from3 and o.ended_at < :to3
                and (o.delivered_at is null or o.delivered_at < :from4 or o.delivered_at >= :to4)
@@ -35,7 +36,7 @@ final class Facts
 
     private const ONE = <<<'SQL'
         picked as materialized (
-            select o.id, o.number, o.total, o.state, o.delivered_at, o.ended_at, o.delivered_at is not null as sold,
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.delivered_at is not null as sold,
                    o.state = 'returned' and o.delivered_at is not null as back, o.state = 'returned' and o.delivered_at is null as refused
               from orders o where o.shop_id = :shop1 and o.id = :order
         )
@@ -66,7 +67,7 @@ final class Facts
     /** Each line of the orders that count, with its part of the money. The parts add up to the order. */
     private const LINES = <<<'SQL'
         , weighed as (
-            select k.id, k.sold, k.back, k.refused, k.total, k.charge, k.delivered_at, v.product_id, l.quantity, coalesce(p.cost, 0) as cost,
+            select k.id, k.sold, k.back, k.refused, case when k.refused then k.paid else k.total end as total, k.charge, k.delivered_at, v.product_id, l.quantity, coalesce(p.cost, 0) as cost,
                    case when sum(l.price * l.quantity) over o = 0 then 1 else l.price * l.quantity end::numeric as weight,
                    row_number() over (partition by k.id order by l.price * l.quantity desc, l.id) as place
               from known k

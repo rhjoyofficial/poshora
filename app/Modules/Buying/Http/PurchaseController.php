@@ -83,12 +83,12 @@ final class PurchaseController extends Controller
     public function store(Request $request, Shop $shop, Buy $buy): RedirectResponse
     {
         $data = $request->validate([
-            'key' => ['required', 'uuid'], 'day' => ['required', 'string', 'max:10'], 'supplier' => ['nullable', 'integer'], 'new_supplier' => ['nullable', 'string', 'max:80'],
+            'key' => ['required', 'uuid'], 'day' => ['required', 'string', 'max:10'], 'supplier' => ['nullable', 'integer'], 'is_new' => ['boolean'], 'new_supplier' => ['nullable', 'required_if_accepted:is_new', 'string', 'max:80'],
             'transport' => ['nullable', 'string', 'max:20'], 'paid' => ['nullable', 'string', 'max:20'], 'how' => ['nullable', Rule::in(BuyingInput::WAYS)],
             'bill' => ['nullable', 'string', 'max:40'], 'note' => ['nullable', 'string', 'max:200'],
             'lines' => ['required', 'array', 'list', 'max:'.self::MOST_LINES], 'lines.*.id' => ['required', 'integer', 'distinct'],
             'lines.*.pieces' => ['required', 'integer', 'between:1,1000000'], 'lines.*.amount' => ['required', 'string', 'max:20'],
-        ], ['lines.required' => __('buying.no_goods')], ['lines.*.pieces' => __('ui.buying.pieces'), 'lines.*.amount' => __('ui.buying.for_all')]);
+        ], ['lines.required' => __('buying.no_goods'), 'new_supplier.required_if_accepted' => __('buying.supplier_name')], ['lines.*.pieces' => __('ui.buying.pieces'), 'lines.*.amount' => __('ui.buying.for_all')]);
 
         $lines = [];
         foreach ($data['lines'] as $i => $line) {
@@ -105,26 +105,29 @@ final class PurchaseController extends Controller
             throw ValidationException::withMessages(['lines' => __('buying.goods_gone')]);
         }
 
-        try {
-            // A new supplier comes with the purchase or not at all.
-            $made = DB::transaction(function () use ($data, $lines, $sum, $transport, $day, $buy): Purchase {
-                $supplier = $this->supplier($data['supplier'] ?? null, trim($data['new_supplier'] ?? ''));
-                // The market gives nothing on credit, so there nothing is asked.
-                $paid = $supplier === null ? $sum + $transport : BuyingInput::money('paid', $data['paid'] ?? null);
-                if ($paid > 0 && ! isset($data['how'])) {
-                    throw ValidationException::withMessages(['how' => __('buying.how_missing')]);
-                }
+        // A new supplier comes with the purchase or not at all.
+        $write = fn (): Purchase => DB::transaction(function () use ($data, $lines, $sum, $transport, $day, $buy): Purchase {
+            $supplier = $this->supplier($data['supplier'] ?? null, trim($data['new_supplier'] ?? ''));
+            // The market gives nothing on credit, so there nothing is asked.
+            $paid = $supplier === null ? $sum + $transport : BuyingInput::money('paid', $data['paid'] ?? null);
+            if ($paid > 0 && ! isset($data['how'])) {
+                throw ValidationException::withMessages(['how' => __('buying.how_missing')]);
+            }
 
-                return $buy([
-                    'day' => $day, 'supplier_id' => $supplier?->id, 'transport' => $transport, 'paid' => $paid,
-                    'how' => $data['how'] ?? null, 'bill' => $data['bill'] ?? null, 'note' => $data['note'] ?? null,
-                ], $lines, $data['key']);
-            }, 3);
+            return $buy([
+                'day' => $day, 'supplier_id' => $supplier?->id, 'transport' => $transport, 'paid' => $paid,
+                'how' => $data['how'] ?? null, 'bill' => $data['bill'] ?? null, 'note' => $data['note'] ?? null,
+            ], $lines, $data['key']);
+        }, 3);
+        try {
+            try {
+                $made = $write();
+            } catch (UniqueConstraintViolationException) {
+                // The same form at the same moment, or somebody just wrote this supplier. Both are there now.
+                $made = $write();
+            }
         } catch (BuyingRefused $e) {
-            throw ValidationException::withMessages(['paid' => BuyingInput::why($e)]);
-        } catch (UniqueConstraintViolationException) {
-            // The same form twice at one moment is one purchase. Else somebody just wrote this supplier.
-            $made = Purchase::query()->where('once_key', $data['key'])->first() ?? throw ValidationException::withMessages(['new_supplier' => __('buying.name_taken')]);
+            throw ValidationException::withMessages([$e->reason === 'twice' ? 'key' : 'paid' => BuyingInput::why($e)]);
         }
 
         return redirect()->route('purchases.show', [$shop, $made->id])->with('note', __('buying.saved'));
@@ -166,7 +169,7 @@ final class PurchaseController extends Controller
             'seen' => ['required', 'integer', 'min:0'], 'day' => ['required', 'string', 'max:10'],
             'pieces' => ['required', 'array', 'max:'.self::MOST_LINES], 'pieces.*' => ['nullable', 'integer', 'between:0,1000000'],
         ], attributes: ['pieces.*' => __('ui.buying.pieces')]);
-        $pieces = array_filter(array_map(intval(...), $data['pieces']));
+        $pieces = array_filter(array_map(intval(...), array_filter($data['pieces'], is_int(...), ARRAY_FILTER_USE_KEY)));
         if ($pieces === []) {
             throw ValidationException::withMessages(['pieces' => __('buying.nothing_back')]);
         }
@@ -174,7 +177,7 @@ final class PurchaseController extends Controller
         try {
             $send($purchase, $pieces, (int) $data['seen'], BuyingInput::day('day', $data['day']));
         } catch (BuyingRefused $e) {
-            throw ValidationException::withMessages(['pieces' => BuyingInput::why($e)]);
+            throw ValidationException::withMessages([$e->reason === 'early' ? 'day' : 'pieces' => BuyingInput::why($e)]);
         }
 
         return redirect()->route('purchases.show', [$shop, $purchase])->with('note', __('buying.sent_back'));

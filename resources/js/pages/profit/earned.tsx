@@ -5,7 +5,7 @@ import { Field } from '@/kit/parts';
 import { useText } from '@/kit/shared';
 import { taka } from '@/kit/shop';
 
-export type Earned = { sales: number; goods: number | null; charge: number | null; source: string | null; left: number | null; sure: boolean };
+export type Earned = { sales: number; goods: number | null; charge: number | null; source: string | null; left: number | null; sure: boolean; kept: boolean };
 
 /** What one order leaves after its goods and its courier. Only people who may see cost prices get it. */
 export function EarnedBox({ earned, order, base }: { earned: Earned; order: number; base: string }) {
@@ -18,7 +18,7 @@ export function EarnedBox({ earned, order, base }: { earned: Earned; order: numb
         <section>
             <h3 className="border-b border-ink pb-2 font-semibold">{t(earned.sure ? 'profit/order' : 'profit/order_wait')}</h3>
             <dl className="lg:max-w-md">
-                <div className="flex justify-between gap-3 py-1.5"><dt>{t('order/total')}</dt><dd className="tabular-nums">{taka(earned.sales)}</dd></div>
+                <div className="flex justify-between gap-3 py-1.5"><dt>{t(earned.kept ? 'profit/kept' : 'order/total')}</dt><dd className="tabular-nums">{taka(earned.sales)}</dd></div>
                 {line(t('profit/order_goods'), earned.goods, t('profit/order_no_goods'))}
                 {line(earned.source ? `${t('profit/order_charge')}, ${t(`profit/source/${earned.source}`)}` : t('profit/order_charge'), earned.charge, t('profit/order_no_charge'))}
                 {earned.left !== null && <div className={`flex items-baseline justify-between gap-3 border-t-4 border-double border-ink pt-2 text-h3 font-semibold ${earned.left < 0 ? 'text-bad' : ''}`}><dt>{t(earned.left < 0 ? 'profit/lost' : 'profit/left')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(Math.abs(earned.left))}</dd></div>}

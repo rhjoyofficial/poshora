@@ -14,7 +14,11 @@ return [
     'why_missing' => 'Write a short reason.',
     'name_taken' => 'You already have a supplier with this name.',
     'nothing_back' => 'Write how many go back.',
+    'supplier_name' => 'Write the name of the supplier.',
+    'transport_lost' => 'Transport of goods that were sent back',
     'refused' => [
+        'twice' => 'This form was already saved a moment ago, with other numbers. Look at it in the list before you write it again.',
+        'early' => 'They cannot go back before the day they came.',
         'short' => ':name: not enough free pieces are in the stock. Some are sold or kept for orders.',
         'undone' => 'This purchase was already undone.',
         'part' => 'Some of these goods were already sent back, so the whole purchase cannot be undone. Send the others back too.',

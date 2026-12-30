@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { useRef } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge, Nothing, Pages } from '@/kit/lists';
@@ -13,7 +13,7 @@ type Props = Frame & { today: string; sum: number; products: { id: number; name:
 const kinds = ['ads', 'packing', 'staff', 'rent', 'other'];
 
 export default function Costs({ today, sum, products, rows, before, after, ...frame }: Props) {
-    const { locale } = useShared();
+    const { locale, shop } = useShared();
     const t = useText();
     const empty = rows.length === 0 && !before;
     const add = <NewCost today={today} month={frame.month} products={products} />;
@@ -39,6 +39,7 @@ export default function Costs({ today, sum, products, rows, before, after, ...fr
                     <Pages before={before} after={after} />
                 </div>
             )}
+            <Link href={`/s/${shop?.slug}/accounts/missing?month=${frame.month}`} className="mt-4 inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('profit/filled_go')}</Link>
         </Accounts>
     );
 }

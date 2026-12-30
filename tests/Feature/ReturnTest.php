@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
 use App\Modules\Buying\Actions\Buy;
+use App\Modules\Buying\Actions\UndoPurchase;
+use App\Modules\Buying\BuyingRefused;
+use App\Modules\Buying\Models\Purchase;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Orders\Actions\MoveOrder;
@@ -61,18 +64,18 @@ final class ReturnTest extends TestCase
         return Variant::query()->create(['product_id' => $product->id, 'price' => $price])->id;
     }
 
-    private function bought(int $variant, int $pieces, int $amount): void
+    private function bought(int $variant, int $pieces, int $amount): int
     {
-        app(Buy::class)(
+        return app(Buy::class)(
             ['day' => now('Asia/Dhaka')->toDateString(), 'supplier_id' => null, 'transport' => 0, 'paid' => $amount, 'how' => 'cash', 'bill' => null, 'note' => null],
             [$variant => ['quantity' => $pieces, 'amount' => $amount]], (string) Str::uuid(),
-        );
+        )->id;
     }
 
     private function sent(int $sarees = 3, int $mugs = 1): Order
     {
         $order = app(WriteOrder::class)->take(
-            new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14', 'dhaka'), Basket::of([$this->saree => $sarees, $this->mug => $mugs]), 7000, 0, 7000 + 185000 * $sarees + 40000 * $mugs),
+            new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14', 'dhaka'), Basket::of(array_filter([$this->saree => $sarees, $this->mug => $mugs])), 7000, 0, 7000 + 185000 * $sarees + 40000 * $mugs),
             'hand', (string) Str::uuid(),
         );
 
@@ -162,6 +165,45 @@ final class ReturnTest extends TestCase
         $this->assertSame(17, $this->free($this->saree));
     }
 
+    public function test_a_wrong_purchase_that_is_undone_changes_what_came_back_too(): void
+    {
+        $wrong = Purchase::query()->findOrFail($this->bought($this->saree, 10, 10000000));
+        $order = $this->go($this->sent(), OrderState::Returned);
+        app(CheckReturn::class)($order->id, [$this->saree => $this->said(2, 1), $this->mug => $this->said(1)]);
+        app(UndoPurchase::class)($wrong->id, 'Typed wrong');
+
+        // One saree of 1,200 is broken. The rest of what was really paid lies on the shelf.
+        $this->assertSame([9, 120000], [$this->free($this->saree), $this->khata()['damaged']]);
+        $this->assertSame(1400000.0 - 120000, $this->shelf());
+    }
+
+    /** Sales, returns, purchases and undone purchases in any order: what was paid is on the shelf, with a buyer, or lost. */
+    public function test_no_money_is_made_or_lost_when_parcels_come_back(): void
+    {
+        foreach (range(1, 6) as $round) {
+            $this->saree = $this->thing("Saree $round", 185000);
+            $all = [$this->bought($this->saree, 40, random_int(1000, 9000000))];
+            $away = [];
+            foreach (range(1, 22) as $step) {
+                try {
+                    match (random_int(1, 6)) {
+                        1 => $all[] = $this->bought($this->saree, random_int(1, 20), random_int(1, 5000000)),
+                        2, 3 => $away[] = $this->sent(random_int(1, 5), 0),
+                        4, 5 => ($order = array_pop($away)) === null ?: app(CheckReturn::class)($this->go($order, OrderState::Returned)->id, [$this->saree => $this->said($order->pieces()[$this->saree] - 1, 1)]),
+                        6 => app(UndoPurchase::class)($all[array_rand($all)], 'x'),
+                    };
+                } catch (BuyingRefused|OrderRefused) {
+                    // Not that many are there.
+                }
+            }
+            $rows = DB::table('stock_moves')->where('variant_id', $this->saree)->get(['kind', 'change', 'worth', 'total_cost']);
+            $paid = $rows->where('kind', 'bought')->sum('total_cost') - $rows->where('kind', 'sent_back')->sum('total_cost') + $rows->where('kind', 'returned')->sum('total_cost');
+            $gone = $rows->whereIn('kind', ['sold', 'damaged', 'lost'])->sum(fn (object $row) => -$row->change * (float) $row->worth);
+            $shelf = Level::query()->findOrFail($this->saree);
+            $this->assertEqualsWithDelta($paid, $gone + $shelf->on_hand * (float) $shelf->unit_cost, 10, "Round $round");
+        }
+    }
+
     public function test_it_is_looked_at_once_and_every_piece_has_an_answer(): void
     {
         $order = $this->sent();
@@ -202,10 +244,11 @@ final class ReturnTest extends TestCase
     {
         $order = $this->sent();
         $line = ['order_id' => $order->id, 'variant_id' => $this->saree, ...$this->said(3)];
-        /** @param Closure(): mixed $try */
         $no = function (Closure $try): void {
             try {
-                DB::transaction($try);
+                DB::transaction(function () use ($try): void {
+                    $try();
+                });
                 $this->fail('The database said yes');
             } catch (QueryException) {
                 $this->addToAssertionCount(1);

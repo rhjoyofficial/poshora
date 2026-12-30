@@ -116,7 +116,7 @@ final class AccountsController extends Controller
     {
         $in = self::period($request);
 
-        return Inertia::render('profit/missing', [...self::frame($in), 'sizes' => $missing->sizes($in), 'orders' => $missing->charges($in), 'most' => Missing::MOST]);
+        return Inertia::render('profit/missing', [...self::frame($in), 'sizes' => $missing->sizes($in), 'orders' => $missing->charges($in), 'filled' => $missing->filled(), 'most' => Missing::MOST]);
     }
 
     /** The first cost price of a size. It also counts for what was sold before. */
@@ -130,6 +130,17 @@ final class AccountsController extends Controller
             }
             $stock->move($found->id, Kind::Cost, 0, $cost);
         });
+
+        return back()->with('note', __('profit.cost_known'));
+    }
+
+    /** A first cost price that was typed wrong. What was sold before it counts with the right one from now on. */
+    public function filledCost(Request $request, Shop $shop, int $move, StockBook $stock, Missing $missing): RedirectResponse
+    {
+        $cost = BuyingInput::money('cost', Typed::text($request, 'cost'), mayBeZero: false);
+        $first = $missing->firstPrice($move);
+        abort_if($first === null, 404);
+        $stock->move($first->variant_id, Kind::Cost, 0, $cost, ref: ['cost', $first->id]);
 
         return back()->with('note', __('profit.cost_known'));
     }
@@ -174,12 +185,21 @@ final class AccountsController extends Controller
     /** @param array<string, mixed> $row */
     private function once(string $key, array $row): void
     {
-        try {
-            if (! CostEntry::query()->where('once_key', $key)->exists()) {
+        $same = fn (): ?CostEntry => CostEntry::query()->where('once_key', $key)->first();
+        $before = $same();
+        if ($before === null) {
+            try {
                 DB::transaction(fn () => CostEntry::query()->create([...$row, 'once_key' => $key, 'by_name' => History::person()]));
+
+                return;
+            } catch (UniqueConstraintViolationException) {
+                // The same form, a moment earlier.
+                $before = $same();
             }
-        } catch (UniqueConstraintViolationException) {
-            // The same form, a moment earlier.
+        }
+        // A counter line has no form of its own. A form that was put right in between must not vanish.
+        if ($before !== null && $before->only(array_keys($row)) !== $row) {
+            throw ValidationException::withMessages(['amount' => __('buying.refused.twice')]);
         }
     }
 }
