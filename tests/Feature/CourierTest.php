@@ -20,6 +20,7 @@ use App\Modules\Couriers\Models\CourierMessage;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
 use App\Modules\Couriers\Said;
+use App\Modules\Messages\Jobs\SendText;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Actions\WriteOrder;
@@ -52,7 +53,9 @@ final class CourierTest extends TestCase
 {
     public function test_somebody_works_on_the_queue_of_the_couriers(): void
     {
-        $this->assertMatchesRegularExpression('/queue:work .*--queue=\S*'.new AskParcel(1, 1)->queue.'\b/', (string) file_get_contents(base_path('compose.yaml')));
+        foreach ([new AskParcel(1, 1)->queue, new SendText(1, 1)->queue] as $queue) {
+            $this->assertMatchesRegularExpression("/queue:work .*--queue=\S*$queue\b/", (string) file_get_contents(base_path('compose.yaml')));
+        }
     }
 
     private User $owner;

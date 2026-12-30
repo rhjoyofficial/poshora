@@ -5,6 +5,7 @@ namespace App\Modules\Orders\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Catalogue\PhotoStore;
+use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\BuyerHistory;
 use App\Modules\Orders\Models\Customer;
@@ -16,6 +17,7 @@ use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -53,6 +55,7 @@ final class CustomerController extends Controller
                 'id' => $found->id, 'name' => $found->name, 'phone' => Phone::local($found->phone), 'address' => (clone $all)->orderByDesc('id')->value('address'),
                 'bought' => (int) (clone $all)->where('state', 'delivered')->sum('total'), 'took' => $history->took, 'parcels' => $history->parcels(),
                 'first' => (clone $all)->orderBy('id')->first()?->created_at->toIso8601String(),
+                'no_sms' => NoMessage::query()->where('phone', $found->phone)->value('by'),
             ],
             'orders' => array_map(fn (Order $order) => [
                 'id' => $order->id, 'number' => $order->number, 'state' => $order->state->value, 'total' => $order->total, 'at' => $order->created_at->toIso8601String(),
@@ -70,5 +73,20 @@ final class CustomerController extends Controller
         CustomerNote::query()->create(['customer_id' => Customer::query()->findOrFail($customer)->id, 'text' => $text, 'by_name' => History::person()]);
 
         return back()->with('note', __('seller.saved'));
+    }
+
+    /** Whether this buyer gets SMS from the shop. A "no" of the buyer's own is not undone here. */
+    public function sms(Request $request, Shop $shop, int $customer): RedirectResponse
+    {
+        $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
+        $phone = Customer::query()->findOrFail($customer)->phone;
+
+        if (! $on) {
+            NoMessage::stop($phone, 'shop');
+        } elseif (NoMessage::query()->where('phone', $phone)->where('by', 'shop')->delete() === 0 && NoMessage::query()->where('phone', $phone)->exists()) {
+            throw ValidationException::withMessages(['on' => __('messages.buyer_said_no')]);
+        }
+
+        return back()->with('note', __($on ? 'messages.turned_on' : 'messages.turned_off'));
     }
 }

@@ -43,8 +43,9 @@ export function Field({ label, hint, error, after, className = '', ...rest }: Fi
 
 type AreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; error?: string };
 
-export function Area({ label, hint, error, className = '', ...rest }: AreaProps) {
-    const id = useId();
+export function Area({ label, hint, error, className = '', id: given, ...rest }: AreaProps) {
+    const made = useId();
+    const id = given ?? made;
     const notes = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
     return (

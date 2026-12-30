@@ -10,6 +10,10 @@ Schedule::call(fn () => DB::select('select forget_unfinished_orders()'))->name('
 
 Schedule::call(fn () => DB::select('select forget_courier_messages()'))->name('forget-courier-messages')->dailyAt('03:40')->onOneServer();
 
+Schedule::call(fn () => DB::select('select give_up_messages()'))->name('give-up-messages')->everyFiveMinutes()->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_messages()'))->name('forget-messages')->dailyAt('03:50')->onOneServer();
+
 Schedule::call(function (): void {
     foreach (DB::select('select * from parcels_due(200)') as $row) {
         AskParcel::dispatch((int) $row->shop_id, (int) $row->id);

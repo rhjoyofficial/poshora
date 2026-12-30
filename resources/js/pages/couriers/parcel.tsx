@@ -114,7 +114,7 @@ export function CourierBox({ box, order, base }: { box: Box; order: { id: number
             {parcel && <div className="pt-2.5"><ParcelLines parcel={parcel} base={base} over={box.over ?? false} /></div>}
             {box.may_book && accounts.length > 0 && <BookOne key={order.version} accounts={accounts} order={order} base={base} weight={parcel?.weight ?? 500} settings={seat?.may.includes('settings') ?? false} />}
             {box.may_book && accounts.length === 0 && (
-                <p className="pt-2.5 text-small text-muted">{t('parcel/no_account')}. {seat?.may.includes('settings') ? <a href={`${base}/couriers/accounts`} className="font-semibold text-ink underline underline-offset-4">{t('parcel/accounts')}</a> : t('parcel/ask_owner')}</p>
+                <p className="flex flex-wrap items-center gap-x-2 pt-1 text-small text-muted">{t('parcel/no_account')} {seat?.may.includes('settings') ? <a href={`${base}/couriers/accounts`} className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">{t('parcel/accounts')}</a> : t('parcel/ask_owner')}</p>
             )}
             {box.may_type && <ByHand order={order} base={base} />}
         </section>

@@ -7,6 +7,8 @@ use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
+use App\Modules\Messages\Http\NewsController;
+use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
 use App\Modules\Orders\Http\OrderController;
@@ -76,6 +78,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
             Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
+            Route::get('/sms', [NewsController::class, 'index'])->name('sms');
+            Route::post('/sms', [NewsController::class, 'send'])->middleware('throttle:writes')->name('sms.send');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/orders', [OrderFormController::class, 'store'])->name('orders.store');
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
@@ -105,6 +109,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
             Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
             Route::post('/customers/{customer}/note', [CustomerController::class, 'note'])->middleware('throttle:writes')->name('customers.note');
+            Route::post('/customers/{customer}/sms', [CustomerController::class, 'sms'])->middleware('throttle:writes')->name('customers.sms');
         });
 
         Route::middleware('allow:domain')->group(function () {
@@ -129,6 +134,9 @@ Route::middleware('auth')->group(function () {
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
+            Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');
+            Route::post('/sms/texts', [TextController::class, 'save'])->middleware('throttle:writes')->name('sms.texts.save');
+            Route::post('/sms/texts/try', [TextController::class, 'try'])->middleware('throttle:typing')->name('sms.texts.try');
             Route::get('/couriers/accounts', [AccountController::class, 'index'])->name('couriers.accounts');
             Route::middleware('throttle:looks')->group(function () {
                 Route::post('/couriers/accounts/{courier}', [AccountController::class, 'save'])->name('couriers.keys');

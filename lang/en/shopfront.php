@@ -125,6 +125,10 @@ return [
         'code' => 'Parcel code: :code',
         'follow' => 'See where the parcel is',
         'link' => 'This link is only for you. Anyone you send it to can see the order too.',
+        'sms_on' => 'News about this order may come by SMS.',
+        'sms_off' => 'SMS from this shop is off.',
+        'sms_stop' => 'I want no SMS',
+        'sms_start' => 'Switch it on again',
     ],
     'sample' => [
         'sari' => 'Sample: handloom sari',

@@ -4,6 +4,7 @@ namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Orders\Actions\KeepUnfinished;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Basket;
@@ -123,7 +124,17 @@ final class CheckoutController extends Controller
 
         $parcel = Parcel::query()->with('account')->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('code')->first();
 
-        return $page->show('track', ['order' => $order, 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true]);
+        return $page->show('track', ['order' => $order, 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists()]);
+    }
+
+    /** The buyer says no to messages from this shop, or takes that back. */
+    public function sms(Request $request, string $token): RedirectResponse
+    {
+        $phone = Order::query()->where('token', $token)->value('phone') ?? abort(404);
+
+        Typed::text($request, 'sms') === 'on' ? NoMessage::query()->where('phone', $phone)->delete() : NoMessage::stop((string) $phone, 'buyer');
+
+        return redirect("/o/$token#sms", 303);
     }
 
     /**

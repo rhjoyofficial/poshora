@@ -10,6 +10,9 @@ use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\CourierMessage;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Messages\Models\MessageText;
+use App\Modules\Messages\Models\NoMessage;
+use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Basket;
@@ -120,6 +123,9 @@ final class ShopSeparationTest extends TestCase
             CourierMessage::query()->create(['account_id' => $account->id, 'key' => hash('sha256', 'm')]);
             Order::query()->update(['state' => 'confirmed']);
             Parcel::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'r']);
+            MessageText::query()->create(['news' => 'sent', 'text' => 'x']);
+            SentMessage::query()->create(['order_id' => Order::query()->value('id'), 'news' => 'confirmed', 'text' => 'x', 'parts' => 1]);
+            NoMessage::stop('+8801712000008', 'shop');
         });
 
         foreach ($this->shopTables() as $table) {

@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { PrinterIcon } from '@phosphor-icons/react';
+import { ChatTextIcon, PrinterIcon } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
 import { Badge, Nothing, Pages, Search } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
@@ -7,18 +7,22 @@ import { shortly, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import type { Box } from '../couriers/parcel';
+import type { NewsBox } from '../messages/box';
 import { type Order, type Row, type State, tones } from './kinds';
 import { OneOrder } from './one';
 
-type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null };
+type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null };
+
+const newsOf: Partial<Record<State, string>> = { confirmed: 'confirmed', packed: 'confirmed', sent: 'sent', delivered: 'delivered' };
 
 /** On a computer the list and one order stand side by side. On a phone they are two pages. */
-export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier }: Props) {
+export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
     const writes = seat?.may.includes('orders') ?? false;
     const ever = Object.values(counts).some((number) => number > 0);
+    const tells = writes && !search && tab in newsOf && rows.length > 0;
     const prints = !search && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
 
     const actions = (
@@ -48,11 +52,12 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
                     </ul>
                     <div className="lg:pr-4">
                         <Pages before={before} after={after} />
-                        {prints && <a href={`${base}/print?paper=label&ids=${rows.map((row) => row.id).join(',')}`} className="mt-3 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><PrinterIcon size={20} aria-hidden />{t('order/print_page')}</a>}
+                        {prints && <a href={`${base}/print?paper=label&ids=${rows.map((row) => row.id).join(',')}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><PrinterIcon size={20} aria-hidden />{t('order/print_page')}</a>}
+                        {tells && <Link href={`/s/${shop?.slug}/sms?news=${newsOf[tab]}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><ChatTextIcon size={20} aria-hidden />{t('sms/page')}</Link>}
                     </div>
                 </section>
                 <section className={`min-w-0 ${order ? '' : 'hidden lg:block'}`}>
-                    {order ? <OneOrder key={order.id} order={order} courier={courier} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
+                    {order ? <OneOrder key={order.id} order={order} courier={courier} sms={sms} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
                 </section>
             </div>
         </Shell>
