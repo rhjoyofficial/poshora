@@ -28,6 +28,9 @@ final class Workbook
 
     private const MOST_SMALL = 1_000_000;
 
+    /** How one piece of a text looks. */
+    private const LOOKS = ['r', 'rPr', 'b', 'i', 'u', 'strike', 'sz', 'color', 'rFont', 'family', 'scheme', 'charset', 'vertAlign'];
+
     private const MOST_IN_A_ROW = 67_108_864;
 
     /** Excel itself allows 32,767 letters in one cell. */
@@ -122,7 +125,7 @@ final class Workbook
                     $sum['cells'] += max(1, $width - $column);
                     $sum['fullest'] = max($sum['fullest'], ++$here);
                     $column = $width;
-                } elseif ($inside === null && ! in_array($xml->localName, ['v', 'f', 'is', 't'], true)) {
+                } elseif (! in_array($xml->localName, ['v', 'f', 'is', 't', ...($inside === null ? [] : self::LOOKS)], true)) {
                     $sum['parts']++;
                 } else {
                     $sum['small']++;

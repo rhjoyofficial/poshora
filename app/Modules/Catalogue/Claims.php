@@ -25,11 +25,14 @@ final class Claims
     private const ILL = '(?:(?:ডায়া|ডায়)বেটি[সক]|(?:ব্লাড )?সুগার|ক্যান্?সার|হৃদরোগ|হৃদপিণ্ড|হার্ট(?! শেপ| আকৃতি| ডিজাইন)|স্ট্রোক|রক্তচাপ|(?:হাই |ব্লাড |হাই ব্লাড )?প্রে[সশ]া?র(?! কুকার)|কিডনি(?! বিন)|লিভার|ফ্যাটি লিভার|গ্যাস্ট্রিক|গ্যাসের সমস্যা|পেটের (?:গ্যাস|সমস্যা)|আলসার|এসিডিটি|অ্যাসিডিটি|বদহজম|হজমের সমস্যা|হজম(?: ?শক্তি)?|কোষ্ঠকাঠিন্য|পাইলস|অর্শ|আমাশয়|হাঁপানি|শ্বাসকষ্ট|সর্দি|কাশি|জ্বর|ডেঙ্গু|করোনা|জন্ডিস|কোলেস্টেরল|থাইরয়েড|বাতের? ব্যথা|ব্যথা|ব্যাথা|আর্থ্রাইটিস|মাইগ্রেন|অনিদ্রা|ঘুমের সমস্যা|অ্যালার্জি|এলার্জি|একজিমা|চর্মরোগ|ব্রণ|মেছতা|চুল পড়া|টাক|বন্ধ্যাত্ব|যৌন|শুক্রাণু|রক্তশূন্যতা|খুশকি|রোগ|রোগী|অসুখ|ইনফেকশন|ক্ষত|ঘা'
         .'|d(?:ia|ai)bet(?:es|is|ic)|blood sugar|cancer|tumou?r|heart disease|heart attack|stroke|blood pressure|high (?:blood )?pressure(?! (?:washer|pump|cleaner|hose|cooker|gun|nozzle|jet|spray|air))|hypertension|kidney(?! beans?)|liver|gastri[ck]|gastritis|ulcer|acidity|constipation|piles|asthma|cough|fever|dengue|corona|covid|jaundice|cholesterol|thyroid|arthritis|joint pain|back pain|knee pain|pain(?![- ]?(?:free|t))|migraine|insomnia|allerg(?:y|ies)|eczema|acne|pimples?|brono|hair ?fall|dandruff|khushki|infertility|impotence|disease|illness|infection(?! control)|wounds?|bat ?betha|betha|rog|osukh|chul pora)';
 
-    /** What measures an illness does not heal it. */
-    private const TOOL = '(?! ?(?:মাপা|টেস্ট|পরীক্ষা|মেশিন|মিটার|machine|monitor|meter|test|check|strip|tracker|kit|cuff|counter))';
+    /** Said of a cure, and also of a thing that only measures. */
+    private const WORKS = '(?:কার্যকরী?|কাজ (?:করে|করবে|দেয়)|(?:স্বাভাবিক|ঠিক|নরমাল) (?:রাখে|রাখবে|রাখতে|করে|করবে)|effective|works? (?:for|on|against|well|great|fast|wonders)|karjokor[ie]?|kaj (?:kore|korbe|dey)|(?:thik|normal) (?:rakhe|kore))';
 
-    private const HEALS = '(?:কার্যকরী?|আরাম (?:দেয়|দেবে|পাবেন)|বাড়ে না|কাজ (?:করে|করবে|দেয়)|(?:স্বাভাবিক|ঠিক|নরমাল) (?:রাখে|রাখবে|রাখতে|করে|করবে)|রোধ|রক্ষা|রেহাই|হতে দেয় না|গলা(?:য়|বে|তে)|সারা(?:য়|বে|তে|নো)|সারে|সেরে|ভালো (?:হয়|হয়ে|হবে|করে|করবে)|ভাল (?:হয়|হয়ে|হবে|করে)|(?:ভালো|ভাল|সুস্থ|সবল|পরিষ্কার) (?:রাখে|রাখবে|রাখতে|করে|করবে)|জন্য (?:খুব |অনেক |খুবই )?(?:ভালো|ভাল)|উপকার|উপকারী|সুস্থ (?:হয়|হবে|হন|হয়েছে|হয়েছেন)|দূর (?:করে|করবে|করতে|হয়|হবে)|দুর (?:করে|হয়)|কমা(?:য়|বে|তে|নো|ন)|কমে|কমবে|হ্রাস|নির্মূল|বাড়ায়|বাড়াবে|বৃদ্ধি|সাহায্য|শুকা(?:য়|বে|তে)|বন্ধ (?:করে|করবে|হয়|হবে)|থাকে না|থাকবে না|থেকে (?:বাঁচায়|বাঁচুন|বাঁচাবে|বাঁচতে)|নিরাময়|উপশম|মুক্তি|মুক্ত (?:করে|রাখে|হবেন|থাকবেন)|প্রতিরোধী?|বিরোধী|ঠেকায়|ধ্বংস|নিয়ন্ত্রণে?|নিয়ন্ত্রনে?|কন্ট্রোলে?|ব্যালেন্স|মহৌষধ|ঔষধ|ওষুধ'
-        .'|effective|works? (?:for|on|against|well|great|fast|wonders)|stop(?:s|ping)?|eliminates?|kills?|combats?|eases?|soothes?|improves?|protects?|manages?|karjokor[ie]?|kaj (?:kore|korbe|dey)|rodh|(?:thik|normal) (?:rakhe|kore)|cure[sd]?|curing|heal(?:s|ed)?|healing|treats?(?! (?:with|for (?:your|cats?|dogs?|kids)))|treating|treatment|prevents?|preventing|fights?|reduces?|reducing|relie(?:f|ves?)|remov(?:es?|al)|cleanses?|controls?|controlling|lowers?|(?:good|best|useful|ideal|beneficial) for|helps?|remedy|medicine (?:for|of)|get rid|nirmul|niyontron[eo]?|upokari|jonno (?:valo|bhalo)|thake na|sar(?:ai|ay|e|abe)|valo (?:hoy|hoye|hobe|kore)|bhalo (?:hoy|hoye|hobe|kore)|dur (?:kore|korbe|hoy|hobe)|kom(?:ay|ai|abe|ate|be|e jay|e jabe)|mukti|bondho (?:kore|hobe|hoy))';
+    /** What measures an illness does not heal it, however well it works. */
+    private const TOOL = '(?! ?(?:মাপার?|টেস্ট|মেশিন|মিটার|machines?|monitors?|meters?|test(?:er)?s?|test(?:ing)? (?:kit|strip)s?|strips?|trackers?|kits?|cuffs?)(?![\p{L}\p{M}]))';
+
+    private const HEALS = '(?:আরাম (?:দেয়|দেবে|পাবেন)|বাড়ে না|রোধ|রক্ষা|রেহাই|হতে দেয় না|গলা(?:য়|বে|তে)|সারা(?:য়|বে|তে|নো)|সারে|সেরে|ভালো (?:হয়|হয়ে|হবে|করে|করবে)|ভাল (?:হয়|হয়ে|হবে|করে)|(?:ভালো|ভাল|সুস্থ|সবল|পরিষ্কার) (?:রাখে|রাখবে|রাখতে|করে|করবে)|জন্য (?:খুব |অনেক |খুবই )?(?:ভালো|ভাল)|উপকার|উপকারী|সুস্থ (?:হয়|হবে|হন|হয়েছে|হয়েছেন)|দূর (?:করে|করবে|করতে|হয়|হবে)|দুর (?:করে|হয়)|কমা(?:য়|বে|তে|নো|ন)|কমে|কমবে|হ্রাস|নির্মূল|বাড়ায়|বাড়াবে|বৃদ্ধি|সাহায্য|শুকা(?:য়|বে|তে)|বন্ধ (?:করে|করবে|হয়|হবে)|থাকে না|থাকবে না|থেকে (?:বাঁচায়|বাঁচুন|বাঁচাবে|বাঁচতে)|নিরাময়|উপশম|মুক্তি|মুক্ত (?:করে|রাখে|হবেন|থাকবেন)|প্রতিরোধী?|বিরোধী|ঠেকায়|ধ্বংস|নিয়ন্ত্রণে?|নিয়ন্ত্রনে?|কন্ট্রোলে?|ব্যালেন্স|মহৌষধ|ঔষধ|ওষুধ'
+        .'|stop(?:s|ping)?|eliminates?|kills?|combats?|eases?|soothes?|improves?|protects?|manages?|rodh|cure[sd]?|curing|heal(?:s|ed)?|healing|treats?(?! (?:with|for (?:your|cats?|dogs?|kids)))|treating|treatment|prevents?|preventing|fights?|reduces?|reducing|relie(?:f|ves?)|remov(?:es?|al)|cleanses?|controls?|controlling|lowers?|(?:good|best|useful|ideal|beneficial) for|helps?|remedy|medicine (?:for|of)|get rid|nirmul|niyontron[eo]?|upokari|jonno (?:valo|bhalo)|thake na|sar(?:ai|ay|e|abe)|valo (?:hoy|hoye|hobe|kore)|bhalo (?:hoy|hoye|hobe|kore)|dur (?:kore|korbe|hoy|hobe)|kom(?:ay|ai|abe|ate|be|e jay|e jabe)|mukti|bondho (?:kore|hobe|hoy))';
 
     /** Weight and fat are ordinary words. Only next to a word that takes them away do they promise something. */
     private const BODY = '(?:ওজন|মেদ|ভুঁড়ি|ভুড়ি|চর্বি|weight|(?:belly |body )?fat|ojon|med|bhuri|chorbi)';
@@ -138,8 +141,10 @@ final class Claims
     {
         // The same spelling as the text gets: some letters can be written in two ways.
         return self::$patterns ??= array_map(fn (string $inner) => '/'.self::START.'(?:'.Words::clean($inner).')'.self::END.'/u', [
-            self::ILL.self::END.self::TOOL.self::NEAR.self::START.self::HEALS,
-            self::HEALS.self::END.self::NEAR.self::START.self::ILL.self::END.self::TOOL,
+            self::ILL.self::END.self::NEAR.self::START.self::HEALS,
+            self::ILL.self::END.self::TOOL.self::NEAR.self::START.self::WORKS,
+            self::HEALS.self::END.self::NEAR.self::START.self::ILL,
+            self::WORKS.self::END.self::NEAR.self::START.self::ILL.self::END.self::TOOL,
             self::BODY.self::END.'[^\n,;،0-9০-৯]{0,14}?'.self::START.self::SHRINKS,
             self::TAKES.self::BODY,
             self::GUARANTEE,
