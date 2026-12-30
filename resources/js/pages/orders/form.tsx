@@ -48,6 +48,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const [lines, setLines] = useState(first);
     const [maybe, setMaybe] = useState<Good[]>([]);
     const [read, setRead] = useState<Found | null>(null);
+    const otherPhone = useRef('');
     const prices = useHttp<Record<string, never>, Good[]>({});
     const sum = addUp(lines, coupon, charges, data);
 
@@ -60,11 +61,15 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const setPieces = (id: number, pieces: number) => setLines((now) => now.map((line) => (line.id === id ? { ...line, pieces } : line)));
 
     const take = (found: Found) => {
+        // The line about the other number of the message before this one goes, what a person typed stays.
+        const before = otherPhone.current;
+        const other = found.other ? t('order/other_phone', { phone: found.other }) : '';
+        otherPhone.current = other;
         setRead(found);
         setLines(found.lines);
         setMaybe(found.maybe);
         form.clearErrors();
-        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '', note: found.other ? t('order/other_phone', { phone: found.other }) : now.note }));
+        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '', note: [other, (before ? now.note.replace(before, '') : now.note).trim()].filter(Boolean).join(' ') }));
     };
 
     const save = () => {

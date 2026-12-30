@@ -23,6 +23,28 @@ export function Note() {
     );
 }
 
+/** Without a line nothing is saved, and the page itself looks as if nothing happened. */
+function NoLine() {
+    const t = useText();
+    const [lost, setLost] = useState(false);
+
+    useEffect(() => {
+        const stops = [router.on('networkError', () => {
+            setLost(true);
+
+            return false;
+        }), router.on('start', () => setLost(false))];
+
+        return () => stops.forEach((stop) => stop());
+    }, []);
+
+    return (
+        <div role="alert" className="pointer-events-none fixed inset-x-4 top-4 z-30 flex justify-center">
+            {lost && <p className="rounded-box bg-bar px-4 py-2.5 text-on-bar">{t('no_line')}</p>}
+        </div>
+    );
+}
+
 export function LanguageSwitch({ onBar = false }: { onBar?: boolean }) {
     const { locale } = useShared();
     const t = useText();
@@ -57,6 +79,7 @@ export function Editor({ title, back, problem, reload, onSave, actions, children
                 {problem && <Stale text={problem} {...(reload ? { reload } : {})} />}
                 <div className="flex flex-wrap items-center gap-3 lg:justify-end">{actions}</div>
             </footer>
+            <NoLine />
         </form>
     );
 }
@@ -158,6 +181,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 <button type="button" className="mt-2 min-h-12 w-full text-muted">{t('close')}</button>
             </dialog>
             <Note />
+            <NoLine />
         </div>
     );
 }

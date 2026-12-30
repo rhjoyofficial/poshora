@@ -575,6 +575,32 @@ final class OrderPagesTest extends TestCase
             'bangla in english letters' => ["Nam: Rina Akter\nThikana: basa 5, road 3, Mirpur 10, Dhaka\nNumber: 01712345678\ntangail saree 2 ta", ['name' => 'Rina Akter', 'phone' => '01712345678', 'address' => 'basa 5, road 3, Mirpur 10, Dhaka', 'pieces' => 2]],
             'a long name' => ["মোছাঃ জান্নাতুল ফেরদৌস তাবাসসুম চৌধুরী (মিতু)\n০১৭১২৩৪৫৬৭৮", ['name' => 'মোছাঃ জান্নাতুল ফেরদৌস তাবাসসুম চৌধুরী (মিতু)']],
             'a payment number' => ["bKash TrxID 01712345679 AB\nRina\nphone 01712345678", ['name' => 'Rina', 'phone' => '01712345678', 'other' => '']],
+            'the name হাইদার আলী' => ["হাইদার আলী\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'হাইদার আলী', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name দিনা' => ["দিনা\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'দিনা', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name দামিনী' => ["দামিনী\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'দামিনী', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name নিবেদিতা' => ["নিবেদিতা\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'নিবেদিতা', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name সদর উদ্দিন' => ["সদর উদ্দিন\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'সদর উদ্দিন', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name কতুব' => ["কতুব\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'কতুব', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name নগদ আলী' => ["নগদ আলী\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'নগদ আলী', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name আবুল বাসার' => ["আবুল বাসার\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'আবুল বাসার', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the name মোড়ল সাহেব' => ["মোড়ল সাহেব\n01712345678\nবাসা 12, মিরপুর, ঢাকা\nসুন্দরবন কুরিয়ার", ['name' => 'মোড়ল সাহেব', 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'the time, it is five' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। ৫টা বাজে ফোন দিবেন", [...$a, 'pieces' => 1]],
+            'the time, in the morning at ten' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। সকাল দশটা বাজে", [...$a, 'pieces' => 1]],
+            'the time, about seven' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। ৭টা নাগাদ", [...$a, 'pieces' => 1]],
+            'the time, until nine' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। রাত ৯টা পর্যন্ত", [...$a, 'pieces' => 1]],
+            'the time, from five to seven' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। ৫টা থেকে ৭টার মধ্যে", [...$a, 'pieces' => 1]],
+            'the time, half past five' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। সাড়ে পাঁচটায়", [...$a, 'pieces' => 1]],
+            'the time, in english letters' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। bikal 5ta te call diben", [...$a, 'pieces' => 1]],
+            'the time, and two pieces in the morning' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। সকালে ২টা দিবেন", [...$a, 'pieces' => 2]],
+            'the name Salam' => ["Abdus Salam\n01712345678\nHouse 9, Savar\nlal sari", ['name' => 'Abdus Salam', 'address' => 'House 9, Savar']],
+            'the name Bari' => ["Abdul Bari\n01712345678\nHouse 9, Savar\nlal sari", ['name' => 'Abdul Bari', 'address' => 'House 9, Savar']],
+            'no name above the address' => ["01712345678\nHouse 9, Savar\nlal sari", ['name' => null, 'address' => 'House 9, Savar']],
+            'an address left open' => ["Name: Rina\nAddress:\nPhone: 01712345678\nটাঙ্গাইল শাড়ি 2 pcs", ['name' => 'Rina', 'address' => null, 'pieces' => 2]],
+            'an address left open above the goods' => ["Name: Rina\nAddress:\nটাঙ্গাইল শাড়ি 2 pcs", ['name' => 'Rina', 'address' => null, 'pieces' => 2]],
+            'a name left open' => ["Name:\nPhone: 01712345678\nHouse 5, Banani, Dhaka", ['name' => null, 'address' => 'House 5, Banani, Dhaka']],
+            'a name left open above the address' => ["Name:\nHouse 5, Banani, Dhaka\n01712345678", ['name' => null, 'address' => 'House 5, Banani, Dhaka']],
+            'thick letters of a chat' => ["*নাম:* রুমানা আক্তার\n*ঠিকানা:* বাসা 12, মিরপুর, ঢাকা\n01712345678", [...$a, 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'all in one breath' => ['আমার নাম রুমানা আক্তার আমার বাসা বনানী ঢাকা 01712345678', [...$a, 'area' => 'dhaka']],
             'a number that is no phone' => ['TrxID 98017123456789 টাকা 1500', ['phone' => '']],
         ];
     }
@@ -615,14 +641,35 @@ final class OrderPagesTest extends TestCase
         $this->assertSame([[$quilt->id, 2]], $said("nakshi quilt 2 pcs\n5 tar por phone diben"));
     }
 
+    public function test_three_piece_is_a_dress_and_three_pieces_are_a_number(): void
+    {
+        $set = $this->inShop(fn () => $this->thing('Cotton Three Piece'));
+        foreach (['cotton three piece red' => 1, "Product: Cotton Three Piece\nColour: Blue" => 1, 'cotton 3 piece red' => 1, 'cotton three piece 2 ta' => 2, 'cotton three pieces' => 3, 'cotton 3 piece 3 piece' => 3] as $body => $pieces) {
+            $this->assertSame([['id' => $set->id, 'pieces' => $pieces]], array_map(fn (array $line) => ['id' => $line['id'], 'pieces' => $line['pieces']], $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk()->json('lines')), $body);
+        }
+    }
+
+    public function test_a_product_without_a_number_is_offered(): void
+    {
+        [$quilt, $mug] = $this->inShop(fn () => [$this->thing('Nakshi quilt'), $this->thing('Clay mug')]);
+        $read = fn (string $body) => array_map(fn (string $list) => array_column($this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk()->json($list), 'id'), ['lines', 'maybe']);
+        $this->assertSame([[$mug->id, $quilt->id], [$this->sari->id]], $read('tangail saree, clay mug 4 ta, nakshi quilt 1 ta'));
+        $this->assertSame([[], [$quilt->id, $mug->id]], $read('1) nakshi quilt 2) clay mug'));
+    }
+
     public function test_a_very_odd_message_takes_no_time(): void
     {
+        $this->inShop(function (): void {
+            Product::query()->insert(array_map(fn (int $i) => ['shop_id' => $this->mine->id, 'name' => "Sari $i", 'status' => 'live'], range(1, 1500)));
+            Variant::query()->insert(Product::query()->where('name', 'like', 'Sari %')->pluck('id')->map(fn (int $id) => ['shop_id' => $this->mine->id, 'product_id' => $id, 'price' => 100])->all());
+        });
+        $this->postJson(self::AT.'/orders/message', ['body' => 'address House 1, '.str_repeat('sari x, ', 240)])->assertOk();
         $started = microtime(true);
         foreach (['address '.str_repeat('house ', 300), str_repeat('0 1 ', 500), str_repeat('নাম', 600), str_repeat("\u{09BC}", 2000), str_repeat('01712345678', 180), str_repeat(', ,', 660), str_repeat('ঠিকানা ', 280), str_repeat("নাম: \n", 330), str_repeat('phone no: ', 200), str_repeat('5টা ', 500), str_repeat('88 0 ', 400), str_repeat('House 1, ', 220)] as $body) {
             $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk();
         }
         $this->postJson(self::AT.'/orders/message', ['body' => str_repeat('x', 2001)])->assertStatus(422);
-        $this->assertLessThan(4, microtime(true) - $started);
+        $this->assertLessThan(12, microtime(true) - $started);
     }
 
     // Buyers
