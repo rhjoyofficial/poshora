@@ -60,13 +60,20 @@ final class LiveDesign
         });
     }
 
-    /** Throws the draft away. What it cost stays paid. */
-    public function drop(): void
+    /**
+     * Throws the draft away. What it cost stays paid.
+     *
+     * @param  int  $seen  nobody throws away what somebody else has added meanwhile
+     */
+    public function drop(int $seen): void
     {
-        DB::transaction(function (): void {
+        DB::transaction(function () use ($seen): void {
             ShopFront::query()->lockForUpdate()->firstOrFail();
             if (Turn::busy()) {
                 throw new DesignRefused('busy');
+            }
+            if ((Turn::withDraft()->id ?? 0) !== $seen) {
+                throw new DesignRefused('draft_moved');
             }
             $this->close();
         });

@@ -179,11 +179,11 @@ final class DesignPagesTest extends TestCase
         $this->live();
         foreach (['/', '/products', '/basket'] as $path) {
             $answer = $this->look($path)->assertOk();
-            preg_match('#<style>(.*?)</style>#', (string) $answer->getContent(), $style);
-            $this->assertMatchesRegularExpression('/^:root\[data-look\]\{--color-brand:#[0-9a-f]{6};--color-on-brand:#fdfefd;--color-tint:#[0-9a-f]{6}\}$/', $style[1]);
-            $this->assertStringNotContainsString('#ffd400', $style[1], 'yellow cannot be read on white');
+            $style = Str::between((string) $answer->getContent(), '<style>', '</style>');
+            $this->assertMatchesRegularExpression('/^:root\[data-look\]\{--color-brand:#[0-9a-f]{6};--color-on-brand:#fdfefd;--color-tint:#[0-9a-f]{6}\}$/', $style);
+            $this->assertStringNotContainsString('#ffd400', $style, 'yellow cannot be read on white');
             $rules = (string) $answer->headers->get('Content-Security-Policy');
-            $this->assertStringContainsString("style-src 'self' 'sha256-".base64_encode(hash('sha256', $style[1], true))."';", $rules);
+            $this->assertStringContainsString("style-src 'self' 'sha256-".base64_encode(hash('sha256', $style, true))."';", $rules);
             $this->assertStringNotContainsString('unsafe', $rules);
         }
     }

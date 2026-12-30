@@ -4,6 +4,7 @@
 
 @section('content')
     @foreach ($sections as $section)
+        @if ($framed)<div id="s-{{ $section['id'] }}">@endif
         @if ($section['kind'] === 'main')
             @include("shopfront.looks.$front->look", ['headline' => $front->headline ?: $shop->name])
             @if ($cards === [])
@@ -12,5 +13,6 @@
         @else
             @include("shopfront.sections.{$section['kind']}")
         @endif
+        @if ($framed)</div>@endif
     @endforeach
 @endsection

@@ -145,7 +145,7 @@ final class DesignTest extends TestCase
         // The live shop was changed on another way since the draft began.
         ShopFront::mine()->update(['headline' => 'Changed elsewhere']);
         $this->refused('live_moved', fn () => app(LiveDesign::class)->publish((int) Turn::withDraft()?->id, 'Sabrina'));
-        app(LiveDesign::class)->drop();
+        app(LiveDesign::class)->drop(Turn::withDraft()->id ?? 0);
         $this->assertSame('Changed elsewhere', app(Drafts::class)->now()->headline);
         $this->refused('no_draft', fn () => app(LiveDesign::class)->publish(0, 'Sabrina'));
     }
@@ -158,7 +158,7 @@ final class DesignTest extends TestCase
         Turn::query()->create($wish);
         $this->refused('busy', fn () => $this->hand(['do' => 'look', 'look' => 'loom']));
         $this->refused('busy', fn () => app(LiveDesign::class)->publish($seen, 'Sabrina'));
-        $this->refused('busy', fn () => app(LiveDesign::class)->drop());
+        $this->refused('busy', fn () => app(LiveDesign::class)->drop(Turn::withDraft()->id ?? 0));
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessage('turns_one_at_a_time');
