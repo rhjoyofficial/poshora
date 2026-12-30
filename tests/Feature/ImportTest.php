@@ -413,14 +413,61 @@ final class ImportTest extends TestCase
         $outside = (string) file_get_contents($path);
         @unlink($path);
 
-        foreach (['bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+        // Cells that are far to the right, a line that says it is wide, and one endless text.
+        $with = function (string $line, ?string $texts = null) use ($path, $good, $xml): string {
+            file_put_contents($path, $good);
+            $zip = new \ZipArchive;
+            $zip->open($path);
+            $zip->addFromString('xl/worksheets/sheet1.xml', str_replace('</sheetData>', "$line</sheetData>", $xml));
+            $texts !== null && $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si>'.$texts.'</si></sst>');
+            $zip->close();
+
+            return (string) file_get_contents($path);
+        };
+        $far = $with(implode('', array_map(fn (int $i) => "<row r=\"$i\"><c r=\"XFD$i\"><v>1</v></c></row>", range(3, 2000))));
+        $further = $with('<row r="3"><c r="ZZZZZZ3"><v>1</v></c></row>');
+        $wide = $with('<row r="3" spans="1:90000000"><c r="A3"><v>1</v></c></row>');
+        $endless = $with('<row r="3"><c r="A3" t="s"><v>0</v></c></row>', '<t>'.str_repeat('a', 9_000_000).'</t>');
+        $pieces = $with('<row r="3"><c r="A3" t="s"><v>0</v></c></row>', str_repeat('<r><t>'.str_repeat('a', 1000).'</t></r>', 9000));
+        $usual = $with('<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><t>Ghee</t></is></c><c r="B3"><v>700</v></c><c r="D3" t="inlineStr"><is><t>'.str_repeat('ঘি ', 3000).'</t></is></c></row>');
+        @unlink($path);
+
+        foreach (['far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
             [$start, $peak] = [microtime(true), memory_get_peak_usage()];
             $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');
             $this->assertLessThan(3.0, microtime(true) - $start, $what);
             $this->assertLessThan(120_000_000, memory_get_peak_usage() - $peak, $what);
         }
-        $this->sheet($outside, 'list.xlsx');
+        $this->sheet($usual, 'list.xlsx')->assertSessionHasNoErrors();
+        $this->assertSame(70000, $this->row('Ghee')->about['kinds'][0]['price']);
+        $this->sheet($outside, 'list.xlsx')->assertSessionHasErrors('file');
         $this->assertSame(0, $this->inShop(fn () => ImportRow::query()->whereRaw("name || about::text like '%root:%'")->count()));
+    }
+
+    public function test_wrong_files_have_an_end_too(): void
+    {
+        for ($i = 0; $i < 20; $i++) {
+            $this->sheet("a,b\n1,2\n")->assertSessionHasErrors(['file' => __('import.sheet_names')]);
+        }
+        $this->sheet("name,price\nHoney,900\n")->assertSessionHasErrors(['file' => __('import.files_wait')]);
+        $this->travel(61)->minutes();
+        $this->sheet("name,price\nHoney,900\n")->assertSessionHasNoErrors();
+    }
+
+    public function test_a_list_made_to_fill_the_memory_is_not_read(): void
+    {
+        $full = '{"products":['.str_repeat('[],', 2_700_000).'[]]}';
+        $many = (string) json_encode(['products' => array_map(fn (int $i) => ['id' => $i, 'title' => "Thing $i", 'variants' => [['price' => '10']]], range(1, 2000))]);
+        foreach (['full' => $full, 'many' => $many] as $what => $list) {
+            Http::swap(new Factory);
+            Http::fake(['old.example/products.json*page=1' => Http::response($list, 200, ['Content-Type' => 'application/json']), '*' => Http::response('', 404)]);
+            $this->inShop(fn () => Import::query()->update(['state' => 'left']));
+            memory_reset_peak_usage();
+            $before = memory_get_usage();
+            $this->start();
+            $this->assertLessThan(120_000_000, memory_get_peak_usage() - $before, $what);
+            $this->assertSame($what === 'many' ? 250 : 0, $this->inShop(fn () => ImportRow::query()->where('import_id', $this->import()->id)->count()), $what);
+        }
     }
 
     public function test_pages_made_to_be_slow_are_not(): void

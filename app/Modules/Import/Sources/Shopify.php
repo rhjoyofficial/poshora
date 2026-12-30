@@ -46,7 +46,7 @@ final class Shopify implements Source
             return $e->why === 'unwelcome' || $page > 1 ? null : throw $e;
         }
 
-        return is_array($list) ? array_values(array_filter($list, is_array(...))) : null;
+        return is_array($list) ? array_values(array_filter(array_slice($list, 0, 250), is_array(...))) : null;
     }
 
     /** @param array<mixed> $product */

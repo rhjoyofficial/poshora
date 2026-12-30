@@ -46,7 +46,7 @@ final class Woo implements Source
         }
         $list = Json::read($page);
 
-        return $page->isGood() && str_contains($page->kind, 'json') && array_is_list($list) ? array_values(array_filter($list, is_array(...))) : null;
+        return $page->isGood() && str_contains($page->kind, 'json') && array_is_list($list) ? array_values(array_filter(array_slice($list, 0, 100), is_array(...))) : null;
     }
 
     /** @param array<mixed> $product */

@@ -12,7 +12,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use OpenSpout\Reader\XLSX\Reader;
 use Throwable;
-use ZipArchive;
 
 /** A list in a file: our own sample, or the catalogue file that Facebook gives out. */
 final class Sheet
@@ -20,8 +19,6 @@ final class Sheet
     private const MOST_LINES = 3000;
 
     private const MOST_COLUMNS = 60;
-
-    private const MOST_UNPACKED = 41_943_040;
 
     private const LONGEST_CELL = 20_000;
 
@@ -208,38 +205,13 @@ final class Sheet
         return $lines;
     }
 
-    /** Unpacks it once into nothing, only to count. Stops as soon as it is too much. */
-    private static function unpacked(ZipArchive $zip): int
-    {
-        $size = 0;
-        for ($i = 0; $i < $zip->numFiles; $i++) {
-            $stream = $zip->getStreamIndex($i);
-            while ($stream !== false && ! feof($stream) && $size <= self::MOST_UNPACKED) {
-                $part = fread($stream, 65_536);
-                if ($part === false || $part === '') {
-                    break;
-                }
-                $size += strlen($part);
-            }
-            is_resource($stream) && fclose($stream);
-        }
-
-        return $size;
-    }
-
     /** @return list<list<string>> */
     private function fromExcel(string $path): array
     {
         $wrong = ValidationException::withMessages(['file' => __('import.sheet_kind')]);
-        $zip = new ZipArchive;
-        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
-            throw $wrong;
-        }
-        // A small file can hold a mountain, and what it says about its size can be a lie.
-        $fits = $zip->numFiles < 1000 && self::unpacked($zip) <= self::MOST_UNPACKED;
-        $zip->close();
-        if (! $fits) {
-            throw ValidationException::withMessages(['file' => __('import.sheet_large')]);
+        $why = Workbook::wrong($path);
+        if ($why !== null) {
+            throw $why === 'large' ? ValidationException::withMessages(['file' => __('import.sheet_large')]) : $wrong;
         }
 
         $reader = new Reader;
