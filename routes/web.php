@@ -4,6 +4,7 @@ use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
+use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
@@ -122,6 +123,13 @@ Route::middleware('auth')->group(function () {
                 Route::post('/address/check', [DomainController::class, 'check'])->name('domain.check');
                 Route::delete('/address', [DomainController::class, 'remove'])->name('domain.remove');
             });
+        });
+
+        // Setting up a new shop is for its owner, as the list on the first page is.
+        Route::middleware('allow:staff')->group(function () {
+            Route::get('/begin', [BeginController::class, 'show'])->name('begin');
+            Route::post('/begin', [BeginController::class, 'use'])->middleware('throttle:writes')->name('begin.use');
+            Route::post('/begin/draft', [BeginController::class, 'draft'])->middleware('throttle:looks')->name('begin.draft');
         });
 
         Route::get('/preview', [LookController::class, 'preview'])->name('preview');

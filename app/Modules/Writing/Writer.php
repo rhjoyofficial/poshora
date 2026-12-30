@@ -15,4 +15,13 @@ interface Writer
      * @throws WriterFailed
      */
     public function product(array $facts, ?string $photo, array $without = []): Written;
+
+    /**
+     * How a new shop could begin: headline, intro, categories and look.
+     *
+     * @param  array<string, string>  $facts  the name of the shop and what the owner said about it
+     *
+     * @throws WriterFailed
+     */
+    public function shop(array $facts): Written;
 }

@@ -12,7 +12,7 @@ type Row = {
     product: number | null; money: string | null; cut: boolean; photos: number; missed: number; photo: string | null; claims: string[]; kinds: Kind[];
 };
 type Import = { source: 'site' | 'sheet'; place: string; state: 'reading' | 'ready' | 'bringing' | 'done' | 'failed'; why: string | null; found: number; uncounted: number; missed: number; live: boolean };
-type Props = { import: Import | null; counts: Record<'look' | 'fine' | 'skip' | 'here', number> | null; tab: string; rows: Row[]; before: string | null; after: string | null };
+type Props = { import: Import | null; counts: Record<'look' | 'fine' | 'skip' | 'here', number> | null; tab: string; rows: Row[]; before: string | null; after: string | null; typed?: string };
 
 export default function ImportPage(props: Props) {
     const now = props.import;
@@ -23,14 +23,14 @@ export default function ImportPage(props: Props) {
         else stop();
     }, [works, start, stop]);
 
-    return now === null || now.state === 'failed' ? <Start failed={now} /> : <List {...props} now={now} works={works} />;
+    return now === null || now.state === 'failed' ? <Start failed={now} typed={props.typed ?? ''} /> : <List {...props} now={now} works={works} />;
 }
 
-function Start({ failed }: { failed: Import | null }) {
+function Start({ failed, typed }: { failed: Import | null; typed: string }) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/products`;
-    const form = useForm<{ address: string; file: File | null; mine: boolean }>({ address: failed?.source === 'site' ? failed.place : '', file: null, mine: false });
+    const form = useForm<{ address: string; file: File | null; mine: boolean }>({ address: failed?.source === 'site' ? failed.place : typed, file: null, mine: false });
     const errors = form.errors as Record<string, string | undefined>;
     useFirstError(form.errors);
     const go = (event: FormEvent) => {

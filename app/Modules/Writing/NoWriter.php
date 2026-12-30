@@ -14,4 +14,9 @@ final class NoWriter implements Writer
     {
         throw new WriterFailed('off');
     }
+
+    public function shop(array $facts): Written
+    {
+        throw new WriterFailed('off');
+    }
 }

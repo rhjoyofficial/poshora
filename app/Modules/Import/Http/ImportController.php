@@ -14,6 +14,7 @@ use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\StrangerSite;
+use App\Support\Typed;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +33,7 @@ final class ImportController extends Controller
         $import = Import::query()->latest('id')->first();
         // An old one that ended is history, unless the seller has just come from it.
         if ($import === null || $import->state === 'left' || ($import->state === 'done' && $import->moved_at->lt(now()->subDay()))) {
-            return Inertia::render('catalogue/import', ['import' => null, 'counts' => null, 'tab' => 'look', 'rows' => [], 'before' => null, 'after' => null]);
+            return Inertia::render('catalogue/import', ['import' => null, 'counts' => null, 'tab' => 'look', 'rows' => [], 'before' => null, 'after' => null, 'typed' => mb_substr(Typed::text($request, 'address'), 0, 300)]);
         }
 
         $counts = [];

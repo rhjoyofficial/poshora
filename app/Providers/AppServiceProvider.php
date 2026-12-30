@@ -56,7 +56,7 @@ class AppServiceProvider extends ServiceProvider
         // Nobody is stopped if there is no writer, so this one never throws.
         $this->app->bind(Writer::class, fn () => match (true) {
             config('poshora.writer.driver') === 'practice' && ! $this->app->isProduction() => new PracticeWriter,
-            config('poshora.writer.driver') === 'real' && filled(config('poshora.writer.company')) && filled(config('poshora.writer.model')) => new RealWriter((string) config('poshora.writer.company'), (string) config('poshora.writer.model')),
+            config('poshora.writer.driver') === 'real' && isset(RealWriter::KEEPS_NOTHING[(string) config('poshora.writer.company')]) && filled(config('poshora.writer.model')) => new RealWriter((string) config('poshora.writer.company'), (string) config('poshora.writer.model')),
             default => new NoWriter,
         });
 

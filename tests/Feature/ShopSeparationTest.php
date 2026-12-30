@@ -33,6 +33,7 @@ use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
+use App\Modules\Writing\Models\Writing;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +135,7 @@ final class ShopSeparationTest extends TestCase
             AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
             $import = Import::query()->create(['source' => 'site', 'place' => 'https://old.example/', 'state' => 'ready']);
             ImportRow::query()->create(['import_id' => $import->id, 'key' => 'k', 'name' => 'Honey', 'about' => []]);
+            Writing::query()->create(['kind' => 'product', 'user_id' => DB::table('shop_members')->value('user_id')]);
         });
 
         foreach ($this->shopTables() as $table) {

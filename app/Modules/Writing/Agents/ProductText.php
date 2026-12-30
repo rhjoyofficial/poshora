@@ -5,13 +5,14 @@ namespace App\Modules\Writing\Agents;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Attributes\MaxTokens;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Promptable;
 
 #[MaxTokens(3000)]
-final class ProductText implements Agent, HasStructuredOutput
+final class ProductText implements Agent, HasProviderOptions, HasStructuredOutput
 {
-    use Promptable;
+    use KeepsNothing, Promptable;
 
     /** @param  list<string>  $without */
     public function __construct(private readonly array $without = []) {}

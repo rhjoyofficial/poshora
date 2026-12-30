@@ -96,6 +96,11 @@ final class WritingTest extends TestCase
             {
                 return ($this->says)($facts, $photo, $without);
             }
+
+            public function shop(array $facts): Written
+            {
+                throw new WriterFailed('off');
+            }
         });
     }
 
@@ -240,7 +245,31 @@ final class WritingTest extends TestCase
             return 'none';
         };
         $this->assertSame(['busy', 'away', 'away', 'away'], [$why(429), $why(401), $why(500), $why(200)]);
-        // The texts of a shop are not to be kept there.
-        Http::assertSent(fn (Request $request) => ($request->data()['store'] ?? null) !== true);
+    }
+
+    public function test_every_company_is_told_to_keep_nothing(): void
+    {
+        foreach (['openai', 'gemini'] as $company) {
+            // Also when a line in the settings says the opposite.
+            config(["ai.providers.$company.key" => 'secret-key-1234', "ai.providers.$company.store" => true]);
+            foreach ([fn (RealWriter $writer) => $writer->product(['name' => 'Saree'], null), fn (RealWriter $writer) => $writer->shop(['shop' => 'Saree'])] as $ask) {
+                Http::swap(new Factory);
+                Http::fake(['*' => Http::response([], 500)]);
+                try {
+                    $ask(new RealWriter($company, 'some-model'));
+                } catch (WriterFailed) {
+                }
+                Http::assertSentCount(1);
+                Http::assertSent(fn (Request $request) => ($request->data()['store'] ?? null) === false);
+            }
+        }
+
+        // One we know nothing about is not asked at all.
+        config(['poshora.writer' => ['driver' => 'real', 'company' => 'groq', 'model' => 'some-model']]);
+        $this->app->forgetInstance(Writer::class);
+        $this->assertInstanceOf(NoWriter::class, app(Writer::class));
+        config(['poshora.writer.company' => 'openai']);
+        $this->app->forgetInstance(Writer::class);
+        $this->assertInstanceOf(RealWriter::class, app(Writer::class));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Writing;
 
+use App\Modules\Writing\Agents\FirstShop;
 use App\Modules\Writing\Agents\ProductText;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Contracts\Agent;
@@ -15,6 +16,9 @@ use Throwable;
 /** Asks the company that is named in the settings. Another one is another line there. */
 final class RealWriter implements Writer
 {
+    /** The companies we may ask, each with its own way to say that nothing is to be kept. Look it up before one is added. */
+    public const KEEPS_NOTHING = ['openai' => ['store' => false], 'gemini' => ['store' => false]];
+
     private const SECONDS = 40;
 
     public function __construct(private readonly string $company, private readonly string $model) {}
@@ -27,6 +31,11 @@ final class RealWriter implements Writer
     public function product(array $facts, ?string $photo, array $without = []): Written
     {
         return $this->ask(new ProductText($without), $facts, $photo === null ? [] : [new Base64Image(base64_encode($photo), 'image/webp')]);
+    }
+
+    public function shop(array $facts): Written
+    {
+        return $this->ask(new FirstShop, $facts, []);
     }
 
     /**
