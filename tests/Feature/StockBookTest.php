@@ -139,21 +139,35 @@ final class StockBookTest extends TestCase
     {
         $id = $this->variant(['sell_without_stock' => true]);
         $this->book->move($id, Kind::Opening, 10, 100000);
-        $this->book->move($id, Kind::Bought, 10, totalCost: 1200000);
-        $this->book->move($id, Kind::SentBack, -10, totalCost: 1200000);
+        $this->book->move($id, Kind::Bought, 10, ref: ['purchase', 1], totalCost: 1200000);
+        $this->book->move($id, Kind::SentBack, -10, ref: ['purchase', 1], totalCost: 1200000);
         $this->assertSame([10, '100000.0000'], $this->shelf($id));
 
         // Never more than is there and free, also where the shop sells before it has.
         $this->book->hold(['order', 1], [$id => 4]);
         try {
-            $this->book->move($id, Kind::SentBack, -7, totalCost: 700000);
+            $this->book->move($id, Kind::SentBack, -7, ref: ['purchase', 1], totalCost: 700000);
             $this->fail('Pieces kept for an order went back.');
         } catch (StockRefused $e) {
             $this->assertSame('short', $e->reason);
         }
         // A price that cannot be right does not make the others free.
-        $this->book->move($id, Kind::SentBack, -6, totalCost: 9000000);
+        $this->book->move($id, Kind::SentBack, -6, ref: ['purchase', 1], totalCost: 9000000);
         $this->assertSame([4, '100000.0000'], $this->shelf($id));
+    }
+
+    public function test_what_was_sold_before_it_was_there_costs_what_came_next(): void
+    {
+        $id = $this->variant(['sell_without_stock' => true]);
+        $this->book->move($id, Kind::Bought, 5, totalCost: 5 * 10000);
+        $mixed = $this->book->move($id, Kind::Sold, -10);
+        $later = $this->book->move($id, Kind::Sold, -2);
+        $this->book->move($id, Kind::Bought, 4, totalCost: 4 * 30000);
+        $this->book->move($id, Kind::Bought, 6, totalCost: 6 * 50000);
+
+        // Five of the first, four at 300 and one at 500. The later two at 500.
+        $this->assertSame(['22000.0000', '50000.0000'], [$mixed->refresh()->worth, $later->refresh()->worth]);
+        $this->assertSame([3, '50000.0000'], $this->shelf($id));
     }
 
     public function test_the_website_cannot_say_what_a_piece_was_worth(): void

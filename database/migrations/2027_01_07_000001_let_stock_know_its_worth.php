@@ -42,14 +42,21 @@ return new class extends Migration
             -- Reads the book of one size again from its first line. A purchase counts without what
             -- went back, and a first price that was put right counts from where the wrong one stood.
             -- So a mistake leaves nothing behind, also not in what was sold in between.
+            -- Pieces that left before they were there take the price of the next goods that came.
             CREATE OR REPLACE FUNCTION price_again() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$
                 DECLARE m record; cost numeric; before numeric; on_hand bigint := 0; pieces bigint; whole bigint;
+                        -- Lines with pieces that were not there: which, how many are open, what one was taken for.
+                        ids bigint[] := '{}'; open bigint[] := '{}'; guess numeric[] := '{}'; f integer := 1; price numeric; take bigint;
                 BEGIN
                     IF NEW.kind = 'cost' AND NOT EXISTS (SELECT 1 FROM public.stock_moves w
                         WHERE w.id = NEW.ref_id AND w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind = 'cost' AND w.ref_type IS NULL) THEN
                         RAISE EXCEPTION 'No such price to put right' USING ERRCODE = 'PS006';
+                    END IF;
+                    IF NEW.kind = 'sent_back' AND NOT EXISTS (SELECT 1 FROM public.stock_moves w
+                        WHERE w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind = 'bought' AND w.ref_type = 'purchase' AND w.ref_type = NEW.ref_type AND w.ref_id = NEW.ref_id) THEN
+                        RAISE EXCEPTION 'No such purchase to send back' USING ERRCODE = 'PS006';
                     END IF;
                     FOR m IN
                         SELECT s.id, s.kind, s.change, s.total_cost, s.worth, coalesce(g.pieces, 0) AS gone, coalesce(g.whole, 0) AS gone_cost,
@@ -70,9 +77,23 @@ return new class extends Migration
                         IF before IS NULL AND cost IS NOT NULL THEN
                             UPDATE public.stock_moves s SET worth = cost
                              WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.id < m.id AND s.kind NOT IN ('opening','bought','sent_back','cost') AND s.worth IS DISTINCT FROM cost;
+                            guess := array_fill(cost, ARRAY[cardinality(ids)]);
                         END IF;
                         IF before IS NOT NULL AND m.kind NOT IN ('opening','bought','cost') AND m.worth IS DISTINCT FROM before THEN
                             UPDATE public.stock_moves s SET worth = before WHERE s.id = m.id;
+                        END IF;
+                        IF pieces < 0 AND on_hand + pieces < 0 THEN
+                            ids := ids || m.id; open := open || least(-pieces, -(on_hand + pieces)); guess := guess || before;
+                        ELSIF pieces > 0 AND on_hand < 0 THEN
+                            price := round(coalesce(whole::numeric / pieces, m.unit_cost), 4);
+                            WHILE pieces > 0 AND f <= cardinality(ids) LOOP
+                                take := least(pieces, open[f]);
+                                IF price IS NOT NULL THEN
+                                    UPDATE public.stock_moves s SET worth = s.worth + take * (price - guess[f]) / -s.change WHERE s.id = ids[f];
+                                END IF;
+                                open[f] := open[f] - take; pieces := pieces - take; on_hand := on_hand + take;
+                                IF open[f] = 0 THEN f := f + 1; END IF;
+                            END LOOP;
                         END IF;
                         on_hand := on_hand + pieces;
                     END LOOP;
@@ -83,7 +104,7 @@ return new class extends Migration
                     RETURN NULL;
                 END $$;
             CREATE TRIGGER price_again AFTER INSERT ON stock_moves FOR EACH ROW
-                WHEN (NEW.kind = 'sent_back' OR NEW.kind = 'cost' AND NEW.ref_type = 'cost') EXECUTE FUNCTION price_again();
+                WHEN (NEW.kind = 'sent_back' OR NEW.kind = 'cost' AND NEW.ref_type = 'cost' OR NEW.change > 0 AND NEW.left_after < NEW.change) EXECUTE FUNCTION price_again();
             REVOKE ALL ON FUNCTION next_cost(bigint, numeric, text, bigint, bigint, bigint), price_again() FROM PUBLIC;
 
             CREATE OR REPLACE FUNCTION apply_stock_move() RETURNS trigger
