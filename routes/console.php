@@ -6,6 +6,10 @@ use App\Modules\Domains\Jobs\CheckOneDomain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::call(fn () => DB::select('select wake_imports()'))->name('wake-imports')->everyFiveMinutes()->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_imports()'))->name('forget-imports')->dailyAt('04:00')->onOneServer();
+
 // A checkout that was left is kept for two weeks, as the page promises.
 Schedule::call(fn () => DB::select('select forget_unfinished_orders()'))->name('forget-unfinished-orders')->dailyAt('03:30')->onOneServer();
 

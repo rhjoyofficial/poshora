@@ -8,6 +8,7 @@ use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
+use App\Modules\Import\Http\ImportController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\CouponController;
@@ -179,6 +180,15 @@ Route::middleware('auth')->group(function () {
             Route::pattern('product', '[0-9]{1,18}');
             Route::pattern('variant', '[0-9]{1,18}');
             Route::get('/products', [ProductController::class, 'index'])->name('products');
+            Route::pattern('row', '[0-9]{1,18}');
+            Route::get('/products/import', [ImportController::class, 'show'])->name('imports');
+            Route::get('/products/import/sheet', [ImportController::class, 'sheet'])->name('imports.sheet');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/products/import', [ImportController::class, 'start'])->name('imports.start');
+                Route::post('/products/import/rows/{row}', [ImportController::class, 'change'])->name('imports.change');
+                Route::post('/products/import/bring', [ImportController::class, 'bring'])->name('imports.bring');
+                Route::delete('/products/import', [ImportController::class, 'leave'])->name('imports.leave');
+            });
             Route::get('/products/new', [ProductController::class, 'create'])->name('products.new');
             Route::get('/products/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::get('/stock', [StockController::class, 'index'])->name('stock');

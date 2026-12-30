@@ -13,6 +13,7 @@ use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Network;
+use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
             default => throw new RuntimeException('No ad accounts are set up.'),
         });
 
+        $this->app->bind(StrangerSite::class, fn () => new StrangerSite(StrangerSite::addressesOf(...)));
         $this->app->bind(Dns::class, SystemDns::class);
         $this->app->bind(DomainHost::class, fn () => match (true) {
             config('poshora.domains.driver') === 'local' && ! $this->app->isProduction() => new LocalDomainHost,

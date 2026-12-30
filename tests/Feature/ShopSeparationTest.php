@@ -12,6 +12,8 @@ use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\CourierMessage;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Import\Models\Import;
+use App\Modules\Import\Models\ImportRow;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
@@ -130,6 +132,8 @@ final class ShopSeparationTest extends TestCase
             NoMessage::stop('+8801712000008', 'shop');
             AdAccount::query()->create(['place' => 'meta', 'code' => '123456789012345']);
             AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
+            $import = Import::query()->create(['source' => 'site', 'place' => 'https://old.example/', 'state' => 'ready']);
+            ImportRow::query()->create(['import_id' => $import->id, 'key' => 'k', 'name' => 'Honey', 'about' => []]);
         });
 
         foreach ($this->shopTables() as $table) {

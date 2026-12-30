@@ -23,6 +23,11 @@ services:
     profiles: [worker]
     command: php artisan queue:work --queue=default,couriers,messages --tries=3 --max-time=3600
 
+  slow-worker:
+    <<: *app
+    profiles: [worker]
+    command: php artisan queue:work slow --queue=imports --tries=1 --timeout=1000 --max-time=3600
+
   clock:
     <<: *app
     profiles: [worker]

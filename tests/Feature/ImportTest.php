@@ -1,0 +1,412 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Accounts\Models\User;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Import\Actions\BringRow;
+use App\Modules\Import\Actions\KeepRows;
+use App\Modules\Import\Found;
+use App\Modules\Import\Jobs\BringRows;
+use App\Modules\Import\Jobs\ReadSite;
+use App\Modules\Import\Models\Import;
+use App\Modules\Import\Models\ImportRow;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
+use App\Support\StrangerSite;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Page;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
+
+final class ImportTest extends TestCase
+{
+    private User $owner;
+
+    private Shop $mine;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('photos');
+        Queue::fake();
+        $this->app->bind(StrangerSite::class, fn () => new StrangerSite(fn (string $host) => str_contains($host, 'inside') ? ['10.0.0.5'] : ['93.184.215.14'], 0));
+        $this->owner = $this->person();
+        $this->mine = $this->shop($this->owner);
+        $this->actingAs($this->owner);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    private function inShop(callable $work, ?Shop $shop = null): mixed
+    {
+        return app(Tenant::class)->run($shop ?? $this->mine, $work);
+    }
+
+    private static function photo(): string
+    {
+        ob_start();
+        imagejpeg(imagecreatetruecolor(40, 50));
+
+        return (string) ob_get_clean();
+    }
+
+    /** @param array<string, mixed> $product */
+    private static function page(array $product, string $more = ''): string
+    {
+        return '<html><head><script type="application/ld+json">'.json_encode(['@context' => 'https://schema.org', '@type' => 'Product'] + $product).'</script>'.$more.'</head><body><h1>x</h1></body></html>';
+    }
+
+    /** @param array<string, string> $pages path => page */
+    private function site(array $pages): void
+    {
+        $map = '<urlset>'.implode('', array_map(fn (string $path) => "<url><loc>https://old.example$path</loc></url>", array_keys($pages))).'</urlset>';
+        Http::swap(new Factory);
+        Http::fake([
+            'old.example/sitemap.xml' => Http::response($map, 200, ['Content-Type' => 'application/xml']),
+            ...array_combine(array_map(fn (string $path) => "old.example$path", array_keys($pages)), array_map(fn (string $page) => Http::response($page, 200, ['Content-Type' => 'text/html']), $pages)),
+            'cdn.example/*' => Http::response(self::photo(), 200, ['Content-Type' => 'image/jpeg']),
+            '*' => Http::response('no', 404),
+        ]);
+    }
+
+    private function start(string $address = 'old.example'): Import
+    {
+        $this->post("/s/{$this->mine->slug}/products/import", ['address' => $address, 'mine' => true])->assertSessionHasNoErrors()->assertRedirect("/s/{$this->mine->slug}/products/import");
+        app()->call([new ReadSite($this->mine->id, $this->import()->id), 'handle']);
+
+        return $this->import();
+    }
+
+    private function import(): Import
+    {
+        return $this->inShop(fn () => Import::query()->latest('id')->firstOrFail());
+    }
+
+    private function row(string $name): ImportRow
+    {
+        return $this->inShop(fn () => ImportRow::query()->where('name', $name)->latest('id')->firstOrFail());
+    }
+
+    private function bring(bool $live = false): void
+    {
+        $this->post("/s/{$this->mine->slug}/products/import/bring", ['live' => $live])->assertSessionHasNoErrors();
+        $seat = $this->inShop(fn () => Member::query()->firstOrFail());
+        app()->call([new BringRows($this->mine->id, $this->import()->id, $seat->id), 'handle']);
+    }
+
+    /** @return array<string, mixed> */
+    private static function offer(int|float|string $price, string $stock = 'InStock', string $money = 'BDT'): array
+    {
+        return ['@type' => 'Offer', 'price' => $price, 'priceCurrency' => $money, 'availability' => "https://schema.org/$stock"];
+    }
+
+    public function test_what_was_sold_out_there_is_sold_out_here_and_the_rest_must_be_counted(): void
+    {
+        $this->site([
+            '/product/chia' => self::page(['name' => 'Chia Seeds 500gm', 'sku' => 'CHI', 'image' => 'https://cdn.example/1.jpg', 'description' => '<p>Good &amp; clean</p><script>x()</script>', 'offers' => self::offer('690.00', 'OutOfStock')]),
+            '/product/honey' => self::page(['name' => 'Honey', 'image' => ['https://cdn.example/2.jpg', 'https://inside.example/3.jpg'], 'offers' => self::offer(990)]),
+            '/product/salt' => self::page(['name' => 'Salt', 'offers' => ['price' => '1,250.50', 'priceCurrency' => 'BDT']]),
+            '/product/tea' => self::page(['name' => 'Tea', 'offers' => self::offer(100, 'PreOrder')]),
+            '/about' => self::page(['name' => 'Not a product page', 'offers' => self::offer(1)]),
+        ]);
+        $import = $this->start();
+        $this->assertSame(['ready', null], [$import->state, $import->why]);
+        $this->assertSame(0, $this->inShop(fn () => Product::query()->count()));
+
+        $this->bring(live: true);
+        $this->assertSame('done', $this->import()->state);
+        $made = $this->inShop(fn () => Product::query()->with('variants.level', 'photos')->orderBy('id')->get());
+        $this->assertSame([
+            ['Chia Seeds 500gm', 'live', 69000, 0, true, 1], ['Honey', 'live', 99000, 0, false, 1], ['Salt', 'live', 125050, 0, false, 0], ['Tea', 'live', 10000, 0, true, 0],
+        ], $made->map(fn (Product $p) => [$p->name, $p->status, $p->variants[0]->price, $p->variants[0]->level->on_hand, $p->variants[0]->level->counted, $p->photos->count()])->all());
+        $this->assertSame('Good & clean', $made[0]->description);
+        $this->assertSame(1, $this->row('Honey')->photos_missed);
+
+        // None of them can be bought before somebody has counted.
+        $this->assertFalse($made->contains(fn (Product $p) => $p->variants[0]->level->on_hand > 0 || $p->variants[0]->sell_without_stock));
+        $this->get("/s/{$this->mine->slug}/products/import?tab=here")->assertInertia(fn (Page $page) => $page->where('counts.here', 4)->where('import.missed', 1)->has('rows', 4));
+    }
+
+    public function test_a_question_stands_in_the_way_until_the_seller_answers(): void
+    {
+        $this->inShop(fn () => Variant::query()->create(['product_id' => Product::query()->create(['name' => 'Honey'])->id, 'price' => 100, 'sku' => 'HON-1']));
+        $this->site([
+            '/product/1' => self::page(['name' => 'honey', 'offers' => self::offer(990)]),
+            '/product/2' => self::page(['name' => 'Other honey', 'sku' => 'hon-1', 'offers' => self::offer(990)]),
+            '/product/3' => self::page(['name' => 'Foreign', 'offers' => self::offer(12, 'InStock', 'USD')]),
+            '/product/4' => self::page(['name' => 'No price', 'offers' => self::offer(0)]),
+            '/product/5' => self::page(['name' => 'Two prices', 'offers' => [self::offer(100), self::offer(200)]]),
+            '/product/6' => self::page(['name' => 'From', 'offers' => ['@type' => 'AggregateOffer', 'lowPrice' => 5, 'highPrice' => 9, 'priceCurrency' => 'BDT']]),
+            '/product/7' => self::page(['name' => 'Fine', 'offers' => self::offer(50)]),
+        ]);
+        $this->start();
+        $this->assertSame(['twice', 'twice', 'price', 'price', 'price', 'price', null], $this->inShop(fn () => ImportRow::query()->orderBy('id')->pluck('ask')->all()));
+        $this->bring();
+        $this->assertSame(['Honey', 'Fine'], $this->inShop(fn () => Product::query()->orderBy('id')->pluck('name')->all()));
+        $this->assertSame('ready', $this->import()->state);
+
+        $base = "/s/{$this->mine->slug}/products/import/rows";
+        $this->post("$base/{$this->row('Foreign')->id}", ['kinds' => [['price' => '0', 'offer' => '', 'stock' => 'x']]])->assertSessionHasErrors(['kinds.0.price', 'kinds.0.stock']);
+        $this->post("$base/{$this->row('Foreign')->id}", ['kinds' => [['price' => '1,400', 'offer' => '1500', 'stock' => '']]])->assertSessionHasErrors(['kinds.0.offer']);
+        $this->post("$base/{$this->row('Foreign')->id}", ['kinds' => []])->assertSessionHasErrors('row');
+        $this->post("$base/{$this->row('Foreign')->id}", ['kinds' => [['price' => '১,৪০০', 'offer' => '1300', 'stock' => '7']]])->assertSessionHasNoErrors();
+        $this->post("$base/{$this->row('Other honey')->id}", ['twin_ok' => true, 'skip' => false])->assertSessionHasNoErrors();
+        $this->bring();
+
+        $foreign = $this->inShop(fn () => Product::query()->with('variants.level')->where('name', 'Foreign')->firstOrFail()->variants[0]);
+        $this->assertSame([140000, 130000, 7, true], [$foreign->price, $foreign->offer_price, $foreign->level->on_hand, $foreign->level->counted]);
+        // The code stays with the product that had it first.
+        $this->assertSame([null, 'HON-1'], $this->inShop(fn () => [Product::query()->with('variants')->where('name', 'Other honey')->firstOrFail()->variants[0]->sku, Variant::query()->orderBy('id')->value('sku')]));
+        $this->post("$base/{$this->row('Foreign')->id}", ['name' => 'Again'])->assertSessionHasErrors('row');
+    }
+
+    public function test_a_row_becomes_one_product_however_often_it_is_asked_for(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990)])]);
+        $import = $this->start();
+        $seat = $this->inShop(fn () => Member::query()->firstOrFail());
+        $this->post("/s/{$this->mine->slug}/products/import/bring", ['live' => false]);
+        $this->post("/s/{$this->mine->slug}/products/import/bring", ['live' => false])->assertSessionHasErrors('row');
+        Queue::assertPushed(BringRows::class, 1);
+
+        foreach ([1, 2] as $ignored) {
+            app(Tenant::class)->runFor($this->mine, $seat, fn () => app(BringRow::class)($import, $this->row('Honey')->id, $seat));
+            app()->call([new BringRows($this->mine->id, $import->id, $seat->id), 'handle']);
+        }
+        $this->assertSame(1, $this->inShop(fn () => Product::query()->count()));
+
+        // And the database says so too.
+        $this->expectException(QueryException::class);
+        $this->inShop(fn () => ImportRow::query()->update(['state' => 'waiting', 'product_id' => null]));
+    }
+
+    public function test_it_belongs_to_one_shop_and_to_people_who_may_change_products(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990)])]);
+        $import = $this->start();
+        $row = $this->row('Honey')->id;
+
+        $packer = $this->person('+8801712000005', 'Packer');
+        $this->seat($this->mine, $packer, Role::Packer);
+        $stranger = $this->person('+8801712000006', 'Stranger');
+        $other = $this->shop($stranger, 'other-shop');
+        foreach ([[$packer, $this->mine, 403], [$stranger, $this->mine, 404]] as [$who, $shop, $status]) {
+            $this->actingAs($who);
+            $base = "/s/$shop->slug/products/import";
+            foreach ([$this->get($base), $this->get("$base/sheet"), $this->post($base, ['address' => 'old.example', 'mine' => true]), $this->post("$base/rows/$row", ['skip' => true]), $this->post("$base/bring", ['live' => true]), $this->delete($base)] as $answer) {
+                $this->assertSame($status, $answer->status());
+            }
+        }
+        $this->actingAs($stranger);
+        $this->post('/s/other-shop/products/import', ['address' => 'old.example', 'mine' => true]);
+        $this->inShop(fn () => Import::query()->update(['state' => 'ready']), $other);
+        $this->post("/s/other-shop/products/import/rows/$row", ['skip' => true])->assertNotFound();
+        // A job with a wrong shop finds nothing.
+        app()->call([new BringRows($other->id, $import->id, 1), 'handle']);
+        $this->assertFalse($this->row('Honey')->skip);
+
+        // Somebody who lost the right between the press and the work.
+        $manager = $this->person('+8801712000007', 'Manager');
+        $seat = $this->seat($this->mine, $manager, Role::Manager);
+        $this->actingAs($manager)->post("/s/{$this->mine->slug}/products/import/bring", ['live' => false])->assertSessionHasNoErrors();
+        $this->inShop(fn () => $seat->update(['role' => Role::Packer]));
+        app()->call([new BringRows($this->mine->id, $import->id, $seat->id), 'handle']);
+        $this->assertSame([0, 'ready', 'stopped'], [$this->inShop(fn () => Product::query()->count()), $this->import()->state, $this->import()->why]);
+    }
+
+    public function test_the_change_log_names_the_person_although_a_worker_did_it(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990, 'OutOfStock')])]);
+        $this->start();
+        $this->app['auth']->forgetGuards();
+        $seat = $this->inShop(fn () => Member::query()->firstOrFail());
+        $this->inShop(fn () => Import::query()->update(['state' => 'bringing']));
+        app()->call([new BringRows($this->mine->id, $this->import()->id, $seat->id), 'handle']);
+
+        $this->inShop(function (): void {
+            $this->assertSame('Sabrina', DB::table('audit_entries')->where('action', 'product.added')->value('by_name'));
+            $this->assertSame($this->owner->id, DB::table('stock_moves')->value('user_id'));
+        });
+        $this->assertNull(app(Tenant::class)->seat());
+        $this->assertSame('', DB::selectOne("select current_setting('app.user_id') as who")->who);
+    }
+
+    public function test_an_address_that_cannot_be_read_says_why(): void
+    {
+        $post = fn (array $typed) => $this->post("/s/{$this->mine->slug}/products/import", $typed);
+        $post(['address' => 'old.example'])->assertSessionHasErrors('mine');
+        $post(['mine' => true])->assertSessionHasErrors('address');
+        foreach (['http://127.0.0.1/', 'file:///etc/passwd', 'old', 'http://old.example:8080'] as $wrong) {
+            $post(['address' => $wrong, 'mine' => true])->assertSessionHasErrors('address');
+        }
+        $this->assertSame(0, $this->inShop(fn () => Import::query()->count()));
+
+        Http::fake(['shut.example/robots.txt' => Http::response("User-agent: *\nDisallow: /"), 'quiet.example/*' => Http::failedConnection(), '*' => Http::response('<html>hello</html>')]);
+        foreach (['inside.example' => 'address', 'shut.example' => 'unwelcome', 'quiet.example' => 'silent', 'empty.example' => 'nothing'] as $address => $why) {
+            $import = $this->start($address);
+            $this->assertSame(['failed', $why], [$import->state, $import->why], $address);
+        }
+        // The fifth of the day still goes, the sixth does not.
+        $this->start('empty.example');
+        $post(['address' => 'empty.example', 'mine' => true])->assertSessionHasErrors('start');
+    }
+
+    public function test_one_runs_at_a_time_and_can_be_dropped(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990)]), '/product/2' => self::page(['name' => 'Salt', 'offers' => self::offer(0)])]);
+        $this->start();
+        $this->post("/s/{$this->mine->slug}/products/import", ['address' => 'old.example', 'mine' => true])->assertSessionHasErrors('start');
+        $this->bring();
+        $this->delete("/s/{$this->mine->slug}/products/import")->assertRedirect();
+        $this->assertSame(['left', 1, 1], [$this->import()->state, $this->inShop(fn () => ImportRow::query()->count()), $this->inShop(fn () => Product::query()->count())]);
+        $this->get("/s/{$this->mine->slug}/products/import")->assertInertia(fn (Page $page) => $page->where('import', null));
+        $this->start();
+
+        // Dropped while it was being read: nothing more is written.
+        $this->inShop(fn () => Import::query()->latest('id')->first()?->update(['state' => 'reading']));
+        $import = $this->import();
+        $this->delete("/s/{$this->mine->slug}/products/import");
+        app()->call([new ReadSite($this->mine->id, $import->id), 'handle']);
+        $this->assertSame('left', $this->import()->state);
+        $this->assertSame(0, $this->inShop(fn () => ImportRow::query()->where('import_id', $import->id)->count()));
+    }
+
+    public function test_a_worker_that_died_does_not_block_the_shop(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990)])]);
+        $this->start();
+        foreach (['bringing' => 'ready', 'reading' => 'ready'] as $state => $after) {
+            $this->inShop(fn () => Import::query()->update(['state' => $state, 'moved_at' => now()->subMinutes(10)]));
+            DB::select('select wake_imports()');
+            $this->assertSame($state, $this->import()->state);
+            $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subHour()]));
+            DB::select('select wake_imports()');
+            $this->assertSame([$after, 'stopped'], [$this->import()->state, $this->import()->why]);
+        }
+        $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subDays(31)]));
+        DB::select('select forget_imports()');
+        $this->assertSame([0, 0], $this->inShop(fn () => [Import::query()->count(), ImportRow::query()->count()]));
+    }
+
+    public function test_shopify_and_woocommerce_lists_are_read(): void
+    {
+        $shopify = ['products' => [
+            ['id' => 1, 'title' => 'Shirt', 'body_html' => '<p>Soft</p>', 'product_type' => 'Men', 'options' => [['name' => 'Colour'], ['name' => 'Size'], ['name' => 'Fit']], 'images' => [['src' => 'https://cdn.example/1.jpg']],
+                'variants' => [
+                    ['option1' => 'Red', 'option2' => 'M', 'option3' => 'Slim', 'sku' => 'R', 'price' => '900.00', 'compare_at_price' => '1000.00', 'available' => false],
+                    ['option1' => 'Blue', 'option2' => 'M', 'option3' => 'Slim', 'sku' => 'B', 'price' => '900.00', 'compare_at_price' => null, 'available' => true],
+                ]],
+            ['id' => 2, 'title' => 'Mug', 'options' => [['name' => 'Title']], 'variants' => [['option1' => 'Default Title', 'price' => '300', 'available' => true]]],
+        ]];
+        Http::fake(['old.example/products.json*' => Http::response($shopify), 'old.example/meta.json' => Http::response(['currency' => 'BDT']), '*' => Http::response('', 404)]);
+        $this->start();
+        $shirt = $this->row('Shirt')->about;
+        $this->assertSame(['Colour', 'Size / Fit'], [$shirt['option1_name'], $shirt['option2_name']]);
+        $this->assertSame([['Red', 'M / Slim', 100000, 90000, 0], ['Blue', 'M / Slim', 90000, null, null]], array_map(fn (array $k) => [$k['option1'], $k['option2'], $k['price'], $k['offer'], $k['stock']], $shirt['kinds']));
+        $this->assertSame([null, ''], [$this->row('Mug')->about['option1_name'], $this->row('Mug')->about['kinds'][0]['option1']]);
+        $this->bring();
+        $this->assertSame(2, $this->inShop(fn () => Product::query()->count()));
+
+        $prices = fn (string $price, string $regular, int $unit = 2) => ['price' => $price, 'regular_price' => $regular, 'currency_code' => 'BDT', 'currency_minor_unit' => $unit];
+        $variation = fn (int $id, string $size) => ['id' => $id, 'attributes' => [['name' => 'Size', 'value' => $size]]];
+        Http::swap(new Factory);
+        Http::fake([
+            'woo.example/wp-json/wc/store/v1/products?per_page=100&page=1' => Http::response([
+                ['id' => 10, 'name' => 'Panjabi &#8211; white', 'description' => 'Fine', 'is_in_stock' => true, 'prices' => $prices('255000', '255000'), 'variations' => [$variation(11, 'M'), $variation(12, 'L')]],
+                ['id' => 20, 'name' => 'Cap', 'is_in_stock' => true, 'low_stock_remaining' => 2, 'prices' => $prices('240', '300', 0), 'variations' => []],
+            ]),
+            'woo.example/wp-json/wc/store/v1/products?per_page=100&type=variation&parent=10' => Http::response([
+                ['id' => 11, 'is_in_stock' => false, 'prices' => $prices('255000', '255000')], ['id' => 12, 'is_in_stock' => true, 'prices' => $prices('265000', '265000')],
+            ]),
+            '*' => Http::response('', 404),
+        ]);
+        $this->start('woo.example');
+        $this->assertSame([['M', 255000, 0], ['L', 265000, null]], array_map(fn (array $k) => [$k['option1'], $k['price'], $k['stock']], $this->row("Panjabi \u{2013} white")->about['kinds']));
+        // The number is only a hint: the seller counts.
+        $this->assertSame([30000, 24000, 2, null], (fn (array $k) => [$k['price'], $k['offer'], $k['pieces'], $k['stock']])($this->row('Cap')->about['kinds'][0]));
+    }
+
+    /** @return TestResponse<Response> */
+    private function sheet(string $content, string $name = 'products.csv'): TestResponse
+    {
+        $this->inShop(fn () => Import::query()->update(['state' => 'left']));
+
+        return $this->post("/s/{$this->mine->slug}/products/import", ['file' => UploadedFile::fake()->createWithContent($name, $content), 'mine' => true]);
+    }
+
+    public function test_our_sample_sheet_and_the_catalogue_of_facebook_are_read(): void
+    {
+        $sample = $this->get("/s/{$this->mine->slug}/products/import/sheet")->assertOk()->getContent();
+        $this->sheet((string) $sample)->assertSessionHasNoErrors();
+        $this->assertSame('ready', $this->import()->state);
+        $this->bring();
+        $made = $this->inShop(fn () => Product::query()->with('variants.level')->orderBy('id')->get());
+        $this->assertSame([2, [6, 4], 'রঙ', 'মাপ'], [$made->count(), $made[0]->variants->map(fn (Variant $v) => $v->level->on_hand)->all(), $made[0]->option1_name, $made[0]->option2_name]);
+        $this->assertFalse($made[1]->variants[0]->level->counted);
+
+        $facebook = "# help from Facebook\r\nid,title,description,availability,condition,price,link,image_link,brand,item_group_id,color,size\r\n"
+            ."1,Saree,Nice,in stock,new,\"1,850.00 BDT\",https://x.example,https://cdn.example/1.jpg,B,G1,Red,\r\n2,Saree,Nice,out of stock,new,1850.00 BDT,https://x.example,https://cdn.example/2.jpg,B,G1,Blue,\r\n3,Watch,Fine,in stock,new,20 USD,https://x.example,,B,,,\r\n";
+        $this->sheet($facebook)->assertSessionHasNoErrors();
+        $saree = $this->row('Saree');
+        $this->assertSame([[185000, null], [185000, 0]], array_map(fn (array $k) => [$k['price'], $k['stock']], $saree->about['kinds']));
+        $this->assertSame([2, 'price'], [count($saree->about['photos']), $this->row('Watch')->ask]);
+    }
+
+    public function test_an_excel_file_is_read_and_a_trap_is_not(): void
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'x');
+        $writer = new Writer;
+        $writer->openToFile($path);
+        $writer->addRow(Row::fromValues(['Name', 'Price', 'Stock', 'Description']));
+        $writer->addRow(Row::fromValues(['Honey', 990.5, 12, '=cmd|calc']));
+        $writer->close();
+        $good = (string) file_get_contents($path);
+        $this->sheet($good, 'list.xlsx')->assertSessionHasNoErrors();
+        $this->assertSame([99050, 12], (fn (array $k) => [$k['price'], $k['pieces']])($this->row('Honey')->about['kinds'][0]));
+
+        $zip = new \ZipArchive;
+        $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('xl/worksheets/sheet1.xml', str_repeat('0', 60_000_000));
+        $zip->close();
+        $bomb = (string) file_get_contents($path);
+        $this->assertLessThan(200_000, strlen($bomb));
+
+        file_put_contents($path, $good);
+        $zip->open($path);
+        $xml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('/<worksheet/', '<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><worksheet', str_replace('Honey', '&a;', $xml), 1));
+        $zip->close();
+        $outside = (string) file_get_contents($path);
+        @unlink($path);
+
+        foreach (['bomb' => $bomb, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+            $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');
+        }
+        $this->sheet($outside, 'list.xlsx');
+        $this->assertSame(0, $this->inShop(fn () => ImportRow::query()->whereRaw("name || about::text like '%root:%'")->count()));
+    }
+
+    public function test_more_than_fits_is_said_and_not_hidden(): void
+    {
+        $this->sheet("name,price\n".implode('', array_map(fn (int $i) => "Thing $i,10\n", range(1, 305))))->assertSessionHasNoErrors();
+        $this->assertSame(['ready', 'many', 300], [$this->import()->state, $this->import()->why, $this->inShop(fn () => ImportRow::query()->count())]);
+        $this->assertSame('time', $this->inShop(fn () => app(KeepRows::class)($this->import(), [Found::of('k', 'n', '', null, null, null, [], [], null)], fn () => false)));
+    }
+}

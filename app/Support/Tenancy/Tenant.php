@@ -2,6 +2,7 @@
 
 namespace App\Support\Tenancy;
 
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,8 @@ use LogicException;
 final class Tenant
 {
     private ?int $shopId = null;
+
+    private ?Member $seat = null;
 
     public function shopId(): ?int
     {
@@ -57,9 +60,39 @@ final class Tenant
         }
     }
 
+    /**
+     * For work that goes on after the person has left the page: it is still theirs.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public function runFor(Shop $shop, Member $seat, callable $work): mixed
+    {
+        return $this->run($shop, function () use ($seat, $work): mixed {
+            $this->seat = $seat;
+            $this->actAs($seat->user_id);
+
+            try {
+                return $work();
+            } finally {
+                $this->seat = null;
+                $this->actAs(null);
+            }
+        });
+    }
+
+    /** The person this work is done for, if nobody is at the page. */
+    public function seat(): ?Member
+    {
+        return $this->seat;
+    }
+
     public function forget(): void
     {
         $this->shopId = null;
+        $this->seat = null;
         $this->tellDatabase('app.shop_id', null);
         $this->tellDatabase('app.user_id', null);
     }

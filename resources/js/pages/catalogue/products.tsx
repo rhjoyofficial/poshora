@@ -31,13 +31,14 @@ export default function Products({ tab, search, counts, products, before, after 
     const stock = (row: Row) => (row.state === 'uncounted' ? t('state/uncounted') : row.state === 'out' ? t('state/out') : t('stock_is', { count: count(row.on_hand) }));
 
     const add = <Link href={`${base}/new`} className={buttonClass()}>{t('product_add')}</Link>;
+    const bring = <Link href={`${base}/import`} className={buttonClass('plain')}>{t('import/short')}</Link>;
 
     if (all === 0) {
-        return <Shell title={t('products')} action={add}><Nothing title={t('products_none')} hint={t('products_none_hint')} /></Shell>;
+        return <Shell title={t('products')} action={add}><Nothing title={t('products_none')} hint={t('products_none_hint')} action={bring} /></Shell>;
     }
 
     return (
-        <Shell title={t('products')} action={<><Search value={search} label={t('search')} hint={t('search_hint')} keep={tab === 'live' ? {} : { tab }} />{add}</>}>
+        <Shell title={t('products')} action={<><Search value={search} label={t('search')} hint={t('search_hint')} keep={tab === 'live' ? {} : { tab }} />{bring}{add}</>}>
             <nav aria-label={t('col_state')} className="-mx-4 flex gap-6 overflow-x-auto [scrollbar-width:none] border-b border-line px-4 lg:mx-0 lg:px-0">
                 {Object.entries(counts).filter(([name, number]) => name === tab || number > 0 || !quiet.includes(name)).map(([name, number]) => (
                     <Link
