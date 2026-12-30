@@ -13,6 +13,7 @@ use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
+use App\Modules\Payouts\Books;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ final class KeepAnswer
     /** Minutes. So long after a call a parcel may still turn up in their books. */
     public const SURE_AFTER = 10;
 
-    public function __construct(private readonly MoveOrder $move) {}
+    public function __construct(private readonly MoveOrder $move, private readonly Books $books) {}
 
     /** @param Carbon $askedAt when the question was sent; an older answer never beats a newer one */
     public function said(int $parcelId, Said $said, Carbon $askedAt): void
@@ -141,6 +142,9 @@ final class KeepAnswer
             }
             if (! $parcel->mayEnd()) {
                 throw new ParcelRefused('step');
+            }
+            if ($this->books->needs($parcel->id)) {
+                throw new ParcelRefused('counted');
             }
             // Whoever books this order next is told.
             $parcel->update(['state' => 'cancelled', 'reason' => 'ended', 'next_ask_at' => null]);

@@ -48,7 +48,7 @@ return new class extends Migration
                 AS $$
                 DECLARE m record; cost numeric; before numeric; on_hand bigint := 0; pieces bigint; whole bigint;
                         -- Lines with pieces that were not there: which, how many are open, what one was taken for.
-                        ids bigint[] := '{}'; open bigint[] := '{}'; guess numeric[] := '{}'; f integer := 1; price numeric; take bigint;
+                        ids bigint[] := '{}'; open bigint[] := '{}'; guess numeric[] := '{}'; f integer := 1; price numeric; take bigint; own bigint[]; i integer;
                 BEGIN
                     IF NEW.kind = 'cost' AND NOT EXISTS (SELECT 1 FROM public.stock_moves w
                         WHERE w.id = NEW.ref_id AND w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind = 'cost' AND w.ref_type IS NULL) THEN
@@ -87,6 +87,19 @@ return new class extends Migration
                             END IF;
                             IF whole IS DISTINCT FROM m.total_cost THEN
                                 UPDATE public.stock_moves s SET total_cost = whole WHERE s.id = m.id;
+                            END IF;
+                            -- An order that was sold before its goods were there takes its own pieces back first, at
+                            -- what they were taken for. After that nothing can change the worth of that sale any more.
+                            IF on_hand < 0 THEN
+                                SELECT array_agg(z.id) INTO own FROM public.stock_moves z
+                                 WHERE z.shop_id = NEW.shop_id AND z.ref_type = 'order' AND z.ref_id = m.ref_id AND z.variant_id = NEW.variant_id AND z.kind = 'sold';
+                                FOR i IN f..cardinality(ids) LOOP
+                                    CONTINUE WHEN NOT ids[i] = ANY (own);
+                                    take := least(pieces, open[i]);
+                                    whole := greatest(whole - round(take * guess[i]), 0);
+                                    open[i] := open[i] - take; pieces := pieces - take; on_hand := on_hand + take;
+                                END LOOP;
+                                CONTINUE WHEN pieces = 0;
                             END IF;
                         END IF;
                         cost := public.next_cost(on_hand, cost, m.kind, pieces, m.unit_cost, whole);

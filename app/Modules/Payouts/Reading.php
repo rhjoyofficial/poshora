@@ -77,6 +77,8 @@ final class Reading
     {
         $rows = [];
         $total = null;
+        $minus = $this->minus();
+        $both = isset($this->where['paid'], $this->where['collected']);
         $last = array_key_last(array_filter($this->sheet, fn (array $line) => implode('', $line) !== ''));
         foreach (array_slice($this->sheet, $this->top + 1, null, true) as $i => $line) {
             $text = fn (string $word): string => isset($this->where[$word]) ? ($line[$this->where[$word]] ?? '') : '';
@@ -85,18 +87,26 @@ final class Reading
             $empty = implode('', array_map($text, ['collected', 'charge', 'fee', 'return', 'paid'])) === '';
             // A last line without a word is a sum too, when it is the sum. Else it is money without a name, and that is said.
             $isSum = $code === '' && $about === '' && ($empty || $i === $last && $money['paid'] === array_sum(array_map(fn (Row $row) => $row->paid, $rows)));
-            if ($isSum || self::saysTotal($line)) {
+            if ($isSum || self::saysTotal($line, $code.$about !== '')) {
                 $total = $money['paid'] !== null && $text('paid') !== '' ? $money['paid'] : $total;
 
                 continue;
             }
 
             $unread = in_array(null, $money, true);
-            // Some couriers write what they take with a minus and others without.
-            $charge = abs($money['charge'] ?? 0) + abs($money['return'] ?? 0);
-            $fee = abs($money['fee'] ?? 0);
             $collected = $money['collected'] ?? 0;
             $paid = $money['paid'] ?? 0;
+            [$charge, $back, $fee] = [$money['charge'] ?? 0, $money['return'] ?? 0, $money['fee'] ?? 0];
+            // Some couriers write what they take with a minus and others without. So a minus can also be
+            // money that comes back. What was paid tells which, and without that the other lines do.
+            $sign = match (true) {
+                $both && $collected - $charge - $back - $fee === $paid => [1, 1, 1],
+                $both && $collected + $charge + $back + $fee === $paid => [-1, -1, -1],
+                $both && $collected - abs($charge) - abs($back) - abs($fee) === $paid => [$charge <=> 0, $back <=> 0, $fee <=> 0],
+                default => $minus,
+            };
+            $charge = $charge * $sign[0] + $back * $sign[1];
+            $fee *= $sign[2];
             match (true) {
                 ! isset($this->where['paid']) => $paid = $collected - $charge - $fee,
                 ! isset($this->where['collected']) => $collected = $paid + $charge + $fee,
@@ -164,12 +174,39 @@ final class Reading
         return trim((string) preg_replace('/[^\p{L}\p{M}\p{N}]+/u', ' ', mb_strtolower(str_ireplace(['(bdt)', '(tk)', '(৳)', '(tk.)'], '', $heading))));
     }
 
-    /** @param list<string> $line */
-    private static function saysTotal(array $line): bool
+    /**
+     * How this courier writes a charge, a charge for a return and a fee: 1 as it is, -1 with a minus. A
+     * parcel that brought money has a charge and gets nothing back, so those lines tell.
+     *
+     * @return array{int, int, int}
+     */
+    private function minus(): array
+    {
+        $brings = isset($this->where['collected']) ? 'collected' : 'paid';
+        $seen = ['charge' => 0, 'return' => 0, 'fee' => 0];
+        foreach (array_slice($this->sheet, $this->top + 1) as $line) {
+            $money = fn (string $word): int => isset($this->where[$word]) ? self::amount($line[$this->where[$word]] ?? '') ?? 0 : 0;
+            if ($money($brings) > 0) {
+                foreach (array_keys($seen) as $word) {
+                    $seen[$word] += $money($word) <=> 0;
+                }
+            }
+        }
+        $all = array_sum($seen);
+        $sign = fn (string $word): int => ($seen[$word] ?: $all) < 0 ? -1 : 1;
+
+        return [$sign('charge'), $sign('return'), $sign('fee')];
+    }
+
+    /**
+     * @param  list<string>  $line
+     * @param  bool  $named  it names a parcel. Then only the bare word is a sum, for a buyer can be called Total Care
+     */
+    private static function saysTotal(array $line, bool $named): bool
     {
         foreach ($line as $cell) {
             if ($cell !== '') {
-                return preg_match('/^(?:(?:grand|sub)\s*-?\s*)?total\b|^(?:সর্ব)?মোট/iu', $cell) === 1;
+                return preg_match($named ? '/^(?:(?:grand|sub)\s*-?\s*)?total[\s:.]*$|^(?:সর্ব)?মোট[\s:।]*$/iu' : '/^(?:(?:grand|sub)\s*-?\s*)?total\b|^(?:সর্ব)?মোট/iu', $cell) === 1;
             }
         }
 

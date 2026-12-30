@@ -22,6 +22,7 @@ return [
         'is_there' => 'We asked just now, and the courier has this parcel. Nothing was changed.',
         'early' => 'The courier does not show it yet, but it can still turn up. Try again 10 minutes after booking.',
         'silent' => 'The courier does not answer, so we cannot check. Try again in a few minutes.',
+        'counted' => 'This parcel is in a payment that counts, so it stays. If the payment is wrong, turn it round first.',
     ],
     'failed' => [
         'other' => 'These keys belong to another account, and the first one still has parcels of yours. You can change it once they have arrived. If the first account is closed, open its parcels under “With couriers” and press “This parcel is over”.',

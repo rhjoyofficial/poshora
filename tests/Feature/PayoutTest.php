@@ -18,6 +18,7 @@ use App\Modules\Payouts\Dues;
 use App\Modules\Payouts\Models\Payout;
 use App\Modules\Payouts\Models\PayoutLine;
 use App\Modules\Payouts\Reading;
+use App\Modules\Profit\Actions\TypeCharge;
 use App\Modules\Profit\Facts;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Shops\Enums\Role;
@@ -192,6 +193,186 @@ final class PayoutTest extends TestCase
         $this->assertSame(0, $this->owed());
         // Of 1,920 only 870 has come: the courier has cost 1,050.
         $this->assertSame(105000, (int) app(Facts::class)->order($order->id)?->charge);
+    }
+
+    private function charge(Order $order): ?int
+    {
+        $charge = app(Facts::class)->order($order->id)?->charge;
+
+        return $charge === null ? null : (int) $charge;
+    }
+
+    /**
+     * Sends a payment of these lines, counts it, and gives the faults it had.
+     *
+     * @return list<list<string>>
+     */
+    private function pay(string $lines, string $head = self::HEAD): array
+    {
+        static $sent = 0;
+        $this->send("$head\n$lines", 'N-'.++$sent, '0')->assertSessionHasNoErrors();
+        $wrong = $this->seen()['wrong'];
+        $this->close();
+
+        return array_column($wrong, 'faults');
+    }
+
+    private function letGo(Order $order, int $seen): void
+    {
+        $parcel = Parcel::query()->where('order_id', $order->id)->latest('id')->value('id');
+        $this->actingAs($this->owner)->post("/s/rongdhonu/payouts/let-go/$parcel", ['seen' => $seen, 'why' => 'They will not pay'])->assertSessionHasNoErrors();
+        $this->enter();
+    }
+
+    private function turn(): void
+    {
+        $id = Payout::query()->where('state', 'closed')->max('id');
+        $this->actingAs($this->owner)->post("/s/rongdhonu/payouts/$id/turn", ['why' => 'Wrong'])->assertSessionHasNoErrors();
+        $this->enter();
+    }
+
+    public function test_a_charge_that_is_given_back_leaves_the_profit(): void
+    {
+        $short = 'Consignment ID,Collected Amount,Delivery Fee';
+        foreach (['A1' => [self::HEAD, 'A1,,1920,220,20,1680', 'A1,,0,-110,0,110'], 'A2' => [self::HEAD, 'A2,,1920,220,20,1680', 'A2,,0,0,0,110'], 'A3' => [$short, 'A3,1920,240', 'A3,0,-110']] as $code => [$head, $first, $back]) {
+            $order = $this->parcel($code);
+            $this->assertSame([['charge']], $this->pay($first, $head), $code);
+            // Until it comes back it is gone.
+            $this->assertSame([24000, 11000], [$this->charge($order), $this->owed()], $code);
+            $this->pay($back, $head);
+            $this->assertSame([13000, 0], [$this->charge($order), $this->owed()], $code);
+        }
+    }
+
+    public function test_a_file_that_writes_charges_with_a_minus_is_read_the_same(): void
+    {
+        $head = ['Tracking ID', 'Collected', 'Delivery Charge'];
+        $read = fn (array $rows, array $head) => array_map(fn ($row) => [$row->collected, $row->charge, $row->paid], Reading::of(array_values([$head, ...$rows]))->rows()['rows']);
+        // All with a minus: the parcel that came back has cost 65.
+        $this->assertSame([[192000, 13000, 179000], [0, 6500, -6500]], $read([['a1', '1920', '-130'], ['a2', '0', '-65']], $head));
+        // Without a minus elsewhere, the one with a minus is money that comes back.
+        $this->assertSame([[192000, 13000, 179000], [0, -6500, 6500]], $read([['a1', '1920', '130'], ['a2', '0', '-65']], $head));
+        // What was paid says it best.
+        $this->assertSame([[0, 6500, -6500], [0, -11000, 11000]], $read([['a1', '0', '-65', '-65'], ['a2', '0', '-110', '110']], [...$head, 'Payout']));
+    }
+
+    public function test_a_payment_without_a_charge_leaves_the_known_charge(): void
+    {
+        $order = $this->parcel('A1', charge: 11000);
+        $this->assertSame([], $this->pay('A1,,1920,0,0,1920'));
+        $this->assertSame([11000, -11000], [$this->charge($order), $this->owed()]);
+        $this->pay('A1,,0,110,0,-110');
+        $this->assertSame([11000, 0], [$this->charge($order), $this->owed()]);
+    }
+
+    public function test_let_go_covers_only_what_is_still_missing(): void
+    {
+        $first = $this->parcel('A1');
+        $this->parcel('A2');
+        $this->letGo($first, 179000);
+        $this->assertSame([192000, 179000], [$this->charge($first), $this->owed()]);
+        // It comes after all: nothing of it hides what is due for the other one.
+        $this->pay('A1,,1920,130,0,1790');
+        $this->assertSame([13000, 179000], [$this->charge($first), $this->owed()]);
+        $this->turn();
+        $this->assertSame([192000, 179000], [$this->charge($first), $this->owed()]);
+
+        $part = $this->parcel('A3');
+        $this->pay('A3,,1000,130,0,870');
+        $this->letGo($part, 92000);
+        $this->assertSame(105000, $this->charge($part));
+        $this->turn();
+        // 870 is open again and is no cost. The 920 stays one.
+        $this->assertSame([105000, 179000 + 87000], [$this->charge($part), $this->owed()]);
+    }
+
+    public function test_a_courier_is_not_credited_with_more_than_it_took(): void
+    {
+        foreach (['A1' => 16500, 'A2' => 11000] as $code => $said) {
+            $order = $this->parcel($code, $code === 'A1' ? OrderState::Delivered : OrderState::Returned, null);
+            Parcel::query()->where('order_id', $order->id)->update(['charge' => $said]);
+        }
+        $this->assertSame([['came_back']], $this->pay("A1,,1920,123.45,50,1746.55\nA2,,1920,65,50,1805"));
+        // Only the money of the parcel that never arrived is too much.
+        $this->assertSame(-192000, $this->owed());
+    }
+
+    public function test_an_order_with_two_parcels_keeps_both_charges(): void
+    {
+        foreach (['one after the other', 'in one file'] as $i => $way) {
+            [$a, $b] = ["A$i", "B$i"];
+            $order = $this->parcel($a, OrderState::Returned, null);
+            $i === 0 && $this->pay("$a,,0,65,0,-65");
+            $order = app(MoveOrder::class)($order->id, OrderState::Sent, $order->refresh()->version, true);
+            $this->actingAs($this->owner)->post('/s/rongdhonu/parcels/'.Parcel::query()->where('code', $a)->value('id').'/cancel')->assertSessionHasNoErrors();
+            $this->enter();
+            app(StartParcel::class)->byHand($order->id, $order->refresh()->version, 'Pathao', $b);
+            $order = app(MoveOrder::class)($order->id, OrderState::Delivered, $order->refresh()->version, true);
+            $this->assertSame([], $this->pay(($i === 0 ? '' : "$a,,0,65,0,-65\n")."$b,,1920,130,0,1790"), $way);
+            $this->assertSame([19500, 0], [$this->charge($order), $this->owed()], $way);
+        }
+        // Only the payment with both of them does not count any more. The first order keeps what was taken for it.
+        $this->turn();
+        $this->assertSame(192000, $this->owed());
+        $this->assertSame([19500, null], [$this->charge(Order::query()->orderBy('id')->firstOrFail()), $this->charge($order)]);
+    }
+
+    public function test_a_parcel_in_a_counted_payment_is_not_taken_off(): void
+    {
+        $order = $this->parcel('A1');
+        $parcel = Parcel::query()->where('order_id', $order->id)->value('id');
+        $this->pay('A1,,1000,130,0,870');
+        $this->actingAs($this->owner)->post("/s/rongdhonu/parcels/$parcel/cancel")->assertSessionHasErrors('parcel');
+        $this->enter();
+        $this->assertSame(92000, $this->owed());
+        $this->turn();
+        $this->actingAs($this->owner)->post("/s/rongdhonu/parcels/$parcel/cancel")->assertSessionHasNoErrors();
+    }
+
+    public function test_the_charge_follows_an_order_that_was_put_right(): void
+    {
+        $order = $this->parcel('A1');
+        $this->letGo($order, 179000);
+        $this->assertSame(192000, $this->charge($order));
+        // It was no delivery after all: the money that did not come is no cost then.
+        $order = app(MoveOrder::class)($order->id, OrderState::Sent, $order->refresh()->version, true);
+        $order = app(MoveOrder::class)($order->id, OrderState::Returned, $order->version, true);
+        $this->assertSame([13000, -13000], [$this->charge($order), $this->owed()]);
+        $this->pay('A1,,0,130,0,-130');
+        $this->assertSame([13000, 0], [$this->charge($order), $this->owed()]);
+
+        // A charge typed later counts in what the courier may take.
+        $other = $this->parcel('A2', charge: 13000);
+        $this->pay('A2,,1920,150,0,1770');
+        $this->assertSame([15000, 2000], [$this->charge($other), $this->owed()]);
+        app(TypeCharge::class)([$other->id], 15000);
+        $this->assertSame([15000, 0], [$this->charge($other), $this->owed()]);
+    }
+
+    public function test_a_name_that_fits_two_parcels_is_asked_about(): void
+    {
+        $one = $this->parcel('X9');
+        $this->parcel((string) $one->number);
+        $this->send("Order No,Collected,Delivery Charge,Payout\n$one->number,1920,130,1790");
+        $this->assertSame([['many']], array_column($this->seen()['wrong'], 'faults'));
+    }
+
+    public function test_a_buyer_called_total_is_no_sum(): void
+    {
+        $this->parcel('T1');
+        $this->parcel('T2');
+        $this->send("Customer,Tracking ID,Collected,Delivery Charge,Payout\nRahim,T1,1920,130,1790\nTotal Care,T2,1920,130,1790\nTotal,2,3840,260,3580");
+        $seen = $this->seen();
+        $this->assertSame([2, [], 358000], [$seen['right_count'], $seen['missing'], $seen['said']]);
+    }
+
+    public function test_the_rest_of_a_short_payment_is_not_paid_twice(): void
+    {
+        $this->parcel('A1');
+        $this->assertSame([['less']], $this->pay('A1,,1900,130,0,1770'));
+        $this->assertSame([], $this->pay('A1,,20,0,0,20'));
+        $this->assertSame(0, $this->owed());
+        $this->assertSame([['twice']], $this->pay('A1,,20.00,0,0,20'));
     }
 
     public function test_the_same_payment_counts_once(): void

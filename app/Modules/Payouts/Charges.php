@@ -2,6 +2,9 @@
 
 namespace App\Modules\Payouts;
 
+use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderEvent;
 use App\Support\Money;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\DB;
@@ -9,33 +12,56 @@ use Illuminate\Support\Facades\DB;
 /** Writes what the closed payouts say about the courier's charge into the books of the profit. */
 final class Charges
 {
-    public function __construct(private readonly Tenant $tenant) {}
+    /** What can happen to an order that changes what its courier may take. */
+    private const TURNS = ['delivered', 'returned', 'corrected', 'charge', 'booked', 'parcel_off', 'parcel_over'];
 
-    /** @param list<int> $parcels all payouts of these parcels are added up anew, so it can run again at any time */
+    public function __construct(private readonly Tenant $tenant, private readonly Books $books) {}
+
+    /** @param list<int> $parcels */
     public function write(array $parcels): void
     {
-        $shop = $this->tenant->requireShopId();
-        sort($parcels);
         foreach (array_chunk(array_values(array_unique($parcels)), 1000) as $some) {
-            $marks = implode(',', array_fill(0, count($some), '?'));
-            // What was let go never came. For the shop that is a cost of the courier, like the charge.
-            DB::statement(<<<SQL
-                with said as (
-                    select p.shop_id, p.order_id, 'payout' as source, least(greatest(case when a.amount is null then l.took
-                           when o.delivered_at is not null then p.collect - coalesce(l.paid, 0) else -coalesce(l.paid, 0) end, 0), ?) as amount, now() as made, now() as changed
-                  from parcels p
-                  join orders o on o.id = p.order_id
-                  left join lateral (select sum(l.charge + l.fee) as took, sum(l.paid) as paid from payout_lines l join payouts w on w.id = l.payout_id and w.state = 'closed'
-                                      where l.shop_id = p.shop_id and l.parcel_id = p.id) l on true
-                  left join lateral (select sum(a.amount) as amount from payout_accepts a where a.shop_id = p.shop_id and a.parcel_id = p.id) a on true
-                 where p.shop_id = ? and p.id in ($marks) and p.state = 'booked' and (l.took is not null or a.amount is not null)
-                ), gone as (
-                    delete from order_costs c where c.shop_id = ? and c.source = 'payout' and c.order_id in (select order_id from parcels where shop_id = ? and id in ($marks))
-                       and not exists (select 1 from said s where s.order_id = c.order_id)
-                )
-                insert into order_costs (shop_id, order_id, source, amount, created_at, updated_at) select * from said
-                    on conflict (order_id, source) do update set amount = excluded.amount, updated_at = excluded.updated_at where order_costs.amount <> excluded.amount
-                SQL, [intdiv(Money::MOST, 1000), $shop, ...$some, $shop, $shop, ...$some]);
+            $this->orders(array_values(array_map(intval(...), Parcel::query()->whereKey($some)->distinct()->pluck('order_id')->all())));
         }
+    }
+
+    /** An order that moves after its payment is reckoned again. */
+    public function follow(OrderEvent $event): void
+    {
+        if (in_array($event->kind, self::TURNS, true) && DB::selectOne(<<<'SQL'
+            select 1 from parcels p where p.shop_id = ? and p.order_id = ?
+               and (exists (select 1 from payout_lines l where l.shop_id = p.shop_id and l.parcel_id = p.id) or exists (select 1 from payout_accepts a where a.shop_id = p.shop_id and a.parcel_id = p.id))
+             limit 1
+            SQL, [$this->tenant->requireShopId(), $event->order_id]) !== null) {
+            $this->orders([$event->order_id]);
+        }
+    }
+
+    /** @param list<int> $ids all payouts of these orders are added up anew, so it can run again at any time */
+    private function orders(array $ids): void
+    {
+        if ($ids === []) {
+            return;
+        }
+        // An order that moves at this moment is waited for, and one that moves later finds what is written here.
+        sort($ids);
+        Order::query()->toBase()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+
+        $of = [];
+        foreach ($this->books->ask('and k.order_id in ('.implode(',', array_fill(0, count($ids), '?')).')', $ids) as $one) {
+            // One that was taken off costs only what a payment took for it.
+            if (! $one->off || $one->lines > 0 || $one->letGo > 0) {
+                $of[$one->orderId][] = $one;
+            }
+        }
+        $rows = [];
+        foreach ($of as $order => $parcels) {
+            if (array_filter($parcels, fn (Known $one) => $one->lines > 0 || $one->letGo > 0) !== []) {
+                $cost = array_sum(array_map(fn (Known $one) => $one->cost(), $parcels));
+                $rows[] = ['shop_id' => $this->tenant->requireShopId(), 'order_id' => $order, 'source' => 'payout', 'amount' => min($cost, intdiv(Money::MOST, 1000)), 'created_at' => now(), 'updated_at' => now()];
+            }
+        }
+        DB::table('order_costs')->where(['shop_id' => $this->tenant->requireShopId(), 'source' => 'payout'])->whereIn('order_id', array_values(array_diff($ids, array_column($rows, 'order_id'))))->delete();
+        DB::table('order_costs')->upsert($rows, ['order_id', 'source'], ['amount', 'updated_at']);
     }
 }
