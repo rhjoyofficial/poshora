@@ -506,6 +506,8 @@ final class ImportTest extends TestCase
         $row = $with('<row r="3">'.str_repeat('<c t="s"><v>0</v></c>', 900).'</row>', '<t>'.str_repeat('a', 100_000).'</t>');
         $hollow = $with('', str_repeat('<t/>', 5_000_000));
         $stuffed = $with('<row r="3"><c r="A3">'.str_repeat('<v/>', 5_000_000).'</c></row>');
+        // Rows that say they are wide must not make room for more.
+        $claimed = $with(implode('', array_map(fn (int $i) => "<row r=\"$i\" spans=\"1:900\"/>", range(3, 1000))).'<row r="1001"><c r="A1001" t="s"><v>0</v></c></row>', str_repeat('<t/>', 1_500_000));
         $ones = $with('', '<t>a</t></si>'.str_repeat('<si><t>a</t></si>', 1_500_000).'<si><t>a</t>');
         file_put_contents($path, $good);
         $zip = new \ZipArchive;
@@ -527,7 +529,7 @@ final class ImportTest extends TestCase
         $usual = $with('<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><t>Ghee</t></is></c><c r="B3"><v>700</v></c><c r="D3" t="inlineStr"><is><t>'.str_repeat('ঘি ', 3000).'</t></is></c></row>');
         @unlink($path);
 
-        foreach (['hollow' => $hollow, 'stuffed' => $stuffed, 'ones' => $ones, 'styles' => $styles, 'commas' => $commas, 'loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'crooked' => $crooked, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+        foreach (['claimed' => $claimed, 'hollow' => $hollow, 'stuffed' => $stuffed, 'ones' => $ones, 'styles' => $styles, 'commas' => $commas, 'loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'crooked' => $crooked, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
             RateLimiter::clear("import-files:{$this->mine->id}");
             [$start, $peak] = [microtime(true), memory_get_peak_usage()];
             $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');
