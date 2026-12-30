@@ -11,6 +11,7 @@ use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Phone;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,8 @@ final class StaffController extends Controller
                     ))),
                 ]),
             'history' => DB::table('audit_entries')
-                ->where('action', 'like', 'staff.%')
+                // Whoever changed the keys of a courier belongs in the same list.
+                ->where(fn (Builder $query) => $query->where('action', 'like', 'staff.%')->orWhere('action', 'like', 'courier.%'))
                 ->orderByDesc('id')->limit(10)
                 ->selectRaw("id, action, created_at as at, coalesce(after->>'name', before->>'name') as who, by_name as by")
                 ->get(),

@@ -122,6 +122,8 @@ return [
             'sent' => ['The courier will call you', 'Please keep the money ready'],
         ],
         'pay' => 'Pay the rider',
+        'code' => 'Parcel code: :code',
+        'follow' => 'See where the parcel is',
         'link' => 'This link is only for you. Anyone you send it to can see the order too.',
     ],
     'sample' => [

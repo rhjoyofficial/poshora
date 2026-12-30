@@ -1,0 +1,51 @@
+<?php
+
+return [
+    'code_saved' => 'Code kept.',
+    'let_go' => 'Courier booking cancelled.',
+    'connected' => ':courier is connected.',
+    'no_places' => 'You have no pickup place at :courier. Add one in their panel first.',
+    'no_place' => 'This place is no longer in the list of the courier. Choose another one.',
+    'still_out' => 'This courier still has parcels of yours. You can remove it once they have arrived.',
+    'keys_gone' => 'Keys deleted.',
+    'refused' => [
+        'old_page' => 'The order changed after you opened this page, so nothing was booked. Look at it as it is now and try again.',
+        'step' => 'The order is no longer at this step.',
+        'has_one' => 'A parcel for this order is already booked.',
+        'poisha' => 'A rider cannot collect poisha. Change the order so that the total is in whole taka.',
+        'keys' => 'The courier does not accept the keys. Change them on the courier page.',
+        'place' => 'First choose where the courier picks up from.',
+        'area' => 'Choose the area the parcel goes to.',
+        'moving' => 'The courier already has the parcel, so it cannot be cancelled from here. Call the courier.',
+        'away' => 'The courier does not answer, so we do not know if it was cancelled. Look again in a few minutes.',
+        'code_used' => 'This code already belongs to another order.',
+    ],
+    'failed' => [
+        'keys' => 'The courier does not accept these keys. Copy them once more.',
+        'refused' => 'The courier did not accept the question. See in their panel if your account is active.',
+        'away' => 'The courier does not answer now. Try again in a few minutes.',
+        'busy' => 'The courier asks for some time. Try again in a minute.',
+        'unsure' => 'The answer of the courier got lost on the way. Try again.',
+    ],
+    'why' => [
+        'keys' => ':courier does not accept the keys. Change them and book again.',
+        'refused' => ':courier did not take the parcel and gave no reason. Look at name, phone and address and book again.',
+        'fields' => ':courier did not accept: :fields. Correct it and book again.',
+        'away' => ':courier does not answer. Book again a little later.',
+        'busy' => ':courier is busy. Book again a little later.',
+        'unsure' => 'The answer of :courier got lost on the way. The parcel may be booked, so do not book it again yet.',
+        'not_taken' => ':courier does not have this parcel. You can book it again.',
+        'not_known' => ':courier no longer finds this parcel. Call them.',
+        'disagrees' => ':courier and your order say different things. See which one is right.',
+        'order_stuck' => 'News came from the courier but the order could not move. Open the order.',
+    ],
+    'look' => [
+        'part' => 'The buyer kept some of the goods and returned the rest. Compare the money and what comes back.',
+        'held' => 'The courier is holding the parcel. Call the buyer or the courier.',
+        'lost' => 'The courier says the parcel is lost or damaged. Ask them for compensation.',
+        'unknown' => 'The courier reported a state that we do not know. Look at their page.',
+    ],
+    'fields' => [
+        'name' => 'name', 'phone' => 'phone number', 'address' => 'address', 'collect' => 'amount', 'weight' => 'weight', 'note' => 'note', 'place' => 'pickup place', 'area' => 'area', 'ref' => 'order number',
+    ],
+];

@@ -1,4 +1,5 @@
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, useId } from 'react';
+import { CopyIcon } from '@phosphor-icons/react';
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, useId, useState } from 'react';
 import { useText } from './shared';
 
 const looks = {
@@ -77,6 +78,23 @@ export function Switch({ on, onChange, label, disabled }: SwitchProps) {
             className={`relative h-6.5 w-11 shrink-0 rounded-box border transition-colors after:absolute after:inset-y-[-9px] after:inset-x-0 disabled:cursor-not-allowed ${on ? 'border-good bg-good' : 'border-line bg-sunken'} ${disabled ? 'opacity-55' : ''}`}
         >
             <span className={`absolute top-[2px] left-[2px] size-5 rounded-[4px] transition-transform ${on ? 'translate-x-[18px] bg-surface' : 'bg-muted'}`} />
+        </button>
+    );
+}
+
+/** Puts a text into the clipboard and says so. */
+export function Copy({ text, label }: { text: string; label: string }) {
+    const t = useText();
+    const [done, setDone] = useState(false);
+    const copy = async () => {
+        await navigator.clipboard.writeText(text);
+        setDone(true);
+        setTimeout(() => setDone(false), 2000);
+    };
+
+    return (
+        <button type="button" onClick={copy} aria-label={`${label}: ${t('copy')}`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-box px-2 text-small text-muted hover:bg-sunken hover:text-ink">
+            <CopyIcon size={18} aria-hidden /><span aria-live="polite">{t(done ? 'copied' : 'copy')}</span>
         </button>
     );
 }

@@ -5,6 +5,7 @@ namespace App\Modules\Shops\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
@@ -130,11 +131,13 @@ final class ShopController extends Controller
         }
 
         $counts = $orders->counts();
+        $books = $member->may(Permission::Couriers);
         $oldest = fn (string $state, string $since) => Order::query()->where('state', $state)->toBase()->min($since);
         $moment = fn (?string $at) => $at === null ? null : Carbon::parse($at)->toIso8601String();
 
         return [
             'pack' => $counts['confirmed'], 'pack_since' => $moment($oldest('confirmed', 'confirmed_at')), 'packed' => $counts['packed'],
+            ...($books ? ['look' => Parcel::query()->forAPerson()->count()] : []),
             ...($all ? [
                 'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
                 'unfinished' => UnfinishedOrder::query()->count(),

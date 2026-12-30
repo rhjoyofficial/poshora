@@ -33,6 +33,12 @@ enum CourierName: string
         return $this !== self::Steadfast;
     }
 
+    /** The delivery area is chosen from their own list. The others read it from the address. */
+    public function needsArea(): bool
+    {
+        return $this === self::Redx;
+    }
+
     /** They tell us about a parcel by the name we gave it. */
     public function findsByRef(): bool
     {

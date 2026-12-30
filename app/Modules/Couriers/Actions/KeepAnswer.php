@@ -6,6 +6,7 @@ use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Couriers\ParcelRefused;
 use App\Modules\Couriers\Said;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Actions\MoveOrder;
@@ -30,6 +31,7 @@ final class KeepAnswer
             }
 
             $isNew = $parcel->state !== 'booked';
+            $before = [$parcel->phase, $parcel->reason];
             $parcel->fill([
                 'state' => 'booked', 'outside_id' => $parcel->outside_id ?? $said->outsideId, 'code' => $parcel->code ?? $said->code,
                 'charge' => $said->charge ?? $parcel->charge, 'said' => $said->word, 'phase' => $said->phase, 'said_at' => $askedAt,
@@ -41,6 +43,9 @@ final class KeepAnswer
                 History::add($order, 'booked', trim($parcel->courierLabel().' '.$parcel->code));
             }
             $parcel->reason = $this->follow($order, $parcel);
+            if ($before !== [$parcel->phase, $parcel->reason]) {
+                $parcel->looked_at = null;
+            }
             $parcel->save();
         });
     }
@@ -76,14 +81,18 @@ final class KeepAnswer
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order): void {
             match (true) {
-                $parcel->state === 'booked' => $parcel->update(['phase' => Phase::Unknown, 'reason' => 'not_known']),
+                $parcel->state === 'booked' => $parcel->update(['phase' => Phase::Unknown, 'reason' => 'not_known', ...($parcel->reason === 'not_known' ? [] : ['looked_at' => null])]),
                 $parcel->created_at->diffInMinutes(now()) < 10 => $parcel->update(['next_ask_at' => now()->addMinutes(3)]),
                 default => $this->end($parcel, $order, 'not_taken'),
             };
         });
     }
 
-    /** The seller looked in the courier's own panel: it is there with this code, or it is not there. */
+    /**
+     * The seller looked in the courier's own panel: it is there with this code, or it is not there.
+     *
+     * @throws ParcelRefused
+     */
     public function settle(int $parcelId, ?string $code): void
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order) use ($code): void {
@@ -94,6 +103,9 @@ final class KeepAnswer
                 $this->end($parcel, $order, 'not_taken');
 
                 return;
+            }
+            if (Parcel::query()->where('account_id', $parcel->account_id)->where('outside_id', $code)->exists()) {
+                throw new ParcelRefused('code_used');
             }
             $parcel->update(['state' => 'booked', 'outside_id' => $code, 'code' => $code, 'reason' => null, 'next_ask_at' => now()]);
             History::add($order, 'booked', $parcel->courierLabel().' '.$code);

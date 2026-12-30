@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders;
 
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Support\Phone;
@@ -23,7 +24,9 @@ final class OrderList
     public function page(array $states, string $search): Paginator
     {
         return Order::query()->whereIn('state', $states)
-            ->when($search !== '', fn (Builder $query) => self::search($query, $search))
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $either) => self::search($either, $search)
+                // The code on a parcel in the hand finds its order too.
+                ->when(preg_match('/^[A-Za-z0-9_.:\/-]{5,60}$/D', $search) === 1, fn (Builder $code) => $code->orWhereIn('id', Parcel::query()->whereIn('code', [$search, strtoupper($search)])->select('order_id')))))
             ->orderByDesc('id')->simplePaginate(self::PER_PAGE);
     }
 

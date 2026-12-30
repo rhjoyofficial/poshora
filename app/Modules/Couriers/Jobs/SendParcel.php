@@ -57,7 +57,7 @@ final class SendParcel implements ShouldQueue
             }
             $keep->said($parcel->id, $desk->for($parcel->account->courier)->book($parcel->account, self::booking($parcel)), $askedAt);
         } catch (CourierFailed $e) {
-            $keep->failed($parcel->id, $e);
+            $keep->failed($parcel->id, $desk->why($parcel->account, $e));
         } catch (Throwable $e) {
             // Our own fault, maybe after the courier took it. No text of the error: it can hold the buyer's data.
             Log::error('A parcel could not be finished', ['parcel' => $parcel->id, 'fault' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);

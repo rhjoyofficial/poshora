@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderList;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -33,6 +34,7 @@ final class PrintController extends Controller
         abort_if($orders->isEmpty(), 404);
 
         return view('print.orders', [
+            'parcels' => Parcel::query()->with('account')->where('state', 'booked')->whereNotNull('code')->whereIn('order_id', $orders->modelKeys())->get()->keyBy('order_id'),
             'shop' => $shop, 'front' => ShopFront::mine(), 'orders' => $orders, 'paper' => $paper, 'papers' => $papers,
             'link' => fn (string $other) => route('orders.print', ['shop' => $shop, 'paper' => $other, 'ids' => $orders->modelKeys() === [] ? '' : implode(',', $orders->modelKeys())]),
             'back' => $orders->count() === 1 ? route('orders.show', [$shop, $orders->firstOrFail()->id]) : route('orders', $shop),

@@ -44,6 +44,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
@@ -255,23 +256,40 @@ final class CourierTest extends TestCase
         // Their firewall dislikes something in one buyer's address. The keys are fine.
         $account = $this->account();
         [$odd, $good] = [$this->start(null, $account), $this->start(null, $account)];
-        Http::fake(['*/create_order' => Http::sequence()->push('<html>Forbidden</html>', 403)->push($this->taken())]);
+        Http::fake(['*/create_order' => Http::sequence()->push('<html>Forbidden</html>', 403)->push($this->taken()), '*/get_balance' => Http::response(['status' => 200])]);
 
         $this->assertSame(['refused', 'refused'], [$this->send($odd)->state, $odd->reason]);
         $this->assertSame('ready', $account->refresh()->state);
         $this->assertSame('booked', $this->send($good)->state);
 
         Http::swap(new Factory);
-        Http::fake(['*' => Http::response('<html>Forbidden</html>', 403)]);
+        Http::fake(['*/get_balance' => Http::response(['status' => 200]), '*' => Http::response('<html>Forbidden</html>', 403)]);
         $this->assertSame(['booked', Phase::Waiting], [$this->ask($good)->state, $good->phase]);
         $this->assertSame('ready', $account->refresh()->state);
-        // When only the keys were sent, it is about the keys.
-        try {
-            app(SaveAccount::class)->keys(CourierName::Steadfast, self::KEYS['steadfast']);
-            $this->fail('Wrong keys were kept.');
-        } catch (CourierFailed $e) {
-            $this->assertSame('keys', $e->why);
-        }
+    }
+
+    /** @param array<string, int> $codes */
+    #[DataProvider('turnedAway')]
+    public function test_keys_that_are_turned_away_everywhere_stop_the_account(CourierName $courier, array $codes, int $calls): void
+    {
+        $account = $this->account($courier);
+        [$one, $two] = [$this->start(null, $account), $this->start(null, $account)];
+        Http::fake([...array_map(fn (int $code) => Http::response($code === 200 ? ['access_token' => 't', 'expires_in' => 3600] : 'no', $code), $codes), '*' => Http::response('no', 403)]);
+
+        $this->assertSame(['refused', 'keys'], [$this->send($one)->state, $one->reason]);
+        $this->assertSame('refused', $account->refresh()->state);
+        $this->assertSame(['refused', 'keys'], [$this->send($two)->state, $two->reason]);
+        Http::assertSentCount($calls);
+    }
+
+    /** @return array<string, array{CourierName, array<string, int>, int}> */
+    public static function turnedAway(): array
+    {
+        return [
+            'steadfast' => [CourierName::Steadfast, [], 2],
+            'pathao, no pass is given' => [CourierName::Pathao, ['*/issue-token' => 403], 1],
+            'pathao, the pass opens nothing' => [CourierName::Pathao, ['*/issue-token' => 200], 4],
+        ];
     }
 
     public function test_silence_is_not_a_no(): void
@@ -452,15 +470,19 @@ final class CourierTest extends TestCase
 
     public function test_pathao_asks_for_a_new_pass_once(): void
     {
-        $parcel = $this->start(null, $this->account(CourierName::Pathao));
+        [$first, $second] = [$this->start(null, $this->account(CourierName::Pathao)), $this->start(null, $this->account(CourierName::Pathao))];
+        $taken = fn (string $id) => Http::response(['code' => 200, 'data' => ['consignment_id' => $id, 'order_status' => 'Pending']]);
+        $pass = new \ArrayObject(['is old' => false]);
         Http::fake([
             '*/issue-token' => Http::sequence()->push(['access_token' => 'old', 'expires_in' => 3600])->push(['access_token' => 'new', 'expires_in' => 3600]),
-            '*/orders' => fn (Request $request) => $request->hasHeader('Authorization', 'Bearer new')
-                ? Http::response(['code' => 200, 'data' => ['consignment_id' => 'DL1', 'order_status' => 'Pending']]) : Http::response([], 401),
+            '*/orders' => fn (Request $request) => $pass['is old'] && $request->hasHeader('Authorization', 'Bearer old')
+                ? Http::response([], 401) : $taken($pass['is old'] ? 'DL2' : 'DL1'),
         ]);
 
-        $this->assertSame('booked', $this->send($parcel)->state);
-        Http::assertSentCount(4);
+        $this->assertSame('booked', $this->send($first)->state);
+        $pass['is old'] = true;
+        $this->assertSame(['booked', 'DL2'], [$this->send($second)->state, $second->code]);
+        Http::assertSentCount(5);
     }
 
     public function test_redx_wants_an_area(): void

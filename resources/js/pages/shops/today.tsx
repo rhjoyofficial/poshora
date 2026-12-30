@@ -1,11 +1,11 @@
 import { Link, useForm } from '@inertiajs/react';
-import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
 
-type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number };
+type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number };
 
 export default function Today({ has_products: hasProducts, ready, work }: { has_products: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
     const { shop, seat } = useShared();
@@ -66,6 +66,7 @@ function Work({ work, base }: { work: Waiting; base: string }) {
         return minutes < 60 ? t('oldest/minutes', { count: minutes }) : minutes < 48 * 60 ? t('oldest/hours', { count: Math.floor(minutes / 60) }) : t('oldest/days', { count: Math.floor(minutes / 1440) });
     };
     const lines = [
+        { Icon: WarningIcon, number: work.look ?? 0, text: 'work_look', hint: t('work_look_hint'), href: `${base}/couriers?tab=look` },
         { Icon: PhoneIcon, number: work.call ?? 0, text: 'work_call', hint: age(work.call_since), href: `${orders}?tab=new` },
         { Icon: PackageIcon, number: work.pack, text: 'work_pack', hint: age(work.pack_since), href: `${orders}?tab=confirmed` },
         { Icon: TruckIcon, number: work.packed, text: 'work_send', hint: t('work_send_hint'), href: `${orders}?tab=packed` },

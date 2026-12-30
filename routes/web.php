@@ -4,6 +4,8 @@ use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Catalogue\Http\ProductController;
+use App\Modules\Couriers\Http\AccountController;
+use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
@@ -84,6 +86,20 @@ Route::middleware('auth')->group(function () {
             });
         });
 
+        Route::middleware('allow:couriers')->group(function () {
+            Route::pattern('parcel', '[0-9]{1,18}');
+            Route::get('/couriers', [ParcelController::class, 'index'])->name('couriers');
+            Route::get('/couriers/areas', [ParcelController::class, 'areas'])->middleware('throttle:typing')->name('couriers.areas');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/couriers/book', [ParcelController::class, 'book'])->name('couriers.book');
+                Route::post('/orders/{order}/parcel', [ParcelController::class, 'bookOne'])->name('parcels.book');
+                Route::post('/orders/{order}/parcel/by-hand', [ParcelController::class, 'byHand'])->name('parcels.by-hand');
+                Route::post('/parcels/{parcel}/cancel', [ParcelController::class, 'cancel'])->name('parcels.cancel');
+                Route::post('/parcels/{parcel}/settle', [ParcelController::class, 'settle'])->name('parcels.settle');
+                Route::post('/parcels/{parcel}/looked', [ParcelController::class, 'looked'])->name('parcels.looked');
+            });
+        });
+
         Route::middleware('allow:customers')->group(function () {
             Route::post('/orders/buyer', [OrderFormController::class, 'buyer'])->middleware('throttle:typing')->name('orders.buyer');
             Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
@@ -113,6 +129,16 @@ Route::middleware('auth')->group(function () {
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
+            Route::get('/couriers/accounts', [AccountController::class, 'index'])->name('couriers.accounts');
+            Route::middleware('throttle:looks')->group(function () {
+                Route::post('/couriers/accounts/{courier}', [AccountController::class, 'save'])->name('couriers.keys');
+                Route::post('/couriers/accounts/{courier}/places', [AccountController::class, 'places'])->name('couriers.places');
+                Route::post('/couriers/accounts/{courier}/place', [AccountController::class, 'place'])->name('couriers.place');
+            });
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/couriers/accounts/{courier}/usual', [AccountController::class, 'usual'])->name('couriers.usual');
+                Route::delete('/couriers/accounts/{courier}', [AccountController::class, 'forget'])->name('couriers.forget');
+            });
         });
 
         // Opening and closing the shop is for the owner alone.

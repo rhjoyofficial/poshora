@@ -53,6 +53,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->report(DatabaseFault::report(...));
+        // The keys of a courier never go back into a form, so they never go into a session either.
+        $exceptions->dontFlash(['keys']);
         $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
             $status = $response->getStatusCode();
 

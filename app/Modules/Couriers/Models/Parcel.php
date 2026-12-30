@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $said_at
  * @property Carbon|null $next_ask_at
  * @property Carbon|null $knocked_at
+ * @property Carbon|null $looked_at
  * @property int $asked
  * @property string|null $reason
  * @property Carbon $created_at
@@ -48,12 +49,12 @@ class Parcel extends Model
 
     protected $fillable = [
         'order_id', 'account_id', 'courier', 'ref', 'state', 'outside_id', 'code', 'weight', 'note', 'area_id', 'area_name',
-        'charge', 'said', 'phase', 'said_at', 'next_ask_at', 'asked', 'reason',
+        'charge', 'said', 'phase', 'said_at', 'next_ask_at', 'looked_at', 'asked', 'reason',
     ];
 
     protected $casts = [
         'collect' => 'integer', 'weight' => 'integer', 'charge' => 'integer', 'asked' => 'integer',
-        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime',
+        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime', 'looked_at' => 'datetime',
     ];
 
     /** @return BelongsTo<Order, $this> */
@@ -72,6 +73,25 @@ class Parcel extends Model
     public function scopeAlive(Builder $query): void
     {
         $query->whereIn('state', self::ALIVE);
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeForAPerson(Builder $query): void
+    {
+        $query->alive()->where(fn (Builder $either) => $either->where('state', 'unsure')->orWhere(fn (Builder $seen) => $seen->whereNull('looked_at')
+            ->where(fn (Builder $why) => $why->whereIn('phase', array_filter(Phase::cases(), fn (Phase $phase) => $phase->needsPerson()))->orWhereNotNull('reason'))));
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeAway(Builder $query): void
+    {
+        $query->where('state', 'booked')->whereNotIn('phase', array_filter(Phase::cases(), fn (Phase $phase) => $phase->isLast()));
+    }
+
+    /** The courier's own page about this parcel. */
+    public function follow(): ?string
+    {
+        return $this->account_id === null || $this->code === null ? null : CourierName::tryFrom($this->courier)?->follow($this->code);
     }
 
     /** The courier's name for people. A name typed by hand is shown as it was typed. */

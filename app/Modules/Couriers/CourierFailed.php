@@ -16,8 +16,9 @@ final class CourierFailed extends RuntimeException
      *
      * @param  'keys'|'refused'|'away'|'busy'|'unsure'  $why
      * @param  list<string>  $fields  our names of the fields they did not like
+     * @param  bool  $barred  turned away without a reason: it may be the keys, or a guard that dislikes one word
      */
-    public function __construct(public readonly string $why, public readonly array $fields = [])
+    public function __construct(public readonly string $why, public readonly array $fields = [], public readonly bool $barred = false)
     {
         parent::__construct("courier: $why");
     }

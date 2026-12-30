@@ -49,9 +49,9 @@ final class Line
 
         return match (true) {
             $code === 401 || $code === 403 && $aboutKeys => throw new CourierFailed('keys'),
-            // Often a guard in front of them that dislikes a word in the address. One buyer
-            // must not be able to switch off the account of the shop.
-            $code === 403 => throw new CourierFailed($takes ? 'refused' : 'away'),
+            // Often a guard in front of them that dislikes a word in the address. The desk finds
+            // out which it is, so that one buyer cannot switch off the account of the shop.
+            $code === 403 => throw new CourierFailed($takes ? 'refused' : 'away', barred: true),
             $code === 404 && ! $takes => null,
             $code === 429 => throw new CourierFailed('busy'),
             $code >= 400 && $code < 500 && $code !== 408 => throw new CourierFailed('refused', self::fields($body, $names)),

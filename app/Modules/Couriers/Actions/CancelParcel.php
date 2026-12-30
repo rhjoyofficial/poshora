@@ -37,6 +37,7 @@ final class CancelParcel
             try {
                 $this->desk->for($account->courier)->cancel($account, $parcel);
             } catch (CourierFailed $e) {
+                $e = $this->desk->why($account, $e);
                 if ($e->why === 'keys') {
                     $this->keep->failed($parcel->id, $e);
                 }

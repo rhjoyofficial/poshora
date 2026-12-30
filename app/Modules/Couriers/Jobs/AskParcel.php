@@ -71,7 +71,7 @@ final class AskParcel implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $said = $desk->for($parcel->account->courier)->ask($parcel->account, $parcel);
             $said === null ? $keep->notKnown($parcel->id) : $keep->said($parcel->id, $said, $askedAt);
         } catch (CourierFailed $e) {
-            $keep->failed($parcel->id, $e);
+            $keep->failed($parcel->id, $desk->why($parcel->account, $e));
         } catch (Throwable $e) {
             Log::error('A parcel could not be asked about', ['parcel' => $parcel->id, 'fault' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
         }

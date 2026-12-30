@@ -4,6 +4,7 @@ namespace App\Modules\Couriers;
 
 use App\Modules\Couriers\Contracts\Courier;
 use App\Modules\Couriers\Enums\CourierName;
+use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Outside\Pathao;
 use App\Modules\Couriers\Outside\PracticeCourier;
 use App\Modules\Couriers\Outside\Redx;
@@ -22,6 +23,20 @@ final class CourierDesk
             $name === CourierName::Pathao => new Pathao,
             $name === CourierName::Redx => new Redx,
         };
+    }
+
+    /** Turned away without a reason: once more with nothing but the keys tells whether it is about them. */
+    public function why(CourierAccount $account, CourierFailed $e): CourierFailed
+    {
+        if ($e->barred) {
+            try {
+                $this->for($account->courier)->check($account);
+            } catch (CourierFailed $again) {
+                return $again->why === 'keys' ? $again : $e;
+            }
+        }
+
+        return $e;
     }
 
     /** @return list<CourierName> */

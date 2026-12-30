@@ -24,6 +24,10 @@ main { display: grid; justify-content: center; gap: 24px; padding: 24px 12px; }
 
 .label { page: label; display: flex; flex-direction: column; width: 105mm; height: 148mm; padding: 6mm; overflow: hidden; }
 .label .from { padding-bottom: 2.5mm; border-bottom: 0.5mm solid; font-size: 13pt; font-weight: 600; }
+.label .by { display: flex; align-items: center; justify-content: space-between; gap: 4mm; padding: 2.5mm 0; border-bottom: 0.25mm solid; }
+.label .by b { display: block; font-size: 13pt; line-height: 1.2; }
+.label .by span { font-size: 9.5pt; line-height: 1.2; }
+.label .by .barcode { flex: none; width: 62mm; height: 13mm; }
 .label .to { padding: 3mm 0; border-bottom: 0.25mm solid; }
 .label .name { font-size: 17pt; line-height: 1.25; }
 .label .phone { font-size: 17pt; line-height: 1.4; }

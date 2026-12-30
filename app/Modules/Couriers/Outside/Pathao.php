@@ -25,7 +25,7 @@ final class Pathao implements Courier
     public function check(CourierAccount $account): array
     {
         Cache::forget($this->pass($account));
-        $body = $this->call($account, fn (PendingRequest $line) => $line->get('aladdin/api/v1/stores'));
+        $body = $this->call($account, fn (PendingRequest $line) => $line->get('aladdin/api/v1/stores'), aboutKeys: true);
         $rows = $body['data']['data'] ?? $body['data'] ?? [];
 
         return Places::read($rows, 'store_id', ['store_name', 'name']);
@@ -89,20 +89,25 @@ final class Pathao implements Courier
      * @param  Closure(PendingRequest): Response  $work
      * @return array<mixed>|null
      */
-    private function call(CourierAccount $account, Closure $work, bool $takes = false): ?array
+    private function call(CourierAccount $account, Closure $work, bool $takes = false, bool $aboutKeys = false): ?array
     {
         $line = fn (): PendingRequest => Line::to((string) config('poshora.couriers.pathao'))->withToken($this->token($account));
+        $wasKept = Cache::has($this->pass($account));
 
         try {
-            return Line::answer(fn () => $work($line()), $takes, self::FIELDS);
+            return Line::answer(fn () => $work($line()), $takes, self::FIELDS, $aboutKeys);
         } catch (CourierFailed $e) {
             // The pass may simply be old. A new one is asked for once, and nothing was taken with the old one.
-            if ($e->why !== 'keys' || ! Cache::forget($this->pass($account))) {
+            // A pass that was given a moment ago is not old, and a second sign-in would only count against the shop.
+            if ($e->why === 'keys') {
+                Cache::forget($this->pass($account));
+            }
+            if ($e->why !== 'keys' || ! $wasKept) {
                 throw $e;
             }
         }
 
-        return Line::answer(fn () => $work($line()), $takes, self::FIELDS);
+        return Line::answer(fn () => $work($line()), $takes, self::FIELDS, $aboutKeys);
     }
 
     private function token(CourierAccount $account): string
@@ -115,7 +120,7 @@ final class Pathao implements Courier
         try {
             $body = Line::answer(fn () => Line::to((string) config('poshora.couriers.pathao'))->post('aladdin/api/v1/issue-token', [
                 ...array_intersect_key($account->keys, array_flip(['client_id', 'client_secret', 'username', 'password'])), 'grant_type' => 'password',
-            ]));
+            ]), aboutKeys: true);
         } catch (CourierFailed $e) {
             throw $e->why === 'refused' ? new CourierFailed('keys') : $e;
         }

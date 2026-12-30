@@ -22,6 +22,13 @@
             </li>
         @endif
     </ol>
+    @if ($parcel)
+        <p class="mt-6 border-t border-line pt-4">
+            <span class="block font-semibold">{{ $parcel->courierLabel() }}</span>
+            <span class="block text-small break-all text-muted">{{ __('shopfront.track.code', ['code' => $parcel->code]) }}</span>
+            @if ($follow)<a href="{{ $follow }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{{ __('shopfront.track.follow') }}</a>@endif
+        </p>
+    @endif
     @if ($order->state->isUnderWay())
         <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
     @endif

@@ -4,7 +4,7 @@ namespace App\Support;
 
 use InvalidArgumentException;
 
-/** Code 128 as one SVG path. Any cheap scanner reads it, and it stays sharp on every printer. */
+/** Code 128 as one SVG path. Any cheap scanner reads it, and it stays sharp on every printer. Digits, or the letters and signs of a courier's code. */
 final class Barcode
 {
     private const START_B = 104;
@@ -21,8 +21,11 @@ final class Barcode
     /** @return list<int> */
     public static function codes(string $digits): array
     {
+        if (preg_match('/^[\x20-\x7e]{1,60}$/D', $digits) !== 1) {
+            throw new InvalidArgumentException('This text cannot become a barcode.');
+        }
         if (preg_match('/^\d{1,30}$/D', $digits) !== 1) {
-            throw new InvalidArgumentException('Only digits can become this barcode.');
+            return self::close([self::START_B, ...array_map(fn (string $sign) => ord($sign) - 32, str_split($digits))]);
         }
 
         // Two digits fit in one sign. A single one at the end needs the other alphabet.
@@ -33,6 +36,15 @@ final class Barcode
             $codes = [...$codes, ...($pairs === [] ? [] : [self::TO_B]), ord($last) - 32];
         }
 
+        return self::close($codes);
+    }
+
+    /**
+     * @param  list<int>  $codes
+     * @return list<int> with the sum that lets a scanner notice a misread
+     */
+    private static function close(array $codes): array
+    {
         $sum = $codes[0];
         foreach (array_slice($codes, 1) as $place => $code) {
             $sum += ($place + 1) * $code;
@@ -55,6 +67,6 @@ final class Barcode
         $x += 10;
 
         // Ten empty units on both sides belong to the code.
-        return "<svg class=\"barcode\" viewBox=\"0 0 $x 40\" preserveAspectRatio=\"none\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"$digits\"><path d=\"$path\"/></svg>";
+        return "<svg class=\"barcode\" viewBox=\"0 0 $x 40\" preserveAspectRatio=\"none\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"".e($digits)."\"><path d=\"$path\"/></svg>";
     }
 }

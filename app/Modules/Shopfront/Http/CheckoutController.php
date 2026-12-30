@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Actions\KeepUnfinished;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Basket;
@@ -120,7 +121,9 @@ final class CheckoutController extends Controller
     {
         $order = Order::query()->with('lines')->where('token', $token)->first() ?? abort(404);
 
-        return $page->show('track', ['order' => $order, 'steps' => $this->steps($order), 'hidden' => true]);
+        $parcel = Parcel::query()->with('account')->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('code')->first();
+
+        return $page->show('track', ['order' => $order, 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true]);
     }
 
     /**
