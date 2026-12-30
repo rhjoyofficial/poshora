@@ -62,7 +62,9 @@ final class SaveAccount
      */
     private function mustKnowOurParcels(CourierName $courier, CourierAccount $tried): void
     {
-        $out = Parcel::query()->away()->where('phase', '<>', Phase::Unknown)->whereNotNull('outside_id')->with('order')
+        $out = Parcel::query()->away()->where('phase', '<>', Phase::Unknown)->with('order')
+            // Without their number it can be asked about by our own name for it, where that works.
+            ->when(! $courier->findsByRef(), fn ($query) => $query->whereNotNull('outside_id'))
             ->whereIn('account_id', CourierAccount::query()->where('courier', $courier)->select('id'))->orderByDesc('id')->limit(3)->get();
         foreach ($out as $parcel) {
             try {

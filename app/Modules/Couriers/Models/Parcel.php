@@ -89,6 +89,21 @@ class Parcel extends Model
         $query->where('state', 'booked')->whereNotIn('phase', array_filter(Phase::cases(), fn (Phase $phase) => $phase->isLast()));
     }
 
+    /**
+     * Whether a person may say that it is over. Only when the courier can tell us nothing
+     * more: they do not know it, they lost it, they closed our account, or they are silent.
+     */
+    public function mayEnd(): bool
+    {
+        return $this->state === 'booked' && $this->account !== null && ! $this->phase->isLast()
+            && (in_array($this->phase, [Phase::Unknown, Phase::Lost], true) || $this->account->state === 'refused' || $this->lastHeard()->diffInDays(now()) >= 7);
+    }
+
+    public function lastHeard(): Carbon
+    {
+        return $this->said_at ?? $this->called_at ?? $this->created_at;
+    }
+
     /** The courier's own page about this parcel. */
     public function follow(): ?string
     {

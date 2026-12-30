@@ -37,7 +37,25 @@ Schedule::call(function (): void {
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 // All steps back or none: a "no" from an older step must not leave half of the tables gone.
-Artisan::command('tables:back', function (): int {
+Artisan::command('tables:back {--sure : do not ask}', function (): int {
+    $made = DB::connection('owner')->table('migrations');
+    $last = (int) $made->clone()->max('batch');
+    $names = $made->clone()->where('batch', $last)->orderBy('id')->pluck('migration')->all();
+    if ($this->laravel->isProduction()) {
+        // In the first batch are the people, the shops and everything they own.
+        if ($last <= 1) {
+            $this->error('These are the first tables, so everything would be gone. Nothing was changed.');
+
+            return 1;
+        }
+        $this->line(implode(PHP_EOL, $names));
+        if (! $this->option('sure') && ! $this->confirm('This is the live system. Take these tables back?')) {
+            $this->line('Nothing was changed.');
+
+            return 1;
+        }
+    }
+
     try {
         DB::connection('owner')->transaction(function (): void {
             if ($this->call('migrate:rollback', ['--database' => 'owner', '--force' => true]) !== 0) {

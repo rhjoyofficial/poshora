@@ -5,6 +5,7 @@ namespace App\Modules\Couriers\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Couriers\Actions\CancelParcel;
 use App\Modules\Couriers\Actions\KeepAnswer;
+use App\Modules\Couriers\Actions\NotThere;
 use App\Modules\Couriers\Actions\StartParcel;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Couriers\CourierFailed;
@@ -121,12 +122,12 @@ final class ParcelController extends Controller
     }
 
     /** "It is there with this code", or "it is not there". */
-    public function settle(Request $request, Shop $shop, int $parcel, KeepAnswer $keep): RedirectResponse
+    public function settle(Request $request, Shop $shop, int $parcel, KeepAnswer $keep, NotThere $notThere): RedirectResponse
     {
         $data = $request->validate(['there' => ['required', 'boolean'], 'code' => ['exclude_unless:there,true,1', ...$this->codeRule()]]);
-        $found = Parcel::query()->findOrFail($parcel);
+        $found = Parcel::query()->with('account')->findOrFail($parcel);
 
-        return $this->tryTo(fn () => $keep->settle($found->id, $request->boolean('there') ? $data['code'] : null));
+        return $this->tryTo(fn () => $request->boolean('there') ? $keep->settle($found->id, $data['code']) : $notThere($found));
     }
 
     public function looked(Shop $shop, int $parcel): RedirectResponse

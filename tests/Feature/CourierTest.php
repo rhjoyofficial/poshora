@@ -7,12 +7,14 @@ use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Couriers\Actions\CancelParcel;
 use App\Modules\Couriers\Actions\KeepAnswer;
+use App\Modules\Couriers\Actions\NotThere;
 use App\Modules\Couriers\Actions\SaveAccount;
 use App\Modules\Couriers\Actions\StartParcel;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Enums\CourierName;
 use App\Modules\Couriers\Enums\Phase;
+use App\Modules\Couriers\Http\ParcelView;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Couriers\Jobs\SendParcel;
 use App\Modules\Couriers\Models\CourierAccount;
@@ -393,7 +395,7 @@ final class CourierTest extends TestCase
 
         $this->assertSame(['unsure', null], [$this->ask($parcel)->state, $parcel->next_ask_at]);
         $this->assertSame([$parcel->id], Parcel::query()->forAPerson()->pluck('id')->all());
-        app(KeepAnswer::class)->settle($parcel->id, null);
+        app(NotThere::class)($parcel->refresh());
         $this->assertSame('refused', $parcel->refresh()->state);
     }
 
@@ -450,8 +452,122 @@ final class CourierTest extends TestCase
         app(KeepAnswer::class)->settle($parcel->id, 'DL121224VS8TTJ');
         $this->assertSame(['booked', 'DL121224VS8TTJ'], [$parcel->refresh()->state, $parcel->outside_id]);
         // Only a question can be settled.
-        app(KeepAnswer::class)->settle($parcel->id, null);
+        $this->assertParcelRefused('step', fn () => app(NotThere::class)($parcel->refresh()));
+        $this->assertParcelRefused('step', fn () => app(KeepAnswer::class)->settle($parcel->id, 'DL1'));
         $this->assertSame('booked', $parcel->refresh()->state);
+    }
+
+    public function test_a_no_of_the_seller_is_checked_where_the_courier_can_be_asked(): void
+    {
+        $steadfast = function (int $status, string $said = 'in_review'): void {
+            Http::swap(new Factory);
+            Http::fake(['*/get_balance' => Http::response(['status' => 200], $status === 401 ? 401 : 200), '*/status_by_*' => Http::response(['status' => $status, 'delivery_status' => $said], $status)]);
+        };
+        $lost = function (): Parcel {
+            $parcel = $this->start();
+            Http::swap(new Factory);
+            Http::fake(['*/create_order' => fn () => throw new ConnectionException('timed out')]);
+
+            return $this->send($parcel);
+        };
+        $no = fn (Parcel $parcel) => $this->actingAs($this->owner)->from('/s/rongdhonu/couriers')->post("/s/rongdhonu/parcels/$parcel->id/settle", ['there' => false]);
+
+        $parcel = $lost();
+        $steadfast(200);
+        $no($parcel)->assertSessionHasErrors(['parcel' => __('couriers.refused.is_there')]);
+        $this->assertSame('booked', $parcel->refresh()->state);
+
+        $parcel = $lost();
+        $steadfast(404);
+        $no($parcel)->assertSessionHasErrors(['parcel' => __('couriers.refused.early')]);
+        $steadfast(503);
+        $no($parcel)->assertSessionHasErrors(['parcel' => __('couriers.refused.silent')]);
+        $this->assertSame('unsure', $parcel->refresh()->state);
+        $this->travel(11)->minutes();
+        $steadfast(404);
+        $no($parcel)->assertSessionHasNoErrors();
+        $this->assertSame(['refused', 'not_taken'], [$parcel->refresh()->state, $parcel->reason]);
+
+        // They never answer again, or our keys are dead: then the word of a person counts.
+        $parcel = $lost();
+        $this->travel(25)->hours();
+        $steadfast(503);
+        $no($parcel)->assertSessionHasNoErrors();
+        $parcel = $lost();
+        $steadfast(401);
+        $no($parcel)->assertSessionHasNoErrors();
+        $this->assertSame(['refused', 'refused'], [$parcel->refresh()->state, $this->accountOf($parcel)->refresh()->state]);
+    }
+
+    public function test_a_parcel_they_no_longer_know_is_corrected_or_ended(): void
+    {
+        $gone = function (): Parcel {
+            $parcel = $this->booked();
+            Http::swap(new Factory);
+            Http::fake(['*/status_by_*' => Http::response([], 404)]);
+
+            return $this->ask($parcel);
+        };
+        $parcel = $gone();
+        $this->assertSame([true, true], [ParcelView::one($parcel)['end'], ParcelView::one($parcel)['recode']]);
+        app(KeepAnswer::class)->settle($parcel->id, '1999999');
+        $this->says('pending');
+        $this->assertSame([Phase::Moving, '1999999', null], [$this->ask($parcel)->phase, $parcel->outside_id, $parcel->reason]);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/status_by_cid/1999999'));
+        // On its way and heard of: nobody ends that.
+        $this->assertFalse(ParcelView::one($parcel)['end']);
+        $this->assertParcelRefused('step', fn () => app(NotThere::class)($parcel));
+
+        $parcel = $gone();
+        app(NotThere::class)($parcel);
+        $this->assertSame('cancelled', $parcel->refresh()->state);
+        $order = $parcel->order->refresh();
+        $this->assertSame(OrderState::Packed, $order->state);
+        $this->assertSame('booking', $this->start($order)->state);
+        // Found again in the very moment it is given up.
+        $parcel = $gone();
+        $this->says('pending');
+        $this->assertParcelRefused('is_there', fn () => app(NotThere::class)($parcel));
+        $this->assertSame(['booked', Phase::Moving], [$parcel->refresh()->state, $parcel->phase]);
+    }
+
+    public function test_a_closed_account_can_be_left_behind(): void
+    {
+        $parcel = $this->booked();
+        $this->says('pending');
+        $this->ask($parcel);
+        $account = $this->accountOf($parcel);
+        $this->assertFalse($parcel->refresh()->load('account')->mayEnd());
+        $account->update(['state' => 'refused']);
+        Http::swap(new Factory);
+        Http::fake(['*/get_balance' => Http::response(['status' => 200]), '*/status_by_*' => Http::response([], 404)]);
+        $new = fn () => app(SaveAccount::class)->keys(CourierName::Steadfast, ['api_key' => 'other-9999', 'secret_key' => 's']);
+        try {
+            $new();
+            $this->fail('Another account was taken.');
+        } catch (CourierFailed $e) {
+            $this->assertSame('other', $e->why);
+        }
+        $this->assertFalse(app(SaveAccount::class)->forget($account));
+
+        app(NotThere::class)($parcel->refresh()->load('account'));
+        $this->assertSame(['cancelled', OrderState::Sent], [$parcel->refresh()->state, $parcel->order->refresh()->state]);
+        $new();
+        $this->assertSame(['ready', '9999'], [$account->refresh()->state, $account->key_end]);
+    }
+
+    public function test_a_parcel_without_their_number_speaks_for_its_account_too(): void
+    {
+        $parcel = $this->start();
+        Http::fake(['*/create_order' => Http::response('<html>', 502)]);
+        $this->send($parcel);
+        app(KeepAnswer::class)->settle($parcel->id, 'SFR99ABC');
+        $this->says('pending');
+        $this->assertNull($this->ask($parcel)->outside_id);
+        Http::swap(new Factory);
+        Http::fake(['*/get_balance' => Http::response(['status' => 200]), '*/status_by_*' => Http::response([], 404)]);
+        $this->expectExceptionObject(new CourierFailed('other'));
+        app(SaveAccount::class)->keys(CourierName::Steadfast, ['api_key' => 'other-9999', 'secret_key' => 's']);
     }
 
     public function test_the_order_stands_still_while_the_courier_has_it(): void

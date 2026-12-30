@@ -35,7 +35,7 @@ final class NewsController extends Controller
         $news = News::tryFrom(Typed::text($request, 'news'));
         $news = in_array($news, self::TABS, true) ? $news : News::Confirmed;
         $orders = self::waiting($news)->orderBy($news->moment())->orderBy('id')->limit(self::AT_ONCE)->get();
-        $failed = SentMessage::query()->whereIn('order_id', $orders->pluck('id'))->where('news', $news)->whereIn('state', ['failed', 'unsure'])->orderBy('id')->pluck('state', 'order_id');
+        $failed = SentMessage::query()->whereIn('order_id', $orders->pluck('id'))->where('news', $news)->whereIn('state', ['failed', 'unsure'])->orderByRaw("state = 'unsure'")->pluck('state', 'order_id');
         $counts = [];
         foreach (self::TABS as $tab) {
             $counts[$tab->value] = self::waiting($tab)->count();

@@ -53,7 +53,8 @@ final class ParcelView
             'said_at' => $parcel->said_at?->toIso8601String(), 'why' => self::why($parcel),
             // What can be done with it now.
             'cancel' => ! $waits ? null : ($courier === null || $courier->cancels() ? 'here' : 'phone'),
-            'settle' => $parcel->state === 'unsure', 'look' => $parcel->looked_at === null && $parcel->state === 'booked' && ($parcel->phase->needsPerson() || $parcel->reason !== null),
+            'settle' => $parcel->state === 'unsure', 'end' => $parcel->mayEnd(), 'recode' => $courier !== null && $parcel->state === 'booked' && $parcel->phase === Phase::Unknown,
+            'look' => $parcel->looked_at === null && $parcel->state === 'booked' && ($parcel->phase->needsPerson() || $parcel->reason !== null),
         ];
     }
 

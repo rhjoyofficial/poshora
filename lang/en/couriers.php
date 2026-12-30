@@ -6,7 +6,7 @@ return [
     'connected' => ':courier is connected.',
     'no_places' => 'You have no pickup place at :courier. Add one in their panel first.',
     'no_place' => 'This place is no longer in the list of the courier. Choose another one.',
-    'still_out' => 'This courier still has parcels of yours. You can remove it once they have arrived.',
+    'still_out' => 'This courier still has parcels of yours. You can remove it once they have arrived. If the account is closed, open its parcels under “With couriers” and press “This parcel is over”.',
     'keys_gone' => 'Keys deleted.',
     'refused' => [
         'old_page' => 'The order changed after you opened this page, so nothing was booked. Look at it as it is now and try again.',
@@ -19,9 +19,12 @@ return [
         'moving' => 'The courier already has the parcel, so it cannot be cancelled from here. Call the courier.',
         'away' => 'The courier does not answer, so we do not know if it was cancelled. Look again in a few minutes.',
         'code_used' => 'This code already belongs to another order.',
+        'is_there' => 'We asked just now, and the courier has this parcel. Nothing was changed.',
+        'early' => 'The courier does not show it yet, but it can still turn up. Try again 10 minutes after booking.',
+        'silent' => 'The courier does not answer, so we cannot check. Try again in a few minutes.',
     ],
     'failed' => [
-        'other' => 'These keys belong to another account, and the first one still has parcels of yours. You can change it once they have arrived.',
+        'other' => 'These keys belong to another account, and the first one still has parcels of yours. You can change it once they have arrived. If the first account is closed, open its parcels under “With couriers” and press “This parcel is over”.',
         'keys' => 'The courier does not accept these keys. Copy them once more.',
         'refused' => 'The courier did not accept the question. See in their panel if your account is active.',
         'away' => 'The courier does not answer now. Try again in a few minutes.',

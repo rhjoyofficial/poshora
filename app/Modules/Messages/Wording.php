@@ -8,17 +8,19 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
 use App\Support\Money;
+use Normalizer;
 
 /** The shop's own words for each piece of news, and how the places in them are filled. */
 final class Wording
 {
     public const LONGEST = 300;
 
-    /** Anything a phone would turn into a link. Names of sites can be in any alphabet, and there are new ones every year. */
-    private const LINK = '~https?:|www[.。．｡]|[^\s.]\s?[。．｡]\s?\p{L}|[^\s.]\.\p{L}[\p{L}\p{M}-]|\d{1,3}(?:\.\d{1,3}){3}~iu';
+    /** Anything a phone would turn into a link. Names of sites can be in any alphabet, and there
+     *  are new ones every year. In Bangla only two exist, so "বি.দ্র." and "মো.রহিম" stay what they are. */
+    private const LINK = '~https?:|www[.。．｡]|[^\s.]\s?[。．｡]\s?\p{L}|[^\s.]\.(?!\p{Bengali})\p{L}[\p{L}\p{M}-]|\.(?:বাংলা|ভারত)(?![\p{L}\p{M}])|\.[\p{Bengali}]+[/:]|\d{1,3}(?:\.\d{1,3}){3}~iu';
 
     /** Signs nobody sees. One before the dot would hide a link from us and not from every phone. */
-    private const UNSEEN = '~[\p{Cf}\x{034F}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}]+~u';
+    private const UNSEEN = '~[\p{Cf}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{2800}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+~u';
 
     /** @return array<string, string> news => text */
     public static function all(): array
@@ -80,7 +82,10 @@ final class Wording
 
     private static function links(string $text): bool
     {
-        return preg_match(self::LINK, (string) preg_replace(self::UNSEEN, '', $text)) === 1;
+        // Small, wide and other dots become the plain one, as many phones read them.
+        $plain = Normalizer::normalize((string) preg_replace(self::UNSEEN, '', $text), Normalizer::FORM_KC);
+
+        return $plain === false || preg_match(self::LINK, $plain) === 1;
     }
 
     private static function apart(string $name): string
