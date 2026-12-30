@@ -25,6 +25,7 @@ final class CancelParcel
         if ($parcel->state !== 'booked') {
             throw new ParcelRefused('step');
         }
+        // Looked at first, so that no courier is asked for nothing. What counts is the same look under the lock.
         if ($this->books->needs($parcel->id)) {
             throw new ParcelRefused('counted');
         }

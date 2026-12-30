@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Actions\KeepAnswer;
 use App\Modules\Couriers\Actions\StartParcel;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Couriers\ParcelRefused;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\WriteOrder;
 use App\Modules\Orders\Basket;
@@ -327,6 +329,22 @@ final class PayoutTest extends TestCase
         $this->assertSame(92000, $this->owed());
         $this->turn();
         $this->actingAs($this->owner)->post("/s/rongdhonu/parcels/$parcel/cancel")->assertSessionHasNoErrors();
+    }
+
+    public function test_a_payment_closed_while_the_courier_answers_keeps_the_parcel_too(): void
+    {
+        $order = $this->parcel('A1');
+        $parcel = Parcel::query()->where('order_id', $order->id)->firstOrFail();
+        $this->pay('A1,,1000,130,0,870');
+        try {
+            // The first look was before the payment, so only the one under the lock is left.
+            app(KeepAnswer::class)->letGo($parcel->id);
+            $this->fail('The parcel was taken off.');
+        } catch (ParcelRefused $e) {
+            $this->assertSame('counted', $e->reason);
+        }
+        $this->assertSame('booked', $parcel->refresh()->state);
+        $this->assertSame(0, DB::table('order_events')->where('order_id', $order->id)->where('kind', 'parcel_off')->count());
     }
 
     public function test_the_charge_follows_an_order_that_was_put_right(): void
