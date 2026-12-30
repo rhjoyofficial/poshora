@@ -1,0 +1,17 @@
+<?php
+
+namespace App\Modules\Writing;
+
+/** Nobody is set up. Every page works without. */
+final class NoWriter implements Writer
+{
+    public function isThere(): bool
+    {
+        return false;
+    }
+
+    public function product(array $facts, ?string $photo, array $without = []): Written
+    {
+        throw new WriterFailed('off');
+    }
+}

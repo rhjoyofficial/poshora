@@ -18,6 +18,7 @@
         "ext-pdo_pgsql": "*",
         "ext-redis": "*",
         "inertiajs/inertia-laravel": "^3.8",
+        "laravel/ai": "^1.7",
         "laravel/framework": "^13.49",
         "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.0",

@@ -44,6 +44,25 @@ final class PhotoStore
         return ['path' => $path, 'width' => $size[0][0], 'height' => $size[0][1]];
     }
 
+    /** The picture alone at 800 px, for somebody outside. Null if this is not a photo. */
+    public function small(UploadedFile $file): ?string
+    {
+        $picture = $this->read($file);
+        if ($picture === null) {
+            return null;
+        }
+        ob_start();
+        imagewebp($this->upright($this->fit($picture, 800), $this->turned($file)), null, 80);
+
+        return (string) ob_get_clean();
+    }
+
+    /** One of our own files. Null if it is gone. */
+    public function bytes(string $path, int $side): ?string
+    {
+        return Storage::disk('photos')->get("$path-$side.webp");
+    }
+
     public function drop(string $path): void
     {
         Storage::disk('photos')->delete(array_map(fn (int $side) => "$path-$side.webp", self::SIZES));

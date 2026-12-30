@@ -50,6 +50,13 @@ final class ClaimsTest extends TestCase
         $this->assertSame([], Claims::in($text), $text);
     }
 
+    public function test_every_claim_of_a_sentence_is_told(): void
+    {
+        $this->assertSame([], array_diff(['cures cough', 'cures cancer', 'lose 5 kg'], Claims::flat(Claims::in('Cures cough and cures cancer, lose 5 kg'))));
+        $many = Claims::in(implode("\n", array_map(fn (int $i) => "$i cures cough", range(1, 400))));
+        $this->assertCount(400, $many);
+    }
+
     public function test_a_long_text_is_read_in_no_time(): void
     {
         $start = microtime(true);

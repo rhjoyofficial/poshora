@@ -66,9 +66,6 @@ final class Claims
                 if ($words !== []) {
                     $found[substr(hash('sha256', $sentence), 0, 24)] = $words;
                 }
-                if (count($found) >= 200) {
-                    break 2;
-                }
             }
         }
 
@@ -77,11 +74,20 @@ final class Claims
 
     /**
      * @param  array<string, list<string>>  $found
-     * @return list<string> each once
+     * @return list<string> each once, as many as fit on a page
      */
     public static function flat(array $found): array
     {
-        return array_slice(array_values(array_unique(array_merge(...array_values($found)))), 0, self::MOST);
+        return array_slice(self::all($found), 0, self::MOST);
+    }
+
+    /**
+     * @param  array<string, list<string>>  $found
+     * @return list<string>
+     */
+    public static function all(array $found): array
+    {
+        return array_values(array_unique(array_merge(...array_values($found))));
     }
 
     /** @return list<string> */
@@ -105,9 +111,9 @@ final class Claims
         $sentence = preg_replace(self::$term, ' ', $sentence) ?? $sentence;
         $found = [];
         foreach (self::patterns() as $pattern) {
-            if (preg_match($pattern, $sentence, $match) === 1) {
-                $found[] = mb_substr(trim($match[0]), 0, 80);
-            }
+            // Every one of them: "cures cough, cures cancer" is more than its first half.
+            preg_match_all($pattern, $sentence, $all);
+            array_push($found, ...array_map(fn (string $words) => mb_substr(trim($words), 0, 80), $all[0]));
         }
 
         // "cures" is said by "cures diabetes" already.

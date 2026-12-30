@@ -12,6 +12,10 @@ use App\Modules\Domains\Outside\SystemDns;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Writing\NoWriter;
+use App\Modules\Writing\PracticeWriter;
+use App\Modules\Writing\RealWriter;
+use App\Modules\Writing\Writer;
 use App\Support\Network;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
@@ -47,6 +51,13 @@ class AppServiceProvider extends ServiceProvider
             config('poshora.ads.driver') === 'practice' && ! $this->app->isProduction() => new AdDesk(practice: true),
             config('poshora.ads.driver') === 'real' => new AdDesk,
             default => throw new RuntimeException('No ad accounts are set up.'),
+        });
+
+        // Nobody is stopped if there is no writer, so this one never throws.
+        $this->app->bind(Writer::class, fn () => match (true) {
+            config('poshora.writer.driver') === 'practice' && ! $this->app->isProduction() => new PracticeWriter,
+            config('poshora.writer.driver') === 'real' && filled(config('poshora.writer.company')) && filled(config('poshora.writer.model')) => new RealWriter((string) config('poshora.writer.company'), (string) config('poshora.writer.model')),
+            default => new NoWriter,
         });
 
         $this->app->bind(StrangerSite::class, fn () => new StrangerSite(StrangerSite::addressesOf(...)));

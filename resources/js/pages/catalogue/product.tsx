@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, useHttp } from '@inertiajs/react';
 import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Field, Switch } from '@/kit/parts';
@@ -20,7 +20,7 @@ const emptyRow = (like?: Row): Row => ({
     key: ++lastKey, id: null, option1: '', option2: '', sku: '', price: like?.price ?? '', offer_price: like?.offer_price ?? '', cost: like?.cost ?? '', cost_was: null, stock: '', on_hand: null,
 });
 
-export default function ProductPage({ product, categories, isOwner }: { product: Product | null; categories: string[]; isOwner: boolean }) {
+export default function ProductPage({ product, categories, isOwner, writer }: { product: Product | null; categories: string[]; isOwner: boolean; writer: number | null }) {
     const { shop, seat } = useShared();
     const t = useText();
     const list = `/s/${shop?.slug}/products`;
@@ -227,6 +227,12 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                         <textarea id={textId} rows={5} maxLength={5000} aria-invalid={!!errors.description} value={data.description} onChange={(event) => setData('description', event.target.value)} className="field-sizing-content min-h-32 w-full rounded-box wrap-anywhere border border-line bg-surface px-3.5 py-2.5 outline-none focus:border-ink focus:ring-1 focus:ring-ink" />
                         {errors.description && <p role="alert" className="mt-1 text-small text-bad">{errors.description}</p>}
                     </div>
+                    {writer !== null && (
+                        <WriteForMe
+                            url={`${list}/text`} left={writer} shot={cover ?? null} filled={data.description.trim() !== ''} onUse={(text) => setData('description', text)}
+                            about={{ name: data.name, category: data.category, price: data.rows[0]?.offer_price || data.rows[0]?.price || '', own: data.description, kinds: many ? data.rows.map((row) => [row.option1, row.option2].filter(Boolean).join(' ')).filter(Boolean).join(', ').slice(0, 300) : '' }}
+                        />
+                    )}
                     {open.length > 0 && (
                         <section role={claims.length > 0 ? 'alert' : undefined} className="border-l-3 border-brand pl-3.5">
                             <p className="font-semibold wrap-anywhere">{t('claims/found', { words: open.join(', ') })}</p>
@@ -257,6 +263,51 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                 </div>
             </footer>
         </form>
+    );
+}
+
+type About = { name: string; category: string; price: string; own: string; kinds: string };
+
+/** Asks for a text and shows it beside the box. Nothing is put in before the seller says so. */
+function WriteForMe({ url, left: start, shot, filled, about, onUse }: { url: string; left: number; shot: Shot | null; filled: boolean; about: About; onUse: (text: string) => void }) {
+    const t = useText();
+    const [left, setLeft] = useState(start);
+    const [text, setText] = useState('');
+    const http = useHttp<Record<string, never>, { text: string; left: number }>({});
+    const problem = Object.values(http.errors as Record<string, string | undefined>)[0];
+    const go = () => {
+        http.clearErrors();
+        const picture: { file?: File; photo?: number } = shot?.file ? { file: shot.file } : shot?.id ? { photo: shot.id } : {};
+        http.transform(() => ({ ...about, ...picture }));
+        http.post(url, {
+            onSuccess: (found) => { setText(found.text); setLeft(found.left); },
+            onNetworkError: () => http.setError({ writer: t('no_line') } as never),
+        }).catch(() => undefined);
+    };
+
+    return (
+        <section aria-label={t('writing/go')} className="-mt-2">
+            {text
+                ? (
+                    <div className="border-l-3 border-ink pl-3.5">
+                        <p className="whitespace-pre-line wrap-anywhere">{text}</p>
+                        <p className="mt-1.5 text-small text-muted">{t('writing/check')}</p>
+                        <div className="mt-3 flex flex-wrap gap-2.5">
+                            <Button type="button" look="plain" onClick={() => { onUse(text); setText(''); }}>{t(filled ? 'writing/use_instead' : 'writing/use')}</Button>
+                            {left > 0 && <Button type="button" look="plain" busy={http.processing} onClick={go}>{t('writing/again')}</Button>}
+                            <button type="button" onClick={() => setText('')} className="min-h-11 px-2 font-semibold underline underline-offset-4">{t('writing/close')}</button>
+                        </div>
+                    </div>
+                )
+                : (
+                    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+                        <Button type="button" look="plain" busy={http.processing} disabled={left === 0} onClick={go}>{t('writing/go')}</Button>
+                        <p className="min-w-52 flex-1 text-small text-muted">{t(shot ? 'writing/from_photo' : 'writing/from_name')} {t('writing/left', { count: count(left) })}</p>
+                    </div>
+                )}
+            <p role="status" className="text-small text-muted">{http.processing && t('writing/works')}</p>
+            {problem && <p role="alert" className="mt-1 text-small text-bad">{problem}</p>}
+        </section>
     );
 }
 

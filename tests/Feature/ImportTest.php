@@ -439,10 +439,14 @@ final class ImportTest extends TestCase
         $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('/<sheetData>/', '<dimension ref="A1:XFD3000"/><sheetData>', (string) preg_replace('/<dimension[^>]*>/', '', $xml), 1));
         $zip->close();
         $dimension = (string) file_get_contents($path);
+        $zip->open($path);
+        $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('/<sheetData>/', '<dimension ref="A1:XFD3000:A1"/><sheetData>', (string) preg_replace('/<dimension[^>]*>/', '', $xml), 1));
+        $zip->close();
+        $crooked = (string) file_get_contents($path);
         $usual = $with('<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><t>Ghee</t></is></c><c r="B3"><v>700</v></c><c r="D3" t="inlineStr"><is><t>'.str_repeat('ঘি ', 3000).'</t></is></c></row>');
         @unlink($path);
 
-        foreach (['loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+        foreach (['loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'crooked' => $crooked, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
             RateLimiter::clear("import-files:{$this->mine->id}");
             [$start, $peak] = [microtime(true), memory_get_peak_usage()];
             $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');

@@ -93,7 +93,12 @@ final class Workbook
             } elseif ($xml->nodeType === XMLReader::ELEMENT) {
                 $width = 0;
                 if ($xml->localName === 'dimension') {
-                    $width = $usual = max($usual, self::column((string) strrchr(':'.$xml->getAttribute('ref'), ':'), 1));
+                    if (preg_match('/^([A-Z]{1,4}\d{1,7})(?::([A-Z]{1,4}\d{1,7}))?$/D', (string) $xml->getAttribute('ref'), $ends) !== 1) {
+                        $why = 'kind';
+
+                        break;
+                    }
+                    $width = $usual = max($usual, self::column($ends[1], 1), self::column($ends[2] ?? '', 1));
                 } elseif ($xml->localName === 'row') {
                     $spans = (string) $xml->getAttribute('spans');
                     if ($spans !== '' && preg_match('/^\d{1,9}:\d{1,9}(?: \d{1,9}:\d{1,9})*$/D', $spans) !== 1) {
@@ -133,7 +138,7 @@ final class Workbook
     /** "AB7" stands in column 28. */
     private static function column(string $place, int $next): int
     {
-        if (preg_match('/^:?([A-Za-z]++)\d/', $place, $part) !== 1) {
+        if (preg_match('/^([A-Za-z]++)\d/', $place, $part) !== 1) {
             return $next;
         }
         $letters = strtoupper($part[1]);

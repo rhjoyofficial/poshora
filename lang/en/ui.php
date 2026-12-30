@@ -507,6 +507,18 @@ return [
     'no_cost_title' => 'Products without a cost price: :count',
     'no_cost_why' => 'Without it they are left out of the profit.',
     'no_cost_go' => 'Add cost prices',
+    'writing' => [
+        'go' => 'Write it for me',
+        'from_photo' => 'Written from the first photo and the name.',
+        'from_name' => 'Written from the name. A photo makes it better.',
+        'left' => ':count more today, free for now.',
+        'works' => 'Writing, this can take half a minute.',
+        'check' => 'Read it before it goes in your shop. It can be wrong.',
+        'use' => 'Use this text',
+        'use_instead' => 'Use this instead of mine',
+        'again' => 'Write another',
+        'close' => 'No thanks',
+    ],
     'claims' => [
         'found' => 'These words need a proof: :words',
         'why' => 'Your shop cannot say that something heals, is guaranteed or was approved without a proof. Take the words out, or tick below. Without a proof it can only be kept as a draft.',

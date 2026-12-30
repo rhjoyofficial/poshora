@@ -105,14 +105,15 @@ final class SaveProduct
         $shown = array_filter((array) $form->input('papers', []), is_string(...));
         // Only the words that stood on the page when the box was ticked.
         $now = array_filter(array_diff_key($claims, array_flip($before)), fn (array $words) => array_diff($words, $shown) === []);
-        $product->papers = array_values(array_unique([...array_intersect($before, array_keys($claims)), ...array_keys($now)]));
+        // More than this is never proved, so the rest stays open and the product stays a draft.
+        $product->papers = array_slice(array_values(array_unique([...array_intersect($before, array_keys($claims)), ...array_keys($now)])), 0, 200);
 
         $open = Claims::flat(array_diff_key($claims, array_flip($product->papers)));
         if ($open !== [] && $form->about()['status'] === 'live') {
             throw ValidationException::withMessages(array_combine(array_map(fn (int $i) => "claims.$i", array_keys($open)), $open));
         }
 
-        return Claims::flat($now);
+        return Claims::all($now);
     }
 
     private function category(string $name): int

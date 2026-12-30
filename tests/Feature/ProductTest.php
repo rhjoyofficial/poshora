@@ -502,6 +502,15 @@ final class ProductTest extends TestCase
         $again(['name' => 'Miracle honey', 'description' => ''])->assertSessionHasErrors('claims.0');
         $again(['category' => 'Weight loss', 'description' => ''])->assertSessionHasErrors('claims.0');
         $again(['description' => '', 'option1_name' => 'Kind', 'variants' => [['id' => (string) $this->product()->variants->sole()->id, 'price' => '900', 'option1' => 'Cures cough']]])->assertSessionHasErrors('claims.0');
+        // So many that nobody can have papers for them all.
+        $many = implode("\n", array_map(fn (int $i) => "$i cures cough", range(1, 201)));
+        $again(['description' => $many, 'papers' => ['cures cough']])->assertSessionHasErrors('claims.0');
+        // What was proved is kept in full, also when more than fits on the page.
+        $ill = ['cough', 'cancer', 'fever', 'asthma', 'ulcer', 'acne', 'eczema', 'piles', 'migraine', 'jaundice'];
+        $words = array_map(fn (string $one) => "cures $one", $ill);
+        $again(['description' => implode(".\n", $words), 'papers' => $words])->assertSessionHasNoErrors();
+        $log = $this->inShop(fn () => DB::table('audit_entries')->where('action', 'product.papers')->latest('id')->first());
+        $this->assertSame($words, json_decode((string) $log?->after, true)['words']);
     }
 
     private function photo(int $width = 60, int $height = 40, string $hidden = ''): UploadedFile

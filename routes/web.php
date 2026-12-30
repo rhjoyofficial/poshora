@@ -24,6 +24,7 @@ use App\Modules\Shopfront\Http\SettingsController;
 use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use App\Modules\Stock\Http\StockController;
+use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/shops');
@@ -189,6 +190,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/products/import/bring', [ImportController::class, 'bring'])->name('imports.bring');
                 Route::delete('/products/import', [ImportController::class, 'leave'])->name('imports.leave');
             });
+            Route::post('/products/text', ProductTextController::class)->middleware('throttle:looks')->name('products.text');
             Route::get('/products/new', [ProductController::class, 'create'])->name('products.new');
             Route::get('/products/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::get('/stock', [StockController::class, 'index'])->name('stock');
