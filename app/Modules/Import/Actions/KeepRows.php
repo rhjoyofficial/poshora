@@ -14,7 +14,7 @@ final class KeepRows
     public function __construct(private readonly Questions $questions) {}
 
     /**
-     * @param  iterable<Found>  $all
+     * @param  iterable<Found|null>  $all
      * @param  callable(): bool  $goOn  asked before each one
      * @return string|null why it is not everything
      */
@@ -25,6 +25,9 @@ final class KeepRows
         foreach ($all as $found) {
             if (! $goOn()) {
                 return 'time';
+            }
+            if ($found === null) {
+                continue;
             }
             if ($kept === Import::MOST_ROWS) {
                 return 'many';

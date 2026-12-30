@@ -27,8 +27,18 @@ final class StrangerSite
     /** @var array<string, float> */
     private array $last = [];
 
+    private ?float $end = null;
+
     /** @param Closure(string): list<string> $lookUp gives the addresses of a name */
     public function __construct(private readonly Closure $lookUp, private readonly int $pause = 300) {}
+
+    /** From then on nothing more is asked. A slow site can take its time, but not all of ours. */
+    public function until(float $end): self
+    {
+        $this->end = $end;
+
+        return $this;
+    }
 
     /** @return list<string> */
     public static function addressesOf(string $host): array
@@ -145,10 +155,14 @@ final class StrangerSite
             self::isPublic($ip) || throw new SiteFailed('address');
         }
         $this->wait($parts['host']);
+        $left = $this->end === null ? 20 : (int) floor($this->end - microtime(true));
+        if ($left < 1) {
+            throw new SiteFailed('time');
+        }
         $ip = $ips[0];
 
         try {
-            $answer = Http::withUserAgent(self::AGENT)->connectTimeout(5)->timeout(20)->withOptions([
+            $answer = Http::withUserAgent(self::AGENT)->connectTimeout(5)->timeout(min(20, $left))->withOptions([
                 'allow_redirects' => false,
                 'proxy' => '',
                 // Packed answers are not opened, so a small one cannot grow in our memory.
@@ -213,7 +227,7 @@ final class StrangerSite
                 $page = $this->get("$root/robots.txt", 512_000, false);
                 $this->rules[$root] = $page->status === 200 ? self::closed($page->body) : [];
             } catch (SiteFailed $e) {
-                if ($e->why === 'address' || $e->why === 'unknown') {
+                if (in_array($e->why, ['address', 'unknown', 'time'], true)) {
                     throw $e;
                 }
                 $this->rules[$root] = [];

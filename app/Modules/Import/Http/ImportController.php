@@ -39,7 +39,7 @@ final class ImportController extends Controller
             $counts[$tab] = $this->tab($import, $tab)->count();
         }
         $asked = $request->query('tab');
-        $tab = is_string($asked) && in_array($asked, self::TABS, true) ? $asked : (array_key_first(array_filter($counts)) ?? 'fine');
+        $tab = is_string($asked) && in_array($asked, self::TABS, true) ? $asked : ($import->state === 'done' ? 'here' : array_key_first(array_filter($counts)) ?? 'fine');
         $page = $this->tab($import, $tab)->orderBy('id')->simplePaginate(30)->withQueryString();
 
         return Inertia::render('catalogue/import', [

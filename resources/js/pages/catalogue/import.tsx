@@ -90,11 +90,11 @@ function List({ now, works, counts, tab, rows, before, after }: Props & { now: I
     const change = (row: Row, typed: Record<string, boolean>) => router.post(`${base}/import/rows/${row.id}`, typed, { preserveScroll: true, preserveState: true });
 
     const actions = !works && (
-        <>
+        <div className="flex flex-wrap gap-2.5">
             {ready && <Button type="button" look="plain" onClick={() => setLeaving(true)}>{t('import/leave')}</Button>}
             {ready && fine > 0 && <Button type="button" busy={form.processing} onClick={() => form.post(`${base}/import/bring`)}>{t('import/bring', { count: count(fine) })}</Button>}
             {now.state === 'done' && <Link href={`${base}?tab=${now.live ? 'live' : 'draft'}`} className={buttonClass()}>{t('import/see')}</Link>}
-        </>
+        </div>
     );
 
     return (
@@ -119,7 +119,7 @@ function List({ now, works, counts, tab, rows, before, after }: Props & { now: I
                 {tabs.filter((name) => name === tab || name === 'look' || (counts?.[name] ?? 0) > 0).map((name) => (
                     <Link
                         key={name} href={`${base}/import?tab=${name}`} preserveScroll aria-current={name === tab ? 'page' : undefined}
-                        className="flex min-h-12 items-center whitespace-nowrap border-b-3 border-transparent text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+                        className="flex min-h-12 min-w-11 items-center whitespace-nowrap border-b-3 border-transparent text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
                     >
                         {t(`import/tab/${name}`)} {count(counts?.[name] ?? 0)}
                     </Link>
@@ -159,7 +159,7 @@ function List({ now, works, counts, tab, rows, before, after }: Props & { now: I
                 </section>
             )}
 
-            {open && <Edit key={open.id} row={open} base={base} onClose={() => setOpen(null)} />}
+            {open && <Edit key={open.id} row={open} site={now.source === 'site'} base={base} onClose={() => setOpen(null)} />}
             {leaving && (
                 <Sheet title={t('import/leave_title')} onClose={() => setLeaving(false)}>
                     <p className="mt-2">{t('import/leave_why')}</p>
@@ -190,8 +190,8 @@ function Photo({ src }: { src: string | null }) {
     const [broken, setBroken] = useState(false);
 
     return src && !broken
-        ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="h-17.5 w-14 shrink-0 rounded-box bg-sunken object-cover lg:h-14 lg:w-11" />
-        : <Thumb src={null} className="h-17.5 w-14 lg:h-14 lg:w-11" />;
+        ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="row-span-4 h-17.5 w-14 shrink-0 rounded-box bg-sunken object-cover lg:row-span-1 lg:h-14 lg:w-11" />
+        : <Thumb src={null} className="row-span-4 h-17.5 w-14 lg:row-span-1 lg:h-14 lg:w-11" />;
 }
 
 function State({ row, site }: { row: Row; site: boolean }) {
@@ -234,7 +234,7 @@ function Sheet({ title, onClose, wide = false, children }: { title: string; onCl
 
 const typed = (poisha: number | null) => (poisha === null ? '' : String(poisha / 100));
 
-function Edit({ row, base, onClose }: { row: Row; base: string; onClose: () => void }) {
+function Edit({ row, site, base, onClose }: { row: Row; site: boolean; base: string; onClose: () => void }) {
     const t = useText();
     const foreign = row.money !== null && row.money !== 'BDT';
     const form = useForm({
@@ -265,7 +265,7 @@ function Edit({ row, base, onClose }: { row: Row; base: string; onClose: () => v
                         {row.kinds.length > 1 && <legend className="float-left col-span-3 mb-1 font-semibold wrap-anywhere">{row.kinds[i]?.label}</legend>}
                         <Field label={t('p_price')} value={kind.price} error={errors[`kinds.${i}.price`]} inputMode="decimal" maxLength={20} onChange={(event) => set(i, { price: event.target.value })} />
                         <Field label={t('p_offer')} value={kind.offer} error={errors[`kinds.${i}.offer`]} inputMode="decimal" maxLength={20} onChange={(event) => set(i, { offer: event.target.value })} />
-                        <Field label={t('import/in_hand')} hint={row.kinds[i]?.pieces ? t('import/said_pieces', { count: count(row.kinds[i]?.pieces ?? 0) }) : undefined} value={kind.stock} error={errors[`kinds.${i}.stock`]} inputMode="numeric" maxLength={12} onChange={(event) => set(i, { stock: event.target.value })} />
+                        <Field label={t('import/in_hand')} hint={site && row.kinds[i]?.pieces ? t('import/said_pieces', { count: count(row.kinds[i]?.pieces ?? 0) }) : undefined} value={kind.stock} error={errors[`kinds.${i}.stock`]} inputMode="numeric" maxLength={12} onChange={(event) => set(i, { stock: event.target.value })} />
                     </fieldset>
                 ))}
                 <p className="text-small text-muted">{t('import/stock_empty')}</p>

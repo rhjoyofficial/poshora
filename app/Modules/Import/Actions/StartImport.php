@@ -24,6 +24,7 @@ final class StartImport
 
     public function sheet(UploadedFile $file, string $name, int $personId): Import
     {
+        $this->mayStart();
         // Read before anything is written: a wrong file leaves no trace.
         [$found, $why] = $this->sheet->read($file);
 
@@ -33,14 +34,22 @@ final class StartImport
         });
     }
 
+    private function mayStart(): void
+    {
+        if (Import::query()->whereIn('state', Import::ALIVE)->exists()) {
+            throw ValidationException::withMessages(['start' => __('import.one_runs')]);
+        }
+        if (Import::query()->where('created_at', '>', now()->subDay())->count() >= self::A_DAY) {
+            throw ValidationException::withMessages(['start' => __('import.enough_today', ['count' => self::A_DAY])]);
+        }
+    }
+
     /** @param callable(Import): mixed $then */
     private function start(string $source, string $place, int $personId, callable $then): Import
     {
         try {
             return DB::transaction(function () use ($source, $place, $personId, $then): Import {
-                if (Import::query()->where('created_at', '>', now()->subDay())->count() >= self::A_DAY) {
-                    throw ValidationException::withMessages(['start' => __('import.enough_today', ['count' => self::A_DAY])]);
-                }
+                $this->mayStart();
                 $import = Import::query()->create(['source' => $source, 'place' => $place, 'user_id' => $personId])->refresh();
                 // With the promise that the seller may use these texts and photos.
                 $this->audit->write('import.started', $import, null, ['name' => $place]);

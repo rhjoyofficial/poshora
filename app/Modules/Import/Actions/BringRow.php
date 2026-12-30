@@ -115,6 +115,7 @@ final class BringRow
     private function photos(array $addresses): array
     {
         $files = [];
+        $this->site->until(microtime(true) + 90);
         foreach ($addresses as $address) {
             try {
                 // A picture stands on the page for everybody, so the rules for programs that read pages are not asked.

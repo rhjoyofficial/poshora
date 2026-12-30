@@ -41,7 +41,7 @@ final class Shopify implements Source
     private function page(StrangerSite $site, string $root, int $page): ?array
     {
         try {
-            $list = Json::read($site->get("$root/products.json?limit=250&page=$page", 12_582_912))['products'] ?? null;
+            $list = Json::read($site->get("$root/products.json?limit=250&page=$page", 8_388_608))['products'] ?? null;
         } catch (SiteFailed $e) {
             return $e->why === 'unwelcome' || $page > 1 ? null : throw $e;
         }

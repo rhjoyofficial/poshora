@@ -35,9 +35,9 @@ final class Words
     public static function fromHtml(string $html, int $most, bool $lines = false): string
     {
         // Long enough for any text we keep, short enough for the patterns below.
-        $html = mb_strcut($html, 0, 200_000, 'UTF-8');
-        $html = preg_replace(['#<(script|style|template|noscript|svg|iframe)\b[^>]*>.*?(?:</\1\s*>|$)#is', '#<!--.*?(?:-->|$)#s'], ' ', $html) ?? '';
-        $html = preg_replace(['#<li\b[^>]*>#i', '#<(?:br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i'], ["\n- ", "\n"], $html) ?? '';
+        $html = mb_strcut($html, 0, 100_000, 'UTF-8');
+        $html = preg_replace(['#<(script|style|template|noscript|svg|iframe)\b[^<>]*+>.*?(?:</\1\s*+>|$)#is', '#<!--.*?(?:-->|$)#s'], ' ', $html) ?? '';
+        $html = preg_replace(['#<li\b[^<>]*+>#i', '#<(?:br|/p|/div|/li|/h[1-6]|/tr)\b[^<>]*+>#i'], ["\n- ", "\n"], $html) ?? '';
         // Twice, because shops often store text that is coded already. Tags that show up then go too.
         $text = strip_tags(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $text = self::clean(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $lines);

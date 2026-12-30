@@ -40,7 +40,7 @@ final class Woo implements Source
     private function list(StrangerSite $site, string $url): ?array
     {
         try {
-            $page = $site->get($url, 12_582_912);
+            $page = $site->get($url, 8_388_608);
         } catch (SiteFailed $e) {
             return $e->why === 'unwelcome' ? null : throw $e;
         }

@@ -12,9 +12,11 @@ use App\Modules\Import\Jobs\BringRows;
 use App\Modules\Import\Jobs\ReadSite;
 use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
+use App\Modules\Import\Sources\ProductPages;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Support\SiteFailed;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
@@ -391,16 +393,70 @@ final class ImportTest extends TestCase
         file_put_contents($path, $good);
         $zip->open($path);
         $xml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        // The same long text in very many cells.
+        $rows = implode('', array_map(fn (int $i) => "<row r=\"$i\">".str_repeat('<c t="s"><v>0</v></c>', 50).'</row>', range(3, 2000)));
+        $zip->addFromString('xl/worksheets/sheet1.xml', str_replace('</sheetData>', "$rows</sheetData>", $xml));
+        $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t>'.str_repeat('a', 19_000).'</t></si></sst>');
+        $zip->close();
+        $many = (string) file_get_contents($path);
+
+        // It says it is small and is not.
+        $lie = $bomb;
+        foreach (["PK\x03\x04" => 22, "PK\x01\x02" => 24] as $mark => $at) {
+            $lie = substr_replace($lie, pack('V', 100), (int) strpos($lie, $mark) + $at, 4);
+        }
+
+        file_put_contents($path, $good);
+        $zip->open($path);
         $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('/<worksheet/', '<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><worksheet', str_replace('Honey', '&a;', $xml), 1));
         $zip->close();
         $outside = (string) file_get_contents($path);
         @unlink($path);
 
-        foreach (['bomb' => $bomb, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+        foreach (['bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+            [$start, $peak] = [microtime(true), memory_get_peak_usage()];
             $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');
+            $this->assertLessThan(3.0, microtime(true) - $start, $what);
+            $this->assertLessThan(120_000_000, memory_get_peak_usage() - $peak, $what);
         }
         $this->sheet($outside, 'list.xlsx');
         $this->assertSame(0, $this->inShop(fn () => ImportRow::query()->whereRaw("name || about::text like '%root:%'")->count()));
+    }
+
+    public function test_pages_made_to_be_slow_are_not(): void
+    {
+        $big = 3_000_000;
+        $fill = fn (string $part): string => str_repeat($part, intdiv($big, strlen($part)));
+        $slow = [
+            $fill('<script'), $fill('<script '), $fill('<script type="application/ld+json">'), $fill('<meta '), $fill('<meta property="og:title"').'>', $fill('<a '), $fill('<a href'), '<a href'.$fill(' ').'>',
+            '<script type="application/ld+json">'.json_encode(['@type' => 'Product', 'name' => 'A', 'category' => str_repeat(' ', 1_000_000), 'description' => str_repeat('<script', 200_000), 'offers' => self::offer(1)]).'</script>',
+            '<script type="application/ld+json">'.json_encode(['@type' => 'ProductGroup', 'name' => 'A', 'hasVariant' => array_fill(0, 15_000, ['name' => str_repeat('<li ', 5), 'offers' => self::offer(1)])]).'</script>',
+        ];
+        foreach ($slow as $i => $page) {
+            Http::swap(new Factory);
+            Http::fake(['old.example/sitemap.xml' => Http::response('<urlset><url><loc>'.str_repeat(' ', 1_000_000).'</loc></url></urlset>'), 'old.example/' => Http::response($page), '*' => Http::response('', 404)]);
+            $start = microtime(true);
+            $all = (new ProductPages)->read(app(StrangerSite::class), 'https://old.example/');
+            iterator_to_array($all ?? []);
+            $this->assertLessThan(2.0, microtime(true) - $start, "page $i");
+        }
+    }
+
+    public function test_a_site_without_an_end_is_left_when_the_time_is_over(): void
+    {
+        $this->site(array_fill_keys(array_map(fn (int $i) => "/product/$i", range(1, 50)), '<html>nothing</html>'));
+        $this->inShop(fn () => Import::query()->create(['source' => 'site', 'place' => 'https://old.example/']));
+        $asked = 0;
+        $goOn = function () use (&$asked): bool {
+            return ++$asked < 4;
+        };
+        $why = $this->inShop(fn () => app(KeepRows::class)($this->import(), (new ProductPages)->read(app(StrangerSite::class), 'https://old.example/') ?? [], $goOn));
+        // The map, its rules, and four pages. Not all fifty.
+        $this->assertSame(['time', 4], [$why, $asked]);
+        Http::assertSentCount(6);
+
+        $this->expectExceptionObject(new SiteFailed('time'));
+        app(StrangerSite::class)->until(microtime(true) - 1)->get('https://old.example/product/1');
     }
 
     public function test_more_than_fits_is_said_and_not_hidden(): void

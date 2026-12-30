@@ -5,6 +5,7 @@ namespace App\Modules\Import\Sources;
 use App\Modules\Import\Found;
 use App\Modules\Import\Kind;
 use App\Modules\Import\Source;
+use App\Support\Html;
 use App\Support\Money;
 use App\Support\Page;
 use App\Support\SiteFailed;
@@ -24,7 +25,7 @@ final class ProductPages implements Source
 
     /**
      * @param  list<string>  $pages
-     * @return iterable<Found>
+     * @return iterable<Found|null>
      */
     private function all(StrangerSite $site, array $pages): iterable
     {
@@ -36,15 +37,12 @@ final class ProductPages implements Source
                 $silent = 0;
             } catch (SiteFailed $e) {
                 // One page may fail. A site that stopped answering is left alone.
-                if (++$silent === 5) {
+                if (++$silent === 5 || $e->why === 'time') {
                     throw $e;
                 }
-
-                continue;
+                $found = null;
             }
-            if ($found !== null) {
-                yield $found;
-            }
+            yield $found;
         }
     }
 
@@ -59,13 +57,13 @@ final class ProductPages implements Source
             try {
                 $page = $site->get($maps[$i], 12_582_912);
             } catch (SiteFailed $e) {
-                if ($e->why === 'address' || $e->why === 'unknown') {
+                if (in_array($e->why, ['address', 'unknown', 'time'], true)) {
                     throw $e;
                 }
 
                 continue;
             }
-            preg_match_all('#<loc>\s*(?:<!\[CDATA\[)?\s*([^<\s\]]{1,2000})#i', $page->isGood() ? $page->body : '', $links);
+            preg_match_all('#<loc>\s*+(?:<!\[CDATA\[\s*+)?([^<\s\]]{1,2000}+)#i', $page->isGood() ? $page->body : '', $links);
             $links = array_map(fn (string $link) => html_entity_decode($link, ENT_QUOTES | ENT_XML1), $links[1]);
             if (stripos($page->body, '<sitemapindex') !== false) {
                 // The one with the products first.
@@ -79,15 +77,15 @@ final class ProductPages implements Source
             }
         }
 
-        $found = $this->ofThisSite($found, $host);
+        $found = $this->ofThisSite(array_slice($found, 0, 20_000), $host);
         if ($found !== []) {
             return $found;
         }
 
         // No map: the links on the page the person named, and that page itself.
         $page = $site->get($address);
-        preg_match_all('#<a\s[^>]*?href\s*=\s*["\']([^"\'<>]{1,2000})["\']#i', $page->isGood() ? $page->body : '', $links);
-        $links = array_map(fn (string $link) => StrangerSite::join($page->url, html_entity_decode($link, ENT_QUOTES | ENT_HTML5)), $links[1]);
+        $tags = $page->isGood() ? (new Html($page->body))->tags('a') : [];
+        $links = array_map(fn (string $tag) => StrangerSite::join($page->url, Html::value($tag, 'href') ?? ''), $tags);
         $there = $page->isGood() && $this->one($page) !== null ? [$page->url] : [];
 
         return array_values(array_unique([...$there, ...$this->ofThisSite(array_filter($links), $host)]));
@@ -107,16 +105,17 @@ final class ProductPages implements Source
 
     private function one(Page $page): ?Found
     {
-        preg_match_all('#<script\b[^>]*application/ld\+json[^>]*>(.*?)</script>#is', $page->body, $blocks);
+        $html = new Html($page->body);
         $nodes = [];
-        foreach (array_slice($blocks[1], 0, 30) as $block) {
+        foreach (array_slice($html->scripts('application/ld+json'), 0, 30) as $block) {
             $this->collect(Json::decode(trim($block)), $nodes);
         }
+        $tags = $this->tags($html);
         $category = $this->category($nodes);
         $products = array_values(array_filter($nodes, fn (array $node) => $this->is($node, 'ProductGroup'))) ?: array_values(array_filter($nodes, fn (array $node) => $this->is($node, 'Product')));
 
         // The first product is the page's own. Others are "people also look at".
-        return $products === [] ? $this->fromShareTags($page, $category) : $this->fromProduct($products[0], $page, $category);
+        return $products === [] ? $this->fromShareTags($page, $tags, $category) : $this->fromProduct($products[0], $page, $tags, $category);
     }
 
     /**
@@ -158,8 +157,11 @@ final class ProductPages implements Source
         return null;
     }
 
-    /** @param array<mixed> $product */
-    private function fromProduct(array $product, Page $page, ?string $category): Found
+    /**
+     * @param  array<mixed>  $product
+     * @param  array<string, string>  $tags
+     */
+    private function fromProduct(array $product, Page $page, array $tags, ?string $category): Found
     {
         $kinds = [];
         $names = [];
@@ -185,10 +187,10 @@ final class ProductPages implements Source
             isset($product['image']) && is_array($product['image']) && ! array_is_list($product['image']) ? [$product['image']] : (array) ($product['image'] ?? []));
         $money = array_values(array_filter(array_map(fn (array $offer) => Json::text($offer['priceCurrency'] ?? null), $offers !== [] ? $offers : $this->offers(((array) ($product['hasVariant'] ?? []))[0]['offers'] ?? null))));
         $said = $product['category'] ?? null;
-        $path = is_string($said) ? preg_split('/\s*[>\/]\s*/', $said) ?: [] : [];
+        $path = is_string($said) ? array_map(trim(...), explode('>', strtr(substr($said, 0, 500), '/', '>'))) : [];
 
         return Found::of($page->url, $name, Json::text($product['description'] ?? null), $category ?? (end($path) ?: null),
-            $names[0] ?? null, $names[1] ?? null, $kinds, array_values(array_filter($photos)) ?: $this->photosOfTags($page), isset($money[0]) ? strtoupper($money[0]) : null);
+            $names[0] ?? null, $names[1] ?? null, $kinds, array_values(array_filter($photos)) ?: $this->photosOfTags($page, $tags), isset($money[0]) ? strtoupper($money[0]) : null);
     }
 
     /** Many sites write "Mustard Oil 5L" as the size of "Mustard Oil". */
@@ -261,9 +263,9 @@ final class ProductPages implements Source
         return Money::read(is_float($value) ? number_format($value, 2, '.', '') : preg_replace('/^(\d[\d,]*\.\d{2})\d+$/D', '$1', Json::text($value)));
     }
 
-    private function fromShareTags(Page $page, ?string $category): ?Found
+    /** @param array<string, string> $tags */
+    private function fromShareTags(Page $page, array $tags, ?string $category): ?Found
     {
-        $tags = $this->tags($page);
         $name = $tags['og:title'] ?? '';
         $price = $this->money($tags['product:price:amount'] ?? $tags['og:price:amount'] ?? null) ?: null;
         if ($name === '' || (! str_contains($tags['og:type'] ?? '', 'product') && $price === null && preg_match(self::LOOKS_RIGHT, $page->url) !== 1)) {
@@ -274,25 +276,28 @@ final class ProductPages implements Source
 
         return Found::of($page->url, $name, $tags['og:description'] ?? '', $category, null, null,
             [new Kind(code: ($tags['product:retailer_item_id'] ?? '') ?: null, price: $price, offer: $less ? $offer : null, stock: self::stock($tags['product:availability'] ?? $tags['og:availability'] ?? ''))],
-            $this->photosOfTags($page), isset($tags['product:price:currency']) ? strtoupper($tags['product:price:currency']) : null);
+            $this->photosOfTags($page, $tags), isset($tags['product:price:currency']) ? strtoupper($tags['product:price:currency']) : null);
     }
 
-    /** @return list<string> */
-    private function photosOfTags(Page $page): array
+    /**
+     * @param  array<string, string>  $tags
+     * @return list<string>
+     */
+    private function photosOfTags(Page $page, array $tags): array
     {
-        $photo = StrangerSite::join($page->url, $this->tags($page)['og:image'] ?? '');
+        $photo = StrangerSite::join($page->url, $tags['og:image'] ?? '');
 
         return $photo === null ? [] : [$photo];
     }
 
     /** @return array<string, string> */
-    private function tags(Page $page): array
+    private function tags(Html $html): array
     {
-        preg_match_all('#<meta\s[^>]{1,6000}>#i', $page->body, $found);
         $tags = [];
-        foreach (array_slice($found[0], 0, 300) as $tag) {
-            if (preg_match('/\b(?:property|name)\s*=\s*(["\'])((?:og|product):[a-z_:]+)\1/i', $tag, $key) === 1 && preg_match('/\bcontent\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $tag, $value) === 1) {
-                $tags[strtolower($key[2])] ??= trim(html_entity_decode($value[1] !== '' ? $value[1] : ($value[2] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        foreach (array_slice($html->tags('meta'), 0, 300) as $tag) {
+            $name = strtolower(Html::value($tag, 'property') ?? Html::value($tag, 'name') ?? '');
+            if (preg_match('/^(?:og|product):[a-z_:]{1,60}$/D', $name) === 1) {
+                $tags[$name] ??= Html::value($tag, 'content') ?? '';
             }
         }
 

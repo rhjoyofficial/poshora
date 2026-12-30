@@ -50,6 +50,7 @@ final class ReadSite implements ShouldQueue
         }
 
         $end = microtime(true) + self::SECONDS;
+        $site->until($end);
         $why = 'nothing';
         try {
             foreach ([new Shopify, new Woo, new ProductPages] as $source) {
@@ -71,14 +72,14 @@ final class ReadSite implements ShouldQueue
         $import->go('reading', $some ? 'ready' : 'failed', $some ? $why : $why ?? 'nothing');
     }
 
-    /** @return iterable<Found>|null */
+    /** @return iterable<Found|null>|null */
     private function from(Source $source, StrangerSite $site, string $place, ?string &$why): ?iterable
     {
         try {
             return $source->read($site, $place);
         } catch (SiteFailed $e) {
             // A wrong address stays wrong. A silent page may only mean that this way is closed.
-            if (in_array($e->why, ['address', 'unknown'], true)) {
+            if (in_array($e->why, ['address', 'unknown', 'time'], true)) {
                 throw $e;
             }
             $why = $e->why;

@@ -23,6 +23,12 @@ final class Sheet
 
     private const MOST_UNPACKED = 41_943_040;
 
+    private const LONGEST_CELL = 20_000;
+
+    private const MOST_TEXT = 8_388_608;
+
+    private int $text = 0;
+
     /** The names a column may have, in small letters. The first one is what we write ourselves. */
     private const COLUMNS = [
         'name' => ['name', 'নাম', 'পণ্য', 'পণ্যের নাম', 'title', 'product', 'product name'],
@@ -46,6 +52,7 @@ final class Sheet
     public function read(UploadedFile $file): array
     {
         $path = (string) $file->getRealPath();
+        $this->text = 0;
         $lines = file_get_contents($path, length: 4) === "PK\x03\x04" ? $this->fromExcel($path) : $this->fromText((string) file_get_contents($path));
 
         // Facebook puts lines of help above its own headings.
@@ -142,7 +149,7 @@ final class Sheet
                 $colours ? $get($row, 'colour') : $get($row, 'size'), $colours ? $get($row, 'size') : '', $get($row, 'code') ?: null,
                 $price, $price !== null && $offer !== null && $offer < $price ? $offer : null, $pieces === 0 ? 'out' : ($pieces !== null ? 'in' : $word), $pieces ?: null,
             );
-            foreach (preg_split('/[\s,|]+(?=https?:)/i', trim($get($row, 'photo').' '.$get($row, 'photos'))) ?: [] as $link) {
+            foreach (preg_split('/[\s,|]+(?=https?:)/i', trim(substr($get($row, 'photo'), 0, 4000).' '.substr($get($row, 'photos'), 0, 4000))) ?: [] as $link) {
                 $photos[] = StrangerSite::clean($link);
             }
         }
@@ -163,7 +170,7 @@ final class Sheet
     /** @return array{int|null, string|null} "690.00 BDT" is 69000 and BDT */
     private function money(string $text): array
     {
-        $text = trim(str_replace(['৳', '/-'], '', $text));
+        $text = trim(str_replace(['৳', '/-'], '', substr($text, 0, 60)));
         if (preg_match('/^(?:([A-Za-z]{2,4})\.?\s*)?([^A-Za-z]+?)(?:\s*([A-Za-z]{2,4})\.?)?$/u', $text, $part) !== 1) {
             return [null, null];
         }
@@ -201,6 +208,25 @@ final class Sheet
         return $lines;
     }
 
+    /** Unpacks it once into nothing, only to count. Stops as soon as it is too much. */
+    private static function unpacked(ZipArchive $zip): int
+    {
+        $size = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stream = $zip->getStreamIndex($i);
+            while ($stream !== false && ! feof($stream) && $size <= self::MOST_UNPACKED) {
+                $part = fread($stream, 65_536);
+                if ($part === false || $part === '') {
+                    break;
+                }
+                $size += strlen($part);
+            }
+            is_resource($stream) && fclose($stream);
+        }
+
+        return $size;
+    }
+
     /** @return list<list<string>> */
     private function fromExcel(string $path): array
     {
@@ -209,14 +235,10 @@ final class Sheet
         if ($zip->open($path, ZipArchive::RDONLY) !== true) {
             throw $wrong;
         }
-        // A small file can hold a mountain. The sizes are looked at before anything is unpacked.
-        $size = 0;
-        for ($i = 0; $i < $zip->numFiles && $i < 1000; $i++) {
-            $size += $zip->statIndex($i)['size'] ?? self::MOST_UNPACKED;
-        }
-        $many = $zip->numFiles;
+        // A small file can hold a mountain, and what it says about its size can be a lie.
+        $fits = $zip->numFiles < 1000 && self::unpacked($zip) <= self::MOST_UNPACKED;
         $zip->close();
-        if ($size > self::MOST_UNPACKED || $many > 999) {
+        if (! $fits) {
             throw ValidationException::withMessages(['file' => __('import.sheet_large')]);
         }
 
@@ -236,6 +258,8 @@ final class Sheet
             }
 
             return $lines;
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (Throwable) {
             throw $wrong;
         } finally {
@@ -253,7 +277,12 @@ final class Sheet
         for ($i = 0; $i < min(self::MOST_COLUMNS, count($cells) === 0 ? 0 : max(array_keys($cells)) + 1); $i++) {
             $cell = $cells[$i] ?? null;
             $text = is_float($cell) ? rtrim(rtrim(number_format($cell, 4, '.', ''), '0'), '.') : (is_scalar($cell) && ! is_bool($cell) ? (string) $cell : '');
-            $line[] = trim(Words::clean(mb_strcut($text, 0, 40_000, 'UTF-8'), true));
+            $line[] = $text = trim(Words::clean(mb_strcut($text, 0, self::LONGEST_CELL, 'UTF-8'), true));
+            $this->text += strlen($text);
+        }
+        // One long text can stand in a thousand cells and cost nothing in the file.
+        if ($this->text > self::MOST_TEXT) {
+            throw ValidationException::withMessages(['file' => __('import.sheet_large')]);
         }
 
         return $line;
