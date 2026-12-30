@@ -7,11 +7,12 @@ use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
+use App\Modules\Payouts\Books;
 
 /** Takes a parcel back from the courier before a rider has picked it up. */
 final class CancelParcel
 {
-    public function __construct(private readonly CourierDesk $desk, private readonly KeepAnswer $keep) {}
+    public function __construct(private readonly CourierDesk $desk, private readonly KeepAnswer $keep, private readonly Books $books) {}
 
     /**
      * @param  bool  $calledThem  the seller has cancelled it by phone, with a courier that takes it back no other way
@@ -23,6 +24,10 @@ final class CancelParcel
         $account = $parcel->account;
         if ($parcel->state !== 'booked') {
             throw new ParcelRefused('step');
+        }
+        // Looked at first, so that no courier is asked for nothing. What counts is the same look under the lock.
+        if ($this->books->needs($parcel->id)) {
+            throw new ParcelRefused('counted');
         }
         if ($account === null) {
             $this->keep->letGo($parcel->id);

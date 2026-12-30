@@ -20,7 +20,10 @@ use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
+use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Profit\Http\AccountsController;
+use App\Modules\Returns\Http\RequestController;
+use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
@@ -68,6 +71,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
 
         Route::pattern('order', '[0-9]{1,18}');
+        Route::pattern('parcel', '[0-9]{1,18}');
         Route::pattern('customer', '[0-9]{1,18}');
         Route::pattern('left', '[0-9]{1,18}');
 
@@ -77,6 +81,34 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/orders/print', PrintController::class)->name('orders.print');
             Route::post('/orders/{order}/move', [OrderController::class, 'move'])->middleware('throttle:writes')->name('orders.move');
+        });
+
+        // Money that couriers hold.
+        Route::middleware('allow:courier_money')->group(function () {
+            Route::pattern('payout', '[0-9]{1,18}');
+            Route::get('/payouts', [PayoutController::class, 'index'])->name('payouts');
+            Route::get('/payouts/new', [PayoutController::class, 'create'])->name('payouts.new');
+            Route::get('/payouts/owed', [PayoutController::class, 'owed'])->name('payouts.owed');
+            Route::get('/payouts/{payout}', [PayoutController::class, 'show'])->name('payouts.show');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/payouts', [PayoutController::class, 'store'])->name('payouts.store');
+                Route::post('/payouts/{payout}/file', [PayoutController::class, 'file'])->name('payouts.file');
+                Route::post('/payouts/{payout}/columns', [PayoutController::class, 'columns'])->name('payouts.columns');
+                Route::post('/payouts/{payout}/close', [PayoutController::class, 'close'])->name('payouts.close');
+                Route::post('/payouts/{payout}/turn', [PayoutController::class, 'turn'])->name('payouts.turn');
+                Route::delete('/payouts/{payout}', [PayoutController::class, 'remove'])->name('payouts.remove');
+                Route::post('/payouts/let-go/{parcel}', [PayoutController::class, 'letGo'])->name('payouts.let-go');
+            });
+        });
+
+        // Which of the two a photo needs depends on who took it.
+        Route::get('/returns/photo/{photo}', [RequestController::class, 'photo'])->middleware('allow:orders,packing')->where('photo', '[0-9]{1,18}')->name('returns.photo');
+
+        // Who packs also opens what comes back.
+        Route::middleware('allow:packing')->group(function () {
+            Route::get('/returns', [ReturnController::class, 'index'])->name('returns');
+            Route::get('/returns/{order}', [ReturnController::class, 'show'])->name('returns.show');
+            Route::post('/returns/{order}', [ReturnController::class, 'store'])->middleware('throttle:writes')->name('returns.check');
         });
 
         Route::middleware('allow:orders')->group(function () {
@@ -92,13 +124,13 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
                 Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
+                Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
             });
         });
 
         Route::middleware('allow:couriers')->group(function () {
-            Route::pattern('parcel', '[0-9]{1,18}');
             Route::get('/couriers', [ParcelController::class, 'index'])->name('couriers');
             Route::get('/couriers/areas', [ParcelController::class, 'areas'])->middleware('throttle:typing')->name('couriers.areas');
             Route::middleware('throttle:writes')->group(function () {

@@ -44,15 +44,15 @@ final class PhotoStore
         return ['path' => $path, 'width' => $size[0][0], 'height' => $size[0][1]];
     }
 
-    /** The picture alone at 800 px, for somebody outside. Null if this is not a photo. */
-    public function small(UploadedFile $file): ?string
+    /** The picture alone, not in our folder of product photos. Null if this is not a photo. */
+    public function small(UploadedFile $file, int $side = 800): ?string
     {
         $picture = $this->read($file);
         if ($picture === null) {
             return null;
         }
         ob_start();
-        imagewebp($this->upright($this->fit($picture, 800), $this->turned($file)), null, 80);
+        imagewebp($this->upright($this->fit($picture, $side), $this->turned($file)), null, 80);
 
         return (string) ob_get_clean();
     }

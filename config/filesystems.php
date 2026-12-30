@@ -57,6 +57,15 @@ return [
             'throw' => true,
         ],
 
+        // Photos of parcels that went wrong. No address on the web leads here; our own page hands
+        // them out. Online this must be a store of its own that is closed to the public.
+        'private_photos' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/parcel-photos'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

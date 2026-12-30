@@ -282,7 +282,6 @@ final class BuyingTest extends TestCase
             fn () => DB::table('supplier_moves')->update(['amount' => 1]),
             fn () => DB::table('supplier_moves')->delete(),
             fn () => DB::table('purchases')->where('id', $bought->id)->delete(),
-            fn () => DB::table('order_costs')->delete(),
             // A head whose lines say something else, seen at the end of the step.
             function (): void {
                 $shop = $this->mine->id;

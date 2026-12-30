@@ -6,28 +6,16 @@ use App\Modules\Catalogue\Http\ProductForm;
 use App\Modules\Import\Found;
 use App\Modules\Import\Kind;
 use App\Support\Money;
+use App\Support\Sheets\SheetFault;
+use App\Support\Sheets\SheetFile;
 use App\Support\StrangerSite;
-use App\Support\Words;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
-use OpenSpout\Reader\XLSX\Reader;
-use Throwable;
 
 /** A list in a file: our own sample, or the catalogue file that Facebook gives out. */
 final class Sheet
 {
     private const MOST_LINES = 3000;
-
-    private const MOST_COLUMNS = 60;
-
-    private const LONGEST_CELL = 20_000;
-
-    private const MOST_TEXT = 8_388_608;
-
-    /** Cells of a text file. Each one takes room, also when nothing stands in it. */
-    private const MOST_CELLS = 500_000;
-
-    private int $text = 0;
 
     /** The names a column may have, in small letters. The first one is what we write ourselves. */
     private const COLUMNS = [
@@ -51,9 +39,11 @@ final class Sheet
      */
     public function read(UploadedFile $file): array
     {
-        $path = (string) $file->getRealPath();
-        $this->text = 0;
-        $lines = file_get_contents($path, length: 4) === "PK\x03\x04" ? $this->fromExcel($path) : $this->fromText((string) file_get_contents($path));
+        try {
+            $lines = SheetFile::lines((string) $file->getRealPath(), self::MOST_LINES + 1);
+        } catch (SheetFault $e) {
+            throw ValidationException::withMessages(['file' => __("import.sheet_$e->why")]);
+        }
 
         // Facebook puts lines of help above its own headings.
         $where = null;
@@ -177,92 +167,5 @@ final class Sheet
         $word = strtoupper($part[1] !== '' ? $part[1] : ($part[3] ?? ''));
 
         return [Money::read($part[2]), $word === '' ? null : $word];
-    }
-
-    /** @return list<list<string>> */
-    private function fromText(string $text): array
-    {
-        $text = match (true) {
-            str_starts_with($text, "\xFF\xFE") => mb_convert_encoding(substr($text, 2), 'UTF-8', 'UTF-16LE'),
-            str_starts_with($text, "\xFE\xFF") => mb_convert_encoding(substr($text, 2), 'UTF-8', 'UTF-16BE'),
-            default => preg_replace('/^\xEF\xBB\xBF/', '', $text) ?? '',
-        };
-        if ($text === '' || ! mb_check_encoding((string) $text, 'UTF-8') || str_contains((string) $text, "\0")) {
-            throw ValidationException::withMessages(['file' => __('import.sheet_kind')]);
-        }
-        $head = strtok((string) $text, "\r\n") ?: '';
-        $by = array_search(max($many = [',' => substr_count($head, ','), ';' => substr_count($head, ';'), "\t" => substr_count($head, "\t")]), $many, true);
-        if (substr_count((string) $text, (string) $by) > self::MOST_CELLS) {
-            throw ValidationException::withMessages(['file' => __('import.sheet_large')]);
-        }
-
-        $stream = fopen('php://temp', 'r+');
-        if ($stream === false) {
-            return [];
-        }
-        fwrite($stream, (string) $text);
-        rewind($stream);
-        $lines = [];
-        while (count($lines) <= self::MOST_LINES && ($line = fgetcsv($stream, null, (string) $by, '"', '')) !== false) {
-            $lines[] = $this->line($line);
-        }
-        fclose($stream);
-
-        return $lines;
-    }
-
-    /** @return list<list<string>> */
-    private function fromExcel(string $path): array
-    {
-        $wrong = ValidationException::withMessages(['file' => __('import.sheet_kind')]);
-        $why = Workbook::wrong($path);
-        if ($why !== null) {
-            throw $why === 'large' ? ValidationException::withMessages(['file' => __('import.sheet_large')]) : $wrong;
-        }
-
-        $reader = new Reader;
-        try {
-            $reader->open($path);
-            $lines = [];
-            foreach ($reader->getSheetIterator() as $sheet) {
-                foreach ($sheet->getRowIterator() as $row) {
-                    $lines[] = $this->line($row->toArray());
-                    if (count($lines) > self::MOST_LINES) {
-                        break;
-                    }
-                }
-
-                break;
-            }
-
-            return $lines;
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (Throwable) {
-            throw $wrong;
-        } finally {
-            $reader->close();
-        }
-    }
-
-    /**
-     * @param  array<mixed>  $cells
-     * @return list<string>
-     */
-    private function line(array $cells): array
-    {
-        $line = [];
-        for ($i = 0; $i < min(self::MOST_COLUMNS, count($cells) === 0 ? 0 : max(array_keys($cells)) + 1); $i++) {
-            $cell = $cells[$i] ?? null;
-            $text = is_float($cell) ? rtrim(rtrim(number_format($cell, 4, '.', ''), '0'), '.') : (is_scalar($cell) && ! is_bool($cell) ? (string) $cell : '');
-            $line[] = $text = trim(Words::clean(mb_strcut($text, 0, self::LONGEST_CELL, 'UTF-8'), true));
-            $this->text += strlen($text);
-        }
-        // One long text can stand in a thousand cells and cost nothing in the file.
-        if ($this->text > self::MOST_TEXT) {
-            throw ValidationException::withMessages(['file' => __('import.sheet_large')]);
-        }
-
-        return $line;
     }
 }

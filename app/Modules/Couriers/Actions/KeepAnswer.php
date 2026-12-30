@@ -13,6 +13,8 @@ use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
+use App\Modules\Payouts\Books;
+use App\Modules\Payouts\Charges;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +25,7 @@ final class KeepAnswer
     /** Minutes. So long after a call a parcel may still turn up in their books. */
     public const SURE_AFTER = 10;
 
-    public function __construct(private readonly MoveOrder $move) {}
+    public function __construct(private readonly MoveOrder $move, private readonly Books $books, private readonly Charges $charges) {}
 
     /** @param Carbon $askedAt when the question was sent; an older answer never beats a newer one */
     public function said(int $parcelId, Said $said, Carbon $askedAt): void
@@ -50,6 +52,10 @@ final class KeepAnswer
                 $parcel->looked_at = null;
             }
             $parcel->save();
+            // Another charge than at the booking, after a payment has counted this parcel.
+            if ($parcel->wasChanged('charge')) {
+                $this->charges->write([$parcel->id]);
+            }
         });
     }
 
@@ -142,17 +148,33 @@ final class KeepAnswer
             if (! $parcel->mayEnd()) {
                 throw new ParcelRefused('step');
             }
+            if ($this->books->needs($parcel->id)) {
+                throw new ParcelRefused('counted');
+            }
             // Whoever books this order next is told.
             $parcel->update(['state' => 'cancelled', 'reason' => 'ended', 'next_ask_at' => null]);
             History::add($order, 'parcel_over', trim($parcel->courierLabel().' '.$parcel->code));
         });
     }
 
-    /** @return bool false if the courier has said meanwhile that it is on its way */
+    /**
+     * @return bool false if the courier has said meanwhile that it is on its way
+     *
+     * @throws ParcelRefused
+     */
     public function letGo(int $parcelId): bool
     {
         $gone = true;
-        $this->with($parcelId, function (Parcel $parcel, Order $order) use (&$gone): void {
+        $counted = false;
+        $this->with($parcelId, function (Parcel $parcel, Order $order) use (&$gone, &$counted): void {
+            // Asked again under the lock: a payment can have been closed while the courier was answering.
+            if ($this->books->needs($parcel->id)) {
+                $counted = true;
+                // They may have taken it off already. Their next answer says so.
+                $parcel->account_id !== null && $parcel->update(['next_ask_at' => now()]);
+
+                return;
+            }
             if ($parcel->account_id !== null && $parcel->phase !== Phase::Waiting) {
                 $gone = false;
                 $parcel->update(['next_ask_at' => now()]);
@@ -162,6 +184,9 @@ final class KeepAnswer
             $parcel->update(['state' => 'cancelled', 'next_ask_at' => null]);
             History::add($order, 'parcel_off', trim($parcel->courierLabel().' '.$parcel->code));
         });
+        if ($counted) {
+            throw new ParcelRefused('counted');
+        }
 
         return $gone;
     }

@@ -113,6 +113,22 @@ final class Facts
         return $this->ask('with '.self::ONE.self::KNOWN.' select * from known', ['order' => $id])[0] ?? null;
     }
 
+    /**
+     * What the pieces of one order were worth when they left, and what the courier took for it.
+     *
+     * @return array{worth: array<int, int|null>, charge: int|null} worth by variant id; null when it is not known
+     */
+    public function goods(int $id): array
+    {
+        $worth = [];
+        foreach ($this->ask('with '.self::ONE.self::KNOWN.' select variant_id, case when unknown then null else cost end as cost from pieces', ['order' => $id]) as $row) {
+            $worth[(int) $row->variant_id] = $row->cost === null ? null : (int) $row->cost;
+        }
+        $charge = $this->order($id)?->charge;
+
+        return ['worth' => $worth, 'charge' => $charge === null ? null : (int) $charge];
+    }
+
     /** @return array<string, mixed> */
     private function days(Period $in): array
     {

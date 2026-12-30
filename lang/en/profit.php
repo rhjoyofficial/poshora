@@ -20,6 +20,7 @@ return [
         'no_cost' => 'Not counted: cost price not written',
         'no_charge' => 'Not counted: courier charge not known',
         'no_worth' => 'Not taken off: damaged goods without a cost price',
+        'unchecked' => 'Came back and not opened yet, counted as good',
         'ads_left' => 'Ads on days without a delivery',
     ],
     'head' => [

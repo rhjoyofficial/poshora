@@ -20,6 +20,8 @@ final class OlderVersion
 
     public const IMPORT_TEXTS = ['imports', 'import_rows', 'writings'];
 
+    public const PAYOUTS = ['return_requests', 'return_checks', 'return_photos', 'payouts', 'payout_accepts', 'payout_columns'];
+
     /** @param list<string> $tables */
     public static function refuseIfUsed(array $tables): void
     {

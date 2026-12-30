@@ -11,6 +11,8 @@ use App\Modules\Domains\Outside\LocalDomainHost;
 use App\Modules\Domains\Outside\SystemDns;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
+use App\Modules\Orders\Models\OrderEvent;
+use App\Modules\Payouts\Charges;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Writing\NoWriter;
 use App\Modules\Writing\PracticeWriter;
@@ -72,6 +74,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Model::shouldBeStrict(! $this->app->isProduction());
+
+        // What a payment has said about a courier's charge has to follow the order.
+        OrderEvent::created(fn (OrderEvent $event) => app(Charges::class)->follow($event));
 
         // Bound by name, so a page is checked even if its method does not ask for the shop.
         Route::model('shop', Shop::class);

@@ -76,6 +76,7 @@ final class MonthFile
         $this->line(__('profit.lines.no_cost'), $khata['missing']['cost']);
         $this->line(__('profit.lines.no_charge'), $khata['missing']['charge']);
         $this->line(__('profit.lines.no_worth'), $khata['missing']['damaged']);
+        $this->line(__('profit.lines.unchecked'), $khata['unchecked']['orders']);
     }
 
     private function products(Period $in): void
