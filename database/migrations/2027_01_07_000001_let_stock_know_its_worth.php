@@ -11,7 +11,7 @@ return new class extends Migration
     {
         DB::unprepared(<<<'SQL'
             ALTER TABLE stock_moves ADD COLUMN total_cost bigint, ADD COLUMN worth numeric(16,4);
-            ALTER TABLE stock_moves ADD CONSTRAINT moves_total CHECK (total_cost IS NULL OR (kind IN ('bought','sent_back') AND total_cost BETWEEN 0 AND 100000000000000));
+            ALTER TABLE stock_moves ADD CONSTRAINT moves_total CHECK (total_cost IS NULL OR (kind IN ('bought','sent_back') OR kind = 'returned' AND change > 0) AND total_cost BETWEEN 0 AND 100000000000000);
             ALTER TABLE stock_moves DROP CONSTRAINT moves_kind;
             ALTER TABLE stock_moves ADD CONSTRAINT moves_kind CHECK (CASE kind
                 WHEN 'opening'   THEN change >= 0
@@ -21,7 +21,7 @@ return new class extends Migration
                 WHEN 'damaged'   THEN change < 0 AND unit_cost IS NULL
                 WHEN 'lost'      THEN change < 0 AND unit_cost IS NULL
                 WHEN 'corrected' THEN unit_cost IS NULL
-                WHEN 'cost'      THEN change = 0 AND unit_cost IS NOT NULL
+                WHEN 'cost'      THEN change = 0 AND unit_cost IS NOT NULL AND (ref_type IS NULL OR ref_type = 'cost')
                 WHEN 'sent_back' THEN change < 0 AND unit_cost IS NULL AND total_cost IS NOT NULL
                 ELSE false END);
 
@@ -57,6 +57,11 @@ return new class extends Migration
                     IF NEW.kind = 'sent_back' AND NOT EXISTS (SELECT 1 FROM public.stock_moves w
                         WHERE w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind = 'bought' AND w.ref_type = 'purchase' AND w.ref_type = NEW.ref_type AND w.ref_id = NEW.ref_id) THEN
                         RAISE EXCEPTION 'No such purchase to send back' USING ERRCODE = 'PS006';
+                    END IF;
+                    -- Never more pieces, and never more money, than came with the purchase.
+                    IF NEW.kind = 'sent_back' AND (SELECT sum(w.change) < 0 OR sum(CASE w.kind WHEN 'bought' THEN w.total_cost ELSE -w.total_cost END) < 0 FROM public.stock_moves w
+                        WHERE w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind IN ('bought','sent_back') AND w.ref_type = 'purchase' AND w.ref_id = NEW.ref_id) THEN
+                        RAISE EXCEPTION 'More goes back than came' USING ERRCODE = 'PS006';
                     END IF;
                     FOR m IN
                         SELECT s.id, s.kind, s.change, s.total_cost, s.worth, s.ref_type, s.ref_id, coalesce(g.pieces, 0) AS gone, coalesce(g.whole, 0) AS gone_cost,

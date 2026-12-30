@@ -16,11 +16,13 @@ final class Missing
     /** How many first prices can be looked at again. */
     private const FILLED = 30;
 
-    /** A typed price is the first one when goods had left before it and no other price stood there. */
+    /** A typed price is the first one when goods had left before it and no other price stood there. A purchase that went back whole left none. */
     private const FIRST = <<<'SQL'
         kind = 'cost' and ref_type is null
         and exists (select 1 from stock_moves e where e.shop_id = stock_moves.shop_id and e.variant_id = stock_moves.variant_id and e.id < stock_moves.id and e.kind in ('sold','damaged','lost'))
-        and not exists (select 1 from stock_moves e where e.shop_id = stock_moves.shop_id and e.variant_id = stock_moves.variant_id and e.id < stock_moves.id and e.kind in ('opening','bought','cost') and (e.unit_cost is not null or e.total_cost is not null))
+        and not exists (select 1 from stock_moves e where e.shop_id = stock_moves.shop_id and e.variant_id = stock_moves.variant_id and e.id < stock_moves.id and e.kind in ('opening','bought','cost') and (e.unit_cost is not null or e.total_cost is not null)
+            and not (e.kind = 'bought' and e.ref_type = 'purchase' and e.change <= (select coalesce(sum(-b.change), 0) from stock_moves b
+                where b.shop_id = e.shop_id and b.variant_id = e.variant_id and b.kind = 'sent_back' and b.ref_type = 'purchase' and b.ref_id = e.ref_id)))
         SQL;
 
     public function firstPrice(int $move): ?Move
