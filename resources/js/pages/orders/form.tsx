@@ -188,7 +188,7 @@ function KnownBuyer({ base, phone, empty, onUse }: { base: string; phone: string
         setKnown(null);
         if (!whole) return;
         http.transform(() => ({ phone: whole }));
-        http.post(`${base}/buyer`, { onSuccess: (found) => { if (asked.current === whole) setKnown(found); } });
+        http.post(`${base}/buyer`, { onSuccess: (found) => { if (asked.current === whole) setKnown(found); } }).catch(() => undefined);
     }, [whole, base, http]);
 
     if (!known) return null;
@@ -218,7 +218,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
         clearTimeout(timer.current);
         const words = typed.trim();
         wanted.current = words;
-        if (words === '') { setFound(null); return; }
+        if (words === '') { setFound(null); setLost(false); return; }
         timer.current = setTimeout(() => {
             setLost(false);
             http.get(`${base}/goods?q=${encodeURIComponent(words)}`, {

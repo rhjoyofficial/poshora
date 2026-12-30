@@ -16,7 +16,10 @@ function NoLine() {
 
     useEffect(() => {
         const stops = [router.on('networkError', () => {
-            setWhere(document.querySelector('dialog[open]') ?? document.body);
+            const box = document.querySelector('dialog[open]');
+            setWhere(box ?? document.body);
+            // Some questions close by themselves when the answer is on its way.
+            box?.addEventListener('close', () => setWhere((now) => (now === box ? document.body : now)), { once: true });
 
             return false;
         }), router.on('start', () => setWhere(null))];

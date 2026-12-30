@@ -635,12 +635,14 @@ final class OrderPagesTest extends TestCase
 
     public function test_a_number_beside_the_goods_is_read_for_what_it_is(): void
     {
-        $this->inShop(fn () => [$this->thing('সুতি পাঞ্জাবি'), $this->thing('কাপ সেট ৬ পিস')]);
+        $this->inShop(fn () => [$this->thing('সুতি পাঞ্জাবি'), $this->thing('কাপ সেট ৬ পিস'), $this->thing('রেশমি চুড়ি ১ ডজন'), $this->thing('Deshi egg 12 pcs')]);
         foreach ([
             'সুতি পাঞ্জাবি ৪২ - ২টা' => 2, 'সুতি পাঞ্জাবি ৯টা - ৫টা' => 1, 'সুতি পাঞ্জাবি ৮টা ৩০ মিনিটে' => 1, 'সুতি পাঞ্জাবি বেলা ৩টা' => 1,
             'সুতি পাঞ্জাবি *2 (100*2)' => 2, 'সুতি পাঞ্জাবি *2*' => 2, '*সুতি পাঞ্জাবি* 2টা' => 2, 'সুতি পাঞ্জাবি 2 x 850' => 2, 'সুতি পাঞ্জাবি 850 x 2' => 2, 'সুতি পাঞ্জাবি 90 x 100' => 1,
-            'সুতি পাঞ্জাবি ২ ডজন' => 24, 'কাপ সেট ৬ পিস' => 1, 'কাপ সেট ৬ পিস ২টা' => 2,
+            'সুতি পাঞ্জাবি ৪২ x ২' => 2, 'সুতি পাঞ্জাবি সাইজ 42 *2 pcs' => 2, 'সুতি পাঞ্জাবি 38 x 3 = 2550' => 3, 'সুতি পাঞ্জাবি সাইজ *42*' => 1, 'সুতি পাঞ্জাবি *650*' => 1, 'সুতি পাঞ্জাবি ২টা ৫ মিনিট পরে কল দিবেন' => 2,
+            'সুতি পাঞ্জাবি ২ ডজন' => 24, 'রেশমি চুড়ি ১ ডজন লাগবে' => 1, 'রেশমি চুড়ি ১ ডজন ২টা' => 2, 'রেশমি চুড়ি ২ ডজন' => 2, 'deshi egg 2 dozen' => 2, 'deshi egg 12 pcs' => 1, 'কাপ সেট ৬ পিস' => 1, 'কাপ সেট ৬ পিস ২টা' => 2,
             "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ৫০০ গ্রাম" => 1, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: দুই" => 2, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ৩" => 3,
+            "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ৩ (২টা লাল, ১টা কালো)" => 3, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ২ সেট (৬ পিস)" => 2, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: ১ ডজন" => 12, "পণ্য: সুতি পাঞ্জাবি\nপরিমাণ: 850 x 2" => 2, "পণ্য: সুতি পাঞ্জাবি\nসাইজ: ৪২ x ২" => 2,
         ] as $body => $pieces) {
             $this->assertSame([$pieces], array_column($this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk()->json('lines'), 'pieces'), $body);
         }
@@ -650,13 +652,15 @@ final class OrderPagesTest extends TestCase
     {
         $this->inShop(fn () => $this->thing('সুতি পাঞ্জাবি'));
         $read = fn (string $body) => $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk();
-        foreach (['জি ভাইয়া', 'ওকে আপু', 'plz apu', 'Yes sir', 'শুভ সকাল', 'Cash on delivery', 'হুম'] as $line) {
+        foreach (['জি ভাইয়া', 'ওকে আপু', 'plz apu', 'Yes sir', 'শুভ সকাল', 'Cash on delivery', 'হুম', 'Ok thanks', 'জি ধন্যবাদ', 'Ok apu thank you'] as $line) {
             $read("$line\nরিনা আক্তার\n01712345678\nবাসা ৫, বনানী, ঢাকা")->assertJsonPath('name', 'রিনা আক্তার');
             $read("$line\n01712345678\nবাসা ৫, বনানী, ঢাকা")->assertJsonPath('name', null);
         }
         $read("জি এম কাদের\n01712345678\nবাসা ৫, বনানী, ঢাকা")->assertJsonPath('name', 'জি এম কাদের');
         $read("নাম:\nসুতি পাঞ্জাবি\n01712345678")->assertJsonPath('name', null);
         $read("নাম: ______\nঠিকানা: _______\nসুতি পাঞ্জাবি")->assertJsonPath('name', null)->assertJsonPath('address', null)->assertJsonCount(1, 'lines');
+        $read("ঠিকানা:\nহাই স্কুলের পাশে, নলডাঙ্গা\n01712345678")->assertJsonPath('address', 'হাই স্কুলের পাশে, নলডাঙ্গা');
+        $read("*Name: *Sadia\n01712345678")->assertJsonPath('name', 'Sadia');
         $read("ঠিকানা:\nধন্যবাদ\n01712345678")->assertJsonPath('address', null);
     }
 

@@ -40,12 +40,12 @@ final class ReadMessage
     /** What a Bangla word may carry behind it. More than that makes it another word, often a name. */
     private const ENDINGS = '(?:টা|টি|র|ের|ে|তে|য়|ো)?\x{0983}?';
 
-    private const GREETING = '(?:আসসালাম|আস্সালাম|assalam)[\p{L}\p{M}]*|হ্যালো|হাই|ধন্যবাদ|slm|hello|hi|hey|dear|thanks|thank';
+    private const GREETING = '(?:আসসালাম|আস্সালাম|assalam)[\p{L}\p{M}]*|হ্যালো|হাই(?! ?স্কুল| ?ওয়ে)|ধন্যবাদ|slm|hello|hi(?![ -]?(?:tech|school|way))|hey|dear|thanks|thank';
 
     private const SPOKEN_TO = 'সালাম|আলাইকুম|ওয়ালাইকুম|ভাইয়া|ভাই|আপু|আপা|স্যার|ম্যাম|ম্যাডাম|salam|alaikum|walaikum|bhai|vai|bhaiya|vaiya|apu|sir|madam|mam';
 
     /** Words before or instead of a greeting. A line of nothing else says no name. */
-    private const POLITE = 'জি|জ্বি|জী|জ্বী|হ্যাঁ|হ্যা|হুম|হুঁ|আচ্ছা|ওকে|ঠিক আছে|প্লিজ|প্লীজ|শুভ (?:সকাল|দুপুর|বিকাল|সন্ধ্যা|রাত্রি)|ক্যাশ অন ডেলিভারি|ji|jee|jii|ha|hae|yes|ok|okay|hmm?|accha|acha|thik ache|plz|pls|please|good (?:morning|afternoon|evening|night)|cash on delivery|cod';
+    private const POLITE = 'জি|জ্বি|জী|জ্বী|হ্যাঁ|হ্যা|হুম|হুঁ|আচ্ছা|ওকে|ঠিক আছে|প্লিজ|প্লীজ|শুভ (?:সকাল|দুপুর|বিকাল|সন্ধ্যা|রাত্রি)|ক্যাশ অন ডেলিভারি|অনেক|you|dhonnobad|dhonnobaad|ji|jee|jii|ha|hae|yes|ok|okay|hmm?|accha|acha|thik ache|plz|pls|please|good (?:morning|afternoon|evening|night)|cash on delivery|cod';
 
     /** Somebody who asks or wants something does not write a name or an address there. */
     private const TALK = 'চাইছি|চাই|চাচ্ছি|লাগবে|নিতে|নিব|নিবো|নেব|নেবো|দিবেন|দেবেন|দিন|দেন|দাম|কত|আছেন|আছে|চার্জ|পাঠান|পাঠাবেন|কনফার্ম|করতে|করব|করবো|করেছি|করছি|করুন|হবে|chai|lagbe|nite|nibo|nebo|diben|den|dam|koto|ache|korte|korbo|korechi|hobe|want|need|price|charge|please|send|confirm|available|টাকা|পেমেন্ট|taka|tk|bkash|nagad|rocket|trx|trxid|payment|paid';
@@ -66,9 +66,9 @@ final class ReadMessage
     /** A time of the day is no number of pieces. "In the morning, 2 pieces" is: there the word has an ending. */
     private const CLOCK = [
         '/(?<![\p{L}\p{M}\d])'.self::HOUR.'(?: ?(?:টা|ta)? ?(?:থেকে|theke|to)| ?(?:টা|ta) ?-) ?'.self::HOUR.' ?(?:টা|ta)[\p{L}\p{M}]*/u',
-        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টা|ta) \d{1,2} ?(?:মিনিট|minute|min)[\p{L}\p{M}]*/u',
+        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টা|ta) \d{1,2} ?(?:মিনিট|minute|min)[\p{L}\p{M}]*+(?! ?(?:পর|por|pore)(?![a-z]))/u',
         '/(?<![\p{L}\p{M}])(?:সকাল|ভোর|বেলা|দুপুর|বিকাল|বিকেল|সন্ধ্যা|সন্ধ্যে|রাত|সাড়ে|সোয়া|পৌনে|after|before|sokal|shokal|bela|vor|bhor|dupur|bikal|bikel|sondha|shondha|sondhya|rat|raat|share|sare|shoya|poune) ?'.self::HOUR.' ?(?:টা|ta)[\p{L}\p{M}]*/u',
-        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টার? ?(?:বাজে|বাজলে|নাগাদ|পর্যন্ত|অব্দি|অবধি|থেকে|সময়ে?)(?![\p{L}\p{M}])|টার (?:পর|আগে|দিকে|মধ্যে|সম)|টায়|ta (?:te(?! (?:koto|dam|price|charge|total))|baje|bajle|nagad|porjonto|obdi|theke|somoy)(?![a-z])|ta[ry](?![a-z]))/u',
+        '/(?<![\p{L}\p{M}\d])'.self::HOUR.' ?(?:টার? ?(?:বাজে|বাজলে|নাগাদ|পর্যন্ত|অব্দি|অবধি|থেকে|সময়ে?)(?![\p{L}\p{M}])|টার (?:পর|আগে|দিকে|মধ্যে|সম)|টায়|ta (?:te(?!(?: [a-z]+){0,2} (?:koto|dam|price|charge|total|discount|offer|ache))|baje|bajle|nagad|porjonto|obdi|theke|somoy)(?![a-z])|ta[ry](?![a-z]))/u',
     ];
 
     /** Clothes that are sold as "three piece": the number belongs to the name. */
@@ -88,8 +88,9 @@ final class ReadMessage
     {
         $text = strtr(Phone::latinDigits(mb_substr($message, 0, self::LONGEST)), ["\r" => "\n", "\u{0964}" => "\n", '|' => "\n", "\t" => ' ']);
         // *Name:* is how a chat writes thick letters.
-        // A star before a number, as in "sari *2", is not one of those.
-        $text = preg_replace('/(?<![\p{L}\p{M}\d*])\*(?=\S)(?!\d+\*)([^*\n]{0,79}\S)\*(?:(?<=[:=]\*)|(?![\p{L}\p{M}\d*]))/u', '$1', $text) ?? $text;
+        // A star before a small number, as in "sari *2", is not one of those.
+        $text = preg_replace('/\*([^*\n]{1,30}[:=]) \*/u', '$1 ', $text) ?? $text;
+        $text = preg_replace('/(?<![\p{L}\p{M}\d*])\*(?=\S)(?!1?\d\*)([^*\n]{0,79}\S)\*(?:(?<=[:=]\*)|(?![\p{L}\p{M}\d*]))/u', '$1', $text) ?? $text;
         // The empty lines of a form.
         $text = preg_replace('/_{2,}|\.{4,}/', ' ', $text) ?? $text;
         [$phones, $text] = $this->phones($text);
@@ -212,7 +213,9 @@ final class ReadMessage
                 if ($kind === 'goods') {
                     $goods[] = $first;
                 } elseif ($kind === 'pieces') {
-                    $pieces ??= $this->pieces(mb_strtolower($first), []) ?? $this->number($first) ?? self::PIECES[mb_strtolower(trim($first, ' .'))] ?? 1;
+                    // The first number is the answer, and what follows only explains it: "3 (2 red, 1 black)".
+                    $sum = preg_match('/^\D{0,3}\d{1,4} ?(?:ডজন|dozen|সাইজ|size|[x\x{00D7}*])/iu', $first) === 1;
+                    $pieces ??= ($sum ? null : $this->number($first)) ?? $this->pieces(mb_strtolower($first), []) ?? $this->number($first) ?? self::PIECES[mb_strtolower(trim($first, ' .'))] ?? 1;
                 } elseif ($kind !== 'phone') {
                     // A dot ends the sentence, but not behind a short form like Md.
                     [$said, $more] = [...preg_split('/[,;]|(?<=\p{L}{4})\. |(?<=\S) (?=(?:আমার|আমি|বাসা|my|amar|ami(?= \S+ \S)|basa) )/iu', $first, 2) ?: [], '', ''];
@@ -334,7 +337,7 @@ final class ReadMessage
     private function isGreeting(string $line): bool
     {
         return preg_match('/^(?:'.self::GREETING.')(?![\p{L}\p{M}])/iu', $line) === 1
-            || preg_match('/^(?:(?:'.self::SPOKEN_TO.'|'.self::POLITE.')(?![\p{L}\p{M}])[ .!]*)++$/iu', $line) === 1;
+            || preg_match('/^(?:(?:'.self::SPOKEN_TO.'|'.self::POLITE.'|'.self::GREETING.')(?![\p{L}\p{M}])[ .!]*)++$/iu', $line) === 1;
     }
 
     private function isGoods(string $part): bool
@@ -412,7 +415,8 @@ final class ReadMessage
     }
 
     /**
-     * "2 x 850" is two for 850 taka each, on whichever side the price stands. "90 x 100" is a size.
+     * "2 x 850" is two for 850 taka each, on whichever side the price stands. "42 x 2" is two of
+     * size 42. "90 x 100" and "5 x 7" are sizes.
      *
      * @param  array<string>  $sides
      */
@@ -420,7 +424,7 @@ final class ReadMessage
     {
         [$few, $many] = [min((int) $sides[1], (int) $sides[2]), max((int) $sides[1], (int) $sides[2])];
 
-        return $few >= 1 && $few <= 20 && $many >= 50 ? " x $few " : ' ';
+        return $few >= 1 && ($many >= 50 ? $few <= 20 : $many >= 20 && $few <= 9) ? " x $few " : ' ';
     }
 
     /**
@@ -431,6 +435,19 @@ final class ReadMessage
     private function withoutSet(string $text, array $found): string
     {
         foreach ($found as $id) {
+            // Bangles that are sold as "1 dozen": two dozen are two of them.
+            $dozens = match (true) {
+                preg_match('/(?<!\d)(\d{1,2}) ?(?:ডজন|dozen)/u', $this->shelf()[$id]['name'], $set) === 1 => (int) $set[1],
+                preg_match('/(?<!\d)(12|24|36) ?(?:pcs|pieces|পিস|পিছ|পিচ)/u', $this->shelf()[$id]['name'], $set) === 1 => intdiv((int) $set[1], 12),
+                default => 0,
+            };
+            if ($dozens > 0 && preg_match('/\d ?(?:ডজন|dozen)/u', $text) === 1) {
+                return preg_replace_callback('/(?<!\d)(\d{1,2}) ?(?:ডজন|dozen)/u', function (array $said) use ($dozens): string {
+                    $times = (int) $said[1] / $dozens;
+
+                    return is_int($times) && $times > 1 ? " x $times " : ' ';
+                }, $text, 1) ?? $text;
+            }
             // "Cup set 6 pcs" is what it is called, not how many are wanted.
             if (preg_match('/(?<!\d)(\d{1,3}) ?(pcs|pieces|পিস|পিছ|পিচ)/u', $this->shelf()[$id]['name'], $set) === 1) {
                 $less = preg_replace("/(?<!\\d)$set[1] ?$set[2]/u", ' ', $text, 1, $times) ?? $text;
