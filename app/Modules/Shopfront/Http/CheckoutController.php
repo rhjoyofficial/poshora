@@ -37,11 +37,15 @@ final class CheckoutController extends Controller
         $typed = $this->typed($request);
         $basket = $page->basket();
 
+        // The bag says what is wrong when something was sold out or taken down.
+        $toBag = Quote::make($basket, $page->front)->hasProblem();
+
         // Changing the language here keeps what was typed.
         if ($request->input('do') === 'language') {
             app()->setLocale(app()->getLocale() === 'bn' ? 'en' : 'bn');
 
-            return $this->form($page, $typed)->withCookie(ShopPage::cookie('lang', app()->getLocale(), ShopPage::A_YEAR));
+            return ($toBag ? redirect('/basket', 303) : $this->form($page, $typed))
+                ->withCookie(ShopPage::cookie('lang', app()->getLocale(), ShopPage::A_YEAR));
         }
         if ($page->preview) {
             return $this->form($page, $typed, ['top' => __('shopfront.no_order_in_preview')], 422);
@@ -55,7 +59,7 @@ final class CheckoutController extends Controller
 
             return $same ? $this->thanks($made) : redirect("/o/$made->token", 303);
         }
-        if ($basket->isEmpty()) {
+        if ($toBag) {
             return redirect('/basket', 303);
         }
         if ($request->input('do') === 'code') {
@@ -80,8 +84,12 @@ final class CheckoutController extends Controller
             return match ($e->reason) {
                 'basket' => redirect('/basket', 303),
                 'coupon' => $this->form($page, $typed, ['code' => __('shopfront.refused.coupon')], 422),
-                // A code that was typed and not yet applied changes the sum too, and that is no surprise to anybody.
-                'changed' => $this->form($page, $typed, ['top' => __($typed['code'] !== '' && $typed['code'] !== $this->code($request, 'seen_code') ? 'shopfront.refused.new_code' : 'shopfront.refused.changed')], 422),
+                // A code that was typed or taken out since the page was made changes the sum too.
+                'changed' => $this->form($page, $typed, ['top' => __('shopfront.refused.'.match (true) {
+                    $typed['code'] === $this->code($request, 'seen_code') => 'changed',
+                    $typed['code'] === '' => 'no_code',
+                    default => 'new_code',
+                })], 422),
                 default => $this->form($page, $typed, ['top' => __("shopfront.refused.$e->reason")], 422),
             };
         }

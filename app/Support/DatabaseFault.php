@@ -30,14 +30,36 @@ final class DatabaseFault
     /** @return array<string, mixed> */
     private static function about(PDOException $e): array
     {
-        preg_match('/(?:constraint|relation|column|function) "?([a-z0-9_.]+)/', $e->getMessage(), $name);
         $ours = array_filter($e->getTrace(), fn (array $step) => str_starts_with($step['file'] ?? '', app_path()));
 
         return [
-            'name' => $name[1] ?? null,
+            'name' => self::name($e),
             // With question marks where the values were.
             'sql' => $e instanceof QueryException ? $e->getSql() : null,
             'at' => array_slice(array_values(array_map(fn (array $step) => substr($step['file'] ?? '', strlen(base_path()) + 1).':'.($step['line'] ?? 0), $ours)), 0, 5),
         ];
+    }
+
+    /**
+     * The broken rule, or the table or column that is not there. Only these two kinds of
+     * errors name nothing but parts of the database; others quote what somebody typed.
+     */
+    private static function name(PDOException $e): ?string
+    {
+        [$code, , $said] = ($e->errorInfo ?? []) + [null, null, null];
+
+        if (! is_string($said) || preg_match('/^(23|42)/', (string) $code) !== 1) {
+            return null;
+        }
+        // The lines after the first quote the row.
+        $first = strtok($said, "\n") ?: '';
+
+        foreach (['constraint', 'column', 'relation', 'function'] as $kind) {
+            if (preg_match("/\\b$kind \"?([a-z0-9_.]+)/", $first, $found) === 1) {
+                return $found[1];
+            }
+        }
+
+        return null;
     }
 }

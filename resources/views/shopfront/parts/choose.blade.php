@@ -12,14 +12,14 @@
         <p class="text-small text-muted">{{ __('shopfront.left', ['count' => $kinds[0]->free()]) }}</p>
     @endif
 @else
-    <fieldset>
-        <legend class="mb-2 font-semibold">{{ $option ?: __('shopfront.which') }}</legend>
+    <fieldset class="min-w-0">
+        <legend class="mb-2 max-w-full font-semibold wrap-anywhere">{{ $option ?: __('shopfront.which') }}</legend>
         <div class="{{ $same ? 'flex flex-wrap gap-2' : 'grid gap-3' }}">
             @foreach ($kinds as $kind)
                 @php($free = $kind->free())
                 <label class="choice">
                     <input type="radio" name="variant" value="{{ $kind->id }}" @checked($first?->id === $kind->id) @disabled($free === 0)>
-                    <span class="grow">
+                    <span class="min-w-0 grow wrap-anywhere">
                         {{ $kind->label() }}
                         @if ($free === 0)
                             <span class="block text-small font-normal">{{ __('shopfront.sold_out') }}</span>

@@ -43,10 +43,14 @@ final class Picture
      *
      * @param  string  $wide  width on a computer, as in CSS
      * @param  int  $phone  part of the screen on a phone, in percent
+     * @param  float|null  $frame  width through height of the frame that cuts the picture
      */
-    public static function sizes(string $wide, int $phone): string
+    public function sizes(string $wide, int $phone, ?float $frame = null): string
     {
-        return "(min-width: 48rem) $wide, (min-resolution: 2.5dppx) ".(int) round($phone * 0.7)."vw, {$phone}vw";
+        // A wide picture in a narrow frame is drawn larger than the frame.
+        $phone *= $frame === null ? 1 : max(1, $this->width / max($this->height, 1) / $frame);
+
+        return "(min-width: 48rem) $wide, (min-resolution: 2.5dppx) ".(int) floor($phone * 0.6).'vw, '.(int) round($phone).'vw';
     }
 
     public function set(): string

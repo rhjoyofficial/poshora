@@ -80,14 +80,15 @@ return [
         'area' => 'Choose inside or outside Dhaka',
     ],
     'coupon' => [
-        'unknown' => 'This code is not valid or has ended',
-        'least' => 'This code needs a slightly larger order',
+        'unknown' => 'This code is not valid or has ended.',
+        'least' => 'This code needs a slightly larger order.',
         'wait' => 'Too many wrong codes. Try again in an hour, or order without a code.',
         'taken' => 'BDT :sum off',
     ],
     'refused' => [
         'coupon' => 'To order without a code, clear this field.',
         'new_code' => 'Your code is applied. Check the new total and send the order.',
+        'no_code' => 'The code was taken out. Check the new total and send the order.',
         'closed' => 'The shop is not taking orders now. Please come back later.',
         'changed' => 'A price or the delivery charge has changed. Check the new total and send again.',
         'busy' => 'Many orders came from this number. Please try again in an hour.',
