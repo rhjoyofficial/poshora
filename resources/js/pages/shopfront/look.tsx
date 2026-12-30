@@ -39,6 +39,9 @@ export default function Look({ looks, design, draft, categories, goods, versions
     const send = (button: string, more: Record<string, number> = {}) => router.post(`${base}/look/${button}`, { seen: draft.seen, ...more }, {
         preserveScroll: true, preserveState: true, onStart: () => setSending(button), onFinish: () => { setSending(null); setSure(false); }, onSuccess: () => setOld(null),
     });
+    const go = (to: 'chat' | 'hand') => { setWay(to); setSide('tools'); };
+    // Only a phone can be at the shop alone.
+    const place = side === 'shop' ? 'shop' : way;
     const has = draft.seen > 0;
     const page = design.pages.some((one) => one.address === at.page) ? at.page : '';
     // A new section stands at the end, and only the server knows its name.
@@ -57,8 +60,8 @@ export default function Look({ looks, design, draft, categories, goods, versions
     return (
         <Shell title={t('look')} action={<a href={`${base}/preview${has ? '?draft=1' : ''}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-small font-semibold underline-offset-4 hover:underline"><ArrowSquareOutIcon size={18} aria-hidden />{t('design/in_tab')}</a>}>
             <div className="sticky top-0 z-10 -mx-4 border-y border-line bg-bg px-4 py-2.5 lg:-mx-8 lg:px-8">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <p aria-live="polite" className="mr-auto text-small">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 sm:gap-x-4">
+                    <p aria-live="polite" className="mr-auto text-small max-sm:w-full">
                         {has ? <><b className="font-semibold">{t(draft.changes === 1 ? 'design/draft_one' : 'design/draft_many', { count: draft.changes })}</b> <span className="text-muted">{t('design/not_live')}</span></> : t('design/is_live')}
                     </p>
                     {has && (sure
@@ -80,19 +83,15 @@ export default function Look({ looks, design, draft, categories, goods, versions
                 {errors.step && step.problem === null && <p role="alert" className="mt-2 text-small text-bad">{errors.step}</p>}
             </div>
 
-            <div role="group" aria-label={t('look')} className="mt-4 flex gap-2 lg:hidden">
-                <Choice name="side" on={side === 'tools'} onChoose={() => setSide('tools')}>{t('design/change')}</Choice>
-                <Choice name="side" on={side === 'shop'} onChoose={() => setSide('shop')}>{t('look_see')}</Choice>
+            {/* On a phone the shop is a third place beside the two ways. On a computer it always stands there. */}
+            <div role="group" aria-label={t('design/chat/way')} className={`mt-4 flex gap-2 ${chat ? '' : 'lg:hidden'}`}>
+                {chat && <Choice name="way" on={place === 'chat'} onChoose={() => go('chat')}>{t('design/chat/tab')}</Choice>}
+                <Choice name="way" on={place === 'hand'} onChoose={() => go('hand')}>{t(chat ? 'design/chat/by_hand' : 'design/change')}</Choice>
+                <span className="contents lg:hidden"><Choice name="way" on={place === 'shop'} onChoose={() => setSide('shop')}>{t('look_see')}</Choice></span>
             </div>
 
-            <div className="mt-4 lg:mt-6 lg:grid lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] lg:gap-8">
+            <div className="mt-4 lg:grid lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] lg:gap-8">
                 <div className={side === 'tools' ? '' : 'max-lg:hidden'}>
-                    {chat && (
-                        <div role="group" aria-label={t('design/chat/way')} className="mb-4 flex gap-2">
-                            <Choice name="way" on={way === 'chat'} onChoose={() => setWay('chat')}>{t('design/chat/tab')}</Choice>
-                            <Choice name="way" on={way === 'hand'} onChoose={() => setWay('hand')}>{t('design/chat/by_hand')}</Choice>
-                        </div>
-                    )}
                     {chat && way === 'chat' && <Chat talk={chat} seen={draft.seen} waits={waits} onSent={() => { setOld(null); setAt({ page: '', spot: '' }); }} />}
                     {way === 'hand' && <ByHand {...{ looks, design, categories, goods, step }} />}
                     {way === 'hand' && versions.length > 0 && (
@@ -116,7 +115,7 @@ export default function Look({ looks, design, draft, categories, goods, versions
                     )}
                 </div>
 
-                <section aria-label={t('design/shop')} className={`min-w-0 lg:sticky lg:top-20 lg:block lg:h-[calc(100dvh-6.5rem)] ${side === 'shop' ? '' : 'hidden'}`}>
+                <section aria-label={t('design/shop')} className={`min-w-0 lg:sticky lg:top-20 lg:block lg:h-[calc(100dvh-6.5rem)] ${chat ? 'lg:-mt-15' : ''} ${side === 'shop' ? '' : 'hidden'}`}>
                     <div className="flex h-[calc(100dvh-17rem)] min-h-[26rem] flex-col gap-3 lg:h-full">
                         <div className="flex flex-wrap items-center gap-2">
                             {old

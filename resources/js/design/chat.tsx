@@ -50,7 +50,7 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
     };
 
     return (
-        <div className="flex flex-col gap-4 lg:h-[calc(100dvh-10.5rem)] lg:min-h-[26rem]">
+        <div className="flex flex-col gap-4 lg:h-[calc(100dvh-14.5rem)] lg:min-h-[24rem]">
             {talk.turns.length === 0
                 ? (
                     <div className="lg:flex-1">
@@ -61,7 +61,7 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
                     </div>
                 )
                 : (
-                    <ol ref={list} tabIndex={0} aria-label={t('design/chat/list')} aria-live="polite" className="max-h-[52dvh] overflow-y-auto border-y border-line lg:max-h-none lg:flex-1">
+                    <ol ref={list} tabIndex={0} aria-label={t('design/chat/list')} aria-live="polite" className="max-h-[40dvh] overflow-y-auto border-y border-line lg:max-h-none lg:flex-1">
                         {talk.turns.map((turn) => (
                             <li key={turn.id} className="border-b border-line py-3.5 last:border-0">
                                 <p className="font-semibold wrap-anywhere whitespace-pre-line">{turn.said}</p>

@@ -133,6 +133,8 @@ final class ChatTest extends TestCase
     {
         $turn = $this->inShop(fn () => Turn::query()->orderByDesc('id')->firstOrFail());
         $as ??= $this->inShop(fn () => Member::query()->where('user_id', $turn->user_id)->firstOrFail());
+        // A worker begins in no shop at all.
+        app(Tenant::class)->forget();
         $this->app->call([new WorkOnWish($this->mine->id, $turn->id, $as->id), 'handle']);
 
         return $this->inShop(fn () => Turn::query()->findOrFail($turn->id));
@@ -405,6 +407,34 @@ final class ChatTest extends TestCase
 
         $turn = $this->work();
         $this->assertSame(['failed', ['failed.no_right'], 300], [$turn->state, $this->lines($turn), $this->left()]);
+    }
+
+    public function test_a_right_that_was_given_by_hand_counts_for_the_worker_too(): void
+    {
+        $helper = $this->person('+8801712000002', 'Rumi');
+        $seat = $this->seat($this->mine, $helper, Role::Packer);
+        $this->inShop(fn () => $seat->adjustments()->create(['permission' => Permission::Design, 'allowed' => true]));
+        $this->actingAs($helper);
+        $turn = $this->say('green', [['do' => 'colour', 'colour' => '#1f6b3b']]);
+
+        $this->assertSame(['done', ['colour']], [$turn->state, $this->lines($turn)]);
+    }
+
+    public function test_a_crash_gives_the_credits_back_at_once(): void
+    {
+        $this->writer(fn () => throw new \RuntimeException('bug'));
+        $this->post('/s/rongdhonu/look/say', ['seen' => 0, 'said' => 'green'])->assertSessionHasNoErrors();
+        $turn = $this->inShop(fn () => Turn::query()->firstOrFail());
+        $job = new WorkOnWish($this->mine->id, $turn->id, $this->inShop(fn () => Member::query()->firstOrFail()->id));
+        app(Tenant::class)->forget();
+        try {
+            $this->app->call([$job, 'handle']);
+            $this->fail('The crash was hidden.');
+        } catch (\RuntimeException $e) {
+            $job->failed($e);
+        }
+
+        $this->assertSame(['failed', 300], [$this->inShop(fn () => Turn::query()->firstOrFail()->state), $this->left()]);
     }
 
     public function test_a_price_changes_only_after_a_yes(): void

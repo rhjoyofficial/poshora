@@ -14,17 +14,36 @@ final class Tidy
     /** @param string $own what the seller typed. A number or link from there may stay, because it is not of a stranger. */
     public static function text(string $text, int $most, string $own = ''): string
     {
-        $own = self::plain($own);
         $text = Words::fromHtml(str_replace([" \u{2014} ", " \u{2013} ", "\u{2014}"], ', ', $text), $most, true);
-        $kept = array_filter(self::sentences($text), fn (string $part) => preg_match_all(self::NOT_OURS, $part, $found) === 0
-            || ($own !== '' && array_filter($found[0], fn (string $one) => ! str_contains($own, self::plain($one))) === []));
+        $typed = self::foreign($own);
+        $kept = array_filter(self::sentences($text), fn (string $part) => array_diff(self::foreign($part), $typed) === []);
 
         return trim(implode('', $kept));
     }
 
-    private static function plain(string $text): string
+    /**
+     * Every link, number and name in a text, each one whole: "@shop" typed by the seller
+     * must not open the door for "@shop-help", nor one link for another.
+     *
+     * @return list<string>
+     */
+    private static function foreign(string $text): array
     {
-        return preg_replace('/[\s-]+/u', '', mb_strtolower(Phone::latinDigits($text))) ?? '';
+        preg_match_all(self::NOT_OURS, $text, $found, PREG_OFFSET_CAPTURE);
+        $all = [];
+        foreach ($found[0] as [$one, $at]) {
+            $isNumber = preg_match('/^[+\d\s-]+$/u', $one) === 1;
+            $side = $isNumber ? '[+\d -]' : '\S';
+            preg_match("/$side*$/u", substr($text, 0, $at), $before);
+            preg_match("/^$side*/u", substr($text, $at + strlen($one)), $after);
+            $whole = mb_strtolower(Phone::latinDigits(($before[0] ?? '').$one.($after[0] ?? '')));
+            $all[] = $isNumber
+                ? (string) preg_replace(['/\D+/', '/^88(?=01)/'], '', $whole)
+                // The end of a word in Bangla may hang on it, as in "shop.com-এ".
+                : (string) preg_replace(['/^[^@#\p{L}\p{N}]+|[\p{P}\p{S}]+$/u', '/(?<=[a-z0-9_])-?[\p{Bengali}\p{M}]+$/u'], '', $whole);
+        }
+
+        return $all;
     }
 
     /** Only the sentences that need no proof. */
