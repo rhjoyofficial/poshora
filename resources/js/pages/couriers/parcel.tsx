@@ -3,10 +3,9 @@ import { ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge } from '@/kit/lists';
-import { Button, Copy, Field } from '@/kit/parts';
+import { Button, Choice, Copy, Field } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { latin, taka } from '@/kit/shop';
-import { Choice } from '../orders/one';
 
 export type Phase = 'waiting' | 'moving' | 'handed' | 'delivered' | 'part' | 'back' | 'held' | 'lost' | 'unknown';
 export type Account = { id: number; name: string; place: string | null; ready: boolean; area: boolean };

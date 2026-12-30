@@ -1,20 +1,21 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeftIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
-import { type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge, Thumb } from '@/kit/lists';
-import { Area, Button, Field, buttonClass } from '@/kit/parts';
+import { Area, Button, Choice, Field, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
 import { type NewsBox, NewsLine } from '../messages/box';
+import { type Earned, EarnedBox } from '../profit/earned';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
 const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
-export function OneOrder({ order, courier, sms, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; keep: string; base: string }) {
+export function OneOrder({ order, courier, sms, earned, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; earned: Earned | null; keep: string; base: string }) {
     const { shop } = useShared();
     const t = useText();
     const here = `${base}/${order.id}`;
@@ -64,6 +65,7 @@ export function OneOrder({ order, courier, sms, keep, base }: { order: Order; co
                     <div className="order-first lg:order-none"><Sums order={order} /></div>
                 </div>
                 {courier && <CourierBox box={courier} order={order} base={`/s/${shop?.slug}`} />}
+                {earned && <EarnedBox earned={earned} order={order.id} base={`/s/${shop?.slug}`} />}
                 {sms && <NewsLine box={sms} order={order.id} base={`/s/${shop?.slug}`} />}
                 {all && <Story order={order} />}
                 {order.open && <Link href={`${here}/change`} className={`${quiet} justify-self-start lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
@@ -178,14 +180,6 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
                 <Field label={t('order/reference')} hint={t('order/reference_hint')} error={form.errors.reference} maxLength={60} autoComplete="off" value={form.data.reference} onChange={(event) => form.setData('reference', event.target.value)} />
             </Ask>
         </div>
-    );
-}
-
-export function Choice({ name, on, wrong = false, onChoose, children }: { name: string; on: boolean; wrong?: boolean; onChoose: () => void; children: ReactNode }) {
-    return (
-        <label className="inline-flex min-h-11 cursor-pointer items-center rounded-box border border-line bg-surface px-3.5 has-aria-invalid:border-bad has-checked:border-ink has-checked:bg-brand-soft has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
-            <input type="radio" name={name} checked={on} aria-invalid={wrong} onChange={onChoose} className="sr-only" />{children}
-        </label>
     );
 }
 

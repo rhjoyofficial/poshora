@@ -21,5 +21,3 @@ export type Order = {
 export type Good = { id: number; name: string; label: string; photo: string | null; price: number; free: number | null };
 
 export const tones = { new: 'warn', confirmed: 'warn', packed: 'warn', sent: 'quiet', delivered: 'good', returned: 'bad', cancelled: 'quiet' } as const;
-
-export const full = (good: { name: string; label: string }) => [good.name, good.label].filter(Boolean).join(', ');

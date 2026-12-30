@@ -8,15 +8,16 @@ import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import type { Box } from '../couriers/parcel';
 import type { NewsBox } from '../messages/box';
+import type { Earned } from '../profit/earned';
 import { type Order, type Row, type State, tones } from './kinds';
 import { OneOrder } from './one';
 
-type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null };
+type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null; earned: Earned | null };
 
 const newsOf: Partial<Record<State, string>> = { confirmed: 'confirmed', packed: 'confirmed', sent: 'sent', delivered: 'delivered' };
 
 /** On a computer the list and one order stand side by side. On a phone they are two pages. */
-export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms }: Props) {
+export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms, earned }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
@@ -57,7 +58,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
                     </div>
                 </section>
                 <section className={`min-w-0 ${order ? '' : 'hidden lg:block'}`}>
-                    {order ? <OneOrder key={order.id} order={order} courier={courier} sms={sms} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
+                    {order ? <OneOrder key={order.id} order={order} courier={courier} sms={sms} earned={earned} keep={keep} base={base} /> : rows.length > 0 && <p className="p-8 text-muted">{t('order/choose')}</p>}
                 </section>
             </div>
         </Shell>

@@ -5,6 +5,9 @@ use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Beginning\Http\BeginController;
+use App\Modules\Buying\Http\PurchaseController;
+use App\Modules\Buying\Http\SupplierController;
+use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
@@ -105,6 +108,42 @@ Route::middleware('auth')->group(function () {
                 Route::post('/parcels/{parcel}/cancel', [ParcelController::class, 'cancel'])->name('parcels.cancel');
                 Route::post('/parcels/{parcel}/settle', [ParcelController::class, 'settle'])->name('parcels.settle');
                 Route::post('/parcels/{parcel}/looked', [ParcelController::class, 'looked'])->name('parcels.looked');
+            });
+        });
+
+        Route::middleware('allow:purchases')->group(function () {
+            Route::pattern('purchase', '[0-9]{1,18}');
+            Route::pattern('supplier', '[0-9]{1,18}');
+            Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases');
+            Route::get('/purchases/new', [PurchaseController::class, 'create'])->name('purchases.new');
+            Route::get('/purchases/goods', [PurchaseController::class, 'goods'])->middleware('throttle:typing')->name('purchases.goods');
+            Route::get('/purchases/suppliers', [SupplierController::class, 'index'])->name('suppliers');
+            Route::get('/purchases/suppliers/{supplier}', [SupplierController::class, 'show'])->name('suppliers.show');
+            Route::get('/purchases/{purchase}', [PurchaseController::class, 'show'])->name('purchases.show');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+                Route::post('/purchases/{purchase}/undo', [PurchaseController::class, 'undo'])->name('purchases.undo');
+                Route::post('/purchases/{purchase}/back', [PurchaseController::class, 'back'])->name('purchases.back');
+                Route::post('/purchases/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
+                Route::post('/purchases/suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+                Route::post('/purchases/suppliers/{supplier}/money', [SupplierController::class, 'money'])->name('suppliers.money');
+            });
+        });
+
+        // Profit gives every cost price away, so it needs that right and not only "reports".
+        Route::middleware('allow:costs')->group(function () {
+            Route::pattern('cost', '[0-9]{1,18}');
+            Route::pattern('variant', '[0-9]{1,18}');
+            Route::get('/accounts', [AccountsController::class, 'month'])->name('accounts');
+            Route::get('/accounts/products', [AccountsController::class, 'products'])->name('accounts.products');
+            Route::get('/accounts/costs', [AccountsController::class, 'costs'])->name('accounts.costs');
+            Route::get('/accounts/missing', [AccountsController::class, 'missing'])->name('accounts.missing');
+            Route::get('/accounts/file', [AccountsController::class, 'file'])->middleware(['allow:reports', 'throttle:looks'])->name('accounts.file');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');
+                Route::post('/accounts/costs/{cost}/undo', [AccountsController::class, 'undoCost'])->name('accounts.costs.undo');
+                Route::post('/accounts/missing/{variant}', [AccountsController::class, 'sizeCost'])->name('accounts.size-cost');
+                Route::post('/accounts/charges', [AccountsController::class, 'charges'])->name('accounts.charges');
             });
         });
 

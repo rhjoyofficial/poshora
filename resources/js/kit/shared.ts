@@ -50,6 +50,14 @@ export function useFirstError(errors: object) {
 
 const months = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 
+/** A month written as 2026-12, the way people say it. */
+export function monthName(text: string, locale: 'bn' | 'en'): string {
+    const [year, month] = text.split('-').map(Number);
+    const name = locale === 'bn' ? months[(month ?? 1) - 1] : new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, (month ?? 1) - 1, 1)));
+
+    return `${name} ${year}`;
+}
+
 /** A day written as 2026-12-31, the way people say it. */
 export function day(text: string, locale: 'bn' | 'en'): string {
     const [year, month, date] = text.split('-').map(Number);

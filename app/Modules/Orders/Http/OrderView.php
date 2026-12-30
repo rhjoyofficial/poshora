@@ -13,6 +13,7 @@ use App\Modules\Orders\Models\OrderLine;
 use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\Twins;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Profit\Http\Earned;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
@@ -25,6 +26,12 @@ use App\Support\Phone;
 final class OrderView
 {
     public function __construct(private readonly Member $member) {}
+
+    /** @return array{sales: int, goods: int|null, charge: int|null, source: string|null, left: int|null, sure: bool}|null */
+    public function earned(Order $order): ?array
+    {
+        return Earned::of($order, $this->member);
+    }
 
     public function all(): bool
     {

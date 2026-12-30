@@ -1,5 +1,5 @@
 import { CopyIcon } from '@phosphor-icons/react';
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, useId, useState } from 'react';
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId, useState } from 'react';
 import { useText } from './shared';
 
 const looks = {
@@ -55,6 +55,30 @@ export function Area({ label, hint, error, className = '', id: given, ...rest }:
             {error
                 ? <p id={`${id}-error`} role="alert" className="mt-1 text-small text-bad">{error}</p>
                 : hint && <p id={`${id}-hint`} className="mt-1 text-small text-muted">{hint}</p>}
+        </div>
+    );
+}
+
+/** One of a few answers, all in sight. */
+export function Choice({ name, on, wrong = false, onChoose, children }: { name: string; on: boolean; wrong?: boolean; onChoose: () => void; children: ReactNode }) {
+    return (
+        <label className="inline-flex min-h-11 cursor-pointer items-center rounded-box border border-line bg-surface px-3.5 has-aria-invalid:border-bad has-checked:border-ink has-checked:bg-brand-soft has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
+            <input type="radio" name={name} checked={on} aria-invalid={wrong} onChange={onChoose} className="sr-only" />{children}
+        </label>
+    );
+}
+
+type PickProps = SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: string; error?: string };
+
+/** One out of many, the way the phone itself asks for it. */
+export function Pick({ label, hint, error, children, ...rest }: PickProps) {
+    const id = useId();
+
+    return (
+        <div className="min-w-0">
+            <label htmlFor={id} className="mb-1.5 block text-small font-semibold">{label}</label>
+            <select id={id} aria-invalid={!!error} aria-describedby={error || hint ? `${id}-note` : undefined} className={`min-h-12 w-full rounded-box border bg-surface px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink ${error ? 'border-bad' : 'border-line'}`} {...rest}>{children}</select>
+            {(error || hint) && <p id={`${id}-note`} role={error ? 'alert' : undefined} className={`mt-1.5 text-small ${error ? 'text-bad' : 'text-muted'}`}>{error || hint}</p>}
         </div>
     );
 }
