@@ -24,7 +24,8 @@ final class Offers
     public function __construct(private readonly StockBook $stock, private readonly ChangeSale $sale) {}
 
     /**
-     * What a step would change.
+     * What a step would change, on top of what the steps before it said. Lines that end where
+     * they began stay in here, because they can take back what an earlier step wanted.
      *
      * @param  array<string, mixed>  $step
      * @param  array<string, array{kind: string, product_id: int, variant_id: int|null, before: int|null, after: int|null}>  $already  from earlier steps of the same wish
@@ -56,21 +57,38 @@ final class Offers
                     'stock' => [$size->level->on_hand, $this->pieces($size->level->on_hand, $how, $step['amount'] ?? null, $said)],
                     default => throw new DesignRefused('step'),
                 };
-                $offer = $field === 'offer' ? $after : ($already["offer:$size->id"]['after'] ?? $size->offer_price);
-                if (in_array($field, ['price', 'offer'], true) && $offer !== null && $offer >= ($field === 'price' ? (int) $after : $price)) {
-                    throw new DesignRefused('offer_over');
-                }
                 $lines["$field:$size->id"] = ['kind' => $field, 'product_id' => $product->id, 'variant_id' => $size->id, 'before' => $before, 'after' => $after];
             }
         }
 
-        $lines = array_filter($lines, fn (array $line) => $line['before'] !== $line['after']);
+        $new = array_filter($lines, fn (array $line, string $key) => $line['after'] !== ($already[$key] ?? ['after' => $line['before']])['after'], ARRAY_FILTER_USE_BOTH);
 
-        return match (true) {
-            $lines === [] => throw new DesignRefused('same_already'),
-            count($lines + $already) > self::MOST => throw new DesignRefused('many_prices'),
-            default => $lines,
-        };
+        return $new === [] ? throw new DesignRefused('same_already') : $lines;
+    }
+
+    /**
+     * What all steps of a wish come to. Only now it is known which price an offer has to stay under.
+     *
+     * @param  array<string, array{kind: string, product_id: int, variant_id: int|null, before: int|null, after: int|null}>  $lines
+     * @return array<string, array{kind: string, product_id: int, variant_id: int|null, before: int|null, after: int|null}>
+     *
+     * @throws DesignRefused
+     */
+    public function sum(array $lines): array
+    {
+        $lines = array_filter($lines, fn (array $line) => $line['before'] !== $line['after']);
+        if ($lines === [] || count($lines) > self::MOST) {
+            throw new DesignRefused($lines === [] ? 'same_already' : 'many_prices');
+        }
+        foreach (Variant::query()->whereKey(array_filter(array_column($lines, 'variant_id')))->get() as $size) {
+            $price = isset($lines["price:$size->id"]) ? $lines["price:$size->id"]['after'] : $size->price;
+            $offer = isset($lines["offer:$size->id"]) ? $lines["offer:$size->id"]['after'] : $size->offer_price;
+            if ($offer !== null && $offer >= $price) {
+                throw new DesignRefused('offer_over');
+            }
+        }
+
+        return $lines;
     }
 
     /**
@@ -110,6 +128,14 @@ final class Offers
                         $show = $one->after === 1;
                     } elseif ($size !== null && $one->kind !== 'stock') {
                         $prices[$size->id][$one->kind === 'price' ? 'price' : 'offer_price'] = $one->after;
+                    }
+                }
+                foreach ($prices as $size => $new) {
+                    $price = $new['price'] ?? $sizes->get($size)?->price;
+                    $offer = array_key_exists('offer_price', $new) ? $new['offer_price'] : $sizes->get($size)?->offer_price;
+                    // Somebody changed the other one of the two meanwhile.
+                    if ($offer !== null && $offer >= $price) {
+                        throw new DesignRefused('offer_moved');
                     }
                 }
                 if ($show === true && $product->openClaims() !== []) {
@@ -157,7 +183,12 @@ final class Offers
             default => throw new DesignRefused('which_product'),
         };
 
-        return $found->isEmpty() ? throw new DesignRefused('which_product') : $found;
+        // Never quietly only the first ones.
+        return match (true) {
+            $found->isEmpty() => throw new DesignRefused('which_product'),
+            $found->count() > self::MOST => throw new DesignRefused('many_prices'),
+            default => $found,
+        };
     }
 
     /** @return iterable<Variant> */
@@ -174,14 +205,14 @@ final class Offers
     private function money(int $from, mixed $how, mixed $amount, Amounts $said): int
     {
         $number = $said->take($amount);
-        $part = fn (): int => $number > 9000 ? throw new DesignRefused('percent') : intdiv($from * $number + 500_000, 1_000_000) * 100;
+        // Whole taka: nobody pays 17 poisha.
+        $part = fn (int $sign): int => $number > 9000 ? throw new DesignRefused('percent') : intdiv($from * (10_000 + $sign * $number) + 500_000, 1_000_000) * 100;
         $new = match ($how) {
             'set' => $number,
             'less' => $from - $number,
             'more' => $from + $number,
-            // Whole taka: nobody pays 17 poisha.
-            'less_percent' => $from - $part(),
-            'more_percent' => $from + $part(),
+            'less_percent' => $part(-1),
+            'more_percent' => $part(1),
             default => throw new DesignRefused('step'),
         };
 

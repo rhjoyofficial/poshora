@@ -39,7 +39,7 @@ final class Carry
     {
         $amounts = new Amounts($said);
         $lines = $offers = [];
-        $done = 0;
+        $done = $asked = 0;
 
         foreach (array_slice(array_values($steps), 0, self::STEPS) as $step) {
             // Null is how a writer says "nothing about this".
@@ -55,7 +55,7 @@ final class Carry
                     $by->may(Permission::Products) || throw new DesignRefused('no_right');
                     $new = $this->offers->plan($step, $amounts, $offers);
                     $offers = [...$offers, ...$new];
-                    $done++;
+                    $asked++;
                 } else {
                     [$step, $cut] = $this->texts($step, $said, $design);
                     $after = $this->steps->take($design, $step, $photo);
@@ -71,8 +71,15 @@ final class Carry
                 $lines[] = ['say' => 'no', 'with' => ['why' => $e->reason]];
             }
         }
-        if ($offers !== []) {
-            $lines[] = ['say' => 'offer', 'needs' => Permission::Products->value];
+        if ($asked > 0) {
+            try {
+                $offers = $this->offers->sum($offers);
+                $lines[] = ['say' => 'offer', 'needs' => Permission::Products->value];
+                $done += $asked;
+            } catch (DesignRefused $e) {
+                $offers = [];
+                $lines[] = ['say' => 'no', 'with' => ['why' => $e->reason]];
+            }
         }
 
         return [

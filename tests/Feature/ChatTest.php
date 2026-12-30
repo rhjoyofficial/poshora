@@ -534,6 +534,57 @@ final class ChatTest extends TestCase
         $this->assertNull($this->first($product)->offer_price);
     }
 
+    public function test_the_whole_wish_counts_and_not_each_step(): void
+    {
+        [$one, $two] = [$this->product('Blue saree', [1000]), $this->product('Red saree', [500])];
+        $all = ['do' => 'offer', 'field' => 'price', 'how' => 'less_percent', 'which' => 'all', 'amount' => '10'];
+        // One of them stays as it is.
+        $this->say('sob 10% kom, lal ta 500 e thakuk', [$all, self::price($two->id, '500')]);
+        $this->assertSame([[$one->id, 90000]], $this->inShop(fn () => Offer::query()->get()->map(fn (Offer $line) => [$line->product_id, $line->after])->all()));
+
+        // The offer that is in the way ends in the same wish, said before or after.
+        $this->inShop(fn () => $this->first($one)->update(['offer_price' => 45000]));
+        $end = ['how' => 'off', 'amount' => null] + self::price($one->id, '', field: 'offer');
+        foreach ([[$end, self::price($one->id, '400')], [self::price($one->id, '400'), $end]] as $steps) {
+            $turn = $this->say('offer bondho, dam 400', $steps);
+            $this->assertSame([['offer'], 2], [$this->lines($turn), $turn->used]);
+        }
+        $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasNoErrors();
+        $this->assertSame([40000, null], [$this->first($one)->price, $this->first($one)->offer_price]);
+
+        // Said and taken back again is nothing.
+        $turn = $this->say('300, na 400 thak', [self::price($one->id, '300'), self::price($one->id, '400')]);
+        $this->assertSame([['no.same_already'], 0], [$this->lines($turn), $turn->used]);
+    }
+
+    public function test_never_only_a_part_of_all_products(): void
+    {
+        $this->inShop(function (): void {
+            foreach (range(1, 61) as $n) {
+                Variant::query()->create(['product_id' => Product::query()->create(['name' => "Saree $n", 'status' => 'live'])->id, 'price' => $n === 1 ? 50000 : 60000]);
+            }
+        });
+        $this->assertSame(['no.many_prices'], $this->lines($this->say('sob 500', [['do' => 'offer', 'field' => 'price', 'how' => 'set', 'which' => 'all', 'amount' => '500']])));
+    }
+
+    public function test_the_other_price_changed_before_the_yes(): void
+    {
+        $product = $this->product('Blue saree', [1000]);
+        $turn = $this->say('dam 800', [self::price($product->id, '800')]);
+        $this->inShop(fn () => $this->first($product)->update(['offer_price' => 90000]));
+        $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasErrors(['offers' => __('design.refused.offer_moved', locale: 'bn')]);
+        $this->assertSame(100000, $this->first($product)->price);
+    }
+
+    public function test_a_percent_ends_in_whole_taka(): void
+    {
+        $product = $this->product('Blue saree');
+        $this->inShop(fn () => $this->first($product)->update(['price' => 19950]));
+        $this->say('10% kom', [self::price($product->id, '10', 'less_percent')]);
+        $this->say('10% beshi', [self::price($product->id, '10', 'more_percent')]);
+        $this->assertSame([18000, 21900], $this->inShop(fn () => Offer::query()->orderBy('id')->pluck('after')->all()));
+    }
+
     public function test_prices_that_make_no_sense_are_refused(): void
     {
         $product = $this->product('Tangail saree', [500]);
