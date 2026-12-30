@@ -53,7 +53,10 @@ final class AskParcel implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         if ($parcel->state === 'booking') {
-            if ($parcel->created_at->diffInMinutes(now()) < 9) {
+            $since = $parcel->called_at ?? $parcel->created_at;
+            if ($since->diffInMinutes(now()) < 9) {
+                $parcel->update(['next_ask_at' => $since->addMinutes(10)]);
+
                 return;
             }
             // The worker never came back. If it had not called yet, it never will now.

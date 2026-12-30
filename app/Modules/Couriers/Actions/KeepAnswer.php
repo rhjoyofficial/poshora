@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\DB;
 /** Writes down what a courier answered and lets the order follow it. */
 final class KeepAnswer
 {
+    /** Minutes. So long after a call a parcel may still turn up in their books. */
+    public const SURE_AFTER = 10;
+
     public function __construct(private readonly MoveOrder $move) {}
 
     /** @param Carbon $askedAt when the question was sent; an older answer never beats a newer one */
@@ -80,44 +83,82 @@ final class KeepAnswer
     public function notKnown(int $parcelId): void
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order): void {
+            // Counted from the call and not from the tap: the queue can be far behind.
+            $called = $parcel->called_at ?? $parcel->created_at;
             match (true) {
                 $parcel->state === 'booked' => $parcel->update(['phase' => Phase::Unknown, 'reason' => 'not_known', ...($parcel->reason === 'not_known' ? [] : ['looked_at' => null])]),
-                $parcel->created_at->diffInMinutes(now()) < 10 => $parcel->update(['next_ask_at' => now()->addMinutes(3)]),
+                $called->diffInMinutes(now()) < self::SURE_AFTER => $parcel->update(['next_ask_at' => now()->addMinutes(3)]),
+                // It was sent with other keys. That this account does not have it proves nothing, so a person looks.
+                $parcel->account?->keys_at?->greaterThanOrEqualTo($called) === true => $parcel->update(['next_ask_at' => null]),
                 default => $this->end($parcel, $order, 'not_taken'),
             };
         });
     }
 
     /**
-     * The seller looked in the courier's own panel: it is there with this code, or it is not there.
+     * The seller looked in the courier's own panel: it is there, with this code.
      *
      * @throws ParcelRefused
      */
-    public function settle(int $parcelId, ?string $code): void
+    public function settle(int $parcelId, string $code): void
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order) use ($code): void {
-            if ($parcel->state !== 'unsure') {
-                return;
+            // A code that was typed wrong can be typed again, once the courier does not know it.
+            if ($parcel->state !== 'unsure' && ($parcel->account === null || $parcel->state !== 'booked' || $parcel->phase !== Phase::Unknown)) {
+                throw new ParcelRefused('step');
             }
-            if ($code === null) {
-                $this->end($parcel, $order, 'not_taken');
-
-                return;
-            }
-            if (Parcel::query()->where('account_id', $parcel->account_id)->where('outside_id', $code)->exists()) {
+            $same = Parcel::query()->whereKeyNot($parcel->id)->where('account_id', $parcel->account_id)->where(fn ($query) => $query->where('outside_id', $code)->orWhere('code', $code));
+            if ($same->clone()->where('order_id', '<>', $order->id)->exists()) {
                 throw new ParcelRefused('code_used');
             }
-            $parcel->update(['state' => 'booked', 'outside_id' => $code, 'code' => $code, 'reason' => null, 'next_ask_at' => now()]);
+            // The same order had it before and somebody ended it by mistake: the number goes to this one.
+            $same->whereNotNull('outside_id')->update(['outside_id' => null]);
+            // People copy the code for the buyer, and that is not always the number the courier
+            // answers to. Where our own name for the parcel works, we go on asking with that.
+            $byRef = $parcel->account?->courier->findsByRef() === true && ! ctype_digit($code);
+            $parcel->update(['state' => 'booked', 'outside_id' => $byRef ? null : $code, 'code' => $code, 'phase' => Phase::Waiting, 'reason' => null, 'looked_at' => null, 'next_ask_at' => now()]);
             History::add($order, 'booked', $parcel->courierLabel().' '.$code);
         });
     }
 
-    public function letGo(int $parcelId): void
+    /**
+     * It never came to the courier, or it is over there. The order stays where it is.
+     *
+     * @throws ParcelRefused
+     */
+    public function gone(int $parcelId): void
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order): void {
+            if ($parcel->state === 'unsure') {
+                $this->end($parcel, $order, 'not_taken');
+
+                return;
+            }
+            if (! $parcel->mayEnd()) {
+                throw new ParcelRefused('step');
+            }
+            // Whoever books this order next is told.
+            $parcel->update(['state' => 'cancelled', 'reason' => 'ended', 'next_ask_at' => null]);
+            History::add($order, 'parcel_over', trim($parcel->courierLabel().' '.$parcel->code));
+        });
+    }
+
+    /** @return bool false if the courier has said meanwhile that it is on its way */
+    public function letGo(int $parcelId): bool
+    {
+        $gone = true;
+        $this->with($parcelId, function (Parcel $parcel, Order $order) use (&$gone): void {
+            if ($parcel->account_id !== null && $parcel->phase !== Phase::Waiting) {
+                $gone = false;
+                $parcel->update(['next_ask_at' => now()]);
+
+                return;
+            }
             $parcel->update(['state' => 'cancelled', 'next_ask_at' => null]);
             History::add($order, 'parcel_off', trim($parcel->courierLabel().' '.$parcel->code));
         });
+
+        return $gone;
     }
 
     private function end(Parcel $parcel, Order $order, string $reason): void

@@ -5,6 +5,7 @@ namespace App\Modules\Couriers\Actions;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Enums\CourierName;
+use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Support\Audit\AuditLog;
@@ -31,6 +32,7 @@ final class SaveAccount
             'state' => 'ready', 'door' => $door, 'door_hash' => hash('sha256', $door), 'door_secret' => bin2hex(random_bytes(20)),
         ]);
         $places = $this->desk->for($courier)->check($tried);
+        $this->mustKnowOurParcels($courier, $tried);
 
         DB::transaction(function () use ($courier, $tried, $places): void {
             $kept = CourierAccount::query()->where('courier', $courier)->lockForUpdate()->first();
@@ -42,7 +44,7 @@ final class SaveAccount
             } else {
                 // The address the courier writes to stays, because the seller has set it there.
                 $still = collect($places)->firstWhere('id', $kept->place) ?? $only;
-                $kept->update(['keys' => $tried->keys, 'key_end' => $tried->key_end, 'state' => 'ready', 'place' => $still['id'] ?? null, 'place_name' => $still['name'] ?? null]);
+                $kept->update(['keys' => $tried->keys, 'key_end' => $tried->key_end, 'state' => 'ready', 'keys_at' => now(), 'place' => $still['id'] ?? null, 'place_name' => $still['name'] ?? null]);
                 // What waited while the keys were wrong is asked about again now.
                 Parcel::query()->alive()->where('account_id', $kept->id)->where('state', '<>', 'booking')->whereNotNull('next_ask_at')->update(['next_ask_at' => now()]);
             }
@@ -50,6 +52,35 @@ final class SaveAccount
         });
 
         return $places;
+    }
+
+    /**
+     * Keys may change while parcels are out, the account may not: nobody could ask about
+     * them any more. The newest three are enough to tell, one alone may have been deleted there.
+     *
+     * @throws CourierFailed
+     */
+    private function mustKnowOurParcels(CourierName $courier, CourierAccount $tried): void
+    {
+        $out = Parcel::query()->away()->where('phase', '<>', Phase::Unknown)->with('order')
+            // Without their number it can be asked about by our own name for it, where that works.
+            ->when(! $courier->findsByRef(), fn ($query) => $query->whereNotNull('outside_id'))
+            ->whereIn('account_id', CourierAccount::query()->where('courier', $courier)->select('id'))->orderByDesc('id')->limit(3)->get();
+        foreach ($out as $parcel) {
+            try {
+                if ($this->desk->for($courier)->ask($tried, $parcel) !== null) {
+                    return;
+                }
+            } catch (CourierFailed $e) {
+                if ($e->why !== 'refused') {
+                    throw $e;
+                }
+            }
+        }
+
+        if ($out->isNotEmpty()) {
+            throw new CourierFailed('other');
+        }
     }
 
     /** @throws CourierFailed */

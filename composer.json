@@ -64,7 +64,7 @@
             "@php artisan key:generate --ansi"
         ],
         "migrate": "@php artisan migrate --database=owner --force",
-        "rollback": "@php artisan migrate:rollback --database=owner",
+        "rollback": "@php artisan tables:back",
         "check": [
             "pint --test",
             "phpstan analyse --no-progress --memory-limit=1G",

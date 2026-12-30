@@ -15,9 +15,9 @@ export type Spot = { id: string; name: string };
 export type Parcel = {
     id: number; courier: string; code: string | null; state: 'booking' | 'unsure' | 'booked' | 'refused' | 'cancelled'; phase: Phase;
     ref?: string; follow?: string | null; collect?: number; charge?: number | null; weight?: number; by_hand?: boolean; said_at?: string | null;
-    why?: string | null; cancel?: 'here' | 'phone' | null; settle?: boolean; look?: boolean;
+    why?: string | null; cancel?: 'here' | 'phone' | null; settle?: boolean; end?: boolean; recode?: boolean; look?: boolean;
 };
-export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean };
+export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean; before?: string | null };
 
 export const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
@@ -58,7 +58,7 @@ export function ParcelLines({ parcel, base, over = false }: { parcel: Parcel; ba
     };
     const settle = (there: boolean) => {
         form.transform((data) => ({ ...data, there }));
-        form.post(`${at}/settle`, { preserveScroll: true, onSuccess: () => { typed.current?.close(); gone.current?.close(); } });
+        form.post(`${at}/settle`, { preserveScroll: true, onSuccess: () => typed.current?.close(), onFinish: () => gone.current?.close() });
     };
     const facts = [
         typeof parcel.charge === 'number' && parcel.charge > 0 ? t('parcel/charge', { amount: taka(parcel.charge) }) : null,
@@ -76,22 +76,22 @@ export function ParcelLines({ parcel, base, over = false }: { parcel: Parcel; ba
             {parcel.why && <p className={`mt-1 text-small ${parcel.state === 'refused' ? 'text-bad' : 'text-warn'}`}>{parcel.why}</p>}
             {parcel.settle && <p className="mt-1 text-small wrap-anywhere">{t('parcel/settle', { ...name, ref: parcel.ref ?? '' })}</p>}
             {facts && <p className="mt-1 text-small text-muted">{facts}</p>}
-            {errors.parcel && <p role="alert" className="mt-1 text-small text-bad">{errors.parcel}</p>}
+            {(errors.parcel ?? errors.seen) && <p role="alert" className="mt-1 text-small text-bad">{errors.parcel ?? errors.seen}</p>}
             <p className="flex flex-wrap gap-x-5">
                 {parcel.follow && <a href={parcel.follow} target="_blank" rel="noreferrer" className={quiet}><ArrowSquareOutIcon size={18} aria-hidden />{t('parcel/follow')}</a>}
-                {parcel.settle && <button type="button" onClick={() => { form.clearErrors(); typed.current?.showModal(); }} className={quiet}>{t('parcel/there')}</button>}
-                {parcel.settle && <button type="button" onClick={() => gone.current?.showModal()} className={quiet}>{t('parcel/not_there')}</button>}
+                {(parcel.settle || parcel.recode) && <button type="button" onClick={() => { form.clearErrors(); typed.current?.showModal(); }} className={quiet}>{t(parcel.settle ? 'parcel/there' : 'parcel/recode')}</button>}
+                {(parcel.settle || parcel.end) && <button type="button" onClick={() => { form.clearErrors(); gone.current?.showModal(); }} className={quiet}>{t(parcel.settle ? 'parcel/not_there' : 'parcel/end')}</button>}
                 {parcel.look && <button type="button" onClick={() => router.post(`${at}/looked`, {}, { preserveScroll: true })} className={quiet}>{t('parcel/looked')}</button>}
                 {parcel.cancel && !over && <button type="button" onClick={() => { form.clearErrors(); off.current?.showModal(); }} className={quiet}>{t(parcel.by_hand ? 'parcel/off_hand' : 'parcel/off')}</button>}
             </p>
             <Ask box={off} title={t('parcel/off_sure', name)} go={t(byPhone ? 'parcel/off_phoned' : 'parcel/off_go')} danger busy={form.processing} onGo={cancel}>
                 <p className={byPhone ? '' : 'text-muted'}>{t(byPhone ? 'parcel/off_phone' : 'parcel/off_hint', name)}</p>
             </Ask>
-            <Ask box={typed} title={t('parcel/there')} go={t('parcel/code_keep')} busy={form.processing} onGo={() => settle(true)}>
-                <Field label={t('parcel/code')} error={errors.code} maxLength={60} autoComplete="off" autoCapitalize="characters" value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} />
+            <Ask box={typed} title={t(parcel.settle ? 'parcel/there' : 'parcel/recode')} go={t('parcel/code_keep')} busy={form.processing} onGo={() => settle(true)}>
+                <Field label={t('parcel/code')} error={errors.code ?? errors.seen ?? errors.parcel} maxLength={60} autoComplete="off" autoCapitalize="characters" value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} />
             </Ask>
-            <Ask box={gone} title={t('parcel/not_there_sure')} go={t('parcel/not_there_go')} busy={form.processing} onGo={() => settle(false)}>
-                <p>{t('parcel/not_there_hint')}</p>
+            <Ask box={gone} title={t(parcel.settle ? 'parcel/not_there_sure' : 'parcel/end_sure')} go={t(parcel.settle ? 'parcel/not_there_go' : 'parcel/end_go')} danger={!parcel.settle} busy={form.processing} onGo={() => settle(false)}>
+                <p>{t(parcel.settle ? 'parcel/not_there_hint' : 'parcel/end_hint', name)}</p>
             </Ask>
         </div>
     );
@@ -112,6 +112,7 @@ export function CourierBox({ box, order, base }: { box: Box; order: { id: number
         <section>
             <h3 className="border-b border-ink py-2 font-semibold">{t('parcel/title')}</h3>
             {parcel && <div className="pt-2.5"><ParcelLines parcel={parcel} base={base} over={box.over ?? false} /></div>}
+            {box.before && <p className="mt-2.5 rounded-box bg-warn-soft px-3.5 py-2.5 text-small wrap-anywhere">{box.before}</p>}
             {box.may_book && accounts.length > 0 && <BookOne key={order.version} accounts={accounts} order={order} base={base} weight={parcel?.weight ?? 500} settings={seat?.may.includes('settings') ?? false} />}
             {box.may_book && accounts.length === 0 && (
                 <p className="flex flex-wrap items-center gap-x-2 pt-1 text-small text-muted">{t('parcel/no_account')} {seat?.may.includes('settings') ? <a href={`${base}/couriers/accounts`} className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">{t('parcel/accounts')}</a> : t('parcel/ask_owner')}</p>

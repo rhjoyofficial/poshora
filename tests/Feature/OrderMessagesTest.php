@@ -11,6 +11,7 @@ use App\Modules\Messages\Jobs\SendText;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
+use App\Modules\Messages\SmsRefused;
 use App\Modules\Messages\Wording;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\WriteOrder;
@@ -287,19 +288,56 @@ final class OrderMessagesTest extends TestCase
         {
             public function send(string $phone, string $text): void
             {
-                throw new RuntimeException("No route to $phone: $text");
+                throw new SmsRefused("No route to $phone: $text");
             }
         });
         $this->work();
         $this->assertSame(['failed'], $this->states());
         $log->shouldHaveReceived('error')->once()->withArgs(fn (string $text, array $more) => ! str_contains($text.json_encode($more), '1819336200'));
-        $this->get(self::AT.'/sms')->assertInertia(fn (Page $page) => $page->where('rows.0.failed', true));
+        $this->get(self::AT.'/sms')->assertInertia(fn (Page $page) => $page->where('rows.0.failed', 'failed')->where('left', (int) config('poshora.sms_limits.shop')));
 
         $this->app->instance(SmsSender::class, $this->sms);
         Queue::fake();
         $this->tell('confirmed', [$order->id])->assertSessionHasNoErrors();
         $this->work();
         $this->assertSame(['failed', 'sent'], $this->states());
+    }
+
+    public function test_a_silent_sender_may_have_sent_it_and_that_counts_for_the_day(): void
+    {
+        config(['poshora.sms_limits.shop' => 3]);
+        $order = $this->order();
+        $this->app->instance(SmsSender::class, new class implements SmsSender
+        {
+            public function send(string $phone, string $text): void
+            {
+                throw new RuntimeException('timed out');
+            }
+        });
+        for ($i = 0; $i < 3; $i++) {
+            Queue::fake();
+            $this->tell('confirmed', [$order->id])->assertSessionHasNoErrors();
+            $this->work();
+        }
+        $this->assertSame(['unsure', 'unsure', 'unsure'], $this->states());
+        $this->tell('confirmed', [$order->id])->assertSessionHasErrors(['sms' => __('messages.why.limit')]);
+        $this->get(self::AT.'/sms')->assertInertia(fn (Page $page) => $page->where('rows.0.failed', 'unsure')->where('left', 0));
+
+        // A clear no after it does not undo that the first may have arrived.
+        config(['poshora.sms_limits.shop' => 4]);
+        $this->app->instance(SmsSender::class, new class implements SmsSender
+        {
+            public function send(string $phone, string $text): void
+            {
+                throw new SmsRefused('No route');
+            }
+        });
+        Queue::fake();
+        $this->tell('confirmed', [$order->id])->assertSessionHasNoErrors();
+        $this->work();
+        $this->assertSame(['unsure', 'unsure', 'unsure', 'failed'], $this->states());
+        $this->get(self::AT.'/sms')->assertInertia(fn (Page $page) => $page->where('rows.0.failed', 'unsure'));
+        $this->get(self::AT."/orders/$order->id")->assertInertia(fn (Page $page) => $page->where('sms.last.state', 'unsure'));
     }
 
     public function test_asking_for_the_charge(): void
@@ -331,7 +369,7 @@ final class OrderMessagesTest extends TestCase
         $words = $page->inertiaProps('words');
         $save = fn (array $change, ?string $sign = null) => $this->from(self::AT.'/sms/texts')->post(self::AT.'/sms/texts', ['words' => [...$words, ...$change], 'seen' => $sign ?? $seen]);
 
-        foreach (['Go to evil.com', 'http://x', 'www.x', 'See bit.ly/abc'] as $bad) {
+        foreach (['Go to evil.com', 'http://x', 'www.x', 'See bit.ly/abc', "bit\u{200B}.ly/x", "bit.\u{2060}ly/x", "w\u{FE0F}ww.x", 'президент.рф/x', 'i❤.ws/x', 'evil。com', '例え.テスト', "bit\u{2024}ly/x", "bit\u{FE52}ly/x", "bit.\u{E0100}ly/x", "bit.\u{180B}ly/x", "bit.\u{17B5}ly/x", "bit.\u{2800}ly/x", 'দোকান.বাংলা', 'বই.ভারত/x', 'বই.দোকান/x', 'দোকান.ভাৰত', 'বই.দোকান?x', 'বই.দোকান#x'] as $bad) {
             $save(['confirmed' => $bad])->assertSessionHasErrors('words.confirmed');
         }
         foreach (['{password}', '{code}', '{shop', 'x}', '{ shop }'] as $bad) {
@@ -340,7 +378,7 @@ final class OrderMessagesTest extends TestCase
         $save(['confirmed' => str_repeat('a', 301)])->assertSessionHasErrors('words.confirmed');
         $save(['confirmed' => ['x']])->assertSessionHasErrors('words.confirmed');
 
-        $save(['confirmed' => 'Order {number} from {shop} is confirmed. Total Tk. 500'])->assertSessionHasNoErrors();
+        $save(['confirmed' => 'Order {number} from {shop} is confirmed. Total Tk. 500.50. বি.দ্র. টি.এস.সি, ঢা.বি. মো.রহিম। Md. Rahim'])->assertSessionHasNoErrors();
         $this->assertSame(1, $this->inShop(fn () => MessageText::query()->count()));
         // Somebody else had the page open all along.
         $save(['confirmed' => 'Mine'])->assertSessionHasErrors('seen');

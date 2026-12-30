@@ -8,7 +8,7 @@ import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
 
 type News = 'confirmed' | 'sent' | 'delivered';
-type Row = { id: number; number: number; name: string; text: string; parts: number; why: string | null; failed: boolean };
+type Row = { id: number; number: number; name: string; text: string; parts: number; why: string | null; failed: 'failed' | 'unsure' | null };
 type Props = { news: News; counts: Record<News, number>; left: number; rows: Row[]; not_sent: { id: number; number: number; name: string; why: string }[] };
 
 const box = 'size-5 shrink-0 accent-ink';
@@ -70,7 +70,7 @@ function Choose({ news, rows, left, base }: { news: News; rows: Row[]; left: num
                                 <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 wrap-anywhere"><b className="font-semibold">{row.name}</b>, {t('parcel/open_order', { number: row.number })}</span><span className="shrink-0 text-small text-muted tabular-nums">{t('sms/parts', { parts: count(row.parts) })}</span></span>
                                 <span className="block text-small text-muted wrap-anywhere">{row.text}</span>
                                 {row.why && <span className="block text-small text-bad">{row.why}</span>}
-                                {!row.why && row.failed && <span className="block text-small text-bad">{t('sms/failed')}</span>}
+                                {!row.why && row.failed && <span className="block text-small text-bad">{t(`sms/${row.failed}`)}</span>}
                             </span>
                         </label>
                     </li>

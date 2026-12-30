@@ -14,7 +14,7 @@ final class CancelParcel
     public function __construct(private readonly CourierDesk $desk, private readonly KeepAnswer $keep) {}
 
     /**
-     * @param  bool  $calledThem  the seller has cancelled it with the courier himself
+     * @param  bool  $calledThem  the seller has cancelled it by phone, with a courier that takes it back no other way
      *
      * @throws ParcelRefused
      */
@@ -33,7 +33,10 @@ final class CancelParcel
             throw new ParcelRefused('moving');
         }
 
-        if ($account->courier->cancels() && ! $calledThem) {
+        if ($account->courier->cancels() === $calledThem) {
+            throw new ParcelRefused('step');
+        }
+        if (! $calledThem) {
             try {
                 $this->desk->for($account->courier)->cancel($account, $parcel);
             } catch (CourierFailed $e) {
@@ -46,10 +49,10 @@ final class CancelParcel
 
                 throw new ParcelRefused($e->why === 'keys' ? 'keys' : ($e->why === 'refused' ? 'moving' : 'away'));
             }
-        } elseif (! $calledThem) {
-            throw new ParcelRefused('step');
         }
 
-        $this->keep->letGo($parcel->id);
+        if (! $this->keep->letGo($parcel->id)) {
+            throw new ParcelRefused('moving');
+        }
     }
 }

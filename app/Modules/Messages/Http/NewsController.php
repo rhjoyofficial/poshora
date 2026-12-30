@@ -35,7 +35,7 @@ final class NewsController extends Controller
         $news = News::tryFrom(Typed::text($request, 'news'));
         $news = in_array($news, self::TABS, true) ? $news : News::Confirmed;
         $orders = self::waiting($news)->orderBy($news->moment())->orderBy('id')->limit(self::AT_ONCE)->get();
-        $failed = SentMessage::query()->whereIn('order_id', $orders->pluck('id'))->where('news', $news)->where('state', 'failed')->pluck('order_id')->flip();
+        $failed = SentMessage::query()->whereIn('order_id', $orders->pluck('id'))->where('news', $news)->whereIn('state', ['failed', 'unsure'])->orderByRaw("state = 'unsure'")->pluck('state', 'order_id');
         $counts = [];
         foreach (self::TABS as $tab) {
             $counts[$tab->value] = self::waiting($tab)->count();
@@ -46,7 +46,7 @@ final class NewsController extends Controller
             'rows' => Letters::for($orders, $news, $shop)->map(fn (Letter $letter) => [
                 'id' => $letter->order->id, 'number' => $letter->order->number, 'name' => $letter->order->name,
                 'text' => $letter->text, 'parts' => $letter->size->parts, 'why' => $letter->why === null ? null : __("messages.why.$letter->why"),
-                'failed' => $failed->has($letter->order->id),
+                'failed' => $failed->get($letter->order->id),
             ])->values(),
             'not_sent' => $request->session()->get('not_sent', []),
         ]);

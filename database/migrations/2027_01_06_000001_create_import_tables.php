@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -102,9 +103,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('imports')->whereIn('state', ['reading', 'bringing'])->exists()) {
-            throw new RuntimeException('An import is running. Wait until it has ended.');
-        }
+        OlderVersion::refuseIfImported();
 
         Schema::dropIfExists('import_rows');
         Schema::dropIfExists('imports');

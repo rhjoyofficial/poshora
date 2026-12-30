@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -14,9 +15,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('products')->whereRaw("papers <> '[]'")->exists()) {
-            throw new RuntimeException('Sellers have said that they have papers. Go back with the code only and leave the column.');
-        }
+        OlderVersion::refuseIfImported();
+
         DB::unprepared('ALTER TABLE products DROP COLUMN papers;');
     }
 };

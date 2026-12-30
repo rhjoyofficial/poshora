@@ -2,6 +2,7 @@
 
 namespace App\Modules\Couriers\Models;
 
+use App\Modules\Couriers\Actions\KeepAnswer;
 use App\Modules\Couriers\Enums\CourierName;
 use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Orders\Models\Order;
@@ -36,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $knocked_at
  * @property Carbon|null $looked_at
  * @property int $asked
+ * @property Carbon|null $called_at
  * @property string|null $reason
  * @property Carbon $created_at
  * @property-read Order $order
@@ -49,12 +51,12 @@ class Parcel extends Model
 
     protected $fillable = [
         'order_id', 'account_id', 'courier', 'ref', 'state', 'outside_id', 'code', 'weight', 'note', 'area_id', 'area_name',
-        'charge', 'said', 'phase', 'said_at', 'next_ask_at', 'looked_at', 'asked', 'reason',
+        'charge', 'said', 'phase', 'said_at', 'next_ask_at', 'looked_at', 'asked', 'called_at', 'reason',
     ];
 
     protected $casts = [
         'collect' => 'integer', 'weight' => 'integer', 'charge' => 'integer', 'asked' => 'integer',
-        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime', 'looked_at' => 'datetime',
+        'phase' => Phase::class, 'said_at' => 'datetime', 'next_ask_at' => 'datetime', 'knocked_at' => 'datetime', 'looked_at' => 'datetime', 'called_at' => 'datetime',
     ];
 
     /** @return BelongsTo<Order, $this> */
@@ -86,6 +88,36 @@ class Parcel extends Model
     public function scopeAway(Builder $query): void
     {
         $query->where('state', 'booked')->whereNotIn('phase', array_filter(Phase::cases(), fn (Phase $phase) => $phase->isLast()));
+    }
+
+    /**
+     * Ended by a person and not by the courier, who may still have it.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeEnded(Builder $query): void
+    {
+        $query->where('state', 'cancelled')->where('reason', 'ended');
+    }
+
+    /**
+     * Whether a person may say that it is over. Only when the courier can tell us nothing
+     * more: they do not know it, they lost it, they closed our account, or they are silent.
+     */
+    public function mayEnd(): bool
+    {
+        // A worker stopped in the middle, and with a closed account no other one takes it up.
+        if ($this->state === 'booking') {
+            return $this->account?->state === 'refused' && $this->lastHeard()->diffInMinutes(now()) >= KeepAnswer::SURE_AFTER;
+        }
+
+        return $this->state === 'booked' && $this->account !== null && ! $this->phase->isLast()
+            && (in_array($this->phase, [Phase::Unknown, Phase::Lost], true) || $this->account->state === 'refused' || $this->lastHeard()->diffInDays(now()) >= 7);
+    }
+
+    public function lastHeard(): Carbon
+    {
+        return $this->said_at ?? $this->called_at ?? $this->created_at;
     }
 
     /** The courier's own page about this parcel. */

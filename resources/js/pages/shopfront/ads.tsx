@@ -58,6 +58,7 @@ export default function Ads(props: Props) {
                                             maxLength={600} autoComplete="off" spellCheck={false} value={data.keys[place.name] ?? ''} onChange={(event) => form.setData('keys', { ...data.keys, [place.name]: event.target.value })}
                                         />
                                     )}
+                                    {place.name === 'google' && data.count_on === 'confirmed' && data.codes.google && <p className="text-small text-warn">{t('ads/google_placed')}</p>}
                                     {place.name === 'google' && !own_domain && (
                                         <p className="flex flex-wrap items-center gap-x-3 text-small text-muted">
                                             {t('ads/own_only')}

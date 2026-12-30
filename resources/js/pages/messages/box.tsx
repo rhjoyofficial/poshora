@@ -7,7 +7,7 @@ import { count } from '@/kit/shop';
 
 export type NewsBox = {
     news: 'confirmed' | 'sent' | 'delivered' | 'ask'; text: string; parts: number; signs: number; why: string | null;
-    last: { state: 'waiting' | 'sending' | 'sent' | 'failed' | 'stopped'; at: string } | null;
+    last: { state: 'waiting' | 'sending' | 'sent' | 'failed' | 'stopped' | 'unsure'; at: string } | null;
 };
 
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
@@ -32,7 +32,7 @@ export function NewsLine({ box, order, base }: { box: NewsBox; order: number; ba
                 {state === 'sent' && box.last && <p className="flex min-h-11 items-center text-good">{t(`sms/done/${box.news}`, { when: when(box.last.at, locale) })}</p>}
                 {!goes && state !== 'sent' && (
                     <>
-                        {state === 'failed' && <p className="pt-1.5 text-small text-bad">{t('sms/failed')}</p>}
+                        {(state === 'failed' || state === 'unsure') && <p className="pt-1.5 text-small text-bad">{t(`sms/${state}`)}</p>}
                         {box.why
                             ? <p className="flex min-h-11 items-center text-muted">{box.why}</p>
                             : <button type="button" onClick={() => { form.clearErrors(); ask.current?.showModal(); }} className={quiet}><ChatTextIcon size={18} aria-hidden />{t(`sms/tell/${box.news}`)}</button>}

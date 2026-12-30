@@ -21,7 +21,9 @@ final class NewsBox
         if ($news === null || $letter === null || $letter->why === 'step') {
             return null;
         }
-        $last = SentMessage::query()->where('order_id', $order->id)->where('news', $news)->orderByDesc('id')->first();
+        $last = SentMessage::query()->where('order_id', $order->id)->where('news', $news)
+            // A clear "no" does not undo that an earlier one may have arrived.
+            ->orderByRaw("state = 'failed'")->orderByDesc('id')->first();
 
         return [
             'news' => $news->value, 'text' => $letter->text, 'parts' => $letter->size->parts, 'signs' => $letter->size->signs,

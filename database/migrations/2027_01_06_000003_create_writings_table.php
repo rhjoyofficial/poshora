@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        OlderVersion::refuseIfImported();
+
         DB::unprepared('DROP TABLE writings;');
     }
 };

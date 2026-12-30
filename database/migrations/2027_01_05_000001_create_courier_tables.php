@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,8 @@ return new class extends Migration
             $table->string('place', 40)->nullable();
             $table->string('place_name', 80)->nullable();
             $table->string('state', 8)->default('ready');
+            // When other keys took the place of the first ones.
+            $table->timestampTz('keys_at')->nullable();
             $table->boolean('usual')->default(false);
             // The address the courier writes to holds a secret name. We look it up by its hash.
             $table->char('door_hash', 64)->unique();
@@ -60,6 +63,8 @@ return new class extends Migration
             // When a person said "I have seen it". News from the courier empties it.
             $table->timestampTz('looked_at')->nullable();
             $table->smallInteger('asked')->default(0);
+            // When the courier was really called. The queue can be far behind the tap.
+            $table->timestampTz('called_at')->nullable();
             // Why it stopped or needs a person, in our own short words.
             $table->string('reason', 80)->nullable();
             $table->foreignId('user_id')->nullable()->constrained()->restrictOnDelete();
@@ -121,6 +126,11 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION keep_parcel() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
+                    -- One that is over may give its number back to the same order, and nothing else.
+                    IF OLD.state IN ('refused','cancelled') AND NEW.outside_id IS NULL
+                       AND to_jsonb(NEW) - 'outside_id' - 'updated_at' = to_jsonb(OLD) - 'outside_id' - 'updated_at' THEN
+                        RETURN NEW;
+                    END IF;
                     IF OLD.state IN ('refused','cancelled') OR (OLD.state = 'booked' AND NEW.state NOT IN ('booked','cancelled')) THEN
                         RAISE EXCEPTION 'A parcel cannot go from % to %', OLD.state, NEW.state USING ERRCODE = 'PS006';
                     END IF;
@@ -174,7 +184,7 @@ return new class extends Migration
 
             GRANT SELECT, INSERT, UPDATE, DELETE ON courier_accounts TO poshora_app;
             GRANT SELECT, INSERT ON parcels, courier_messages TO poshora_app;
-            GRANT UPDATE (state, outside_id, code, charge, said, phase, said_at, next_ask_at, knocked_at, looked_at, asked, reason, updated_at) ON parcels TO poshora_app;
+            GRANT UPDATE (state, outside_id, code, charge, said, phase, said_at, next_ask_at, knocked_at, looked_at, asked, called_at, reason, updated_at) ON parcels TO poshora_app;
             GRANT USAGE ON SEQUENCE courier_accounts_id_seq, parcels_id_seq, courier_messages_id_seq TO poshora_app;
         SQL);
 
@@ -188,9 +198,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('parcels')->whereNotNull('account_id')->whereIn('state', ['booking', 'unsure', 'booked'])->exists()) {
-            throw new RuntimeException('There are parcels with a courier that the older version would lose.');
-        }
+        OlderVersion::refuseIfUsed(OlderVersion::COURIERS_SMS_ADS);
 
         DB::unprepared('DROP TRIGGER parcel_keeps ON orders; DROP TRIGGER parcel_keeps ON order_lines;');
         foreach (['courier_messages', 'parcels', 'courier_accounts'] as $table) {

@@ -5,6 +5,7 @@ namespace App\Modules\Couriers\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Couriers\Actions\CancelParcel;
 use App\Modules\Couriers\Actions\KeepAnswer;
+use App\Modules\Couriers\Actions\NotThere;
 use App\Modules\Couriers\Actions\StartParcel;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Couriers\CourierFailed;
@@ -45,8 +46,8 @@ final class ParcelController extends Controller
         $page = match ($tab) {
             // What is packed goes first.
             'book' => $waiting->clone()->orderByRaw("state = 'packed' desc")->orderByDesc('id')->simplePaginate(self::MOST),
-            'look' => Parcel::query()->forAPerson()->with('order')->orderBy('id')->simplePaginate(self::MOST),
-            default => Parcel::query()->away()->with('order')->orderByDesc('id')->simplePaginate(self::MOST),
+            'look' => Parcel::query()->forAPerson()->with(['order', 'account'])->orderBy('id')->simplePaginate(self::MOST),
+            default => Parcel::query()->away()->with(['order', 'account'])->orderByDesc('id')->simplePaginate(self::MOST),
         };
         $page->withQueryString();
         /** @var list<Order|Parcel> $items */
@@ -121,17 +122,18 @@ final class ParcelController extends Controller
     }
 
     /** "It is there with this code", or "it is not there". */
-    public function settle(Request $request, Shop $shop, int $parcel, KeepAnswer $keep): RedirectResponse
+    public function settle(Request $request, Shop $shop, int $parcel, KeepAnswer $keep, NotThere $notThere): RedirectResponse
     {
         $data = $request->validate(['there' => ['required', 'boolean'], 'code' => ['exclude_unless:there,true,1', ...$this->codeRule()]]);
-        $found = Parcel::query()->findOrFail($parcel);
+        $found = Parcel::query()->with('account')->findOrFail($parcel);
 
-        return $this->tryTo(fn () => $keep->settle($found->id, $request->boolean('there') ? $data['code'] : null));
+        return $this->tryTo(fn () => $request->boolean('there') ? $keep->settle($found->id, $data['code']) : $notThere($found));
     }
 
     public function looked(Shop $shop, int $parcel): RedirectResponse
     {
-        Parcel::query()->findOrFail($parcel)->update(['looked_at' => now()]);
+        // One that ended meanwhile needs no look any more.
+        Parcel::query()->whereKey(Parcel::query()->findOrFail($parcel)->id)->alive()->update(['looked_at' => now()]);
 
         return back();
     }
@@ -155,7 +157,9 @@ final class ParcelController extends Controller
      */
     private function toBook(array $orders): array
     {
-        $tried = Parcel::query()->with('account')->whereIn('order_id', array_map(fn (Order $order) => $order->id, $orders))->where('state', 'refused')->orderBy('id')->get()->keyBy('order_id');
+        $tried = Parcel::query()->with('account')->whereIn('order_id', array_map(fn (Order $order) => $order->id, $orders))->where(fn (Builder $either) => $either->where('state', 'refused')->orWhere(fn (Builder $over) => $over->ended()))
+            // The one that counts comes last: a parcel the courier may still have weighs more than a refused one.
+            ->orderByRaw("state = 'cancelled'")->orderBy('id')->get()->keyBy('order_id');
 
         return array_map(fn (Order $order) => [
             'id' => $order->id, 'number' => $order->number, 'seen' => $order->version, 'name' => $order->name, 'address' => $order->address,
@@ -181,7 +185,7 @@ final class ParcelController extends Controller
         if ($ids === []) {
             return null;
         }
-        $parcels = Parcel::query()->with('order')->whereKey($ids)->whereIn('order_id', $this->within($request)->select('id'))->get();
+        $parcels = Parcel::query()->with(['order', 'account'])->whereKey($ids)->whereIn('order_id', $this->within($request)->select('id'))->get();
 
         return [
             'open' => $parcels->where('state', 'booking')->count(), 'booked' => $parcels->where('state', 'booked')->count(),
