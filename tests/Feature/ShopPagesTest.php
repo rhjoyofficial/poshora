@@ -503,7 +503,7 @@ final class ShopPagesTest extends TestCase
     {
         return [
             ['GET', '/products?q[]=a&category[]=1&page[]=2', 200], ['GET', '/products?page=-1', 200], ['GET', '/products?page=99999999999999999999', 200],
-            ['GET', '/products?page=9223372036854775807', 200], ['GET', '/products?q=%25%5F%5C', 200], ['GET', '/products?category=99999999999999999999', 200],
+            ['GET', '/products?page=9223372036854775807', 200], ['GET', '/products?page=2', 404], ['GET', '/product/01', 404], ['GET', '/products?q=%25%5F%5C', 200], ['GET', '/products?category=99999999999999999999', 200],
             ['GET', '/product/999999999999999999', 404], ['GET', '/product/0', 404], ['GET', '/product/1%00', 404],
             ['POST', '/basket?variant[]=1', 303], ['POST', '/basket?variant=99999999999999999999', 303], ['POST', '/basket/change?variant=1&pieces[]=2', 303],
             ['POST', '/checkout?key[]=1&name[]=x&area[]=dhaka', 303], ['GET', '/o/'.str_repeat('0', 32), 404], ['DELETE', '/basket', 404],
@@ -579,6 +579,39 @@ final class ShopPagesTest extends TestCase
         $this->assertSame(0, $this->inShop(fn () => Order::query()->count()));
     }
 
+    /**
+     * The bag says what is wrong with it, so every way into the checkout page leads there.
+     *
+     * @param  array<string, string>  $fields
+     */
+    #[DataProvider('waysIn')]
+    public function test_a_bag_with_a_problem_never_shows_the_checkout_page(array $fields): void
+    {
+        foreach (['', "{$this->sari->id}.6", '999999.1'] as $bag) {
+            $this->carry($bag)->send('/checkout', $this->typed($fields))->assertStatus(303)->assertRedirect(self::AT.'/basket');
+        }
+        $this->carry('')->send('/checkout', $this->typed(['do' => 'language']))->assertPlainCookie('lang', 'en');
+    }
+
+    /** @return array<string, array{array<string, string>}> */
+    public static function waysIn(): array
+    {
+        return ['language' => [['do' => 'language']], 'code' => [['do' => 'code', 'code' => 'EID']], 'half filled' => [['name' => '']], 'send' => [[]]];
+    }
+
+    public function test_a_code_that_was_taken_out_is_named_as_the_reason(): void
+    {
+        $this->inShop(fn () => Coupon::query()->create(['code' => 'EID100', 'kind' => 'taka', 'value' => 10000, 'least_total' => 0]));
+        $this->carry("{$this->sari->id}.1");
+        $this->send('/checkout', $this->typed(['code' => '', 'seen_code' => 'EID100', 'seen_dhaka' => 182000]))->assertStatus(422)
+            ->assertSee(__('shopfront.refused.no_code', [], 'bn'))->assertDontSee(__('shopfront.refused.changed', [], 'bn'))->assertSee('value="192000"', false);
+        foreach (['bn', 'en'] as $language) {
+            foreach (['unknown', 'least', 'wait'] as $reason) {
+                $this->assertMatchesRegularExpression('/[.।]$/u', __("shopfront.coupon.$reason", [], $language));
+            }
+        }
+    }
+
     public function test_a_full_bag_says_so(): void
     {
         $bag = implode('-', array_map(fn (int $id) => "$id.1", $this->inShop(fn () => array_map(fn (int $i) => $this->thing("Thing $i")->id, range(1, 20)))));
@@ -601,30 +634,47 @@ final class ShopPagesTest extends TestCase
 
         $this->look("/product/$ids[0]")->assertSee('content="Tea &amp; &quot;milk&quot;"', false);
         $this->look("/products?category=$ids[1]&junk=1")->assertSee('rel="canonical" href="'.self::AT."/products?category=$ids[1]\"", false);
+        $this->look("/product/0$ids[0]")->assertNotFound();
         $this->look('/products?junk=1')->assertSee('rel="canonical" href="'.self::AT.'/products"', false);
         $this->look('/sitemap.xml')->assertOk()->assertSee("/product/$ids[0]<", false)->assertDontSee('hidden-one');
         $this->get('http://rongdhonu.poshora.test./products?q=a')->assertStatus(301)->assertRedirect(self::AT.'/products?q=a');
     }
 
-    public function test_a_database_error_tells_the_log_no_names(): void
+    /** @param array<string, mixed> $wrong */
+    #[DataProvider('databaseFaults')]
+    public function test_a_database_error_tells_the_log_the_rule_and_no_names(array $wrong, string $code, ?string $rule): void
     {
         $log = Log::spy();
+        $words = 'column 01819336200 function hall road, relation of constraint Labonee';
         try {
-            $this->inShop(fn () => Order::query()->create(['token' => str_repeat('a', 32), 'once_key' => (string) Str::uuid(), 'name' => 'Labonee Akter', 'phone' => '+8801819336200',
-                'address' => 'House 14', 'area' => 'dhaka', 'subtotal' => 5, 'discount' => 0, 'delivery' => 0, 'total' => 5, 'customer_id' => 999999]));
+            $this->inShop(fn () => Order::query()->create($wrong + ['token' => str_repeat('a', 32), 'once_key' => (string) Str::uuid(), 'name' => 'Labonee Akter', 'phone' => '+8801819336200',
+                'address' => $words, 'area' => 'dhaka', 'subtotal' => 5, 'discount' => 0, 'delivery' => 0, 'total' => 5, 'customer_id' => 999999]));
             $this->fail('The database took it.');
         } catch (QueryException $e) {
             $this->assertStringContainsString('Labonee', $e->getMessage());
             report(new RuntimeException('Around it: '.$e->getMessage(), 0, $e));
         }
 
-        $log->shouldHaveReceived('error')->once()->withArgs(function (string $message, array $about): bool {
+        $log->shouldHaveReceived('error')->once()->withArgs(function (string $message, array $about) use ($code, $rule): bool {
             $all = $message.json_encode($about);
+            $this->assertStringContainsString($code, $message);
+            $this->assertSame($rule, $about['name']);
             $this->assertStringContainsString('insert into', $all);
             $this->assertStringNotContainsString('Labonee', $all);
             $this->assertStringNotContainsString('1819336200', $all);
 
             return true;
         });
+    }
+
+    /** @return array<string, array{array<string, mixed>, string, string|null}> */
+    public static function databaseFaults(): array
+    {
+        return [
+            'too long' => [['name' => str_repeat('column 01819336200 ', 30)], '22001', null],
+            'not a number' => [['delivery' => 'constraint "01819336200"'], '22P02', null],
+            'broken rule' => [['delivery' => -1, 'total' => 4], '23514', 'orders_money'],
+            'not there' => [['area' => 'moon'], '23514', 'orders_area'],
+        ];
     }
 }

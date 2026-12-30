@@ -52,6 +52,7 @@ final class ShopfrontController extends Controller
         $words = Str::limit(Typed::text($request, 'q'), 60, '');
         $category = $page->shelf->categories()->firstWhere('id', $request->integer('category'));
         $found = $page->shelf->search($words, $category?->id);
+        abort_if($found->isEmpty() && $found->currentPage() > 1, 404);
 
         return $page->show('products', [
             'words' => $words, 'category' => $category, 'found' => $found,

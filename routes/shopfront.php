@@ -17,7 +17,7 @@ Route::get('/o/{token}', [CheckoutController::class, 'track'])->where('token', '
 Route::middleware(ShopIsOpen::class)->group(function () {
     Route::get('/', [ShopfrontController::class, 'home']);
     Route::get('/products', [ShopfrontController::class, 'products']);
-    Route::get('/product/{id}', [ShopfrontController::class, 'product'])->where('id', '[0-9]{1,18}');
+    Route::get('/product/{id}', [ShopfrontController::class, 'product'])->where('id', '[1-9][0-9]{0,17}');
     Route::get('/offer/{slug}', [ShopfrontController::class, 'landing'])->where('slug', '[a-z0-9-]{1,60}');
     Route::get('/sitemap.xml', [ShopfrontController::class, 'sitemap']);
 

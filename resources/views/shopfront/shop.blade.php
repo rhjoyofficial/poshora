@@ -46,8 +46,8 @@
                 <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
             @endforeach
         </nav>
-        <a href="/products" class="grid size-11 place-items-center" aria-label="{{ __('shopfront.search') }}">@include('icons.search')</a>
-        <a href="/basket" class="-mr-2 flex h-11 min-w-11 items-center justify-center gap-1 px-2" aria-label="{{ trans_choice('shopfront.bag_with', $pieces) }}">
+        <a href="/products" class="grid size-11 shrink-0 place-items-center" aria-label="{{ __('shopfront.search') }}">@include('icons.search')</a>
+        <a href="/basket" class="-mr-2 flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2" aria-label="{{ trans_choice('shopfront.bag_with', $pieces) }}">
             @include('icons.bag')
             @if ($pieces > 0)<span aria-hidden="true" class="font-semibold">{{ $pieces }}</span>@endif
         </a>
