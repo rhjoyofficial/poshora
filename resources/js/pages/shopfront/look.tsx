@@ -14,13 +14,13 @@ import { Shell } from '@/kit/shell';
 type Address = { host: string; url: string; state: 'live' | 'waiting' | 'failed'; own: boolean };
 type Version = { id: number; by: string | null; at: string };
 type Props = {
-    looks: string[]; design: Design; draft: { seen: number; changes: number; busy: boolean };
+    looks: string[]; design: Design; draft: { seen: number; changes: number; busy: boolean }; claims: string[];
     categories: Named[]; goods: Named[]; versions: Version[]; addresses: Address[]; chat: Talk | null;
 };
 
 const tones = { live: 'good', waiting: 'warn', failed: 'bad' } as const;
 
-export default function Look({ looks, design, draft, categories, goods, versions, addresses, chat }: Props) {
+export default function Look({ looks, design, draft, claims, categories, goods, versions, addresses, chat }: Props) {
     const { shop, seat, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
@@ -82,6 +82,8 @@ export default function Look({ looks, design, draft, categories, goods, versions
                 </div>
                 {errors.step && step.problem === null && <p role="alert" className="mt-2 text-small text-bad">{errors.step}</p>}
             </div>
+
+            {claims.length > 0 && <p className="mt-4 rounded-box bg-warn-soft px-3.5 py-3 text-small"><b className="block font-semibold text-warn">{t('claims/found', { words: claims.join(', ') })}</b>{t('design/claims')}</p>}
 
             {/* On a phone the shop is a third place beside the two ways. On a computer it always stands there. */}
             <div role="group" aria-label={t('design/chat/way')} className={`mt-4 flex gap-2 ${chat ? '' : 'lg:hidden'}`}>

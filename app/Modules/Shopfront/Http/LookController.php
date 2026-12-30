@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Claims;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\PhotoStore;
@@ -59,6 +60,8 @@ final class LookController extends Controller
                 'changes' => $turn === null ? 0 : Turn::open()->where('state', 'done')->whereNotNull('draft')->count(),
                 'busy' => Turn::busy(),
             ],
+            // Typed by hand it is the word of the seller. We only say that it needs a proof.
+            'claims' => fn () => Claims::flat(Claims::in(...$design->texts())),
             'chat' => fn () => $chat->view($this->member($request), $shop),
             'categories' => Category::query()->orderBy('position')->orderBy('id')->get(['id', 'name'])->toArray(),
             'goods' => fn () => Product::query()->where('status', 'live')->orderByDesc('id')->limit(self::NAMES)->get(['id', 'name'])->toArray(),

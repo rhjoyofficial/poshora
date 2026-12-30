@@ -168,11 +168,15 @@ final class WritingTest extends TestCase
 
     public function test_words_of_somebody_else_do_not_come_along(): void
     {
-        foreach (['Call 01712-000001 now.', 'কল করুন ০১৭১২০০০০০১।', 'See www.other.com today.', 'Order at other-shop.com!', 'Follow @other.', 'Nice #saree.', 'More at evil.top today.', 'See bit.do/x for more.', 'Join t.me/other now.', 'Visit x.com today.', 'Try 247shop.com today.', 'দেখুন দোকান.com এ।', 'দেখুন দোকান.বাংলা ঠিকানায়।', 'Go to other(dot)com now.', 'Go to other [dot] com now.', 'http://x.y/z here.'] as $theirs) {
+        foreach (['Call 01712-000001 now.', 'কল করুন ০১৭১২০০০০০১।', 'See www.other.com today.', 'Order at other-shop.com!', 'Follow @other.', 'Nice #saree.', 'More at evil.top today.', 'See bit.do/x for more.', 'Join t.me/other now.', 'Visit x.com today.', 'Try 247shop.com today.', 'দেখুন দোকান.com এ।', 'দেখুন দোকান.বাংলা ঠিকানায়।', 'Go to other(dot)com now.', 'Go to other [dot] com now.', 'http://x.y/z here.',
+            'কল ০১৭১ ২৩৪ ৫৬৭৮ এ।', 'Call 017.1234.5678 now.', 'Call 0 1 7 1 2 3 4 5 6 7 8 now.', 'Call (017) 12345678 now.', 'Call ٠١٧١٢٣٤٥٦٧٨ now.', 'Call ０１７１２３４５６７８ now.', 'Call 01712/345678 now.',
+            "Call 01712\u{200C}345678 now.", "Call 01712\u{2013}345678 now.", 'Call 09612345678 now.', 'Call 029123456 now.', 'Call +88 01712 345678 now.', 'Go to evil .com now.', 'Go to evil. com now.', 'Go to evil dot com now.',
+            'Go to ｅｖｉｌ．ｃｏｍ now.', "Go to evil\u{200C}.com now.", "Go to evil\u{00AD}.com now.", "Go to evil\u{2024}com now.", "Go to evil\u{3002}com now.", 'hxxp://evil now.', 'দেখুন দোকান.কম এ।', 'দেখুন দোকান ডট কম এ।', 'See evil.рф today.',
+            'Find ＠evil today.', 'Find @ evil today.', 'Go to evil.comর now.'] as $theirs) {
             $this->assertSame('Soft saree. Easy to wash.', Tidy::text("Soft saree. $theirs Easy to wash.", 500), $theirs);
         }
         $this->assertSame("Soft, light.\nFor 6 yards of joy.", Tidy::text("<b>Soft</b> \u{2014} light.\nFor 6 yards of joy.", 500));
-        foreach (['Weight 1.5 kg, height 2.5 inch.', 'Weighs 1.5kg and 0.5mm thin.', 'দাম 1.5 হাজার।', 'Wash at 30 deg. Dry flat.', 'Sizes S, M, L etc. are here.'] as $ours) {
+        foreach (['Weight 1.5 kg, height 2.5 inch.', 'Weighs 1.5kg and 0.5mm thin.', 'দাম 1.5 হাজার।', 'Wash at 30 deg. Dry flat.', 'Sizes S, M, L etc. are here.', 'Sizes 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.', 'দাম ১২৫০০০ টাকা।', 'খুব ভালো।দাম কম।', '3 pieces @ 500 taka.', 'Sizes 0-3, 3-6 and 6-12 months.', 'Width 44. 5 yards long.'] as $ours) {
             $this->assertSame($ours, Tidy::text($ours, 500));
         }
         $this->assertSame('সাইজ 38, 40, 42।', Tidy::text('সাইজ 38, 40, 42।', 500));

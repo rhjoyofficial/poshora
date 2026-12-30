@@ -44,7 +44,7 @@ final class Carry
         foreach (array_slice(array_values($steps), 0, self::STEPS) as $step) {
             // Null is how a writer says "nothing about this".
             $step = is_array($step) ? array_filter($step, fn (mixed $one) => $one !== null) : [];
-            $do = $step['do'] ?? null;
+            $do = is_string($step['do'] ?? null) ? $step['do'] : null;
             try {
                 if ($do === 'ask') {
                     $lines = [...$lines, ...$this->answers->to($step['about'] ?? null, $step['when'] ?? null, $by)];
@@ -102,12 +102,15 @@ final class Carry
                 throw new DesignRefused('page_by_hand');
             }
         }
+        if (! is_string($step['do'] ?? null)) {
+            throw new DesignRefused('step');
+        }
         foreach (self::TEXTS as $name) {
             if (! isset($step[$name])) {
                 continue;
             }
-            $raw = is_string($step[$name]) ? $step[$name] : '';
-            $most = str_starts_with((string) ($step['do'] ?? ''), 'page_') && $name === 'text' ? Design::LONG['page'] : 1000;
+            $raw = is_string($step[$name]) ? $step[$name] : throw new DesignRefused('step');
+            $most = str_starts_with($step['do'], 'page_') && $name === 'text' ? Design::LONG['page'] : 1000;
             $text = Tidy::text($raw, $most, $said);
             $safe = Tidy::withoutClaims($text);
             if ($safe === '' && trim($raw) !== '') {

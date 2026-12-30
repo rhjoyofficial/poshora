@@ -50,17 +50,23 @@ final class Steps
     private function colour(mixed $colour): ?string
     {
         // Null takes the colour of the look again.
-        return is_string($colour) ? strtolower($colour) : null;
+        return $colour === null ? null : (is_string($colour) ? strtolower($colour) : throw new DesignRefused('colour'));
     }
 
     private function words(mixed $text): string
     {
-        return is_string($text) ? trim(Words::clean($text)) : '';
+        return trim(Words::clean($this->said($text)));
     }
 
     private function lines(mixed $text): string
     {
-        return is_string($text) ? trim(Words::clean($text, true)) : '';
+        return trim(Words::clean($this->said($text), true));
+    }
+
+    /** Nothing empties a text. Something that is no text at all is a mistake and empties nothing. */
+    private function said(mixed $text): string
+    {
+        return is_string($text ?? '') ? (string) $text : throw new DesignRefused('step');
     }
 
     /**

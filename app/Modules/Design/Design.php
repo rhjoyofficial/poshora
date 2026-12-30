@@ -92,6 +92,14 @@ final readonly class Design
     }
 
     /** Two designs with the same sign look the same. */
+    /** @return list<string> every text that a buyer can read */
+    public function texts(): array
+    {
+        $of = fn (array $all): array => array_merge(...array_map(fn (array $one) => [(string) ($one['title'] ?? ''), (string) ($one['text'] ?? '')], array_values($all)));
+
+        return array_values(array_filter([$this->headline, $this->intro, ...$of($this->sections), ...$of($this->pages)], fn (string $one) => $one !== ''));
+    }
+
     public function sign(): string
     {
         return substr(hash('sha256', json_encode($this->kept(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)), 0, 32);

@@ -113,6 +113,7 @@ return [
             'none_owed' => 'No courier owes you money now.',
             'owed' => ':courier owes BDT :money for :parcels parcels, the oldest for :days days.',
             'left' => ':when BDT :money is left from sales of BDT :sales.',
+            'uncounted' => ':orders delivered orders are not in this number, because a cost price is missing.',
             'left_open' => 'For :orders orders a cost is not known yet, so the true number is lower.',
         ],
     ],

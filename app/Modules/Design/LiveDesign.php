@@ -38,10 +38,11 @@ final class LiveDesign
         DB::transaction(function () use ($seen, $byName): void {
             // Everybody who changes the front waits here.
             $front = ShopFront::query()->lockForUpdate()->firstOrFail();
-            $turn = Turn::withDraft() ?? throw new DesignRefused('no_draft');
+            // Asked first: a wish that ends between the two questions is then seen by the second one.
             if (Turn::busy()) {
                 throw new DesignRefused('busy');
             }
+            $turn = Turn::withDraft() ?? throw new DesignRefused('no_draft');
             if ($turn->id !== $seen) {
                 throw new DesignRefused('draft_moved');
             }
@@ -51,8 +52,8 @@ final class LiveDesign
             }
 
             $new = Design::read((array) $turn->draft);
-            // The design of the first day is kept too, so there is always a way back to it.
-            Version::query()->exists() || Version::query()->create(['by_name' => null, 'sign' => $old->sign(), 'design' => $old->kept()]);
+            // What is live now is kept too when nobody put it there from here, as on the first day. So there is always a way back.
+            Version::query()->orderByDesc('id')->value('sign') === $old->sign() || Version::query()->create(['by_name' => null, 'sign' => $old->sign(), 'design' => $old->kept()]);
             Version::query()->create(['by_name' => $byName, 'sign' => $new->sign(), 'design' => $new->kept()]);
             $this->write($front, $new);
             $this->close();

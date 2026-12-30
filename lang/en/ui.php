@@ -953,6 +953,7 @@ return [
         'not_live' => 'Buyers do not see it yet.',
         'is_live' => 'Buyers see this now. Whatever you change goes into a draft first.',
         'put_live' => 'Put live',
+        'claims' => 'A shop may not say that something heals, is guaranteed or was approved without a proof. Take the words out unless you can show papers.',
         'undo' => 'One step back',
         'drop' => 'Throw the draft away',
         'drop_sure' => 'Throw it all away?',
