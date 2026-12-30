@@ -282,7 +282,8 @@ final class CourierPagesTest extends TestCase
     public function test_an_unsure_parcel_is_settled_by_a_person(): void
     {
         $this->account();
-        [$first, $second, $third] = [$this->order(), $this->order(), $this->order()];
+        // The practice courier never heard of the last one.
+        [$first, $second, $third] = [$this->order(), $this->order(), $this->order(phone: '+8801819336213')];
         $taken = $this->booked($first);
         $unsure = [];
         foreach ([$second, $third] as $order) {
@@ -299,7 +300,10 @@ final class CourierPagesTest extends TestCase
         $this->post($at, ['there' => true, 'code' => 'C-900'])->assertSessionHasNoErrors();
         $this->assertSame(['booked', 'C-900'], [$this->parcel($second)?->state, $this->parcel($second)?->code]);
 
-        $this->post(self::AT.'/parcels/'.$unsure[1]?->id.'/settle', ['there' => false])->assertSessionHasNoErrors();
+        $not = fn () => $this->post(self::AT.'/parcels/'.$unsure[1]?->id.'/settle', ['there' => false]);
+        $not()->assertSessionHasErrors(['parcel' => __('couriers.refused.early')]);
+        $this->travel(11)->minutes();
+        $not()->assertSessionHasNoErrors();
         $this->assertSame('refused', $unsure[1]?->refresh()->state);
         $this->get(self::AT."/orders/$third->id")->assertInertia(fn (Page $page) => $page->where('courier.may_book', true)->where('courier.parcel.state', 'refused'));
     }

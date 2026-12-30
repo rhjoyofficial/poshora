@@ -16,8 +16,9 @@ final class Wording
     public const LONGEST = 300;
 
     /** Anything a phone would turn into a link. Names of sites can be in any alphabet, and there
-     *  are new ones every year. In Bangla only two exist, so "বি.দ্র." and "মো.রহিম" stay what they are. */
-    private const LINK = '~https?:|www[.。．｡]|[^\s.]\s?[。．｡]\s?\p{L}|[^\s.]\.(?!\p{Bengali})\p{L}[\p{L}\p{M}-]|\.(?:বাংলা|ভারত)(?![\p{L}\p{M}])|\.[\p{Bengali}]+[/:]|\d{1,3}(?:\.\d{1,3}){3}~iu';
+     *  are new ones every year. In Bangla letters there are three
+     *  (IANA list, December 2026), so "বি.দ্র." and "মো.রহিম" stay what they are. */
+    private const LINK = '~https?:|www[.。．｡]|[^\s.]\s?[。．｡]\s?\p{L}|[^\s.]\.(?!\p{Bengali})\p{L}[\p{L}\p{M}-]|\.(?:বাংলা|ভারত|ভাৰত)(?![\p{L}\p{M}])|\.\p{Bengali}+[/:?#]|\d{1,3}(?:\.\d{1,3}){3}~iu';
 
     /** Signs nobody sees. One before the dot would hide a link from us and not from every phone. */
     private const UNSEEN = '~[\p{Cf}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{2800}\x{3164}\x{FFA0}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+~u';

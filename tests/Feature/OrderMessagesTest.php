@@ -369,7 +369,7 @@ final class OrderMessagesTest extends TestCase
         $words = $page->inertiaProps('words');
         $save = fn (array $change, ?string $sign = null) => $this->from(self::AT.'/sms/texts')->post(self::AT.'/sms/texts', ['words' => [...$words, ...$change], 'seen' => $sign ?? $seen]);
 
-        foreach (['Go to evil.com', 'http://x', 'www.x', 'See bit.ly/abc', "bit\u{200B}.ly/x", "bit.\u{2060}ly/x", "w\u{FE0F}ww.x", 'президент.рф/x', 'i❤.ws/x', 'evil。com', '例え.テスト', "bit\u{2024}ly/x", "bit\u{FE52}ly/x", "bit.\u{E0100}ly/x", "bit.\u{180B}ly/x", "bit.\u{17B5}ly/x", "bit.\u{2800}ly/x", 'দোকান.বাংলা', 'বই.ভারত/x', 'বই.দোকান/x'] as $bad) {
+        foreach (['Go to evil.com', 'http://x', 'www.x', 'See bit.ly/abc', "bit\u{200B}.ly/x", "bit.\u{2060}ly/x", "w\u{FE0F}ww.x", 'президент.рф/x', 'i❤.ws/x', 'evil。com', '例え.テスト', "bit\u{2024}ly/x", "bit\u{FE52}ly/x", "bit.\u{E0100}ly/x", "bit.\u{180B}ly/x", "bit.\u{17B5}ly/x", "bit.\u{2800}ly/x", 'দোকান.বাংলা', 'বই.ভারত/x', 'বই.দোকান/x', 'দোকান.ভাৰত', 'বই.দোকান?x', 'বই.দোকান#x'] as $bad) {
             $save(['confirmed' => $bad])->assertSessionHasErrors('words.confirmed');
         }
         foreach (['{password}', '{code}', '{shop', 'x}', '{ shop }'] as $bad) {
