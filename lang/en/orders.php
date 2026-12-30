@@ -14,6 +14,7 @@ return [
         'returned' => 'Order :number came back.',
         'cancelled' => 'Order :number is cancelled.',
     ],
+    'not_to_pack' => 'The order changed meanwhile and is no longer waiting to be packed.',
     'refused' => [
         'old_page' => 'The order changed after this page was opened, so nothing was done. Look at it as it is now and try again.',
         'step' => 'The order is no longer at this step.',
@@ -28,5 +29,6 @@ return [
         'payment' => 'This does not fit. You cannot take more than is left to pay, or give back more than was paid.',
         'closed' => 'The shop is not taking orders now.',
         'busy' => 'Please try again in a moment.',
+        'twice' => 'Order :number was already saved from this page, so nothing was saved now. If this is one more order, save again.',
     ],
 ];

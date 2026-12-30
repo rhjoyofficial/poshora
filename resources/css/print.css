@@ -30,8 +30,11 @@ main { display: grid; justify-content: center; gap: 24px; padding: 24px 12px; }
 .label .address { font-size: 12.5pt; line-height: 1.35; }
 .label .take { display: flex; align-items: end; justify-content: space-between; gap: 5mm; padding: 3mm 0; }
 .label .take p span { display: block; font-size: 10pt; }
+.label .take p { min-width: 0; }
 .label .take b { font-size: 25pt; line-height: 1.15; white-space: nowrap; }
-.label .take div { text-align: center; font-size: 10pt; }
+.label .take b.long { font-size: 18pt; }
+.label .take b.longest { font-size: 14pt; }
+.label .take div { flex: none; text-align: center; font-size: 10pt; }
 .barcode { display: block; width: 36mm; height: 14mm; }
 .label ul { flex: 1; min-height: 0; overflow: hidden; font-size: 10pt; }
 .label.long .name { font-size: 13pt; }
@@ -39,7 +42,8 @@ main { display: grid; justify-content: center; gap: 24px; padding: 24px 12px; }
 .label footer p:first-child { display: flex; justify-content: space-between; }
 .label footer { padding-top: 2mm; font-size: 9.5pt; }
 
-.bill, .a4 { break-inside: avoid; }
+.bill, tr, dl { break-inside: avoid; }
+td + td, th + th { white-space: nowrap; }
 .bill { page: bill; width: 80mm; padding: 4mm; font-size: 10pt; font-weight: 500; }
 .bill header { text-align: center; padding-bottom: 2mm; border-bottom: 0.25mm solid; }
 .bill h2 { font-size: 14pt; line-height: 1.3; }
@@ -56,12 +60,13 @@ dl { padding: 2mm 0; }
 dl .total { margin: 1mm 0; padding-top: 1mm; border-top: 0.25mm solid; font-size: 13pt; }
 .bill footer { padding-top: 2mm; border-top: 0.25mm solid; text-align: center; }
 
-.a4 { page: a4; width: 210mm; min-height: 296mm; padding: 18mm; }
+.a4 { page: a4; width: 210mm; min-height: 296mm; padding: 18mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .a4 header { padding-bottom: 5mm; border-bottom: 0.5mm solid; }
 .a4 h2 { font-size: 22pt; line-height: 1.3; }
 .a4 .who { padding: 5mm 0; }
 .a4 table { width: 100%; margin: 6mm 0 2mm; border-collapse: collapse; }
 .a4 th, .a4 td { padding: 2mm 0; border-bottom: 0.25mm solid #999; text-align: right; }
+.a4 td + td, .a4 th + th { padding-left: 5mm; }
 .a4 th:first-child, .a4 td:first-child { text-align: left; }
 .a4 dl { width: 80mm; margin-left: auto; }
 .a4 dl div { padding: 1mm 0; }

@@ -20,6 +20,7 @@ use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Money;
 use App\Support\Typed;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,13 @@ final class OrderController extends Controller
             'to' => ['required', Rule::enum(OrderState::class)], 'seen' => ['required', 'integer'],
             'without' => ['boolean'], 'note' => ['nullable', 'string', 'max:200'],
         ]);
-        $found = $this->find($request, $order);
+        $found = $this->within($request)->find($order);
+        if ($found === null) {
+            // For somebody who packs, an order that has moved on is gone, like one that never was.
+            abort_if(self::view($request)->all(), 404);
+
+            return redirect()->route('orders', $shop)->with('note', __('orders.not_to_pack'));
+        }
         $to = OrderState::from($data['to']);
 
         try {
@@ -63,7 +70,7 @@ final class OrderController extends Controller
 
             $moved = $move($found->id, $to, (int) $data['seen'], $request->boolean('without'), $data['note'] ?? null);
         } catch (OrderRefused $e) {
-            throw ValidationException::withMessages([$e->reason === 'old_page' || $e->reason === 'step' ? 'seen' : 'order' => Refusal::text($e)]);
+            throw ValidationException::withMessages([$e->reason === 'old_page' || $e->reason === 'step' ? 'seen' : 'order' => Refusal::text($e, $order)]);
         }
 
         return $this->backTo($request, $shop, $moved)->with('note', __("orders.moved.$to->value", ['number' => $moved->number]));
@@ -144,7 +151,13 @@ final class OrderController extends Controller
     /** Somebody who only packs does not learn that other orders exist. */
     private function find(Request $request, int $id): Order
     {
-        return Order::query()->when(! self::view($request)->all(), fn ($query) => $query->whereIn('state', OrderList::TO_PACK))->findOrFail($id);
+        return $this->within($request)->findOrFail($id);
+    }
+
+    /** @return Builder<Order> */
+    private function within(Request $request): Builder
+    {
+        return Order::query()->when(! self::view($request)->all(), fn (Builder $query) => $query->whereIn('state', OrderList::TO_PACK));
     }
 
     public static function view(Request $request): OrderView

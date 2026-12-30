@@ -9,7 +9,7 @@
         @if ($front->shown('licence'))<p>{{ __('ui.contact.licence') }}: {{ $front->shown('licence') }}</p>@endif
     </header>
     <section class="who">
-        <p><span>{{ __('ui.order.number', ['number' => $order->number]) }}</span><span>{{ Clock::day($order->created_at) }}</span></p>
+        <p><span>{{ __('ui.order.number', ['number' => $order->number]) }}</span><span>{{ Clock::day($order->created_at) }}, {{ Clock::hour($order->created_at) }}</span></p>
         <p><span>{{ $order->name }}</span><span>{{ Phone::local($order->phone) }}</span></p>
         @if ($paper === 'a4')<p><span>{{ $order->address }}</span></p>@endif
     </section>

@@ -139,6 +139,8 @@ return [
         'twin_title' => 'There is another order for the same product',
         'twin_open' => 'See order :number',
         'goods' => 'Goods',
+        'date' => 'Date',
+        'other_phone' => 'Another number: :phone',
         'pieces' => 'Pieces',
         'pieces_of' => ':count pcs',
         'free' => ':count in stock',

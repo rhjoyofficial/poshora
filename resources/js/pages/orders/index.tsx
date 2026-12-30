@@ -3,7 +3,7 @@ import { PrinterIcon } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
 import { Badge, Nothing, Pages, Search } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
-import { useShared, useText, when } from '@/kit/shared';
+import { shortly, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Order, type Row, type State, tones } from './kinds';
@@ -23,8 +23,12 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
     const actions = (
         <>
             <Search key={tab} value={search} label={t('search')} hint={t('order/search_hint')} keep={{ tab }} />
-            {writes && <Link href={`${base}/message`} className={`${buttonClass('plain')} flex-1 lg:flex-none`}>{t('order/from_message')}</Link>}
-            {writes && <Link href={`${base}/new`} className={`${buttonClass()} flex-1 lg:flex-none`}>{t('order/new')}</Link>}
+            {writes && (
+                <div className="flex w-full gap-2.5 lg:w-auto lg:gap-3">
+                    <Link href={`${base}/message`} className={`${buttonClass('plain')} flex-1 whitespace-nowrap max-lg:px-2! lg:flex-none`}>{t('order/from_message')}</Link>
+                    <Link href={`${base}/new`} className={`${buttonClass()} flex-1 whitespace-nowrap max-lg:px-2! lg:flex-none`}>{t('order/new')}</Link>
+                </div>
+            )}
         </>
     );
 
@@ -72,6 +76,9 @@ function Tabs({ tab, counts, unfinished, base }: { tab: State | null; counts: Pa
     );
 }
 
+/** The end of an address says where it goes. The whole of it stands in the order. */
+const place = (address: string) => address.split(',').map((part) => part.trim()).filter(Boolean).slice(-2).join(', ');
+
 function OrderRow({ row, href, open }: { row: Row; href: string; open: boolean }) {
     const { locale } = useShared();
 
@@ -79,12 +86,12 @@ function OrderRow({ row, href, open }: { row: Row; href: string; open: boolean }
         <li className="border-b border-line">
             <Link href={href} preserveScroll aria-current={open ? 'true' : undefined} className="grid min-h-19 grid-cols-[1fr_auto] items-center gap-x-3 py-2.5 hover:bg-sunken aria-[current=true]:bg-brand-soft lg:px-3.5">
                 <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><b className="font-semibold wrap-anywhere">{row.name}</b><Mark row={row} /></span>
-                    <span className="block truncate text-small text-muted">{row.address}</span>
+                    <span className="flex items-center gap-2"><b className="min-w-0 truncate font-semibold">{row.name}</b><span className="shrink-0"><Mark row={row} /></span></span>
+                    <span className="block truncate text-small text-muted">{place(row.address)}</span>
                 </span>
                 <span className="text-right whitespace-nowrap">
                     <b className="block font-semibold tabular-nums">{taka(row.amount)}</b>
-                    <span className="text-tiny text-muted tabular-nums">{when(row.at, locale)}</span>
+                    <span className="text-tiny text-muted tabular-nums">{shortly(row.at, locale)}</span>
                 </span>
             </Link>
         </li>

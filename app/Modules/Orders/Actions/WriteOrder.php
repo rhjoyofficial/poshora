@@ -38,7 +38,7 @@ final class WriteOrder
 
             $before = Order::query()->where('once_key', $onceKey)->first();
             if ($before !== null) {
-                return $before;
+                return $this->isThis($before, $typed) ? $before : throw new OrderRefused('twice', number: $before->number);
             }
 
             $variants = $this->variants($typed);
@@ -107,6 +107,19 @@ final class WriteOrder
 
             return $order->refresh();
         }, 3);
+    }
+
+    /** The same page sent twice says the same. Anything else is another order, and must not vanish. */
+    private function isThis(Order $order, StaffOrder $typed): bool
+    {
+        $buyer = $typed->buyer;
+        $pieces = $order->pieces();
+        $wanted = $typed->basket->lines;
+        ksort($pieces);
+        ksort($wanted);
+
+        return [$order->name, $order->phone, $order->address, $order->area, (string) $order->note, $order->lowered, $order->total, $pieces]
+            === [$buyer->name, $buyer->phone, $buyer->address, $buyer->area, (string) $buyer->note, $typed->lowered, $typed->seenTotal, $wanted];
     }
 
     /** @return array<string, mixed> */

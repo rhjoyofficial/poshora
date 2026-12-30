@@ -4,6 +4,8 @@ return [
     'required' => ':attribute লিখুন।',
     'string' => ':attribute ঠিক নেই।',
     'in' => ':attribute ঠিক নেই।',
+    'enum' => ':attribute ঠিক নেই।',
+    'uuid' => ':attribute ঠিক নেই।',
     'array' => ':attribute ঠিক নেই।',
     'present' => ':attribute ঠিক নেই।',
     'min' => ['numeric' => ':attribute ঠিক নেই।', 'array' => ':attribute লিখুন।', 'string' => ':attribute কমপক্ষে :min অক্ষরের হতে হবে।'],
@@ -21,5 +23,8 @@ return [
         'description' => 'বিবরণ', 'category' => 'ধরন', 'option1_name' => 'কী বদলায়', 'option2_name' => 'কী বদলায়', 'variants' => 'সাইজ বা রঙ',
         'variants.*.price' => 'দাম', 'variants.*.offer_price' => 'অফারের দাম', 'variants.*.cost' => 'কেনা দাম', 'variants.*.stock' => 'স্টক', 'variants.*.sku' => 'কোড',
         'variants.*.option1' => 'এটা', 'variants.*.option2' => 'এটা', 'photos' => 'ছবি', 'files' => 'ছবি', 'files.*' => 'ছবি', 'found' => 'সংখ্যা', 'low_at' => 'সংখ্যা',
+        'address' => 'ঠিকানা', 'area' => 'এলাকা', 'note' => 'নোট', 'text' => 'নোট', 'body' => 'মেসেজ', 'delivery' => 'ডেলিভারি চার্জ', 'lowered' => 'ছাড়', 'total' => 'মোট',
+        'lines' => 'পণ্য', 'lines.*.id' => 'পণ্য', 'lines.*.pieces' => 'কয় পিস', 'amount' => 'টাকার অঙ্ক', 'how' => 'কীভাবে দিয়েছেন', 'reference' => 'লেনদেন নম্বর',
+        'key' => 'এই পাতা', 'source' => 'এই পাতা', 'seen' => 'এই পাতা', 'to' => 'ধাপ', 'what' => 'এটা', 'q' => 'খোঁজার শব্দ', 'ids' => 'পণ্য', 'ids.*' => 'পণ্য', 'back' => 'এটা', 'without' => 'এটা',
     ],
 ];

@@ -199,6 +199,27 @@ final class OrderLifeTest extends TestCase
         $this->assertSame([5, 2], $this->shelf($sari));
     }
 
+    public function test_the_database_closes_the_side_doors_too(): void
+    {
+        $sari = $this->thing();
+        $order = $this->move($this->move($this->order([$sari->id => 2], 207000), OrderState::Confirmed), OrderState::Packed);
+        // Sent without taking anything from the shelf, or while it is still kept.
+        $this->breaks('PS007', fn () => DB::table('orders')->where('id', $order->id)->update(['state' => 'sent']));
+        $this->breaks('PS404', fn () => app(StockBook::class)->hold(['order', 987654], [$sari->id => 1]));
+
+        $other = ['token' => str_repeat('a', 32), 'once_key' => (string) Str::uuid(), 'source' => 'hand', ...$order->only(['shop_id', 'customer_id', 'name', 'phone', 'address', 'area', 'subtotal', 'delivery', 'total'])];
+        foreach ([['paid' => 100], ['state' => 'sent'], ['version' => 5]] as $wrong) {
+            $this->breaks('PS006', fn () => DB::table('orders')->insert([...$other, ...$wrong]));
+        }
+
+        $pay = fn (Order $order, int $amount) => DB::table('order_payments')->insert(['shop_id' => $order->shop_id, 'order_id' => $order->id, 'once_key' => (string) Str::uuid(), 'amount' => $amount, 'how' => 'cash']);
+        $pay($order, 5000);
+        $cancelled = $this->move($order->refresh(), OrderState::Cancelled);
+        $this->breaks('PS006', fn () => $pay($cancelled, 100));
+        $pay($cancelled, -5000);
+        $this->assertSame(0, $order->refresh()->paid);
+    }
+
     public function test_the_last_pieces_go_to_whoever_is_confirmed_first(): void
     {
         $sari = $this->thing(pieces: 3);

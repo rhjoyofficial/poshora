@@ -27,7 +27,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -47,7 +46,8 @@ final class OrderFormController extends Controller
         $address = $left->address ?? $last->address ?? '';
 
         return $this->form($request, null, [
-            'key' => $left->once_key ?? (string) Str::uuid(),
+            // Without one the page makes its own, a new one each time it is opened, also with the back button.
+            'key' => $left->once_key ?? '',
             'name' => $left->name ?? $known->name ?? '',
             'phone' => Phone::local($left->phone ?? $known?->phone),
             'address' => $address, 'area' => $last->area ?? Places::area($address) ?? '', 'note' => '', 'delivery' => '', 'lowered' => '',
@@ -57,7 +57,7 @@ final class OrderFormController extends Controller
     public function message(Request $request): Response
     {
         return $this->form($request, null, [
-            'key' => (string) Str::uuid(), 'name' => '', 'phone' => '', 'address' => '', 'area' => '', 'note' => '', 'delivery' => '', 'lowered' => '',
+            'key' => '', 'name' => '', 'phone' => '', 'address' => '', 'area' => '', 'note' => '', 'delivery' => '', 'lowered' => '',
         ], [], true);
     }
 
@@ -87,7 +87,7 @@ final class OrderFormController extends Controller
         $typed = $this->typed($request);
         $seen = (int) $request->validate(['seen' => ['required', 'integer']])['seen'];
 
-        return $this->saved($shop, fn () => $write->change($order, $seen, $typed), 'orders.changed');
+        return $this->saved($shop, fn () => $write->change($order, $seen, $typed), 'orders.changed', $order);
     }
 
     /** Products to choose from while typing, or the newest prices of what is chosen. */
@@ -114,7 +114,7 @@ final class OrderFormController extends Controller
         $goods = $this->variants()->whereKey($ids)->get()->keyBy('id');
 
         return response()->json([
-            'name' => $found['name'], 'phone' => Phone::local($found['phone']), 'address' => $found['address'], 'area' => $found['area'],
+            'name' => $found['name'], 'phone' => Phone::local($found['phone']), 'other' => Phone::local($found['other']), 'address' => $found['address'], 'area' => $found['area'],
             'lines' => array_map(fn (array $line) => [...self::good($goods->findOrFail($line['id'])), 'pieces' => $line['pieces']], $found['lines']),
             'maybe' => array_map(fn (int $id) => self::good($goods->findOrFail($id)), $found['maybe']),
         ]);
@@ -168,15 +168,15 @@ final class OrderFormController extends Controller
         ]);
     }
 
-    private function saved(Shop $shop, callable $work, string $note): RedirectResponse
+    private function saved(Shop $shop, callable $work, string $note, ?int $changing = null): RedirectResponse
     {
         try {
             $order = $work();
         } catch (OrderRefused $e) {
             $key = match ($e->reason) {
-                'old_page', 'step' => 'seen', 'changed' => 'total', 'lowered' => 'lowered', 'delivery' => 'delivery', default => 'order'
+                'old_page', 'step' => 'seen', 'changed' => 'total', 'lowered' => 'lowered', 'delivery' => 'delivery', 'twice' => 'key', default => 'order'
             };
-            throw ValidationException::withMessages([$key => Refusal::text($e)]);
+            throw ValidationException::withMessages([$key => Refusal::text($e, $changing)]);
         }
 
         return redirect()->route('orders.show', [$shop, $order->id])->with('note', __($note, ['number' => $order->number]));

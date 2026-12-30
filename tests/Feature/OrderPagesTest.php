@@ -169,7 +169,10 @@ final class OrderPagesTest extends TestCase
 
         $this->get(self::AT."/orders/$new->id")->assertNotFound();
         $this->get(self::AT."/orders/print?ids=$new->id")->assertNotFound();
-        $this->move($new, 'confirmed')->assertNotFound();
+        // The same answer for an order that is elsewhere and for one that never was.
+        $this->move($new, 'confirmed')->assertRedirect(url(self::AT.'/orders'))->assertSessionHas('note', __('orders.not_to_pack', [], 'bn'));
+        $this->post(self::AT.'/orders/999999/move', ['to' => 'packed', 'seen' => 1])->assertRedirect(url(self::AT.'/orders'))->assertSessionHas('note', __('orders.not_to_pack', [], 'bn'));
+        $this->assertSame('new', $this->now($new)->state->value);
 
         $props = $this->shown("/orders/$order->id");
         $this->assertSame(['confirmed', 'packed'], array_keys($props['counts']));
@@ -475,6 +478,61 @@ final class OrderPagesTest extends TestCase
         $this->getJson(self::AT.'/orders/goods?q[]=x')->assertStatus(422);
     }
 
+    public function test_another_order_from_the_same_page_is_never_lost(): void
+    {
+        $this->owner->update(['locale' => 'en']);
+        $first = $this->form(['note' => 'Ring twice']);
+        $this->post(self::AT.'/orders', $first)->assertSessionHasNoErrors();
+        $number = $this->inShop(fn () => Order::query()->sole()->number);
+
+        $others = [
+            ['name' => 'Rina', 'phone' => '01711111111'], ['address' => 'Another road 5'], ['note' => ''], ['area' => 'outside', 'total' => 213000],
+            ['lines' => [['id' => $this->sari->id, 'pieces' => 1]], 'total' => 107000], ['delivery' => '80', 'total' => 208000], ['lowered' => '10', 'delivery' => '80', 'total' => 207000],
+        ];
+        foreach ($others as $other) {
+            $this->post(self::AT.'/orders', [...$first, ...$other])->assertSessionHasErrors(['key' => "Order $number was already saved from this page, so nothing was saved now. If this is one more order, save again."]);
+        }
+        $this->post(self::AT.'/orders', $first)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, $this->inShop(fn () => Order::query()->count()));
+
+        // The page makes a new key and the same press saves it.
+        $this->post(self::AT.'/orders', [...$first, ...$others[0], 'key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->assertSame(['Labonee Akter', 'Rina'], $this->inShop(fn () => Order::query()->orderBy('id')->pluck('name')->all()));
+        $this->assertSame(['', ''], [$this->shown('/orders/new')['values']['key'], $this->shown('/orders/message')['values']['key']]);
+    }
+
+    public function test_the_link_for_the_buyer_opens(): void
+    {
+        $order = $this->order();
+        $link = $this->shown("/orders/$order->id")['order']['track'];
+        $this->assertSame("http://rongdhonu.poshora.test/o/$order->token", $link);
+        $this->get($link)->assertOk();
+    }
+
+    public function test_what_an_order_keeps_is_free_for_itself(): void
+    {
+        $this->owner->update(['locale' => 'en']);
+        $this->order('+8801711111111', OrderState::Confirmed);
+        $order = $this->order(to: OrderState::Confirmed);
+        $this->post(self::AT."/orders/$order->id/change", $this->form(['seen' => $order->version, 'lines' => [['id' => $this->sari->id, 'pieces' => 5]], 'total' => 507000]))
+            ->assertSessionHasErrors(['order' => 'Only 4 of Tangail saree left. Lower the number, or correct the stock.']);
+        $this->post(self::AT."/orders/$order->id/change", $this->form(['seen' => $order->version, 'lines' => [['id' => $this->sari->id, 'pieces' => 4]], 'total' => 407000]))->assertSessionHasNoErrors();
+    }
+
+    public function test_no_computer_word_stands_in_a_bangla_answer(): void
+    {
+        $order = $this->order();
+        $left = ['pieces' => [], 'id' => []];
+        foreach (['orders', "orders/$order->id/change", "orders/$order->id/move", "orders/$order->id/pay", "orders/$order->id/happened", 'orders/message', "customers/$order->customer_id/note"] as $path) {
+            foreach ([[], ['lines' => [$left], 'name' => 'x', 'phone' => '1', 'area' => [], 'note' => [], 'key' => 'x', 'delivery' => [], 'lowered' => 'x', 'seen' => 'x', 'to' => 'x', 'amount' => [], 'how' => 'x', 'reference' => [], 'text' => str_repeat('x', 301), 'body' => []]] as $form) {
+                $errors = $this->postJson(self::AT."/$path", $form)->assertStatus(422)->json('errors');
+                foreach ($errors as $field => $said) {
+                    $this->assertDoesNotMatchRegularExpression('/[a-z_]{2,}/', implode(' ', $said), "$path $field");
+                }
+            }
+        }
+    }
+
     // Messages
 
     /** @return array<string, array{string, array<string, mixed>}> */
@@ -483,12 +541,40 @@ final class OrderPagesTest extends TestCase
         $a = ['name' => 'রুমানা আক্তার', 'phone' => '01712345678'];
 
         return [
-            'with labels' => ["নাম: রুমানা আক্তার\nঠিকানা: বাসা 12, রোড 4, মিরপুর 10, ঢাকা\nমোবাইল: 01712345678\nটাঙ্গাইল শাড়ি 2টা", [...$a, 'address' => 'বাসা 12, রোড 4, মিরপুর 10, ঢাকা', 'area' => 'dhaka', 'pieces' => 2]],
-            'without labels' => ["রুমানা আক্তার\n০১৭১২-৩৪৫৬৭৮\nগ্রাম বালিয়াপাড়া, থানা সদর, কুষ্টিয়া\nটাঙ্গাইল শাড়িটা দুইটা নিব", [...$a, 'area' => 'outside', 'pieces' => 2]],
-            'letters of one sign' => ["রুমানা আক্তার\n01712345678\nকলেজ মোড়, জ\u{09DF}পুরহাট", [...$a, 'area' => 'outside']],
+            'with labels' => ["নাম: রুমানা আক্তার\nঠিকানা: বাসা 12, রোড 4, মিরপুর 10, ঢাকা\nমোবাইল: 01712345678\nটাঙ্গাইল শাড়ি 2টা", [...$a, 'address' => 'বাসা 12, রোড 4, মিরপুর 10, ঢাকা', 'area' => 'dhaka', 'pieces' => 2]],
+            'without labels' => ["রুমানা আক্তার\n০১৭১২-৩৪৫৬৭৮\nগ্রাম বালিয়াপাড়া, থানা সদর, কুষ্টিয়া\nটাঙ্গাইল শাড়িটা দুইটা নিব", [...$a, 'area' => 'outside', 'pieces' => 2]],
+            'letters of one sign' => ["রুমানা আক্তার\n01712345678\nকলেজ মোড়, জ\u{09DF}পুরহাট", [...$a, 'area' => 'outside']],
             'letters of two signs' => ["রুমানা আক্তার\n01712345678\nকলেজ রোড, জ\u{09AF}\u{09BC}পুরহাট", [...$a, 'area' => 'outside']],
             'english' => ["Name: Rumana Akter\nPhone +880 1712-345678\nAddress: House 5, Road 2, Uttara, Dhaka\nI want the tangail saree, 3 pcs", ['name' => 'Rumana Akter', 'phone' => '01712345678', 'area' => 'dhaka', 'pieces' => 3]],
             'only a question' => ['দাম কত?', ['name' => null, 'phone' => '', 'address' => null, 'area' => null]],
+            'all in one line' => ['নাম: রুমানা আক্তার মোবাইল: 01712345678 ঠিকানা: বাসা 12, রোড 4, মিরপুর, ঢাকা পণ্য: টাঙ্গাইল শাড়ি 2টা', [...$a, 'address' => 'বাসা 12, রোড 4, মিরপুর, ঢাকা', 'area' => 'dhaka', 'pieces' => 2]],
+            'one line in english' => ['Name: Rumana Akter Phone: 01712345678 Address: House 5, Road 2, Uttara, Dhaka Product: tangail saree x2', ['name' => 'Rumana Akter', 'address' => 'House 5, Road 2, Uttara, Dhaka', 'phone' => '01712345678', 'pieces' => 2]],
+            'the word phone behind the name' => ["Rumana Akter Phone 01712345678\nHouse 5, Uttara, Dhaka", ['name' => 'Rumana Akter', 'phone' => '01712345678', 'area' => 'dhaka']],
+            'an address of many lines' => ["নাম: রুমানা আক্তার\nঠিকানা: বাসা 12\nরোড 4, কলেজ পাড়া\nকুষ্টিয়া সদর, কুষ্টিয়া\n01712345678\nটাঙ্গাইল শাড়ি 1টা", [...$a, 'address' => 'বাসা 12, রোড 4, কলেজ পাড়া, কুষ্টিয়া সদর, কুষ্টিয়া', 'area' => 'outside', 'pieces' => 1]],
+            'village, thana and district' => ["নামঃ রুমানা আক্তার\nগ্রামঃ বালিয়াপাড়া\nথানাঃ সদর\nজেলাঃ কুষ্টিয়া\nমোবাইলঃ ০১৭১২৩৪৫৬৭৮", [...$a, 'address' => 'গ্রাম বালিয়াপাড়া, থানা সদর, জেলা কুষ্টিয়া', 'area' => 'outside']],
+            'visarga as a colon' => ["নামঃ রুমানা আক্তার\nঠিকানাঃ বাসা 12, মিরপুর, ঢাকা\nমোবাইলঃ 01712345678", [...$a, 'address' => 'বাসা 12, মিরপুর, ঢাকা', 'area' => 'dhaka']],
+            'a label alone on its line' => ["নাম\nরুমানা আক্তার\nঠিকানা\nবাসা 12, মিরপুর, ঢাকা\nমোবাইল\n01712345678", [...$a, 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'a greeting first' => ["আসসালামু আলাইকুম আপু\nরুমানা আক্তার\n01712345678\nবাসা 12, মিরপুর, ঢাকা", [...$a, 'address' => 'বাসা 12, মিরপুর, ঢাকা']],
+            'a wish first' => ["ভাইয়া টাঙ্গাইল শাড়ি নিতে চাই\nআমার নাম রুমানা আক্তার, নাম্বার 01712345678\nবাসা 12, মিরপুর, ঢাকা", $a],
+            'the name of the goods' => ["পণ্যের নাম: টাঙ্গাইল শাড়ি\nপরিমাণ: 3\nনাম: রুমানা আক্তার\nমোবাইল: 01712345678", [...$a, 'pieces' => 3]],
+            'goods on the first line' => ["টাঙ্গাইল শাড়ি\nরুমানা আক্তার\n01712345678", [...$a, 'pieces' => 1]],
+            'taka are no pieces' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি, ৫০ টাকা বিকাশ করেছি", [...$a, 'pieces' => 1]],
+            'an hour is no number of pieces' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি। ৫টায় ফোন দিবেন", [...$a, 'pieces' => 1]],
+            'after five' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি 2টা, 5টার পর ফোন দিবেন", [...$a, 'pieces' => 2]],
+            'a hundred' => ["রুমানা আক্তার\n01712345678\nটাঙ্গাইল শাড়ি ১০০ পিস", [...$a, 'pieces' => 100]],
+            'times two' => ["Rumana Akter\n01712345678\ntangail saree x2", ['name' => 'Rumana Akter', 'pieces' => 2]],
+            'a house with the name of a town' => ["রুমানা আক্তার\n01712345678\nরংপুর হাউজ, রোড 4, ধানমন্ডি, ঢাকা", [...$a, 'area' => 'dhaka']],
+            'a suburb outside the city charge' => ["রুমানা আক্তার\n01712345678\nব্যাংক কলোনি, সাভার, ঢাকা", [...$a, 'area' => 'outside']],
+            'a phone with 0088' => ["রুমানা আক্তার\n0088 01712345678", $a], 'a phone without zero' => ["রুমানা আক্তার\n1712345678", $a],
+            'a phone with dots' => ["রুমানা আক্তার\n01712.345.678", $a], 'a phone with brackets' => ["রুমানা আক্তার\n(+88) 01712-345678", $a],
+            'two phones' => ["রুমানা আক্তার\n01712345678 অথবা 01812345678", [...$a, 'other' => '01812345678']],
+            'the same phone twice' => ["রুমানা আক্তার\n01712345678, +8801712345678", [...$a, 'other' => '']],
+            'a sari named after a district' => ["রুমানা আক্তার\n01712345678\nকলেজ রোড, টাঙ্গাইল", [...$a, 'address' => 'কলেজ রোড, টাঙ্গাইল', 'area' => 'outside', 'lines' => []]],
+            'the next sentence is not the name' => ['Hi, my name is Karim. I want the tangail saree. 01712345678. House 5, Uttara, Dhaka', ['name' => 'Karim', 'phone' => '01712345678', 'address' => 'House 5, Uttara, Dhaka', 'pieces' => 1]],
+            'short lines of an address' => ['রুমানা আক্তার। ০১৭১২৩৪৫৬৭৮। বাসা ৫। রোড ৩। ধানমন্ডি। ঢাকা', [...$a, 'address' => 'বাসা 5, রোড 3, ধানমন্ডি, ঢাকা']],
+            'bangla in english letters' => ["Nam: Rina Akter\nThikana: basa 5, road 3, Mirpur 10, Dhaka\nNumber: 01712345678\ntangail saree 2 ta", ['name' => 'Rina Akter', 'phone' => '01712345678', 'address' => 'basa 5, road 3, Mirpur 10, Dhaka', 'pieces' => 2]],
+            'a long name' => ["মোছাঃ জান্নাতুল ফেরদৌস তাবাসসুম চৌধুরী (মিতু)\n০১৭১২৩৪৫৬৭৮", ['name' => 'মোছাঃ জান্নাতুল ফেরদৌস তাবাসসুম চৌধুরী (মিতু)']],
+            'a payment number' => ["bKash TrxID 01712345679 AB\nRina\nphone 01712345678", ['name' => 'Rina', 'phone' => '01712345678', 'other' => '']],
             'a number that is no phone' => ['TrxID 98017123456789 টাকা 1500', ['phone' => '']],
         ];
     }
@@ -498,9 +584,9 @@ final class OrderPagesTest extends TestCase
     public function test_a_message_is_read(string $body, array $wanted): void
     {
         $saree = $this->inShop(function () use ($body): Variant {
-            $this->thing('জামদানি ওড়না');
+            $this->thing('জামদানি ওড়না');
 
-            return str_contains($body, 'saree') ? $this->sari : $this->thing('টাঙ্গাইল শাড়ি');
+            return str_contains($body, 'saree') ? $this->sari : $this->thing('টাঙ্গাইল শাড়ি');
         });
         $answer = $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk();
         foreach (array_diff_key($wanted, ['pieces' => 0]) as $field => $value) {
@@ -521,10 +607,18 @@ final class OrderPagesTest extends TestCase
         $this->postJson(self::AT.'/orders/message', ['body' => 'cotton saree red'])->assertJsonPath('lines.0.id', $ids[0]);
     }
 
+    public function test_every_product_keeps_its_own_number(): void
+    {
+        $quilt = $this->inShop(fn () => $this->thing('Nakshi quilt'));
+        $said = fn (string $body) => array_map(fn (array $line) => [$line['id'], $line['pieces']], $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk()->json('lines'));
+        $this->assertSame([[$this->sari->id, 1], [$quilt->id, 3]], $said("Rina\n01712345678\ntangail saree 1 ta, nakshi quilt 3 ta"));
+        $this->assertSame([[$quilt->id, 2]], $said("nakshi quilt 2 pcs\n5 tar por phone diben"));
+    }
+
     public function test_a_very_odd_message_takes_no_time(): void
     {
         $started = microtime(true);
-        foreach (['address '.str_repeat('house ', 300), str_repeat('0 1 ', 500), str_repeat('নাম', 600), str_repeat("\u{09BC}", 2000), str_repeat('01712345678', 180), str_repeat(', ,', 660)] as $body) {
+        foreach (['address '.str_repeat('house ', 300), str_repeat('0 1 ', 500), str_repeat('নাম', 600), str_repeat("\u{09BC}", 2000), str_repeat('01712345678', 180), str_repeat(', ,', 660), str_repeat('ঠিকানা ', 280), str_repeat("নাম: \n", 330), str_repeat('phone no: ', 200), str_repeat('5টা ', 500), str_repeat('88 0 ', 400), str_repeat('House 1, ', 220)] as $body) {
             $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk();
         }
         $this->postJson(self::AT.'/orders/message', ['body' => str_repeat('x', 2001)])->assertStatus(422);

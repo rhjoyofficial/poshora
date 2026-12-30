@@ -30,7 +30,7 @@ class DatabaseSeeder extends Seeder
         }
 
         $owner = User::query()->firstOrCreate(['phone' => '+8801700000001'], ['name' => 'সাবরিনা']);
-        $shop = $createShop($owner->refresh(), 'রঙধনু শাড়ি ঘর', 'rongdhonu');
+        $shop = $createShop($owner->refresh(), 'রঙধনু শাড়ি ঘর', 'rongdhonu');
 
         $tenant->run($shop, function () use ($invite): void {
             $invite('ইমরান', '+8801700000002', Role::Packer);
@@ -47,8 +47,8 @@ class DatabaseSeeder extends Seeder
         $book = app(StockBook::class);
         // name, category, option, low level, [kind, price, cost, pieces] in taka
         $all = [
-            ['টাঙ্গাইল তাঁতের শাড়ি', 'শাড়ি', 'রঙ', 4, [['নীল', 1850, 1120, 6], ['লাল', 1850, 1120, 9], ['সবুজ', 1850, 1120, 5], ['হলুদ', 1850, 1120, 5]]],
-            ['নকশি কাঁথা, বড়', 'কাঁথা', null, null, [['', 3700, 2450, 5]]],
+            ['টাঙ্গাইল তাঁতের শাড়ি', 'শাড়ি', 'রঙ', 4, [['নীল', 1850, 1120, 6], ['লাল', 1850, 1120, 9], ['সবুজ', 1850, 1120, 5], ['হলুদ', 1850, 1120, 5]]],
+            ['নকশি কাঁথা, বড়', 'কাঁথা', null, null, [['', 3700, 2450, 5]]],
             ['সুতি পাঞ্জাবি, হাতে কাজ', 'পাঞ্জাবি', 'সাইজ', 3, [['40', 2350, 1550, 1], ['42', 2350, 1550, 1], ['44', 2350, 1550, 0]]],
             ['ছাপা পাটের ব্যাগ', 'ব্যাগ', null, null, [['', 480, 270, 0]]],
             ['মাটির মগ', 'ঘর', null, null, [['', 220, null, null]]],

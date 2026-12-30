@@ -102,7 +102,7 @@ final class OrderView
                 'id' => $event->id, 'kind' => $event->kind, 'by' => $event->by_name, 'note' => $event->note, 'at' => $event->created_at->toIso8601String(),
             ])->all(),
             'twins' => Twins::of([$order->id])[$order->id] ?? [],
-            'track' => Hosts::url($shop->address()).'/o/'.$order->token,
+            'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,
             'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),
             ...($this->history() ? ['customer_id' => $order->customer_id, 'history' => $waits ? self::said($history, ShopFront::mine()) : null] : []),

@@ -139,6 +139,8 @@ return [
         'twin_title' => 'একই পণ্যের আরেকটা অর্ডার আছে',
         'twin_open' => 'অর্ডার :number দেখুন',
         'goods' => 'পণ্য',
+        'date' => 'তারিখ',
+        'other_phone' => 'আরেকটা নম্বর: :phone',
         'pieces' => 'সংখ্যা',
         'pieces_of' => ':countটি',
         'free' => 'স্টকে আছে :countটি',

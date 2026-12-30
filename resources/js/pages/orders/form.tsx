@@ -16,7 +16,7 @@ type Props = {
     values: Values; lines: Picked[]; fromMessage: boolean; order: { id: number; number: number; version: number; paid: number } | null;
     coupon: Coupon | null; charges: { dhaka: number | null; outside: number | null; free_from: number | null }; mayHistory: boolean;
 };
-type Found = { name: string | null; phone: string | null; address: string | null; area: string | null; lines: Picked[]; maybe: Good[] };
+type Found = { name: string | null; phone: string | null; other: string; address: string | null; area: string | null; lines: Picked[]; maybe: Good[] };
 type Known = { name: string | null; address: string | null; area: string | null; history: Said };
 
 const MOST_LINES = 20;
@@ -39,7 +39,9 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
-    const form = useForm<Values>(values);
+    // Made when the page opens, also after the back button: what is written now is another order.
+    const [start] = useState(() => ({ ...values, key: values.key || crypto.randomUUID() }));
+    const form = useForm<Values>(start);
     useFirstError(form.errors);
     const { data } = form;
     const errors = form.errors as Record<string, string | undefined>;
@@ -50,7 +52,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const sum = addUp(lines, coupon, charges, data);
 
     const put = (good: Good, pieces = 1) => {
-        setMaybe([]);
+        setMaybe((now) => now.filter((one) => one.id !== good.id));
         setLines((now) => now.some((line) => line.id === good.id)
             ? now.map((line) => (line.id === good.id ? { ...line, pieces: Math.min(MOST_PIECES, line.pieces + pieces) } : line))
             : now.length < MOST_LINES ? [...now, { ...good, pieces }] : now);
@@ -62,7 +64,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
         setLines(found.lines);
         setMaybe(found.maybe);
         form.clearErrors();
-        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '' }));
+        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '', note: found.other ? t('order/other_phone', { phone: found.other }) : now.note }));
     };
 
     const save = () => {
@@ -70,6 +72,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
         form.post(order ? `${base}/${order.id}/change` : base, {
             preserveScroll: true,
             onError: (wrong) => {
+                if ('key' in wrong) form.setData('key', crypto.randomUUID());
                 // A price changed meanwhile: show the new one, so the person can agree to it.
                 const fresh = lines.filter((line) => !line.agreed).map((line) => line.id);
                 if ('total' in wrong && fresh.length > 0) {
@@ -84,7 +87,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const money = (name: 'delivery' | 'lowered', label: string, hint: string) => (
         <Field label={label} hint={hint} error={errors[name]} after={t('taka')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={data[name]} onChange={(event) => form.setData(name, event.target.value)} />
     );
-    const wrong = errors.order ?? errors.total ?? errors.lines ?? Object.entries(errors).find(([name]) => name.startsWith('lines.'))?.[1];
+    const wrong = errors.key ?? errors.order ?? errors.total ?? errors.lines ?? Object.entries(errors).find(([name]) => name.startsWith('lines.'))?.[1];
     const title = order ? t('order/number', { number: order.number }) : t(fromMessage ? 'order/from_message_title' : 'order/new');
 
     return (
@@ -279,7 +282,7 @@ function PickedLine({ line, onPieces, onDrop }: { line: Picked; onPieces: (piece
                 <span className="inline-flex items-center rounded-box border border-line bg-surface">
                     <button type="button" aria-label={t('order/fewer')} disabled={line.pieces <= 1} onClick={() => onPieces(line.pieces - 1)} className={step}><MinusIcon size={18} aria-hidden /></button>
                     <input
-                        aria-label={`${t('order/pieces')}: ${full(line)}`} inputMode="numeric" maxLength={4} value={typed ?? line.pieces} className="h-11 w-12 bg-transparent text-center font-semibold tabular-nums outline-none"
+                        aria-label={`${t('order/pieces')}: ${full(line)}`} inputMode="numeric" maxLength={4} value={typed ?? line.pieces} className="h-11 w-12 bg-transparent text-center font-semibold tabular-nums focus:outline-2 focus:-outline-offset-2 focus:outline-ink"
                         onChange={(event) => { const text = latin(event.target.value).replace(/\D/g, ''); setTyped(text); if (Number(text) > 0) onPieces(Math.min(MOST_PIECES, Number(text))); }}
                         onBlur={() => setTyped(null)}
                     />
