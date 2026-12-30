@@ -12,6 +12,7 @@ use App\Modules\Profit\Period;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Support\Money;
+use App\Support\Words;
 
 /**
  * Questions about the shop. The numbers come from the same classes as the pages, so an
@@ -65,6 +66,7 @@ final class Answers
         return [
             ['say' => 'ask.came', 'with' => ['when' => $when, 'orders' => (int) ($came->orders ?? 0), 'money' => Money::show((int) ($came->total ?? 0))]],
             ['say' => 'ask.delivered', 'with' => ['orders' => $khata['delivered'], 'money' => Money::show($khata['sales'])]],
+            ...($khata['missing']['cost'] === 0 ? [] : [['say' => 'ask.uncounted', 'with' => ['orders' => $khata['missing']['cost']]]]),
             ...($khata['back_orders'] === 0 ? [] : [['say' => 'ask.back', 'with' => ['orders' => $khata['back_orders']]]]),
         ];
     }
@@ -88,9 +90,11 @@ final class Answers
     /** @return list<Line> */
     private function low(): array
     {
-        $low = Variant::query()->with(['product', 'level'])->where('active', true)->where('sell_without_stock', false)
+        // The two lists of the product page together: under the number the seller set, and sold out.
+        $low = Variant::query()->with(['product', 'level'])->where('active', true)
             ->whereHas('product', fn ($query) => $query->where('status', 'live'))
-            ->whereHas('level', fn ($query) => $query->where('counted', true)->whereRaw('on_hand - held < greatest(coalesce(variants.low_at, 1), 1)'));
+            ->whereHas('level', fn ($query) => $query->where('counted', true)
+                ->whereRaw('(on_hand - held < variants.low_at or (not variants.sell_without_stock and on_hand <= held))'));
         $all = $low->clone()->count();
         if ($all === 0) {
             return [['say' => 'ask.none_low']];
@@ -141,35 +145,55 @@ final class Answers
         };
     }
 
+    /** How people say the days. The first one that fits is taken, and there may be only one. */
+    private const DAYS = [
+        'yesterday' => 'গত ?কাল(?:কে|কের|ের)?|goto ?kal(?:ke|ker|er)?|yesterday(?:\'?s)?',
+        'last_month' => 'গত মাস(?:ে|ের)?|goto mash?(?: ?(?:er|e))?|last month(?:\'?s)?',
+        'month' => 'এই মাস(?:ে|ের)?|এ মাস(?:ে|ের)?|ei mash?(?: ?(?:er|e))?|e mash?(?: ?(?:er|e))|this month(?:\'?s)?',
+        'week' => 'এই সপ্তাহ(?:ে|ের)?|গত (?:7|৭|সাত) দিন(?:ে|ের)?|ei sh?opta(?:he?|her)?|goto 7 din(?:e|er)?|this week(?:\'?s)?|(?:in )?(?:the )?last 7 days',
+        'today' => 'আজ(?:কে|কের|ের)?|aj(?:ke|ker|er)?|today(?:\'?s)?',
+    ];
+
+    /** What counts as asking, and words that change nothing. */
+    private const ASKS = 'কত কতো কতটা কতগুলো কয়টা কয়টি কোন কোনটা কোনটি কোনগুলো কী কি আমার আমাদের দোকানে দোকানের টাকা টাকার হলো হল হয়েছে হয় হচ্ছে আছে koto kotota kotogulo koyta kon konta kongulo ki amar amader dokane dokaner taka takar holo hoyeche hoyese hoise hoy hocche ache how much many what which is are was were the did do does have i we my our shop money er e r';
+
+    /** Each needs one word of every group. A word that stands in none of the lists is one we do not understand. */
+    private const PLAIN = [
+        'profit' => [['লাভ', 'labh', 'lav', 'profit'], ['কত', 'কতো', 'কতটা', 'koto', 'kotota', 'much', 'what']],
+        'courier' => [['কুরিয়ার', 'কুরিয়ারে', 'কুরিয়ারের', 'courier', 'couriers', 'kuriar', 'kuriare', 'kuriarer'], ['পাওনা', 'পাব', 'পাবো', 'বাকি', 'pabo', 'paona', 'baki', 'owe', 'owes'], ['', 'কাছে', 'থেকে', 'kache', 'theke', 'me', 'us']],
+        'low' => [['স্টক', 'স্টকে', 'মাল', 'পণ্য', 'পণ্যের', 'প্রোডাক্ট', 'stock', 'mal', 'ponno', 'product', 'products', 'items'], ['কম', 'কমে', 'শেষ', 'kom', 'kome', 'shesh', 'low', 'out'], ['', 'গেছে', 'যাচ্ছে', 'হয়ে', 'gese', 'geche', 'jacche', 'hoye', 'running', 'in', 'of', 'on']],
+        'best' => [['বেশি', 'beshi', 'best', 'most'], ['বিক্রি', 'bikri', 'sold', 'sell', 'sells', 'selling', 'seller', 'sellers'], ['', 'সবচেয়ে', 'সব', 'থেকে', 'sobcheye', 'shobcheye', 'পণ্য', 'পণ্যটা', 'মাল', 'প্রোডাক্ট', 'জিনিস', 'ponno', 'mal', 'product', 'products', 'item', 'items']],
+        'sales' => [['বিক্রি', 'বিক্রয়', 'সেল', 'বেচা', 'অর্ডার', 'bikri', 'becha', 'order', 'orders', 'sale', 'sales', 'sold', 'sell'], ['কত', 'কতো', 'কতটা', 'কতগুলো', 'কয়টা', 'কয়টি', 'koto', 'kotota', 'kotogulo', 'koyta', 'much', 'many'], ['', 'এসেছে', 'আসছে', 'এলো', 'esheche', 'asche', 'elo', 'came', 'come', 'get', 'got']],
+    ];
+
     /**
      * A plain question is known by its words and needs no writer, so it costs nothing.
+     * It has to be understood to the last word: a wish, a name of a product or a day we do
+     * not know goes to the writer, because a quick wrong answer is worse than a slow one.
      *
      * @return array{string, string|null}|null what is asked, and of which days
      */
     public static function plain(string $said): ?array
     {
-        $said = mb_strtolower($said);
-        $has = fn (string $words): bool => preg_match("/(?<![\\p{L}\\p{M}])(?:$words)/u", $said) === 1;
-        if (mb_strlen($said) > 80 || ! $has('কত|কতো|কেমন|কোন|কী কী|কি কি|koto|kemon|kon |how much|how many|what|which|show me') || $has('বদল|করো|করুন|করে দ|দাও|দিন(?![\p{L}\p{M}])|লেখ|লিখ|যোগ|সরা|bodl|koro|dao|likh|change|set |add |make|write|put |remove')) {
-            return null;
+        $said = trim((string) preg_replace(['/[?।!.,]+/u', '/\s+/u'], ' ', mb_strtolower(Words::clean($said))));
+        $when = null;
+        foreach (self::DAYS as $day => $ways) {
+            $said = (string) preg_replace('/(?<![\p{L}\p{M}\p{N}])(?:'.Words::clean($ways).')(?![\p{L}\p{M}\p{N}])/u', ' ', $said, -1, $times);
+            if ($times > 1 || ($times === 1 && $when !== null)) {
+                return null;
+            }
+            $times === 1 && $when = $day;
         }
-        $about = match (true) {
-            $has('লাভ|labh|lav |profit') => 'profit',
-            $has('কুরিয়ার|courier|kuriar|steadfast|pathao|redx|পাঠাও|স্টেডফাস্ট') && $has('টাকা|পাওনা|পাব|বাকি|taka|pabo|paona|baki|owe|money') => 'courier',
-            $has('স্টক|মাল|stock|mal ') && $has('কম|শেষ|kom|shesh|low|out|running') => 'low',
-            $has('বেশি বিক্রি|সবচেয়ে|beshi bikri|sobcheye|best|most') => 'best',
-            $has('বিক্রি|বেচা|অর্ডার|bikri|becha|order|sale|sold|sell') => 'sales',
-            default => null,
-        };
-        $when = match (true) {
-            $has('গতকাল|gotokal|yesterday') => 'yesterday',
-            $has('গত মাস|goto mas|last month') => 'last_month',
-            $has('মাস|mas(?:e|er)|month') => 'month',
-            $has('সপ্তাহ|soptah|shoptah|week|7 day|৭ দিন|7 din') => 'week',
-            $has('আজ|aj|today') => 'today',
-            default => null,
-        };
+        $words = preg_split('/\s+/u', $said, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach (self::PLAIN as $about => $groups) {
+            $known = array_map(Words::clean(...), [...explode(' ', self::ASKS), ...array_merge(...$groups)]);
+            $has = fn (array $group): bool => $group[0] === '' || array_intersect(array_map(Words::clean(...), $group), $words) !== [];
+            if (array_diff($words, $known) === [] && array_all($groups, $has)) {
+                // What is low or owed is so now, and not of a day.
+                return $when !== null && in_array($about, ['low', 'courier'], true) && $when !== 'today' ? null : [$about, $when];
+            }
+        }
 
-        return $about === null ? null : [$about, $when];
+        return null;
     }
 }

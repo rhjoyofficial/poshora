@@ -151,7 +151,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION move_turn() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF OLD.closed_at IS NOT NULL OR (OLD.state <> NEW.state AND NOT (
+                    IF OLD.closed_at IS NOT NULL OR (OLD.ended_at IS NOT NULL AND (OLD.used, OLD.draft, OLD.answer) IS DISTINCT FROM (NEW.used, NEW.draft, NEW.answer)) OR (OLD.state <> NEW.state AND NOT (
                         (OLD.state = 'waiting' AND NEW.state IN ('working','failed'))
                         OR (OLD.state = 'working' AND NEW.state IN ('done','failed'))
                         OR (OLD.state = 'done' AND NEW.state = 'undone'))) THEN

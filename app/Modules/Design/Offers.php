@@ -151,7 +151,7 @@ final class Offers
                 }
             }
             $this->end($turn, 'done');
-        });
+        }, 3); // An order that is confirmed in the same moment takes the same rows in another order.
     }
 
     public function leave(int $turn): void

@@ -101,6 +101,19 @@ final class DesignTest extends TestCase
         $this->assertSame([$before, $live->sign()], Version::query()->orderBy('id')->pluck('sign')->all());
     }
 
+    public function test_what_came_from_elsewhere_between_two_versions_can_be_brought_back(): void
+    {
+        $live = function (string $headline): void {
+            $this->hand(['do' => 'words', 'headline' => $headline]);
+            app(LiveDesign::class)->publish((int) Turn::withDraft()?->id, 'Sabrina');
+        };
+        $live('First');
+        ShopFront::mine()->update(['headline' => 'Arranged']);
+        $live('Third');
+        $live('Fourth');
+        $this->assertSame(['', 'First', 'Arranged', 'Third', 'Fourth'], Version::query()->orderBy('id')->get()->map(fn (Version $one) => $one->design['headline'])->all());
+    }
+
     public function test_undo_gives_the_exact_draft_before(): void
     {
         $signs = [app(Drafts::class)->now()->sign()];

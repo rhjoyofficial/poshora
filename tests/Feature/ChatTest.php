@@ -34,6 +34,7 @@ use App\Modules\Writing\Written;
 use App\Support\Money;
 use App\Support\Tenancy\Tenant;
 use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -245,7 +246,10 @@ final class ChatTest extends TestCase
             'a photo path' => [['do' => 'photo', 'photo' => ['path' => '../secret', 'width' => 1, 'height' => 1]], 'no.no_photo'],
             'a photo in a section' => [['do' => 'section_add', 'kind' => 'picture', 'photo' => ['path' => 'x'], 'text' => 'a'], 'no.no_photo'],
             'goods of another shop' => [['do' => 'section_change', 'section' => 'main', 'which' => 'chosen', 'products' => [999999999]], 'no.chosen'],
-            'a headline that is a list' => [['do' => 'words', 'headline' => ['a']], 'no.same_already'],
+            'a headline that is a list' => [['do' => 'words', 'headline' => ['a']], 'no.step'],
+            'an intro that is a number' => [['do' => 'words', 'intro' => 7], 'no.step'],
+            'a colour that is a list' => [['do' => 'colour', 'colour' => ['#123456']], 'no.colour'],
+            'an order that is a list' => [['do' => ['words'], 'headline' => 'a'], 'no.step'],
             'a cure' => [['do' => 'words', 'headline' => 'ডায়াবেটিস সারায়'], 'no.unproved'],
             'a link' => [['do' => 'section_add', 'kind' => 'notice', 'text' => 'Go to evil-shop.com now'], 'no.unproved'],
             'a number of a stranger' => [['do' => 'section_add', 'kind' => 'notice', 'text' => 'bKash to 01811223344'], 'no.unproved'],
@@ -504,6 +508,66 @@ final class ChatTest extends TestCase
         $this->assertSame(160000, $this->first($product)->price);
     }
 
+    public function test_one_step_back_takes_the_prices_of_that_sentence_back_too(): void
+    {
+        $product = $this->product();
+        $turn = $this->say('সবুজ করো, দাম 1700', [['do' => 'colour', 'colour' => '#1f6b3b'], self::price($product->id, '1700')]);
+        $this->post('/s/rongdhonu/look/undo', ['seen' => $turn->id])->assertSessionHasNoErrors();
+        $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasErrors('offers');
+        $this->assertSame(185000, $this->first($product)->price);
+    }
+
+    public function test_words_typed_by_hand_that_need_a_proof_are_pointed_out(): void
+    {
+        $claims = function (): array {
+            $found = [];
+            $this->get('/s/rongdhonu/look')->assertOk()->assertInertia(function (Page $page) use (&$found): void {
+                $found = $page->toArray()['props']['claims'];
+            });
+
+            return $found;
+        };
+        $hand = fn (array $step) => $this->post('/s/rongdhonu/look/step', ['seen' => $this->seen(), 'step' => json_encode($step)])->assertSessionHasNoErrors();
+        $this->assertSame([], $claims());
+        $hand(['do' => 'words', 'headline' => 'Cures diabetes']);
+        $hand(['do' => 'page_add', 'title' => 'About', 'text' => 'Doctor recommended']);
+        $this->assertCount(2, $claims());
+        $hand(['do' => 'words', 'headline' => 'Eid sarees']);
+        $this->assertCount(1, $claims());
+    }
+
+    public function test_a_wish_that_ends_while_the_shop_goes_live_is_not_lost(): void
+    {
+        $this->post('/s/rongdhonu/look/step', ['seen' => 0, 'step' => '{"do":"words","headline":"Seen"}']);
+        $seen = $this->seen();
+        $this->post('/s/rongdhonu/look/say', ['seen' => $seen, 'said' => 'সবুজ করো'])->assertSessionHasNoErrors();
+        $wish = $this->inShop(fn () => tap(Turn::query()->orderByDesc('id')->firstOrFail())->update(['state' => 'working']));
+        $draft = $this->draft()->with(['colour' => '#1f6b3b'])->kept();
+        // The worker ends right after the first question that is asked about the turns.
+        $over = false;
+        DB::listen(function (QueryExecuted $query) use (&$over, $wish, $draft): void {
+            if (! $over && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'design_turns')) {
+                $over = true;
+                $wish->update(['state' => 'done', 'draft' => $draft, 'ended_at' => now()]);
+            }
+        });
+        try {
+            $this->inShop(fn () => app(LiveDesign::class)->publish($seen, 'Sabrina'));
+            $this->fail('It should have been refused.');
+        } catch (DesignRefused $e) {
+            $this->assertSame('busy', $e->reason);
+        }
+        $this->assertTrue($over);
+        $this->assertSame([$seen, 0], [$this->seen(), $this->inShop(fn () => Turn::query()->whereNotNull('closed_at')->count())]);
+    }
+
+    public function test_an_ended_turn_keeps_its_price(): void
+    {
+        $turn = $this->say('সবুজ করো', [['do' => 'colour', 'colour' => '#1f6b3b']]);
+        $this->expectExceptionMessage('This turn is over');
+        $this->inShop(fn () => Turn::query()->whereKey($turn->id)->update(['used' => 0]));
+    }
+
     public function test_all_of_a_yes_or_nothing(): void
     {
         [$one, $two] = [$this->product('Blue saree', [1000]), $this->product('Red saree', [2000])];
@@ -678,6 +742,15 @@ final class ChatTest extends TestCase
         return [
             'Bangla' => ['আজ কত বিক্রি হলো?', ['sales', 'today']], 'letters' => ['goto mas e labh koto', ['profit', 'last_month']],
             'English' => ['How much did I sell yesterday?', ['sales', 'yesterday']], 'best' => ['কোন পণ্য সবচেয়ে বেশি বিক্রি হয়েছে এই সপ্তাহে', ['best', 'week']],
+            'two words for yesterday' => ['গত কাল কত বিক্রি হয়েছে', ['sales', 'yesterday']], 'letters again' => ['ajke koto taka bikri holo', ['sales', 'today']],
+            'last 7 days' => ['how much did I sell in the last 7 days?', ['sales', 'week']], 'no day' => ['কত অর্ডার এসেছে', ['sales', null]],
+            'courier' => ['কুরিয়ারের কাছে কত টাকা পাব?', ['courier', null]], 'stock' => ['কোন স্টক শেষ হয়ে যাচ্ছে', ['low', null]], 'best in English' => ['What sold most this month?', ['best', 'month']],
+            // A quick wrong answer is worse than a slow one, so all of these go to the writer.
+            'a day we do not know' => ['গত শুক্রবার কত বিক্রি', null], 'another span' => ['গত ৩ মাসে কত বিক্রি', null], 'a year' => ['how much did I sell this year', null],
+            'two days' => ['গত মাসে আর এই মাসে কত বিক্রি', null], 'ever' => ['মোট কত বিক্রি হয়েছে', null], 'one product' => ['কমলা শাড়ির স্টক কত', null],
+            'a charge' => ['pathao charge koto taka', null], 'the worst' => ['সবচেয়ে কম বিক্রি কোনটা', null], 'the orders' => ['আজ কত অর্ডার বাতিল হলো', null],
+            'a colour' => ['what is the best colour for my shop', null], 'a place' => ['show me best sellers first on the page', null], 'a headline' => ['title hobe "Koto sale"', null],
+            'none sold' => ['কোন কোন পণ্য বিক্রি হয়নি আজ', null], 'stock last week' => ['গত মাসে কোন স্টক কম', null],
             'a wish' => ['আজ কত ছাড় দেব লিখে দাও', null], 'also a wish' => ['what about change the price of sale items', null], 'nothing' => ['কেমন আছেন', null],
         ];
     }
@@ -691,11 +764,11 @@ final class ChatTest extends TestCase
 
     public function test_only_numbers_that_were_typed_count(): void
     {
-        $amounts = new Amounts('দাম ১,৮৫০ করো, saree2 এর 12.50, আর 2 হাজার, 5 শ, 1.5k');
+        $amounts = new Amounts('দাম ১,৮৫০ করো, saree2 এর 12.50, আর 2 হাজার, 5 শ, 1.5k, ৭শো টাকা, 3 হাজার 250, কল 01712-345678');
         $takes = fn (string $one): ?int => rescue(fn () => $amounts->take($one), report: false);
 
-        $this->assertSame([185000, 1250, 200000, 50000, 150000], array_map($takes, ['1850', '12.50', '2000', '500', '1500']));
-        $this->assertSame([null, null, null, null], array_map($takes, ['1849', '5', '', '-1850']));
+        $this->assertSame([185000, 1250, 200000, 50000, 150000, 70000, 325000], array_map($takes, ['1850', '12.50', '2000', '500', '1500', '700', '3250']));
+        $this->assertSame([null, null, null, null, null, null, null], array_map($takes, ['1849', '5', '', '-1850', '7', '1712', '345678']));
         $this->expectException(DesignRefused::class);
         $amounts->take(null);
     }

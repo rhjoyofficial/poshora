@@ -3,13 +3,22 @@
 namespace App\Modules\Writing;
 
 use App\Modules\Catalogue\Claims;
-use App\Support\Phone;
 use App\Support\Words;
+use IntlChar;
+use Normalizer;
 
 /** What comes from a writer is text of a stranger: a photo can carry the words of somebody else into it. */
 final class Tidy
 {
-    private const NOT_OURS = '~https?://|www\.|(?<![\p{L}\p{M}\p{N}])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*(?:\.|\[\.\]|\(\.\)| ?[\[(]dot[\])] ?)(?:[a-z]{2,}(?![\p{L}\p{M}])|বাংলা)|(?:\+?88)?0?1[3-9][\d -]{8,10}|[০-৯]{6,}|@\w|#\w~iu';
+    private const NOT_OURS = '~(?:https?|hxxps?):/|www\.|'
+        // A name with an ending, also when somebody tries to hide the dot. Bangla without a space after the full stop is no address.
+        .'(?<![\p{L}\p{M}\p{N}])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*(?:(?:\.|\[\.\]|\(\.\)| ?[\[(]dot[\])] ?)(?:(?:(?!\p{Bengali})\p{L}){2,}|বাংলা|কম(?![\p{L}\p{M}]))|(?: ?\. ?| dot )(?:com|net|org|xyz)(?![\p{L}\p{M}])| ?ডট ?কম(?![\p{L}\p{M}]))|'
+        // A mobile number however it is broken up, and any other number that begins with a zero.
+        .'(?<!\d)(?:\+?8'.self::GAP.'8'.self::GAP.')?0'.self::GAP.'1'.self::GAP.'[3-9](?:'.self::GAP.'\d){8}|(?<!\d)0\d(?:-?\d){6,9}(?!\d)|'
+        .'@ ?\p{L}|@\w|#\w~iu';
+
+    /** What people put between the digits of a number. No comma: "38, 40, 42" are sizes. */
+    private const GAP = '[ ._()/-]{0,3}';
 
     /** @param string $own what the seller typed. A number or link from there may stay, because it is not of a stranger. */
     public static function text(string $text, int $most, string $own = ''): string
@@ -29,18 +38,28 @@ final class Tidy
      */
     private static function foreign(string $text): array
     {
+        $text = self::plain($text);
         preg_match_all(self::NOT_OURS, $text, $found, PREG_OFFSET_CAPTURE);
         $all = [];
         foreach ($found[0] as [$one, $at]) {
-            $isNumber = preg_match('/^[+\d\s-]+$/u', $one) === 1;
+            $isNumber = preg_match('~^[+\d ._()/-]+$~', $one) === 1;
             $side = $isNumber ? '[+\d -]' : '\S';
             preg_match("/$side*$/u", substr($text, 0, $at), $before);
             preg_match("/^$side*/u", substr($text, $at + strlen($one)), $after);
             $whole = ($before[0] ?? '').$one.($after[0] ?? '');
-            $all[] = $isNumber ? (string) preg_replace(['/\D+/', '/^88(?=01)/'], '', Phone::latinDigits($whole)) : self::link($whole);
+            $all[] = $isNumber ? (string) preg_replace(['/\D+/', '/^88(?=01)/'], '', $whole) : self::link($whole);
         }
 
         return $all;
+    }
+
+    /** Letters and digits that only look different, and signs that nobody sees, hide nothing from us. */
+    private static function plain(string $text): string
+    {
+        $text = (string) (Normalizer::normalize($text, Normalizer::FORM_KC) ?: $text);
+        $text = preg_replace(['/[\p{Cf}\x{034F}\x{FE00}-\x{FE0F}]/u', '/[\x{3002}\x{00B7}\x{2022}\x{2219}]/u', '/[\p{Pd}\x{2212}]/u'], ['', '.', '-'], $text) ?? '';
+
+        return (string) preg_replace_callback('/(?![0-9])\p{Nd}/u', fn (array $one) => (string) IntlChar::charDigitValue($one[0]), $text);
     }
 
     /** Only the name of a site or a person is the same in capitals. What follows is not: bit.ly/Ab is not bit.ly/ab. */
@@ -67,6 +86,6 @@ final class Tidy
     /** @return list<string> each with its end, so together they are the text again */
     private static function sentences(string $text): array
     {
-        return preg_split('/(?<=[।\n])|(?<=[.!?])(?=\s)/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        return preg_split('/(?<=[।\n])|(?<=[.!?])(?=\s)(?!\s(?:com|net|org|xyz)(?![\p{L}\p{M}]))(?<!\d\.)|(?<=\d\.)(?=\s)(?!\s\d)/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 }

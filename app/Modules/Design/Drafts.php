@@ -2,6 +2,7 @@
 
 namespace App\Modules\Design;
 
+use App\Modules\Design\Models\Offer;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -50,7 +51,10 @@ final class Drafts
     {
         DB::transaction(function () use ($seen): void {
             $this->alone($seen);
-            (Turn::withDraft() ?? throw new DesignRefused('no_draft'))->update(['state' => 'undone']);
+            $turn = Turn::withDraft() ?? throw new DesignRefused('no_draft');
+            $turn->update(['state' => 'undone']);
+            // A price that was asked for in the same sentence is taken back with it.
+            Offer::query()->where('turn_id', $turn->id)->where('state', 'open')->update(['state' => 'left']);
         });
     }
 
