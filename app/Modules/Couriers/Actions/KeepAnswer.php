@@ -112,11 +112,12 @@ final class KeepAnswer
                 throw new ParcelRefused('code_used');
             }
             // The same order had it before and somebody ended it by mistake: the number goes to this one.
+            $number = $same->clone()->whereNotNull('outside_id')->latest('id')->value('outside_id');
             $same->whereNotNull('outside_id')->update(['outside_id' => null]);
             // People copy the code for the buyer, and that is not always the number the courier
             // answers to. Where our own name for the parcel works, we go on asking with that.
             $byRef = $parcel->account?->courier->findsByRef() === true && ! ctype_digit($code);
-            $parcel->update(['state' => 'booked', 'outside_id' => $byRef ? null : $code, 'code' => $code, 'phase' => Phase::Waiting, 'reason' => null, 'looked_at' => null, 'next_ask_at' => now()]);
+            $parcel->update(['state' => 'booked', 'outside_id' => $number ?? ($byRef ? null : $code), 'code' => $code, 'phase' => Phase::Waiting, 'reason' => null, 'looked_at' => null, 'next_ask_at' => now()]);
             History::add($order, 'booked', $parcel->courierLabel().' '.$code);
         });
     }
@@ -124,13 +125,15 @@ final class KeepAnswer
     /**
      * It never came to the courier, or it is over there. The order stays where it is.
      *
+     * @param  bool  $theySaidSo  whether the courier told us, or only a person of the shop did
+     *
      * @throws ParcelRefused
      */
-    public function gone(int $parcelId): void
+    public function gone(int $parcelId, bool $theySaidSo = false): void
     {
-        $this->with($parcelId, function (Parcel $parcel, Order $order): void {
+        $this->with($parcelId, function (Parcel $parcel, Order $order) use ($theySaidSo): void {
             if ($parcel->state === 'unsure') {
-                $this->end($parcel, $order, 'not_taken');
+                $this->end($parcel, $order, $theySaidSo ? 'not_taken' : 'looked_not_there');
 
                 return;
             }

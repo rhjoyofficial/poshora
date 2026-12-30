@@ -25,20 +25,21 @@ final class NotThere
             throw new ParcelRefused('step');
         }
         if ($account->state === 'ready' && $parcel->state !== 'booking' && (! $unsure || $account->courier->findsByRef())) {
-            $this->askFirst($parcel, $unsure);
+            $theySaidSo = $this->askFirst($parcel, $unsure);
         }
         // Whatever anybody says: so soon after a lost answer it can still turn up.
         if ($unsure && ($parcel->called_at ?? $parcel->created_at)->diffInMinutes(now()) < KeepAnswer::SURE_AFTER) {
             throw new ParcelRefused('early');
         }
-        $this->keep->gone($parcel->id);
+        $this->keep->gone($parcel->id, $theySaidSo ?? false);
     }
 
-    private function askFirst(Parcel $parcel, bool $unsure): void
+    /** @return bool whether the courier itself says that it does not have it */
+    private function askFirst(Parcel $parcel, bool $unsure): bool
     {
         $account = $parcel->account;
         if ($account === null) {
-            return;
+            return false;
         }
         $askedAt = now();
         try {
@@ -51,7 +52,7 @@ final class NotThere
                 throw new ParcelRefused('silent');
             }
 
-            return;
+            return false;
         }
 
         if ($said !== null) {
@@ -61,5 +62,7 @@ final class NotThere
                 throw new ParcelRefused('is_there');
             }
         }
+
+        return $said === null;
     }
 }
