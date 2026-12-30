@@ -20,6 +20,7 @@ final class DraftShop
 
     public function __invoke(string $name, string $about, ?Kind $kind, int $personId): Draft
     {
+        $tapped = $kind;
         $kind ??= Kind::in($about) ?? Kind::Other;
         if ($about === '' || ! $this->writer->isThere()) {
             return Draft::ofKind($kind);
@@ -35,7 +36,7 @@ final class DraftShop
         $answer = null;
         $draft = null;
         try {
-            $answer = $this->writer->shop(['shop' => $name, 'what_the_seller_said' => $about, 'kind_that_was_tapped' => $kind === Kind::Other ? '' : $kind->value]);
+            $answer = $this->writer->shop(['shop' => $name, 'what_the_seller_said' => $about, 'kind_that_was_tapped' => $tapped === null || $tapped === Kind::Other ? '' : $tapped->value]);
             $draft = $this->read($answer, $kind);
         } catch (WriterFailed) {
             // It has written down why.

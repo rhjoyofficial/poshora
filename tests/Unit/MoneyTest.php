@@ -16,6 +16,8 @@ final class MoneyTest extends TestCase
             ["\u{09F3}480", 48000], ['100000000', 10_000_000_000], ['999999999', 99_999_999_900],
             ['', null], ['-1', null], ['1e5', null], ['1850.555', null], ['12.', null], ['.5', null], ['0x10', null],
             ['1000000001', null], ['1850 taka', null], ["1850\n", null], ['NaN', null],
+            // Groups of digits as people write them here, and not the comma of another country.
+            ['1,25,000', 12500000], ['1,250', 125000], ['1,78,559', 17855900], ['12,34,56,789', 1_234_567_8900], ['12,50', null], ['1,2', null], ['1,2345', null], [',500', null], ['1,,000', null],
         ];
     }
 

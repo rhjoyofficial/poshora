@@ -296,16 +296,87 @@ final class ImportTest extends TestCase
         $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990)])]);
         $this->start();
         foreach (['bringing' => 'ready', 'reading' => 'ready'] as $state => $after) {
-            $this->inShop(fn () => Import::query()->update(['state' => $state, 'moved_at' => now()->subMinutes(10)]));
+            $this->inShop(fn () => Import::query()->update(['state' => $state, 'why' => null, 'moved_at' => now()->subMinutes(10)]));
             DB::select('select wake_imports()');
             $this->assertSame($state, $this->import()->state);
-            $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subHour()]));
+            // An hour without its turn is only a long queue. An hour of silence after it began is death.
+            $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subHour(), 'turn_at' => null]));
+            DB::select('select wake_imports()');
+            $this->assertSame([$state, null], [$this->import()->state, $this->import()->why]);
+            $this->inShop(fn () => Import::query()->update(['turn_at' => now()->subHour()]));
             DB::select('select wake_imports()');
             $this->assertSame([$after, 'stopped'], [$this->import()->state, $this->import()->why]);
         }
         $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subDays(31)]));
         DB::select('select forget_imports()');
         $this->assertSame([0, 0], $this->inShop(fn () => [Import::query()->count(), ImportRow::query()->count()]));
+    }
+
+    public function test_a_long_queue_loses_no_work(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'offers' => self::offer(990)])]);
+        $this->start();
+        $this->assertNull($this->import()->turn_at);
+        $this->post("/s/{$this->mine->slug}/products/import/bring", ['live' => false])->assertSessionHasNoErrors();
+        $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subHours(3)]));
+        DB::select('select wake_imports()');
+        $seat = $this->inShop(fn () => Member::query()->firstOrFail());
+        app()->call([new BringRows($this->mine->id, $this->import()->id, $seat->id), 'handle']);
+        $this->assertSame(['done', 1], [$this->import()->state, $this->inShop(fn () => Product::query()->count())]);
+
+        // Work that never gets its turn has an end as well.
+        $this->inShop(fn () => Import::query()->update(['state' => 'bringing', 'moved_at' => now()->subHours(7)]));
+        DB::select('select wake_imports()');
+        $this->assertSame('ready', $this->import()->state);
+    }
+
+    public function test_another_money_is_a_question_wherever_it_stands(): void
+    {
+        $tags = fn (string $which) => '<html><head><meta property="og:type" content="product"><meta property="og:title" content="Shirt"><meta property="'.$which.':amount" content="20.00"><meta property="'.$which.':currency" content="USD"></head></html>';
+        $bare = ['@type' => 'Offer', 'price' => '20.00'];
+        $pages = [
+            'og tags' => [$tags('og:price'), 'USD'], 'product tags' => [$tags('product:price'), 'USD'],
+            'around the offers' => [self::page(['name' => 'Shirt', 'offers' => ['@type' => 'AggregateOffer', 'priceCurrency' => 'USD', 'lowPrice' => '20', 'offers' => [$bare]]]), 'USD'],
+            'inside the price' => [self::page(['name' => 'Shirt', 'offers' => ['@type' => 'Offer', 'priceSpecification' => [['price' => '20.00', 'priceCurrency' => 'USD']]]]), 'USD'],
+            'second kind' => [self::page(['@type' => 'ProductGroup', 'name' => 'Shirt', 'hasVariant' => [['size' => 'S', 'offers' => $bare], ['size' => 'M', 'offers' => self::offer('22', money: 'USD')]]]), 'USD'],
+            'two of them' => [self::page(['name' => 'Shirt', 'offers' => [['name' => 'Here'] + self::offer('2000'), ['name' => 'Abroad'] + self::offer('20', money: 'USD')]]), '?'],
+            'nonsense' => [self::page(['name' => 'Shirt', 'offers' => self::offer('20', money: "U\0".str_repeat('$', 260_000))]), '?'],
+            'taka in words' => [self::page(['name' => 'Shirt', 'offers' => self::offer('2000', money: 'Tk.')]), 'BDT'],
+        ];
+        foreach ($pages as $what => [$page, $money]) {
+            // Five a day are allowed, these are more.
+            $this->travel(25)->hours();
+            $this->inShop(fn () => Import::query()->update(['state' => 'left']));
+            $this->site(['/product/1' => $page, '/product/2' => self::page(['name' => 'Honey', 'offers' => self::offer(990)])]);
+            $this->start();
+            $this->assertSame([$money, $money === 'BDT' ? null : 'price'], [$this->row('Shirt')->about['money'], $this->row('Shirt')->ask], $what);
+            $this->assertNull($this->inShop(fn () => ImportRow::query()->where('import_id', $this->import()->id)->where('name', 'Honey')->firstOrFail())->ask, $what);
+        }
+    }
+
+    public function test_a_shop_that_hides_its_money_is_read_and_asked_about(): void
+    {
+        $list = ['products' => [['id' => 2, 'title' => 'Mug', 'options' => [['name' => 'Title']], 'variants' => [['option1' => 'Default Title', 'price' => '300', 'available' => true]]]]];
+        Http::fake(['old.example/robots.txt' => Http::response("User-agent: *\nDisallow: /meta.json"), 'old.example/products.json*' => Http::response($list), '*' => Http::response('', 404)]);
+        $this->assertSame('ready', $this->start()->state);
+        $this->assertSame(['?', 'price'], [$this->row('Mug')->about['money'], $this->row('Mug')->ask]);
+    }
+
+    public function test_kinds_that_did_not_come_along_are_said(): void
+    {
+        $prices = ['price' => '1000', 'regular_price' => '1000', 'currency_code' => 'BDT', 'currency_minor_unit' => 2];
+        $kinds = array_map(fn (int $i) => ['id' => $i, 'attributes' => [['name' => 'Size', 'value' => "S$i"]]], range(1, 101));
+        $all = array_map(fn (array $kind) => ['id' => $kind['id'], 'is_in_stock' => true, 'prices' => $prices], array_slice($kinds, 0, 100));
+        Http::fake([
+            '*type=variation&parent=10' => Http::response($all), '*type=variation&parent=20' => Http::response(array_slice($all, 0, 2)),
+            '*products?per_page=100&page=1' => Http::response([
+                ['id' => 10, 'name' => 'Tile', 'is_in_stock' => true, 'prices' => $prices, 'variations' => $kinds],
+                ['id' => 20, 'name' => 'Cup', 'is_in_stock' => true, 'prices' => $prices, 'variations' => array_slice($kinds, 0, 2)],
+            ]),
+            '*' => Http::response('', 404),
+        ]);
+        $this->start();
+        $this->assertSame([100, true, 2, false], [count($this->row('Tile')->about['kinds']), $this->row('Tile')->about['cut'], count($this->row('Cup')->about['kinds']), $this->row('Cup')->about['cut']]);
     }
 
     public function test_shopify_and_woocommerce_lists_are_read(): void
@@ -433,6 +504,14 @@ final class ImportTest extends TestCase
         $loose = array_map(fn (string $spans) => $with('<row r="3" spans="'.$spans.'"><c r="A3"><v>1</v></c></row>'), ['1:9e8', '1:'.str_repeat(' ', 200).'90000000', '1:+90000000', '1:2:90000000']);
         $nested = $with('<row r="3"><c r="A3" t="s"><v>0</v></c></row>', str_repeat('<t>'.str_repeat('a', 1000).'</t><si/><c/><comment><t>b</t></comment>', 9000));
         $row = $with('<row r="3">'.str_repeat('<c t="s"><v>0</v></c>', 900).'</row>', '<t>'.str_repeat('a', 100_000).'</t>');
+        $ones = $with('', '<t>a</t></si>'.str_repeat('<si><t>a</t></si>', 1_500_000).'<si><t>a</t>');
+        file_put_contents($path, $good);
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs>'.str_repeat('<xf numFmtId="0"/>', 1_500_000).'</cellXfs></styleSheet>');
+        $zip->close();
+        $styles = (string) file_get_contents($path);
+        $commas = "name,price\nMug,300\n".str_repeat(',', 5_000_000);
         file_put_contents($path, $good);
         $zip = new \ZipArchive;
         $zip->open($path);
@@ -446,7 +525,7 @@ final class ImportTest extends TestCase
         $usual = $with('<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><t>Ghee</t></is></c><c r="B3"><v>700</v></c><c r="D3" t="inlineStr"><is><t>'.str_repeat('ঘি ', 3000).'</t></is></c></row>');
         @unlink($path);
 
-        foreach (['loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'crooked' => $crooked, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+        foreach (['ones' => $ones, 'styles' => $styles, 'commas' => $commas, 'loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'crooked' => $crooked, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
             RateLimiter::clear("import-files:{$this->mine->id}");
             [$start, $peak] = [microtime(true), memory_get_peak_usage()];
             $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');

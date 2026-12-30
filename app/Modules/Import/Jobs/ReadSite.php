@@ -45,7 +45,7 @@ final class ReadSite implements ShouldQueue
     private function read(StrangerSite $site, KeepRows $keep): void
     {
         $import = Import::query()->where('state', 'reading')->find($this->importId);
-        if ($import === null) {
+        if ($import === null || ! $import->takeTurn('reading')) {
             return;
         }
 

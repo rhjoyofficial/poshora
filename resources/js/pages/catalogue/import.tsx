@@ -257,7 +257,7 @@ function Edit({ row, site, base, onClose }: { row: Row; site: boolean; base: str
         <Sheet title={row.name || t('import/no_name')} onClose={onClose} wide>
             <form onSubmit={save} noValidate className="mt-3 grid gap-4">
                 {row.ask === 'twice' && <p className="text-warn">{t('import/twice_why')}</p>}
-                {foreign && <p className="text-warn">{t('import/money_why', { price: row.kinds.map((kind) => typed(kind.price)).filter(Boolean).slice(0, 4).join(', '), money: row.money === '?' ? '' : row.money ?? '' })}</p>}
+                {foreign && <p className="text-warn">{t(row.money === '?' ? 'import/money_unsure' : 'import/money_why', { price: row.kinds.map((kind) => typed(kind.price)).filter(Boolean).slice(0, 4).join(', '), money: row.money ?? '' })}</p>}
                 {errors.row && <p role="alert" className="text-bad">{errors.row}</p>}
                 <Field label={t('import/name')} value={form.data.name} error={errors.name} maxLength={120} onChange={(event) => form.setData('name', event.target.value)} />
                 <Field label={t('p_category')} value={form.data.category} error={errors.category} maxLength={60} onChange={(event) => form.setData('category', event.target.value)} />

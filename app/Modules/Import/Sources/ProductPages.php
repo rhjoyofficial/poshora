@@ -185,12 +185,16 @@ final class ProductPages implements Source
         }
         $photos = array_map(fn (mixed $photo) => StrangerSite::join($page->url, Json::text(is_array($photo) ? $photo['url'] ?? $photo['contentUrl'] ?? null : $photo)),
             isset($product['image']) && is_array($product['image']) && ! array_is_list($product['image']) ? [$product['image']] : (array) ($product['image'] ?? []));
-        $money = array_values(array_filter(array_map(fn (array $offer) => Json::text($offer['priceCurrency'] ?? null), $offers !== [] ? $offers : $this->offers(((array) ($product['hasVariant'] ?? []))[0]['offers'] ?? null))));
+        // Every place where a currency can stand, of every kind. Two that differ are a question.
+        $money = array_merge(...array_map($this->currencies(...), $offers), ...array_map(
+            fn (array $kind) => array_merge(...array_map($this->currencies(...), $this->offers($kind['offers'] ?? null))),
+            array_values(array_filter((array) ($product['hasVariant'] ?? []), is_array(...))),
+        ));
         $said = $product['category'] ?? null;
         $path = is_string($said) ? array_map(trim(...), explode('>', strtr(substr($said, 0, 500), '/', '>'))) : [];
 
         return Found::of($page->url, $name, Json::text($product['description'] ?? null), $category ?? (end($path) ?: null),
-            $names[0] ?? null, $names[1] ?? null, $kinds, array_values(array_filter($photos)) ?: $this->photosOfTags($page, $tags), isset($money[0]) ? strtoupper($money[0]) : null);
+            $names[0] ?? null, $names[1] ?? null, $kinds, array_values(array_filter($photos)) ?: $this->photosOfTags($page, $tags), Found::oneCurrency($money) ?? Found::oneCurrency($this->currenciesOfTags($tags)));
     }
 
     /** Many sites write "Mustard Oil 5L" as the size of "Mustard Oil". */
@@ -209,7 +213,9 @@ final class ProductPages implements Source
         foreach (array_filter($list, is_array(...)) as $offer) {
             $inner = array_filter(is_array($offer['offers'] ?? null) ? (array_is_list($offer['offers']) ? $offer['offers'] : [$offer['offers']]) : [], is_array(...));
             if ($inner !== []) {
-                array_push($all, ...$inner);
+                // What the offer around them says about money counts for each of them.
+                $around = array_intersect_key($offer, ['priceCurrency' => 0]);
+                array_push($all, ...array_map(fn (array $one) => $one + $around, array_values($inner)));
             } else {
                 // "From 300 to 500" is no price. Both ends the same is one.
                 $low = $offer['lowPrice'] ?? null;
@@ -218,6 +224,27 @@ final class ProductPages implements Source
         }
 
         return array_slice($all, 0, 200);
+    }
+
+    /**
+     * @param  array<mixed>  $offer
+     * @return list<string>
+     */
+    private function currencies(array $offer): array
+    {
+        $specs = is_array($offer['priceSpecification'] ?? null) ? $offer['priceSpecification'] : [];
+        $all = [$offer, ...array_filter(array_is_list($specs) ? $specs : [$specs], is_array(...))];
+
+        return array_values(array_filter(array_map(fn (array $one) => Json::text($one['priceCurrency'] ?? null), $all), fn (string $said) => $said !== ''));
+    }
+
+    /**
+     * @param  array<string, string>  $tags
+     * @return list<string|null>
+     */
+    private function currenciesOfTags(array $tags): array
+    {
+        return [$tags['product:price:currency'] ?? null, $tags['og:price:currency'] ?? null, $tags['product:sale_price:currency'] ?? null];
     }
 
     /**
@@ -260,7 +287,8 @@ final class ProductPages implements Source
     private function money(mixed $value): ?int
     {
         // 690, "690.00", "1,250", and 349.99999999 from a program that counts with fractions.
-        return Money::read(is_float($value) ? number_format($value, 2, '.', '') : preg_replace('/^(\d[\d,]*\.\d{2})\d+$/D', '$1', Json::text($value)));
+        // "1.250" is one thing here and another thing in Europe, so it stays unclear.
+        return Money::read(is_float($value) ? number_format($value, 2, '.', '') : preg_replace('/^(\d[\d,]*\.\d{2})\d{2,}$/D', '$1', Json::text($value)));
     }
 
     /** @param array<string, string> $tags */
@@ -276,7 +304,7 @@ final class ProductPages implements Source
 
         return Found::of($page->url, $name, $tags['og:description'] ?? '', $category, null, null,
             [new Kind(code: ($tags['product:retailer_item_id'] ?? '') ?: null, price: $price, offer: $less ? $offer : null, stock: self::stock($tags['product:availability'] ?? $tags['og:availability'] ?? ''))],
-            $this->photosOfTags($page, $tags), isset($tags['product:price:currency']) ? strtoupper($tags['product:price:currency']) : null);
+            $this->photosOfTags($page, $tags), Found::oneCurrency($this->currenciesOfTags($tags)));
     }
 
     /**

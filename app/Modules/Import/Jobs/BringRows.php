@@ -46,7 +46,10 @@ final class BringRows implements ShouldQueue
         $tenant->runFor($shop, $seat, function () use ($bring, $seat): void {
             $import = Import::query()->where('state', 'bringing')->find($this->importId);
             $end = microtime(true) + self::SECONDS;
-            while ($import !== null && $import->beat('bringing')) {
+            if ($import === null || ! $import->takeTurn('bringing')) {
+                return;
+            }
+            while ($import->beat('bringing')) {
                 $row = ImportRow::query()->where('import_id', $import->id)->where('state', 'waiting')->where('skip', false)->whereNull('ask')->orderBy('id')->first();
                 if ($row === null) {
                     $left = $import->rows()->where('state', '<>', 'here')->where('skip', false)->exists();
@@ -55,6 +58,7 @@ final class BringRows implements ShouldQueue
                     return;
                 }
                 if (microtime(true) > $end) {
+                    $import->waitAgain('bringing');
                     self::dispatch($this->shopId, $this->importId, $this->memberId);
 
                     return;

@@ -20,6 +20,9 @@ final class Workbook
     /** All cells the library would make room for, the empty ones too. */
     private const MOST_CELLS = 1_000_000;
 
+    /** Everything that is no cell: styles, shared texts, names of sheets. The library keeps each of them. */
+    private const MOST_PARTS = 200_000;
+
     private const MOST_IN_A_ROW = 67_108_864;
 
     /** Excel itself allows 32,767 letters in one cell. */
@@ -43,7 +46,7 @@ final class Workbook
         }
 
         // Which part is a sheet stands inside the file, so every part is looked at.
-        $sum = ['cells' => 0, 'longest' => 0, 'fullest' => 0];
+        $sum = ['cells' => 0, 'parts' => 0, 'longest' => 0, 'fullest' => 0];
         foreach ($names as $name) {
             $why = self::part("zip://$path#$name", $sum);
             if ($why !== null) {
@@ -75,7 +78,7 @@ final class Workbook
     }
 
     /**
-     * @param  array{cells: int, longest: int, fullest: int}  $sum
+     * @param  array{cells: int, parts: int, longest: int, fullest: int}  $sum
      * @return 'kind'|'large'|null
      */
     private static function part(string $address, array &$sum): ?string
@@ -114,11 +117,13 @@ final class Workbook
                     $sum['cells'] += max(1, $width - $column);
                     $sum['fullest'] = max($sum['fullest'], ++$here);
                     $column = $width;
+                } elseif (! in_array($xml->localName, ['v', 'f', 'is', 't'], true)) {
+                    $sum['parts']++;
                 }
                 if ($inside === null && ! $xml->isEmptyElement && in_array($xml->localName, ['c', 'si', 'comment'], true)) {
                     [$inside, $text] = [$xml->depth, 0];
                 }
-                $why = $width > self::MOST_COLUMNS || $sum['cells'] > self::MOST_CELLS ? 'large' : null;
+                $why = $width > self::MOST_COLUMNS || $sum['cells'] > self::MOST_CELLS || $sum['parts'] > self::MOST_PARTS ? 'large' : null;
             } elseif ($xml->nodeType === XMLReader::END_ELEMENT) {
                 $inside = $inside === $xml->depth ? null : $inside;
             } elseif (in_array($xml->nodeType, [XMLReader::TEXT, XMLReader::CDATA, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE], true)) {

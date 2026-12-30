@@ -213,6 +213,19 @@ final class BeginTest extends TestCase
         }
     }
 
+    public function test_a_guess_is_not_told_as_a_choice(): void
+    {
+        $told = [];
+        $this->writer(function (array $facts) use (&$told): Written {
+            $told[] = $facts['kind_that_was_tapped'];
+
+            return new Written(['headline' => 'Honey', 'intro' => 'Honey.', 'categories' => ['Honey']]);
+        });
+        $this->draft(['about' => 'modhu'])->assertOk();
+        $this->draft(['about' => 'modhu', 'kind' => 'food'])->assertOk();
+        $this->assertSame(['', 'food'], $told);
+    }
+
     public function test_only_the_owner_of_this_shop_sets_it_up(): void
     {
         $form = $this->form();
@@ -234,7 +247,7 @@ final class BeginTest extends TestCase
 
     public function test_words_are_found_as_words(): void
     {
-        foreach (['বাচ্চাদের খেলনা' => 'children', 'Orders are pending, telephone us' => null, 'hater kaj kora kantha' => 'home', 'সাবান ও আতর' => 'beauty', 'বইয়ের দোকান' => 'books', 'panjabis and shirts' => 'clothes'] as $text => $kind) {
+        foreach (['বাচ্চাদের খেলনা' => 'children', 'Orders are pending, telephone us' => null, 'hater kaj kora kantha' => 'home', 'সাবান ও আতর' => 'beauty', 'বইয়ের দোকান' => 'books', 'panjabis and shirts' => 'clothes', 'আমি বইয়ের দোকান চালাই' => 'books', 'চাল আর ডাল' => 'food', 'চালের গুঁড়া' => 'food'] as $text => $kind) {
             $this->assertSame($kind, Kind::in(Words::clean($text))?->value, $text);
         }
     }
