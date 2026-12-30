@@ -8,6 +8,7 @@ use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
+use App\Modules\Couriers\Weight;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Http\OrderView;
 use App\Modules\Orders\Models\Order;
@@ -34,7 +35,10 @@ final class ParcelView
             return null;
         }
 
+        $weight = $free && $waits ? Weight::of([$order->id])[$order->id] : null;
+
         return [
+            'weight' => $weight['grams'] ?? null, 'no_weight' => $weight['missing'] ?? [],
             'parcel' => $parcel === null ? null : self::one($parcel), 'accounts' => $free && $waits ? self::choices(app(CourierDesk::class)) : [],
             // One that was ended by hand can still be with the courier.
             'before' => $free && $waits && ($ended = Parcel::query()->ended()->where('order_id', $order->id)->latest('id')->first()) !== null ? self::why($ended) : null,

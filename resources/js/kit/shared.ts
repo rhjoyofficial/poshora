@@ -10,7 +10,7 @@ export type Shared = {
     texts: Texts;
     note: string | null;
     person: { name: string | null; phone: string } | null;
-    shop: { name: string; slug: string; address: string; url: string; status: string } | null;
+    shop: { name: string; slug: string; address: string; url: string; status: string; menus_off: string[] } | null;
     seat: { name: string | null; role: Role; may: string[] } | null;
 };
 

@@ -9,10 +9,18 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property string $slug
  * @property string $status
+ * @property list<string> $menus_off
  */
 class Shop extends Model
 {
-    protected $fillable = ['name', 'slug', 'status'];
+    /** What can be taken out of the menu. Today, orders and settings always stay. */
+    public const MENUS = ['products', 'stock', 'customers', 'couriers', 'returns', 'payouts', 'purchases', 'accounts', 'offers', 'look', 'staff'];
+
+    protected $fillable = ['name', 'slug', 'status', 'menus_off'];
+
+    protected $casts = ['menus_off' => 'array'];
+
+    protected $attributes = ['menus_off' => '[]'];
 
     public function getRouteKeyName(): string
     {

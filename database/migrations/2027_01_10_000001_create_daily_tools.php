@@ -24,6 +24,15 @@ return new class extends Migration
             $table->string('phone2', 14)->nullable();
         });
 
+        Schema::table('shops', function (Blueprint $table) {
+            // What the owner took out of the menu. It hides, it does not lock.
+            $table->jsonb('menus_off')->default('[]');
+        });
+
+        Schema::table('variants', function (Blueprint $table) {
+            $table->unsignedSmallInteger('grams')->nullable();
+        });
+
         Schema::create('tags', function (Blueprint $table) {
             $table->id();
             $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
@@ -64,6 +73,14 @@ return new class extends Migration
                 OR (mark IN ('coming_back','missing') AND state = 'sent'));
             ALTER TABLE orders ADD CONSTRAINT orders_phone2 CHECK (phone2 ~ '^\+8801[3-9][0-9]{8}$' AND phone2 <> phone);
             CREATE INDEX orders_phone2 ON orders (shop_id, phone2) WHERE phone2 IS NOT NULL;
+            -- Two ways to write one address give one key. A short one says too little to join two orders.
+            ALTER TABLE orders ADD COLUMN address_key char(32) GENERATED ALWAYS AS (
+                CASE WHEN length(regexp_replace(address, '[\s[:punct:]।]', '', 'g')) >= 12
+                    THEN md5(area || regexp_replace(translate(lower(address), '০১২৩৪৫৬৭৮৯', '0123456789'), '[\s[:punct:]।]', '', 'g')) END) STORED;
+            CREATE INDEX orders_address ON orders (shop_id, address_key) WHERE address_key IS NOT NULL;
+            ALTER TABLE shops ADD CONSTRAINT shops_menus CHECK (jsonb_typeof(menus_off) = 'array'
+                AND menus_off <@ '["products","stock","customers","couriers","returns","payouts","purchases","accounts","offers","look","staff"]'::jsonb);
+            ALTER TABLE variants ADD CONSTRAINT variants_grams CHECK (grams BETWEEN 1 AND 30000);
             CREATE INDEX orders_mark ON orders (shop_id, mark) WHERE mark IS NOT NULL;
             ALTER TABLE tags ADD CONSTRAINT tags_kind CHECK (kind IN ('order','product'));
             ALTER TABLE tags ADD CONSTRAINT tags_name CHECK (name <> '' AND name = btrim(name));
@@ -130,6 +147,7 @@ return new class extends Migration
             GRANT UPDATE (name) ON tags TO poshora_app;
             GRANT UPDATE (due_on, note, by_name) ON followups TO poshora_app;
             GRANT UPDATE (mark, phone2) ON orders TO poshora_app;
+            GRANT UPDATE (grams) ON variants TO poshora_app;
             GRANT USAGE ON SEQUENCE tags_id_seq TO poshora_app;
         SQL);
     }
@@ -182,7 +200,9 @@ return new class extends Migration
             DROP TABLE followups;
             DROP TABLE order_tags;
             DROP TABLE tags;
-            ALTER TABLE orders DROP COLUMN mark, DROP COLUMN phone2;
+            ALTER TABLE orders DROP COLUMN mark, DROP COLUMN phone2, DROP COLUMN address_key;
+            ALTER TABLE shops DROP COLUMN menus_off;
+            ALTER TABLE variants DROP COLUMN grams;
             ALTER TABLE shop_fronts DROP COLUMN marks, DROP COLUMN ask_phone2;
         SQL);
     }

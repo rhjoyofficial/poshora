@@ -339,4 +339,83 @@ final class DailyTest extends TestCase
         $this->post(self::AT.'/settings/daily', ['marks' => [], 'ask_phone2' => false, 'seen' => 'x'])->assertForbidden();
         $this->assertSame(1, $this->inShop(fn () => FollowUp::query()->count()));
     }
+
+    public function test_an_order_is_found_from_every_page(): void
+    {
+        $first = $this->order(phone2: self::OTHER);
+        $second = $this->order(phone: '+8801711000222');
+        $this->post(self::AT."/orders/$second->id/tags", ['names' => ['Gift']]);
+        $find = fn (string $words) => $this->getJson(self::AT.'/find?q='.rawurlencode($words))->assertOk()->json();
+
+        $this->assertSame([$first->id], array_column($find((string) $first->number)['orders'], 'id'));
+        $this->assertSame([$first->id], array_column($find('01819336200')['orders'], 'id'));
+        // The second number finds it as well, whole or in part.
+        $this->assertSame([$first->id], array_column($find('01912345678')['orders'], 'id'));
+        $this->assertSame([$first->id], array_column($find('12345678')['orders'], 'id'));
+        $this->assertCount(2, $find('labonee')['orders']);
+        $this->assertSame('Gift', $find('gift')['tag']['name']);
+        $this->assertSame(['orders' => [], 'tag' => null], $find(''));
+        $this->getJson(self::AT.'/find?q[]=1')->assertOk()->assertExactJson(['orders' => [], 'tag' => null]);
+
+        // Another shop has its own orders, and who only packs does not look through buyers.
+        $other = $this->shop($this->person('+8801712000099', 'Nadia'), 'nadias');
+        $this->get("/s/$other->slug/find?q=labonee")->assertNotFound();
+        $this->as(Role::Packer);
+        $this->getJson(self::AT.'/find?q=labonee')->assertForbidden();
+    }
+
+    public function test_the_window_shows_at_most_eight(): void
+    {
+        foreach (range(1, 9) as $i) {
+            $this->order(phone: '+880171100020'.$i);
+        }
+        $this->assertCount(8, $this->getJson(self::AT.'/find?q=labonee')->json('orders'));
+    }
+
+    public function test_orders_that_belong_together_are_shown_with_the_reason(): void
+    {
+        $order = $this->order(phone2: self::OTHER);
+        $same = $this->order(address: 'Another house, Mirpur 10');
+        $turned = $this->order(phone: self::OTHER, address: 'Uttara sector 7, road 12');
+        // The same place, written in another way.
+        $near = $this->order(phone: '+8801711000222', address: 'HOUSE-১৪,  dhanmondi.');
+        $this->order(phone: '+8801711000333', address: 'Banani 11, house 90');
+
+        $around = $this->shown("/orders/$order->id")['order']['around'];
+        $this->assertEqualsCanonicalizing([[$same->id, 'phone'], [$turned->id, 'phone'], [$near->id, 'address']], array_map(fn (array $one) => [$one['id'], $one['why']], $around));
+
+        $this->inShop(fn () => app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->version, true));
+        $this->as(Role::Packer);
+        $this->assertArrayNotHasKey('around', $this->shown("/orders/$order->id")['order']);
+    }
+
+    public function test_a_short_or_a_shared_address_joins_nobody(): void
+    {
+        $this->order(phone: '+8801711000222', address: 'Mirpur 10');
+        $short = $this->order(address: 'Mirpur 10');
+        $this->assertSame([], $this->shown("/orders/$short->id")['order']['around']);
+
+        foreach (range(10, 30) as $i) {
+            $this->order(phone: '+88017110002'.$i, address: 'New Market, gate 2, Dhaka');
+        }
+        $market = $this->order(phone: '+8801711000999', address: 'New Market, gate 2, Dhaka');
+        $this->assertSame([], $this->shown("/orders/$market->id")['order']['around']);
+    }
+
+    public function test_the_owner_takes_things_out_of_the_menu_and_locks_nothing(): void
+    {
+        $this->post(self::AT.'/settings/menu', ['off' => ['payouts', 'stock']])->assertSessionHasNoErrors();
+        $this->assertSame(['stock', 'payouts'], $this->shown('/orders')['shop']['menus_off']);
+        $this->get(self::AT.'/stock')->assertOk();
+
+        foreach ([['orders'], ['settings'], ['stock', 'stock'], ['x'], 'stock'] as $wrong) {
+            $this->post(self::AT.'/settings/menu', ['off' => $wrong])->assertSessionHasErrors();
+        }
+        $this->assertSame(['stock', 'payouts'], $this->mine->refresh()->menus_off);
+        $this->post(self::AT.'/settings/menu', ['off' => []])->assertSessionHasNoErrors();
+        $this->assertSame([], $this->mine->refresh()->menus_off);
+
+        $this->as(Role::OrderStaff);
+        $this->post(self::AT.'/settings/menu', ['off' => ['stock']])->assertForbidden();
+    }
 }

@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
+import { keysOn, setKeys } from '@/kit/keys';
 import { Button, Field, SwitchLine } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
@@ -11,7 +12,7 @@ type Values = { seen: string; marks: Mark[]; ask_phone2: boolean };
 type Tag = { id: number; name: string; used: number };
 
 /** What a shop switches on for its daily work. Everything starts switched off. */
-export default function Daily({ values, all, tags }: { values: Values; all: Mark[]; tags: Tag[] }) {
+export default function Daily({ values, all, tags, menus }: { values: Values; all: Mark[]; tags: Tag[]; menus: string[] }) {
     const { shop } = useShared();
     const t = useText();
     const here = `/s/${shop?.slug}/settings/daily`;
@@ -32,14 +33,50 @@ export default function Daily({ values, all, tags }: { values: Values; all: Mark
                         <Button busy={form.processing}>{t('save')}</Button>
                     </div>
                 </form>
+                <div className="grid content-start gap-10">
                 <section>
                     <h2 className="text-h3 font-semibold">{t('daily/tags')}</h2>
                     <p className="text-small text-muted">{t('daily/tags_lead')}</p>
                     {tags.length === 0 ? <p className="mt-3 border-t border-line py-4">{t('daily/tags_none')}</p> : <ul className="mt-3 border-t border-line">{tags.map((tag) => <TagLine key={tag.id} tag={tag} base={`/s/${shop?.slug}/settings/tags`} />)}</ul>}
                 </section>
+                <Menu menus={menus} />
+                <Shortcuts />
+                </div>
             </div>
         </Shell>
     );
+}
+
+const names: Record<string, string> = { products: 'products', stock: 'stock', customers: 'customer/title', couriers: 'parcel/title', returns: 'returns/title', payouts: 'payouts/title', purchases: 'buying/title', accounts: 'profit/title', offers: 'offers', look: 'look', staff: 'staff' };
+
+function Menu({ menus }: { menus: string[] }) {
+    const { shop } = useShared();
+    const t = useText();
+    const form = useForm({ off: shop?.menus_off ?? [] });
+    const { off } = form.data;
+
+    return (
+        <form onSubmit={(event) => { event.preventDefault(); form.post(`/s/${shop?.slug}/settings/menu`, { preserveScroll: true }); }}>
+            <h2 className="text-h3 font-semibold">{t('daily/menu')}</h2>
+            <p className="text-small text-muted">{t('daily/menu_lead')}</p>
+            <fieldset className="mt-3 grid grid-cols-2 gap-x-5 border-t border-line pt-1">
+                <legend className="sr-only">{t('daily/menu')}</legend>
+                {menus.map((one) => (
+                    <label key={one} className="flex min-h-11 cursor-pointer items-center gap-3">
+                        <input type="checkbox" checked={!off.includes(one)} onChange={(event) => form.setData('off', event.target.checked ? off.filter((name) => name !== one) : [...off, one])} className="size-5 shrink-0 accent-ink" />{t(names[one] ?? one)}
+                    </label>
+                ))}
+            </fieldset>
+            <Button look="plain" busy={form.processing} className="mt-3">{t('save')}</Button>
+        </form>
+    );
+}
+
+function Shortcuts() {
+    const t = useText();
+    const [on, setOn] = useState(keysOn);
+
+    return <SwitchLine title={t('daily/keys')} hint={t('daily/keys_hint')} on={on} onChange={(now) => { setKeys(now); setOn(now); }} />;
 }
 
 function TagLine({ tag, base }: { tag: Tag; base: string }) {

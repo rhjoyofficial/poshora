@@ -27,11 +27,11 @@ final class HandleInertiaRequests extends Middleware
         ];
     }
 
-    /** @return array<string, string>|null */
+    /** @return array<string, string|list<string>>|null */
     private function shop(mixed $shop): ?array
     {
         return $shop instanceof Shop
-            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status]
+            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status, 'menus_off' => $shop->menus_off]
             : null;
     }
 

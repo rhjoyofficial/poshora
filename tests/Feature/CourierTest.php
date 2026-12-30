@@ -22,6 +22,7 @@ use App\Modules\Couriers\Models\CourierMessage;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
 use App\Modules\Couriers\Said;
+use App\Modules\Couriers\Weight;
 use App\Modules\Messages\Jobs\SendText;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePayment;
@@ -991,5 +992,48 @@ final class CourierTest extends TestCase
         } catch (QueryException $e) {
             $this->assertSame($code, (string) $e->getCode());
         }
+    }
+
+    public function test_the_second_number_goes_along_to_every_courier(): void
+    {
+        $order = fn () => app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14, Road 3', 'dhaka', null, '+8801912345678'), Basket::of([$this->sari->id => 1]), null, 0, 107000), 'hand', (string) Str::uuid());
+        foreach ([[CourierName::Steadfast, 'alternative_phone'], [CourierName::Pathao, 'recipient_secondary_phone'], [CourierName::Redx, 'instruction']] as [$courier, $field]) {
+            Http::swap(new Factory);
+            Http::preventStrayRequests();
+            Http::fake(['*token*' => Http::response(['access_token' => 'jwt', 'expires_in' => 3600]), '*' => Http::response([], 500)]);
+            $new = $order();
+            $new = app(MoveOrder::class)($new->id, OrderState::Confirmed, $new->version, true);
+            $this->send(app(StartParcel::class)($new->id, $new->version, $this->account($courier), area: ['id' => '1', 'name' => 'Dhanmondi']));
+            $sent = Http::recorded(fn (Request $request) => str_contains((string) ($request->data()[$field] ?? ''), '01912345678'));
+            $this->assertCount(1, $sent, $courier->value.' '.json_encode(Http::recorded()->map(fn (array $pair) => [$pair[0]->url(), $pair[0]->data()])));
+        }
+    }
+
+    public function test_the_weight_is_added_up_from_what_the_sizes_weigh(): void
+    {
+        $order = $this->order();
+        $page = function () use ($order): array {
+            $row = $this->actingAs($this->owner)->get('/s/rongdhonu/couriers')->assertOk()->inertiaProps('orders.0');
+            $box = $this->get("/s/rongdhonu/orders/$order->id")->assertOk()->inertiaProps('courier');
+            app(Tenant::class)->enter($this->shop);
+            $this->assertSame([$row['weight'], $row['no_weight']], [$box['weight'], $box['no_weight']]);
+
+            return [$row['weight'], $row['no_weight']];
+        };
+        $this->account();
+        // Nobody wrote any weight, so nothing is missed.
+        $this->assertSame([500, []], $page());
+        $this->sari->update(['grams' => 750]);
+        $this->assertSame([750, []], $page());
+
+        $mug = Variant::query()->create(['product_id' => Product::query()->create(['name' => 'Mug', 'status' => 'live'])->id, 'price' => 30000]);
+        app(StockBook::class)->move($mug->id, Kind::Opening, 5);
+        $two = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14, Road 3', 'dhaka'), Basket::of([$this->sari->id => 2, $mug->id => 1]), null, 0, 237000), 'hand', (string) Str::uuid());
+        $this->assertSame(['grams' => 500, 'missing' => ['Mug']], Weight::of([$two->id])[$two->id]);
+        $mug->update(['grams' => 300]);
+        $this->assertSame(['grams' => 1800, 'missing' => []], Weight::of([$two->id])[$two->id]);
+        // More than a courier takes stays inside what the form allows.
+        $mug->update(['grams' => 30000]);
+        $this->assertSame(30000, Weight::of([$two->id])[$two->id]['grams']);
     }
 }

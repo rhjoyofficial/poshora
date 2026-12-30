@@ -99,7 +99,7 @@ final class ProductController extends Controller
                 'photos' => $product->photos->map(fn (Photo $photo) => ['id' => $photo->id, 'url' => $photo->url(320)]),
                 'variants' => $product->variants->map(fn (Variant $v) => [
                     'id' => $v->id, 'option1' => $v->option1, 'option2' => $v->option2, 'sku' => $v->sku,
-                    'price' => $v->price, 'offer_price' => $v->offer_price,
+                    'price' => $v->price, 'offer_price' => $v->offer_price, 'grams' => $v->grams,
                     'on_hand' => $v->level->on_hand, 'counted' => $v->level->counted,
                     ...($costs ? ['cost' => $v->level->cost()] : []),
                 ]),

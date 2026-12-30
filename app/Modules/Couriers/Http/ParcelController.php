@@ -12,6 +12,7 @@ use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
+use App\Modules\Couriers\Weight;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Models\Order;
@@ -161,10 +162,12 @@ final class ParcelController extends Controller
             // The one that counts comes last: a parcel the courier may still have weighs more than a refused one.
             ->orderByRaw("state = 'cancelled'")->orderBy('id')->get()->keyBy('order_id');
 
+        $weights = Weight::of(array_map(fn (Order $order) => $order->id, $orders));
+
         return array_map(fn (Order $order) => [
             'id' => $order->id, 'number' => $order->number, 'seen' => $order->version, 'name' => $order->name, 'address' => $order->address,
             'collect' => $order->toCollect(), 'packed' => $order->state === OrderState::Packed,
-            'weight' => $tried[$order->id]->weight ?? 500, 'why' => isset($tried[$order->id]) ? ParcelView::why($tried[$order->id]) : null,
+            'weight' => $tried[$order->id]->weight ?? $weights[$order->id]['grams'], 'no_weight' => $weights[$order->id]['missing'], 'why' => isset($tried[$order->id]) ? ParcelView::why($tried[$order->id]) : null,
         ], $orders);
     }
 

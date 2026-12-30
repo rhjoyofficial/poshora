@@ -16,6 +16,9 @@ final class OrderList
 {
     public const PER_PAGE = 30;
 
+    /** More than this is a list of its own. */
+    public const AROUND = 20;
+
     /** What somebody sees who only packs. */
     public const TO_PACK = [OrderState::Confirmed, OrderState::Packed];
 
@@ -48,6 +51,31 @@ final class OrderList
     }
 
     /**
+     * Other orders that belong together with this one: the same number in either place, or the same address.
+     *
+     * @return list<array{order: Order, why: 'phone'|'address'}> the newest first
+     */
+    public static function around(Order $order): array
+    {
+        $phones = array_filter([$order->phone, $order->phone2]);
+        $others = fn (): Builder => Order::query()->whereKeyNot($order->id)->orderByDesc('id')->limit(self::AROUND + 1);
+        $found = $others()->where(fn (Builder $either) => $either->whereIn('phone', $phones)->orWhereIn('phone2', $phones))->get();
+        $near = $order->address_key === null ? $found->take(0) : $others()->where('address_key', $order->address_key)->get();
+        // An address with so many orders is a market or an office, and says nothing about one buyer.
+        $near = $near->count() > self::AROUND ? $near->take(0) : $near->whereNotIn('id', $found->modelKeys());
+
+        $all = [];
+        foreach ($found as $one) {
+            $all[] = ['order' => $one, 'why' => 'phone'];
+        }
+        foreach ($near as $one) {
+            $all[] = ['order' => $one, 'why' => 'address'];
+        }
+
+        return $all;
+    }
+
+    /**
      * A number can be an order number or a part of a phone number.
      *
      * @template T of \Illuminate\Database\Eloquent\Model
@@ -59,12 +87,13 @@ final class OrderList
     {
         $phone = Phone::normalise($search);
         if ($phone !== null) {
-            return $query->where('phone', $phone);
+            return $query->where(fn (Builder $either) => $either->where('phone', $phone)->when($numbers, fn (Builder $or) => $or->orWhere('phone2', $phone)));
         }
 
         $digits = preg_replace('/[\s-]/', '', Phone::latinDigits($search)) ?? '';
         if (preg_match('/^\d{1,11}$/D', $digits) === 1) {
             return $query->where(fn (Builder $either) => $either->where('phone', 'like', "%$digits%")
+                ->when($numbers, fn (Builder $or) => $or->orWhere('phone2', 'like', "%$digits%"))
                 ->when($numbers && strlen($digits) <= 9, fn (Builder $or) => $or->orWhere('number', (int) $digits)));
         }
 

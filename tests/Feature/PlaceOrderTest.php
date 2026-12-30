@@ -261,7 +261,7 @@ final class PlaceOrderTest extends TestCase
         $sari = $this->thing();
         $order = $this->order([$sari->id => 1], 198000);
         $copy = (array) DB::table('orders')->where('id', $order->id)->first();
-        unset($copy['id'], $copy['number']);
+        unset($copy['id'], $copy['number'], $copy['address_key']);
 
         $try = fn (array $change, int $linePrice) => DB::transaction(function () use ($copy, $change, $linePrice, $sari): void {
             $id = DB::table('orders')->insertGetId(array_merge($copy, ['token' => bin2hex(random_bytes(16)), 'once_key' => Str::uuid()], $change));

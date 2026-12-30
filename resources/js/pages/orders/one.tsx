@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeftIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, CaretDownIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge, Thumb } from '@/kit/lists';
@@ -61,6 +61,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                     </p>
                 )}
 
+                {(order.around?.length ?? 0) > 0 && <Others order={order} base={base} />}
                 <AskedBox asked={asked} order={order.id} base={`/s/${shop?.slug}`} />
                 <Goods lines={order.lines} />
                 <div className="grid gap-5 lg:grid-cols-2 lg:gap-12">
@@ -99,6 +100,31 @@ export function Before({ said, href }: { said: Said; href?: string }) {
             </p>
             {more}
         </div>
+    );
+}
+
+/** Other orders from the same number or to the same address. An address is no person, so it is said as what it is. */
+function Others({ order, base }: { order: Order; base: string }) {
+    const { locale } = useShared();
+    const t = useText();
+    const all = order.around ?? [];
+    const phone = all.filter((one) => one.why === 'phone').length;
+
+    return (
+        <details className="group border-y border-line">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                {[phone > 0 && t('order/around_phone', { count: count(phone) }), all.length > phone && t('order/around_address', { count: count(all.length - phone) })].filter(Boolean).join(', ')}
+                <CaretDownIcon size={18} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <ul className="pb-2">
+                {all.map((one) => (
+                    <li key={one.id} className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line py-1.5">
+                        <span className="min-w-0"><Link href={`${base}/${one.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('order/number', { number: one.number })}</Link> <span className="text-small text-muted wrap-anywhere">{[one.why === 'address' && `${t('order/same_address')}, ${one.name}`, when(one.at, locale)].filter(Boolean).join(', ')}</span></span>
+                        <span className="flex items-center gap-3"><Badge tone={tones[one.state]}>{t(`order/tabs/${one.state}`)}</Badge><b className="font-semibold tabular-nums">{taka(one.total)}</b></span>
+                    </li>
+                ))}
+            </ul>
+        </details>
     );
 }
 

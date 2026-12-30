@@ -47,3 +47,11 @@ export async function shrink(file: File): Promise<File | null> {
         return untouched;
     }
 }
+
+/** Kilograms as people write them, to whole grams. Zero while it is not clear; the server says what is wrong. */
+export const grams = (typed: string) => {
+    const text = latin(typed).trim().replace(',', '.');
+
+    return /^\d{1,2}(\.\d{1,3})?$/.test(text) ? Math.round(Number(text) * 1000) : 0;
+};
+export const kilos = (weight: number) => String(weight / 1000);

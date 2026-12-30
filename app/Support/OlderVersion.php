@@ -42,6 +42,9 @@ final class OlderVersion
         if (Schema::hasColumn('orders', 'phone2') && DB::table('orders')->whereRaw('num_nonnulls(mark, phone2) > 0')->exists()) {
             throw new RuntimeException('Orders have a second phone or a mark. Go back with the code only and leave the columns.');
         }
+        if (Schema::hasColumn('variants', 'grams') && DB::table('variants')->whereNotNull('grams')->exists()) {
+            throw new RuntimeException('Products have a weight. Go back with the code only and leave the columns.');
+        }
     }
 
     /** Purchases, costs and what goods were worth came together. */

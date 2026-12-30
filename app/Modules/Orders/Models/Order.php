@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property OrderState $state
  * @property Mark|null $mark
  * @property string|null $phone2
+ * @property-read string|null $address_key
  * @property string $source
  * @property int|null $landing_page_id
  * @property int $lowered

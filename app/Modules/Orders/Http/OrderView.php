@@ -13,6 +13,7 @@ use App\Modules\Orders\Models\OrderEvent;
 use App\Modules\Orders\Models\OrderLine;
 use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\Models\Tag;
+use App\Modules\Orders\OrderList;
 use App\Modules\Orders\Twins;
 use App\Modules\Profit\Http\Earned;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -119,6 +120,10 @@ final class OrderView
             'tags' => $order->tags->map(fn (Tag $tag) => $tag->name)->all(),
             'later' => $order->followUp === null ? null : ['day' => $order->followUp->due_on, 'note' => $order->followUp->note, 'by' => $order->followUp->by_name],
             'twins' => Twins::of([$order->id])[$order->id] ?? [],
+            'around' => array_map(fn (array $one) => [
+                'id' => $one['order']->id, 'number' => $one['order']->number, 'name' => $one['order']->name, 'state' => $one['order']->state->value,
+                'at' => $one['order']->created_at->toIso8601String(), 'total' => $one['order']->total, 'why' => $one['why'],
+            ], OrderList::around($order)),
             'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,
             'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),

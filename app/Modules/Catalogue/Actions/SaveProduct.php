@@ -164,7 +164,7 @@ final class SaveProduct
             $variant->sell_without_stock = $freeNow;
             $variant->fill([
                 'option1' => $row['option1'], 'option2' => $row['option2'], 'sku' => $row['sku'],
-                'price' => $row['price'], 'offer_price' => $row['offer_price'], 'position' => $i,
+                'price' => $row['price'], 'offer_price' => $row['offer_price'], 'grams' => $row['grams'], 'position' => $i,
             ]);
 
             $variant->save();

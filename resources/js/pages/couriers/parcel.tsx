@@ -5,7 +5,7 @@ import { Ask } from '@/kit/ask';
 import { Badge } from '@/kit/lists';
 import { Button, Choice, Copy, Field } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
-import { latin, taka } from '@/kit/shop';
+import { grams, kilos, latin, taka } from '@/kit/shop';
 
 export type Phase = 'waiting' | 'moving' | 'handed' | 'delivered' | 'part' | 'back' | 'held' | 'lost' | 'unknown';
 export type Account = { id: number; name: string; place: string | null; ready: boolean; area: boolean };
@@ -16,17 +16,9 @@ export type Parcel = {
     ref?: string; follow?: string | null; collect?: number; charge?: number | null; weight?: number; by_hand?: boolean; said_at?: string | null;
     why?: string | null; cancel?: 'here' | 'phone' | null; settle?: boolean; end?: boolean; recode?: boolean; look?: boolean;
 };
-export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean; before?: string | null };
+export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean; before?: string | null; weight?: number | null; no_weight?: string[] };
 
 export const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
-
-/** Kilograms as people write them, to whole grams. Zero while it is not clear; the server says what is wrong. */
-export const grams = (typed: string) => {
-    const text = latin(typed).trim().replace(',', '.');
-
-    return /^\d{1,2}(\.\d{1,3})?$/.test(text) ? Math.round(Number(text) * 1000) : 0;
-};
-export const kilos = (weight: number) => String(weight / 1000);
 
 export function ParcelState({ parcel }: { parcel: Parcel }) {
     const t = useText();
@@ -112,7 +104,7 @@ export function CourierBox({ box, order, base }: { box: Box; order: { id: number
             <h3 className="border-b border-ink py-2 font-semibold">{t('parcel/title')}</h3>
             {parcel && <div className="pt-2.5"><ParcelLines parcel={parcel} base={base} over={box.over ?? false} /></div>}
             {box.before && <p className="mt-2.5 rounded-box bg-warn-soft px-3.5 py-2.5 text-small wrap-anywhere">{box.before}</p>}
-            {box.may_book && accounts.length > 0 && <BookOne key={order.version} accounts={accounts} order={order} base={base} weight={parcel?.weight ?? 500} settings={seat?.may.includes('settings') ?? false} />}
+            {box.may_book && accounts.length > 0 && <BookOne key={order.version} accounts={accounts} order={order} base={base} weight={parcel?.weight ?? box.weight ?? 500} missing={box.no_weight ?? []} settings={seat?.may.includes('settings') ?? false} />}
             {box.may_book && accounts.length === 0 && (
                 <p className="flex flex-wrap items-center gap-x-2 pt-1 text-small text-muted">{t('parcel/no_account')} {seat?.may.includes('settings') ? <a href={`${base}/couriers/accounts`} className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">{t('parcel/accounts')}</a> : t('parcel/ask_owner')}</p>
             )}
@@ -121,7 +113,7 @@ export function CourierBox({ box, order, base }: { box: Box; order: { id: number
     );
 }
 
-function BookOne({ accounts, order, base, weight, settings }: { accounts: Account[]; order: { id: number; version: number; collect: number }; base: string; weight: number; settings: boolean }) {
+function BookOne({ accounts, order, base, weight, missing, settings }: { accounts: Account[]; order: { id: number; version: number; collect: number }; base: string; weight: number; missing: string[]; settings: boolean }) {
     const t = useText();
     const areas = useRef<HTMLDialogElement>(null);
     const [kilo, setKilo] = useState(kilos(weight));
@@ -148,6 +140,7 @@ function BookOne({ accounts, order, base, weight, settings }: { accounts: Accoun
                 <Field label={t('parcel/weight')} after={t('parcel/kg')} inputMode="decimal" maxLength={6} autoComplete="off" error={errors.weight} value={kilo} onChange={(event) => setKilo(event.target.value)} />
                 <Field label={t('parcel/note')} placeholder={t('parcel/note_hint')} maxLength={200} autoComplete="off" error={errors.note} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
             </div>
+            {missing.length > 0 && <p className="text-small text-muted wrap-anywhere">{t('parcel/no_weight', { names: missing.join(', ') })}</p>}
             {account.area && (
                 <p className="flex flex-wrap items-center gap-x-4">
                     <span>{t('parcel/area')}: {form.data.area?.name}</span>

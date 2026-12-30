@@ -99,7 +99,15 @@ return [
     'look_trouble' => 'We could not look just now. We will try again by ourselves.',
 
     'orders' => 'Orders',
+    'find' => ['title' => 'Find an order', 'label' => 'What are you looking for?', 'hint' => 'Order number, mobile number, name, parcel code or a tag', 'none' => 'Nothing was found', 'tag' => 'All orders with the tag :name'],
+    'keys' => ['title' => 'Shortcuts', 'find' => 'Find an order', 'new' => 'New order', 'orders' => 'Orders', 'products' => 'Products', 'stock' => 'Stock', 'customers' => 'Customers', 'today' => 'Today', 'list' => 'This list'],
+    'p_weight' => 'Weight',
+    'p_weight_hint' => 'With packing. The courier needs it',
     'daily' => [
+        'menu' => 'Menu',
+        'menu_lead' => 'What you take out here is hidden from everybody in the shop. It still works, and what each person may do stays the same.',
+        'keys' => 'Shortcuts on this device',
+        'keys_hint' => 'For people at a keyboard. Press ? to see them.',
         'title' => 'Daily work',
         'marks' => 'Finer states of an order',
         'marks_lead' => 'Switch on only what you really use. They sort your orders and change neither stock nor money.',
@@ -230,6 +238,9 @@ return [
         'call_it' => 'Call',
         'whatsapp' => 'WhatsApp',
         'tags' => 'Tags',
+        'around_phone' => ':count more from this number',
+        'around_address' => ':count more to this address',
+        'same_address' => 'Same address',
         'tags_change' => 'Change tags',
         'tags_add' => 'Add tags',
         'tag_new' => 'New tag',
@@ -579,6 +590,7 @@ return [
         ],
     ],
     'parcel' => [
+        'no_weight' => 'No weight is saved for :names, so 0.5 kg is filled in. Correct it if you can.',
         'title' => 'Couriers',
         'tabs' => ['book' => 'To book', 'look' => 'Needs a look', 'away' => 'With couriers'],
         'state' => ['booking' => 'Booking', 'unsure' => 'Not sure', 'refused' => 'Not booked', 'cancelled' => 'Cancelled'],

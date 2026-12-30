@@ -31,6 +31,7 @@ final class DailyController extends Controller
         return Inertia::render('orders/daily', [
             'values' => ['seen' => Stamp::of($front, self::FIELDS), 'marks' => $front->marks, 'ask_phone2' => $front->ask_phone2],
             'all' => Mark::values(),
+            'menus' => Shop::MENUS,
             'tags' => Tag::query()->where('kind', 'order')->orderByRaw('lower(name)')->get()->map(fn (Tag $tag) => ['id' => $tag->id, 'name' => $tag->name, 'used' => (int) ($used[$tag->id] ?? 0)])->all(),
         ]);
     }
@@ -51,6 +52,24 @@ final class DailyController extends Controller
             if ($before !== $new) {
                 $front->update($new);
                 $audit->write('settings.daily_changed', $front, $before, $new);
+            }
+        });
+
+        return back()->with('note', __('seller.saved'));
+    }
+
+    /** Hides, and locks nothing: an address still opens for who has the right. */
+    public function menu(Request $request, Shop $shop, AuditLog $audit): RedirectResponse
+    {
+        $data = $request->validate(['off' => ['present', 'array', 'list', 'max:'.count(Shop::MENUS)], 'off.*' => ['distinct', Rule::in(Shop::MENUS)]]);
+        $new = array_values(array_intersect(Shop::MENUS, $data['off']));
+
+        DB::transaction(function () use ($shop, $new, $audit): void {
+            $found = Shop::query()->lockForUpdate()->findOrFail($shop->id);
+            $before = $found->menus_off;
+            if ($before !== $new) {
+                $found->update(['menus_off' => $new]);
+                $audit->write('settings.menu_changed', $found, ['off' => $before], ['off' => $new]);
             }
         });
 

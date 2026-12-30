@@ -18,6 +18,7 @@ use App\Modules\Orders\Http\AroundController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
 use App\Modules\Orders\Http\DailyController;
+use App\Modules\Orders\Http\FindController;
 use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PrintController;
@@ -118,6 +119,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
+            Route::get('/find', FindController::class)->middleware('throttle:typing')->name('find');
             Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
             Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
@@ -237,6 +239,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/settings/daily', [DailyController::class, 'show'])->name('daily');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/settings/daily', [DailyController::class, 'save'])->name('daily.save');
+                Route::post('/settings/menu', [DailyController::class, 'menu'])->name('daily.menu');
                 Route::patch('/settings/tags/{tag}', [DailyController::class, 'rename'])->name('tags.rename');
                 Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
             });

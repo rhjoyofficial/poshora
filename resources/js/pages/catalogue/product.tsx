@@ -3,21 +3,21 @@ import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Field, Switch } from '@/kit/parts';
 import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
-import { count, poisha, shrink, taka } from '@/kit/shop';
+import { count, grams, kilos, poisha, shrink, taka } from '@/kit/shop';
 
-type Variant = { id: number; option1: string; option2: string; sku: string | null; price: number; offer_price: number | null; cost?: number | null; on_hand: number; counted: boolean };
+type Variant = { id: number; option1: string; option2: string; sku: string | null; price: number; offer_price: number | null; cost?: number | null; grams: number | null; on_hand: number; counted: boolean };
 type Product = {
     id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'live'; version: number; claims: string[]; option1_name: string | null; option2_name: string | null;
     sell_without_stock: boolean; photos: { id: number; url: string }[]; variants: Variant[];
 };
-type Row = { key: number; id: number | null; option1: string; option2: string; sku: string; price: string; offer_price: string; cost: string; cost_was: number | null; stock: string; on_hand: number | null };
+type Row = { key: number; id: number | null; option1: string; option2: string; sku: string; price: string; offer_price: string; cost: string; cost_was: number | null; stock: string; grams: string; on_hand: number | null };
 type Shot = { key: number; id: number | null; url: string; file: File | null };
 
 const MOST_PHOTOS = 8;
 let lastKey = 0;
 const plain = (amount: number | null | undefined) => (amount == null ? '' : taka(amount));
 const emptyRow = (like?: Row): Row => ({
-    key: ++lastKey, id: null, option1: '', option2: '', sku: '', price: like?.price ?? '', offer_price: like?.offer_price ?? '', cost: like?.cost ?? '', cost_was: null, stock: '', on_hand: null,
+    key: ++lastKey, id: null, option1: '', option2: '', sku: '', price: like?.price ?? '', offer_price: like?.offer_price ?? '', cost: like?.cost ?? '', cost_was: null, stock: '', grams: like?.grams ?? '', on_hand: null,
 });
 
 export default function ProductPage({ product, categories, isOwner, writer }: { product: Product | null; categories: string[]; isOwner: boolean; writer: number | null }) {
@@ -37,7 +37,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
         name: product?.name ?? '', description: product?.description ?? '', category: product?.category ?? '',
         option1_name: product?.option1_name ?? '', option2_name: product?.option2_name ?? '', sell_without_stock: product?.sell_without_stock ?? false,
         rows: product
-            ? product.variants.map((v): Row => ({ key: ++lastKey, id: v.id, option1: v.option1, option2: v.option2, sku: v.sku ?? '', price: plain(v.price), offer_price: plain(v.offer_price), cost: plain(v.cost), cost_was: v.cost ?? null, stock: '', on_hand: v.counted ? v.on_hand : null }))
+            ? product.variants.map((v): Row => ({ key: ++lastKey, id: v.id, option1: v.option1, option2: v.option2, sku: v.sku ?? '', price: plain(v.price), offer_price: plain(v.offer_price), cost: plain(v.cost), cost_was: v.cost ?? null, stock: '', grams: v.grams === null ? '' : kilos(v.grams), on_hand: v.counted ? v.on_hand : null }))
             : [emptyRow()],
     });
     const { data, setData, processing } = form;
@@ -82,7 +82,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
         const fresh = shots.filter((shot) => shot.file);
         form.transform(({ rows, ...about }) => ({
             ...about, papers: proved, status, sell_without_stock: about.sell_without_stock ? 1 : 0,
-            variants: rows.map(({ key: _key, on_hand: _on_hand, ...row }) => row),
+            variants: rows.map(({ key: _key, on_hand: _on_hand, ...row }) => ({ ...row, grams: row.grams.trim() === '' ? null : grams(row.grams) })),
             photos: shots.map((shot) => (shot.id ? String(shot.id) : `new${fresh.indexOf(shot)}`)),
             files: fresh.map((shot) => shot.file),
         }));
@@ -127,6 +127,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
             {money(row, i, 'offer_price', many ? undefined : t('p_offer_hint'))}
             {costs && stock(row, i)}
             <Field label={t('p_sku')} error={errors[`variants.${i}.sku`]} maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={row.sku} onChange={(event) => change(row.key, { sku: event.target.value })} />
+            <Field label={t('p_weight')} hint={many ? undefined : t('p_weight_hint')} after={t('parcel/kg')} error={errors[`variants.${i}.grams`]} inputMode="decimal" maxLength={6} autoComplete="off" className="tabular-nums" value={row.grams} onChange={(event) => change(row.key, { grams: event.target.value })} />
         </>
     );
 

@@ -1,6 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowUUpLeftIcon, ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { FindButton, FindOrder } from './find';
+import { Keys } from './keys';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
 
@@ -93,12 +95,15 @@ export function Shell({ title, action, bare = false, children }: { title: string
         { href: `${home}/look`, label: t('look'), Icon: StorefrontIcon, show: seat?.may.includes('design') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
         { href: `${home}/settings`, label: t('settings'), Icon: GearIcon, show: seat?.may.includes('settings') },
-    ].filter((link) => link.show);
+    // Hidden by the owner is not locked: the address still opens for who has the right.
+    ].filter((link) => link.show && !shop?.menus_off.some((off) => link.href === `${home}/${off}`));
     // A page under a menu item keeps that item lit. The address belongs to the look of the shop.
     const here = (href: string) => url === href || (href !== home && url.startsWith(`${href}/`)) || (href === `${home}/look` && url === `${home}/address`);
     // A thumb can reach five things in the bar. The rest opens above it.
     const [inBar, inMore] = links.length <= IN_BAR ? [links, []] : [links.slice(0, IN_BAR - 1), links.slice(IN_BAR - 1)];
     const more = useRef<HTMLDialogElement>(null);
+    const find = useRef<HTMLDialogElement>(null);
+    const finds = seat?.may.includes('orders') ?? false;
 
     return (
         <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
@@ -128,7 +133,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
             <div className={`min-w-0 lg:pb-8 ${bare ? '' : 'pb-24'}`}>
                 <header className={`${bare ? 'hidden lg:flex' : 'flex'} min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8`}>
                     <h1 className="min-w-0 text-h2 font-semibold wrap-anywhere">{title}</h1>
-                    {action}
+                    <span className="flex flex-wrap items-center gap-2">{action}{finds && <FindButton box={find} />}</span>
                 </header>
                 <main className="px-4 lg:px-8">{children}</main>
                 {!bare && <footer className="mt-10 flex justify-between px-2 lg:hidden">
@@ -162,6 +167,8 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 </ul>
                 <button type="button" className="mt-2 min-h-12 w-full text-muted">{t('close')}</button>
             </dialog>
+            {finds && <FindOrder box={find} />}
+            <Keys find={find} />
             <Note />
         </div>
     );
