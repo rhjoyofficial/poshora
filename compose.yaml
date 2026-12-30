@@ -21,7 +21,7 @@ services:
   worker:
     <<: *app
     profiles: [worker]
-    command: php artisan queue:work --tries=3 --max-time=3600
+    command: php artisan queue:work --queue=default,couriers --tries=3 --max-time=3600
 
   clock:
     <<: *app

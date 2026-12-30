@@ -317,7 +317,7 @@ return [
         'alone' => 'If one cannot be booked, only that one stays. The others go.',
         'sending' => 'Booking :count parcels',
         'went' => ':count parcels booked',
-        'stopped' => ':count not booked',
+        'stopped' => ':count need a look',
         'free_of_charge' => 'You were not charged for these. See the reason, correct it and book again.',
         'unsure_too' => 'Look at the ones marked not sure under “Needs a look” before you book them again.',
         'labels' => 'Print labels',
@@ -353,6 +353,8 @@ return [
         'looked' => 'I have seen it',
     ],
     'courier' => [
+        'to_parcels' => 'Book parcels',
+        'half' => 'One step left',
         'title' => 'Connect couriers',
         'lead' => 'Money and contract stay between you and the courier. Here parcels are only booked and followed.',
         'on' => 'On',

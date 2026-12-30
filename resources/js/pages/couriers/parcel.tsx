@@ -19,7 +19,7 @@ export type Parcel = {
 };
 export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean };
 
-export const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
+export const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
 /** Kilograms as people write them, to whole grams. Zero while it is not clear; the server says what is wrong. */
 export const grams = (typed: string) => {

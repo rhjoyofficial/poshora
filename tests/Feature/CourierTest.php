@@ -50,6 +50,11 @@ use Tests\TestCase;
 
 final class CourierTest extends TestCase
 {
+    public function test_somebody_works_on_the_queue_of_the_couriers(): void
+    {
+        $this->assertMatchesRegularExpression('/queue:work .*--queue=\S*'.new AskParcel(1, 1)->queue.'\b/', (string) file_get_contents(base_path('compose.yaml')));
+    }
+
     private User $owner;
 
     private Shop $shop;

@@ -12,12 +12,15 @@ use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\ParcelRefused;
 use App\Modules\Orders\Enums\OrderState;
+use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\OrderList;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Typed;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,12 +76,18 @@ final class ParcelController extends Controller
         ]);
         $account = CourierAccount::query()->findOrFail((int) $data['account']);
         [$started, $not] = [[], []];
+        $orders = $this->within($request)->whereKey(array_column($data['rows'], 'order'))->get()->keyBy('id');
 
         foreach ($data['rows'] as $row) {
+            $order = $orders->get((int) $row['order']);
+            if ($order === null) {
+                $not[] = ['order' => (int) $row['order'], 'number' => null, 'name' => '', 'why' => __('orders.not_to_pack')];
+
+                continue;
+            }
             try {
-                $started[] = $start((int) $row['order'], (int) $row['seen'], $account, (int) $row['weight'], $row['note'] ?? null, $row['area'] ?? null)->id;
+                $started[] = $start($order->id, (int) $row['seen'], $account, (int) $row['weight'], $row['note'] ?? null, $row['area'] ?? null)->id;
             } catch (ParcelRefused $e) {
-                $order = Order::query()->findOrFail((int) $row['order']);
                 $not[] = ['order' => $order->id, 'number' => $order->number, 'name' => $order->name, 'why' => ParcelView::refusal($e)];
             }
         }
@@ -92,7 +101,7 @@ final class ParcelController extends Controller
         $data = $request->validate(['account' => ['required', 'integer'], 'seen' => ['required', 'integer'], ...$this->parcelRules()]);
         $account = CourierAccount::query()->findOrFail((int) $data['account']);
 
-        return $this->tryTo(fn () => $start($order, (int) $data['seen'], $account, (int) $data['weight'], $data['note'] ?? null, $data['area'] ?? null));
+        return $this->tryTo(fn () => $start($this->within($request)->findOrFail($order)->id, (int) $data['seen'], $account, (int) $data['weight'], $data['note'] ?? null, $data['area'] ?? null));
     }
 
     /** Given to a courier without us. */
@@ -100,7 +109,7 @@ final class ParcelController extends Controller
     {
         $data = $request->validate(['seen' => ['required', 'integer'], 'courier' => ['required', 'string', 'max:40'], 'code' => $this->codeRule()]);
 
-        return $this->tryTo(fn () => $start->byHand($order, (int) $data['seen'], $data['courier'], $data['code']), 'couriers.code_saved');
+        return $this->tryTo(fn () => $start->byHand($this->within($request)->findOrFail($order)->id, (int) $data['seen'], $data['courier'], $data['code']), 'couriers.code_saved');
     }
 
     public function cancel(Request $request, Shop $shop, int $parcel, CancelParcel $cancel): RedirectResponse
@@ -172,13 +181,27 @@ final class ParcelController extends Controller
         if ($ids === []) {
             return null;
         }
-        $parcels = Parcel::query()->with('order')->whereKey($ids)->get();
+        $parcels = Parcel::query()->with('order')->whereKey($ids)->whereIn('order_id', $this->within($request)->select('id'))->get();
 
         return [
             'open' => $parcels->where('state', 'booking')->count(), 'booked' => $parcels->where('state', 'booked')->count(),
             'orders' => array_values($parcels->where('state', 'booked')->map(fn (Parcel $parcel) => $parcel->order_id)->all()),
             'stopped' => array_map($this->withOrder(...), array_values($parcels->whereIn('state', ['refused', 'unsure'])->all())),
         ];
+    }
+
+    /**
+     * Who may only book reaches what the tabs of this page show, and does not learn
+     * that other orders exist.
+     *
+     * @return Builder<Order>
+     */
+    private function within(Request $request): Builder
+    {
+        return Order::query()->when(! OrderController::view($request)->all(), fn (Builder $query) => $query->where(fn (Builder $either) => $either
+            ->whereIn('state', OrderList::TO_PACK)
+            ->orWhereIn('id', Parcel::query()->away()->select('order_id'))
+            ->orWhereIn('id', Parcel::query()->forAPerson()->select('order_id'))));
     }
 
     /** @param Closure(): mixed $work */

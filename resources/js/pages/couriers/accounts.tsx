@@ -23,7 +23,7 @@ export default function Accounts({ couriers, places }: Props) {
     const [open, setOpen] = useState<string | null>(null);
 
     return (
-        <Shell title={t('courier/title')} action={<Link href={base} className={quiet}>{t('parcel/title')}</Link>}>
+        <Shell title={t('courier/title')} action={<Link href={base} className={quiet}>{t('courier/to_parcels')}</Link>}>
             <div className="max-w-2xl">
                 <p className="text-muted">{t('courier/lead')}</p>
                 <ul className="mt-4 border-t border-ink">
@@ -47,6 +47,7 @@ function Courier({ one, at, open, onOpen, places }: { one: One; at: string; open
     const errors = form.errors as Record<string, string | undefined>;
     const mine = one.account;
     const connected = mine !== null && mine.end !== '';
+    const placed = !mine?.needs_place || mine.place !== null;
     const name = { courier: one.name };
 
     return (
@@ -54,7 +55,7 @@ function Courier({ one, at, open, onOpen, places }: { one: One; at: string; open
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
                     <h2 className="flex flex-wrap items-center gap-x-3 text-h3 font-semibold">{one.name} {connected
-                        ? <Badge tone={mine.ready ? 'good' : 'bad'}>{t(mine.ready ? 'courier/on' : 'courier/stopped')}</Badge>
+                        ? <Badge tone={!mine.ready ? 'bad' : placed ? 'good' : 'warn'}>{t(!mine.ready ? 'courier/stopped' : placed ? 'courier/on' : 'courier/half')}</Badge>
                         : <Badge tone="quiet">{t('courier/off')}</Badge>}</h2>
                     {connected && <p className="text-small text-muted">{[t('courier/key_end', { end: mine.end }), mine.usual ? t('courier/usual') : null, mine.last ? t('courier/last', { when: when(mine.last, locale) }) : null].filter(Boolean).join(', ')}</p>}
                 </div>

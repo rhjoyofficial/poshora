@@ -234,6 +234,28 @@ final class CourierPagesTest extends TestCase
         $this->get(self::AT."/orders/$order->id")->assertInertia(fn (Page $page) => $page->where('courier.may_book', true));
         $this->get(self::AT.'/couriers/accounts')->assertForbidden();
         $this->delete(self::AT.'/couriers/accounts/steadfast')->assertForbidden();
+
+        // What this page does not show is not told by trying its number either.
+        $account = $this->inShop(fn () => CourierAccount::query()->firstOrFail());
+        foreach ([OrderState::New, OrderState::Sent, OrderState::Delivered] as $state) {
+            $hidden = $this->order($state);
+            $said = function (int $id) use ($account): array {
+                $this->post(self::AT.'/couriers/book', ['account' => $account->id, 'rows' => [['order' => $id, 'seen' => 1, 'weight' => 500]]])->assertSessionHasNoErrors();
+
+                return array_diff_key((array) data_get(session()->all(), 'not_started.0'), ['order' => 0]);
+            };
+            $this->assertSame(['number' => null, 'name' => '', 'why' => __('orders.not_to_pack', [], 'bn')], $said(987654));
+            $this->assertSame($said(987654), $said($hidden->id), $state->value);
+            $this->post(self::AT."/orders/$hidden->id/parcel", ['account' => $account->id, 'seen' => 1, 'weight' => 500])->assertNotFound();
+            $this->post(self::AT."/orders/$hidden->id/parcel/by-hand", ['seen' => 1, 'courier' => 'Sundarban', 'code' => 'SB-1'])->assertNotFound();
+        }
+        $tried = $this->order();
+        $this->post(self::AT."/orders/$tried->id/parcel", ['account' => $account->id, 'seen' => $tried->version, 'weight' => 500])->assertSessionHasNoErrors();
+        $parcel = $this->parcel($tried);
+        $this->inShop(fn () => app(KeepAnswer::class)->failed((int) $parcel?->id, new CourierFailed('refused')));
+        $this->get(self::AT."/couriers?sent={$parcel?->id}")->assertInertia(fn (Page $page) => $page->has('batch.stopped', 1));
+        $this->inShop(fn () => app(MoveOrder::class)($tried->id, OrderState::Cancelled, $tried->version, true));
+        $this->get(self::AT."/couriers?sent={$parcel?->id}")->assertInertia(fn (Page $page) => $page->has('batch.stopped', 0));
         $this->get(self::AT)->assertInertia(fn (Page $page) => $page->where('work.look', 0));
     }
 

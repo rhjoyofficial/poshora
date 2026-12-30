@@ -14,7 +14,7 @@ type Tab = 'book' | 'look' | 'away';
 type Props = {
     tab: Tab; counts: Record<Tab, number>; orders: Row[]; parcels: Known[]; before: string | null; after: string | null; accounts: Account[];
     batch: { open: number; booked: number; orders: number[]; stopped: Known[] } | null;
-    not_started: { order: number; number: number; name: string; why: string }[]; opens_orders: boolean;
+    not_started: { order: number; number: number | null; name: string; why: string }[]; opens_orders: boolean;
 };
 type Filled = { chosen: boolean; weight: string; area: Spot | null };
 
@@ -52,11 +52,12 @@ export default function Couriers({ tab, counts, orders, parcels, before, after, 
     );
 }
 
-function OrderName({ order, base, opens }: { order: { id: number; number: number; name: string }; base: string; opens: boolean }) {
+function OrderName({ order, base, opens }: { order: { id: number; number: number | null; name: string }; base: string; opens: boolean }) {
     const t = useText();
+    if (order.number === null) return null;
     const number = t('parcel/open_order', { number: order.number });
 
-    return <><b className="font-semibold">{order.name}</b>, {opens ? <Link href={`${base}/orders/${order.id}`} className="underline underline-offset-4">{number}</Link> : number}</>;
+    return <><b className="font-semibold">{order.name}</b>, {opens ? <Link href={`${base}/orders/${order.id}`} className="relative underline underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-2">{number}</Link> : number}</>;
 }
 
 /** What became of the parcels that were sent off a moment ago. */
@@ -150,7 +151,10 @@ function ToBook({ orders, accounts, base, settings, opens }: { orders: Row[]; ac
 
                     return (
                         <li key={row.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1.5 border-b border-line py-2.5 lg:flex">
-                            <input id={`row-${row.id}`} type="checkbox" className={`${box} max-lg:row-span-2 max-lg:self-start max-lg:mt-1`} aria-label={t('parcel/choose_one', { name: row.name })} checked={mine.chosen} onChange={() => set(row.id, { chosen: !mine.chosen })} />
+                            {/* The whole square of a thumb reaches the small box. */}
+                            <label className="-m-3 grid size-11 cursor-pointer place-items-center max-lg:row-span-2 max-lg:-mt-2 max-lg:self-start">
+                                <input id={`row-${row.id}`} type="checkbox" className={box} aria-label={t('parcel/choose_one', { name: row.name })} checked={mine.chosen} onChange={() => set(row.id, { chosen: !mine.chosen })} />
+                            </label>
                             <div className="min-w-0 lg:flex-1">
                                 <p className="wrap-anywhere"><OrderName order={row} base={base} opens={opens} /></p>
                                 <p className="text-small text-muted wrap-anywhere lg:truncate">{row.address}</p>
