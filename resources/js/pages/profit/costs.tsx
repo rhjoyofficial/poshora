@@ -82,7 +82,7 @@ function UndoCost({ id }: { id: number }) {
 
     return (
         <>
-            <button type="button" onClick={() => { form.reset(); form.clearErrors(); box.current?.showModal(); }} className="inline-flex min-h-11 items-center text-small text-muted underline underline-offset-4 hover:text-bad">{t('profit/cost_undo')}</button>
+            <button type="button" onClick={() => { form.reset(); form.clearErrors(); box.current?.showModal(); }} className="inline-flex min-h-11 min-w-11 items-center justify-center text-small text-muted underline underline-offset-4 hover:text-bad">{t('profit/cost_undo')}</button>
             <Ask box={box} title={t('profit/cost_undo_title')} go={t('buying/undo_go')} danger busy={form.processing} onGo={() => form.post(`/s/${shop?.slug}/accounts/costs/${id}/undo`, { preserveScroll: true, onSuccess: () => box.current?.close() })}>
                 <p className="text-muted">{t('profit/cost_undo_hint')}</p>
                 <Field label={t('buying/why')} {...(form.errors.why ? { error: form.errors.why } : {})} maxLength={200} autoComplete="off" value={form.data.why} onChange={(event) => form.setData('why', event.target.value)} />

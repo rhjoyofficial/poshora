@@ -1,8 +1,8 @@
 import { Link } from '@inertiajs/react';
-import { Nothing, Thumb } from '@/kit/lists';
+import { Thumb } from '@/kit/lists';
 import { useShared, useText } from '@/kit/shared';
 import { count, taka } from '@/kit/shop';
-import { Accounts, type Frame, MissingNote } from './frame';
+import { Accounts, Empty, type Frame, MissingNote } from './frame';
 
 type Row = { id: number; name: string; photo: string | null; pieces: number; back: number; sales: number; goods: number; courier: number; ads: number; left: number };
 type Props = Frame & { rows: Row[]; ads_left: number; missing: { cost: number; charge: number; damaged: number }; others: Record<string, number>; left: number };
@@ -28,7 +28,7 @@ export default function Products({ rows, ads_left, missing, others, left, ...fra
                     </section>
                 ))}
             </div>
-            {rows.length === 0 && <Nothing title={t('profit/nothing')} hint={t('profit/nothing_hint')} />}
+            {rows.length === 0 && <Empty missing={missing} />}
             {rows.length > 0 && (
                 <table className="w-full border-collapse">
                     <thead>
@@ -46,7 +46,7 @@ export default function Products({ rows, ads_left, missing, others, left, ...fra
                                     <span className="flex items-center gap-3">
                                         <Thumb src={row.photo} className="h-14 w-11" />
                                         <span className="min-w-0">
-                                            {seat?.may.includes('products') ? <Link href={`/s/${shop?.slug}/products/${row.id}`} className="font-semibold wrap-anywhere hover:underline">{row.name}</Link> : <b className="font-semibold wrap-anywhere">{row.name}</b>}
+                                            {seat?.may.includes('products') ? <Link href={`/s/${shop?.slug}/products/${row.id}`} className="relative font-semibold wrap-anywhere after:absolute after:-inset-x-1 after:-inset-y-2 hover:underline">{row.name}</Link> : <b className="font-semibold wrap-anywhere">{row.name}</b>}
                                             <span className="block text-small text-muted lg:hidden">{t('profit/col/pieces')} {count(row.pieces)}{row.back > 0 && `, ${t('profit/col/back')} ${count(row.back)}`}, {t('profit/col/sales')} {taka(row.sales)}</span>
                                         </span>
                                     </span>

@@ -26,7 +26,7 @@ export default function OnePurchase({ purchase, today }: { purchase: Purchase; t
             <div className="grid max-w-4xl gap-6">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     {purchase.supplier
-                        ? <Link href={`${base}/suppliers/${purchase.supplier.id}`} className="text-h3 font-semibold underline underline-offset-4 wrap-anywhere">{purchase.supplier.name}</Link>
+                        ? <Link href={`${base}/suppliers/${purchase.supplier.id}`} className="inline-flex min-h-11 items-center text-h3 font-semibold underline underline-offset-4 wrap-anywhere">{purchase.supplier.name}</Link>
                         : <p className="text-h3 font-semibold">{t('buying/market')}</p>}
                     {undone && <Badge tone="bad">{t('buying/is_undone')}</Badge>}
                     <p className="w-full text-small text-muted wrap-anywhere">{[purchase.bill && `${t('buying/bill')} ${purchase.bill}`, purchase.by && t('buying/by', { name: purchase.by }), when(purchase.at, locale)].filter(Boolean).join(', ')}</p>
@@ -46,7 +46,7 @@ export default function OnePurchase({ purchase, today }: { purchase: Purchase; t
                                 <span className="hidden sm:block">{count(line.pieces)}</span>
                                 <span className="hidden sm:block">{taka(line.amount)}</span>
                                 <span className="hidden sm:block">{taka(line.share)}</span>
-                                <span><span className="block text-small text-muted sm:hidden">{count(line.pieces)} × {taka(line.amount / line.pieces)}</span><b className="font-semibold">{taka((line.amount + line.share) / line.pieces)}</b></span>
+                                <span><span className="block text-small text-muted sm:hidden">{count(line.pieces)} × {taka(line.amount / line.pieces)}</span><span className="block text-small text-muted sm:hidden">{t('buying/col_cost')}</span><b className="font-semibold">{taka((line.amount + line.share) / line.pieces)}</b></span>
                             </li>
                         ))}
                     </ul>

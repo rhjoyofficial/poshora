@@ -43,7 +43,7 @@ export default function OneSupplier({ supplier, moves, today, before, after }: {
                                 {moves.map((move) => (
                                     <tr key={move.id} className="border-b border-line text-right align-top tabular-nums">
                                         <td className="py-2.5 text-left">
-                                            {move.purchase_id ? <Link href={`${base}/${move.purchase_id}`} className="font-semibold underline underline-offset-4">{t(`buying/kinds/${move.kind}`)}</Link> : <b className="font-semibold">{t(`buying/kinds/${move.kind}`)}</b>}
+                                            {move.purchase_id ? <Link href={`${base}/${move.purchase_id}`} className="relative font-semibold underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-2.5">{t(`buying/kinds/${move.kind}`)}</Link> : <b className="font-semibold">{t(`buying/kinds/${move.kind}`)}</b>}
                                             <span className="block text-small text-muted wrap-anywhere">{[day(move.day, locale), move.how && t(`order/ways/${move.how}`), move.note, move.by].filter(Boolean).join(', ')}</span>
                                         </td>
                                         <td className={`py-2.5 pl-3 whitespace-nowrap ${move.amount < 0 ? 'text-good' : ''}`}>{move.amount > 0 ? '+ ' : '- '}{taka(Math.abs(move.amount))}</td>

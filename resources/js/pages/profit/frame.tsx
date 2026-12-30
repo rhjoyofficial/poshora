@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { DownloadSimpleIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
+import { Nothing } from '@/kit/lists';
 import { monthName, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 
@@ -20,7 +21,7 @@ export function Accounts({ month, months, tab, action, children }: Frame & { tab
             <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line">
                 <nav className="-mb-px flex gap-5 overflow-x-auto">
                     {(Object.keys(paths) as Tab[]).map((name) => (
-                        <Link key={name} href={`${base}${paths[name]}?month=${month}`} aria-current={tab === name ? 'page' : undefined} className="inline-flex min-h-12 items-center border-b-2 border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink">{t(`profit/tabs/${name}`)}</Link>
+                        <Link key={name} href={`${base}${paths[name]}?month=${month}`} aria-current={tab === name ? 'page' : undefined} className="inline-flex min-h-12 min-w-11 items-center justify-center border-b-2 border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink">{t(`profit/tabs/${name}`)}</Link>
                     ))}
                 </nav>
                 <div className="flex flex-wrap items-center gap-x-5 pb-1.5">
@@ -36,6 +37,14 @@ export function Accounts({ month, months, tab, action, children }: Frame & { tab
             {children}
         </Shell>
     );
+}
+
+/** Orders that wait for a cost were delivered, so then "nothing was delivered" would be wrong. */
+export function Empty({ missing }: { missing: { cost: number; charge: number } }) {
+    const t = useText();
+    const waits = missing.cost + missing.charge > 0;
+
+    return <Nothing title={t(waits ? 'profit/waits' : 'profit/nothing')} hint={t(waits ? 'profit/waits_hint' : 'profit/nothing_hint')} />;
 }
 
 /** Orders that cannot count yet, and the way to put that right. */

@@ -956,6 +956,8 @@ return [
         'on_the_way_hint' => ':count orders are confirmed and not delivered yet. They are not in the sum above.',
         'nothing' => 'Nothing was delivered in this month',
         'nothing_hint' => 'An order comes in here on the day the buyer gets it.',
+        'waits' => 'This cannot be worked out yet',
+        'waits_hint' => 'Orders were delivered, but a buying price or a courier charge is not written down.',
         'missing' => ':count orders are not in this sum',
         'missing_hint' => 'Something about them is not written down. As soon as it is, they come in by themselves.',
         'missing_damaged' => 'The cost price of some damaged goods is not written down, so they are not taken off.',

@@ -1,7 +1,6 @@
-import { Nothing } from '@/kit/lists';
 import { useText } from '@/kit/shared';
 import { count, taka } from '@/kit/shop';
-import { Accounts, type Frame, MissingNote } from './frame';
+import { Accounts, Empty, type Frame, MissingNote } from './frame';
 
 type Khata = {
     delivered: number; sales: number; goods: number; courier: number; back_orders: number; back: number; refused_orders: number; refused: number; damaged: number;
@@ -26,7 +25,7 @@ export default function Month({ khata, ...frame }: Frame & { khata: Khata }) {
         <Accounts {...frame} tab="month">
             <div className="grid gap-8 lg:grid-cols-[minmax(0,36rem)_minmax(0,22rem)] lg:gap-12">
                 {khata.delivered === 0 && off.length === 0
-                    ? <Nothing title={t('profit/nothing')} hint={t('profit/nothing_hint')} />
+                    ? <Empty missing={khata.missing} />
                     : (
                         <dl className="tabular-nums">
                             <div className="flex items-baseline justify-between gap-4 pb-2.5 text-h3 font-semibold"><dt>{t('profit/sales', { count: count(khata.delivered) })}</dt><dd className="whitespace-nowrap">{taka(khata.sales)}</dd></div>
