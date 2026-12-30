@@ -25,6 +25,12 @@ return [
         'redx' => env('REDX_ADDRESS', 'https://openapi.redx.com.bd/v1.0.0-beta'),
     ],
 
+    'payouts' => [
+        // Couriers keep a part of the cash they carry, on top of the delivery charge. Up to so many
+        // of a hundred is taken as usual; more is shown to the seller. Not proved with a true payment yet.
+        'cash_fee' => (int) env('PAYOUT_CASH_FEE', 1),
+    ],
+
     'ads' => [
         // practice = nothing leaves this computer (local work only), real = the shops' own ad accounts
         'driver' => env('ADS_DRIVER', 'practice'),

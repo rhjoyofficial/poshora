@@ -238,6 +238,29 @@ final class PayoutTest extends TestCase
         $this->actingAs($this->owner)->post("/s/rongdhonu/payouts/$id/close", ['seen' => $this->seen()['seen']])->assertSessionHasErrors('payout');
     }
 
+    public function test_the_usual_fee_for_the_cash_is_no_fault_and_more_than_that_is(): void
+    {
+        // What the courier said when it was booked is without the fee for the cash.
+        foreach (['USUAL' => 11000, 'FEE-HIGH' => 11000, 'CHARGE-HIGH' => 11000, 'CHEAPER' => 11000, 'NO-CHARGE-YET' => 11000] as $code => $charge) {
+            $order = $this->parcel($code, charge: null);
+            Parcel::query()->where('order_id', $order->id)->update(['charge' => $charge]);
+        }
+        // A person typed 110 and forgot the fee, or knew it.
+        $this->parcel('TYPED', charge: 11000);
+        $this->parcel('CAME-BACK', OrderState::Returned, 13000);
+        $this->send(implode("\n", [self::HEAD, 'USUAL,,1920,110,19.20,1790.80', 'FEE-HIGH,,1920,110,60,1750', 'CHARGE-HIGH,,1920,200,19.20,1700.80', 'CHEAPER,,1920,60,0,1860', 'NO-CHARGE-YET,,1920,0,0,1920', 'TYPED,,1920,110,19.20,1790.80', 'CAME-BACK,,0,65,0,-65']));
+        $seen = $this->seen();
+        // 1 of 100 is 19.20, and up to the next whole taka is usual.
+        $this->assertSame([['FEE-HIGH', ['charge'], 4000, 13000], ['CHARGE-HIGH', ['charge'], 9000, 12920]], array_map(fn (array $row) => [$row['code'], $row['faults'], $row['short'], $row['due']], $seen['wrong']));
+
+        $this->close();
+        // What went as usual is even, also where the courier took less. The charge that is not taken yet will still come.
+        $this->assertSame(4000 + 9000 - 11000, $this->owed());
+        $this->assertSame([4000, 9000], array_column($this->seen()['wrong'], 'short'));
+        $this->send(self::HEAD."\nNO-CHARGE-YET,,0,110,0,-110", 'P-2', '0');
+        $this->assertSame([], $this->seen()['wrong']);
+    }
+
     public function test_a_file_with_other_headings_is_asked_about_once(): void
     {
         $this->parcel('A1');

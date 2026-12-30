@@ -50,6 +50,7 @@ final class PayoutView
             // What is still open today, not on the day it was closed.
             if ($pair->parcel !== null && ! isset($seen[$pair->parcel->id]) && $payout->state === 'closed') {
                 $pair->short = $pair->parcel->owed();
+                $pair->due = $pair->parcel->due();
                 $seen[$pair->parcel->id] = true;
             }
             $pairs[] = $pair;
@@ -71,7 +72,7 @@ final class PayoutView
 
         return [
             'owed' => array_sum(array_map(fn (Known $one) => $one->owed(), $some)), 'more' => max(0, count($some) - self::MOST),
-            'rows' => array_map(fn (Known $one) => [...self::parcel($one, $opens), 'owed' => $one->owed(), 'collect' => $one->collect, 'agreed' => $one->agreed, 'paid' => $one->paid, 'refused' => $one->refused, 'days' => $one->reached ? Dues::days($one) : null], array_slice($some, 0, self::MOST)),
+            'rows' => array_map(fn (Known $one) => [...self::parcel($one, $opens), 'owed' => $one->owed(), 'collect' => $one->collect, 'charge' => self::charge($one), 'paid' => $one->paid, 'refused' => $one->refused, 'days' => $one->reached ? Dues::days($one) : null], array_slice($some, 0, self::MOST)),
         ];
     }
 
@@ -88,18 +89,23 @@ final class PayoutView
         $right = array_values(array_filter($pairs, fn (Pair $pair) => $pair->faults === []));
         $row = fn (Pair $pair) => [
             'place' => $pair->row->place, 'code' => $pair->row->code ?: null, 'about' => $pair->row->about ?: null,
-            'collected' => $pair->row->collected, 'charge' => $pair->row->charge + $pair->row->fee, 'paid' => $pair->row->paid, 'faults' => $pair->faults, 'short' => $pair->short,
-            'parcel' => $pair->parcel === null ? null : [...self::parcel($pair->parcel, $opens), 'collect' => $pair->parcel->collect, 'agreed' => $pair->parcel->agreed],
+            'collected' => $pair->row->collected, 'charge' => $pair->row->charge + $pair->row->fee, 'paid' => $pair->row->paid, 'faults' => $pair->faults, 'short' => $pair->short, 'due' => $pair->due ?? $pair->parcel?->due(),
+            'parcel' => $pair->parcel === null ? null : [...self::parcel($pair->parcel, $opens), 'collect' => $pair->parcel->collect],
         ];
 
         return [
             'sums' => $sums,
             'wrong' => array_map($row, array_slice($wrong, 0, self::MOST)), 'wrong_count' => count($wrong),
             'right' => array_map($row, array_slice($right, 0, self::MOST)), 'right_count' => count($right),
-            'missing' => array_map(fn (Known $one) => [...self::parcel($one, $opens), 'collect' => $one->collect, 'agreed' => $one->agreed, 'owed' => $one->owed(), 'days' => Dues::days($one)], array_slice($missing, 0, self::MOST)),
+            'missing' => array_map(fn (Known $one) => [...self::parcel($one, $opens), 'collect' => $one->collect, 'charge' => self::charge($one), 'owed' => $one->owed(), 'days' => Dues::days($one)], array_slice($missing, 0, self::MOST)),
             'missing_count' => count($missing),
             'claim' => self::claim($wrong, $missing, $payout),
         ];
+    }
+
+    private static function charge(Known $one): ?int
+    {
+        return $one->agreed === null && $one->lines === 0 ? null : $one->due();
     }
 
     /** @return array{id: int, order: int|null, number: int, name: string, code: string|null} */

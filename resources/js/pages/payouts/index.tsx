@@ -32,7 +32,7 @@ export default function Payouts({ dues, rows, before, after }: { dues: Due[]; ro
                                 <Link href={`${base}/owed?courier=${encodeURIComponent(due.courier)}`} className="grid min-h-17 grid-cols-[1fr_auto_auto] items-center gap-x-3 py-2.5 hover:bg-sunken">
                                     <span className="min-w-0">
                                         <b className="block font-semibold wrap-anywhere">{due.label}</b>
-                                        <span className="block text-small text-muted">{[due.parcels > 0 && t('payouts/parcels', { count: count(due.parcels) }), due.oldest !== null && t('payouts/oldest', { days: count(due.oldest) })].filter(Boolean).join(', ')}</span>
+                                        <span className="block text-small text-muted">{[due.parcels > 0 && t('payouts/parcels', { count: count(due.parcels) }), due.oldest !== null && due.oldest > 0 && t('payouts/oldest', { days: count(due.oldest) })].filter(Boolean).join(', ')}</span>
                                         {due.take_off > 0 && <span className="block text-small text-muted">{t('payouts/take_off', { amount: taka(due.take_off) })}</span>}
                                         {due.unsaid > 0 && <span className="block text-small text-warn">{t('payouts/unsaid', { count: count(due.unsaid) })}</span>}
                                     </span>

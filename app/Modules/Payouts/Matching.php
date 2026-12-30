@@ -56,15 +56,17 @@ final class Matching
         if ($parcel === null || array_filter($pairs, fn (Pair $pair) => $pair->row->unread) !== []) {
             return;
         }
-        $collected = $took = $paid = $times = 0;
+        $collected = $charge = $fee = $paid = $times = 0;
         foreach ($pairs as $pair) {
             $collected += $pair->row->collected;
-            $took += $pair->row->charge + $pair->row->fee;
+            $charge += $pair->row->charge;
+            $fee += $pair->row->fee;
             $paid += $pair->row->paid;
             $times += $pair->row->collected > 0 ? 1 : 0;
         }
         $twice = $times > 1 || ($times > 0 && $parcel->collected > 0);
         $all = $collected + $parcel->collected;
+        $pairs[0]->due = $parcel->due($charge, $fee, $collected);
 
         $faults = array_keys(array_filter([
             'twice' => $twice,
@@ -72,10 +74,10 @@ final class Matching
             'on_the_way' => $collected > 0 && ! $parcel->reached && ! $parcel->refused,
             'less' => $parcel->reached && $all < $parcel->collect,
             'more' => ! $twice && $parcel->reached && $all > $parcel->collect,
-            'charge' => $parcel->agreed !== null && $took + $parcel->took > $parcel->agreed,
+            'charge' => $parcel->took($charge, $fee) > $pairs[0]->due,
         ]));
         $pairs[0]->faults = [...$pairs[0]->faults, ...$faults];
-        $pairs[0]->short = $parcel->expected($took) - $parcel->paid - $parcel->letGo - $paid;
+        $pairs[0]->short = $parcel->expected($charge, $fee, $collected) - $parcel->paid - $parcel->letGo - $paid;
     }
 
     /**

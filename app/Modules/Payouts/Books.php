@@ -13,6 +13,7 @@ final class Books
 {
     /**
      * agreed     what the courier was going to take: a person's word, else the courier's own at booking
+     * whole      a person said it
      * paid       in all closed payouts
      * let_go     what the shop has let go
      */
@@ -20,11 +21,12 @@ final class Books
         select p.id, p.courier, p.code, p.outside_id, p.ref, p.collect, p.weight, o.id as order_id, o.number, o.name, o.state, o.delivered_at,
                o.delivered_at is not null and o.state in ('delivered','returned') as reached, o.state = 'returned' and o.delivered_at is null as refused,
                coalesce((select c.amount from order_costs c where c.order_id = p.order_id and c.source = 'person'), p.charge) as agreed,
-               coalesce(l.lines, 0) as lines, coalesce(l.collected, 0) as collected, coalesce(l.took, 0) as took, coalesce(l.paid, 0) as paid,
+               exists (select 1 from order_costs c where c.order_id = p.order_id and c.source = 'person') as whole,
+               coalesce(l.lines, 0) as lines, coalesce(l.collected, 0) as collected, coalesce(l.charge, 0) as charge, coalesce(l.fee, 0) as fee, coalesce(l.paid, 0) as paid,
                coalesce((select sum(a.amount) from payout_accepts a where a.shop_id = p.shop_id and a.parcel_id = p.id), 0) as let_go
           from parcels p
           join orders o on o.id = p.order_id
-          left join lateral (select count(*) as lines, sum(l.collected) as collected, sum(l.charge + l.fee) as took, sum(l.paid) as paid
+          left join lateral (select count(*) as lines, sum(l.collected) as collected, sum(l.charge) as charge, sum(l.fee) as fee, sum(l.paid) as paid
                                from payout_lines l join payouts w on w.id = l.payout_id and w.state = 'closed'
                               where l.shop_id = p.shop_id and l.parcel_id = p.id) l on true
          where p.shop_id = ? and p.state = 'booked'

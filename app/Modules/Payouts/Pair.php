@@ -11,6 +11,9 @@ final class Pair
     /** What still has to come for this parcel after this payment. Said once, at its first line. */
     public int $short = 0;
 
+    /** What the courier may take for this parcel in all. Said once, at its first line. */
+    public ?int $due = null;
+
     /** @param list<string> $faults */
     public function __construct(public readonly Row $row, public readonly ?Known $parcel, public array $faults) {}
 }

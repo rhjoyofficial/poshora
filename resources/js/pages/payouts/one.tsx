@@ -9,9 +9,9 @@ import { count, taka } from '@/kit/shop';
 import { LetGo } from './let-go';
 import { SheetInput } from './sheet';
 
-type Parcel = { id: number; order: number | null; number: number; name: string; code: string | null; collect: number; agreed: number | null };
-type Row = { place: number; code: string | null; about: string | null; collected: number; charge: number; paid: number; faults: string[]; short: number; parcel: Parcel | null };
-type Missing = Parcel & { owed: number; days: number };
+type Parcel = { id: number; order: number | null; number: number; name: string; code: string | null; collect: number };
+type Row = { place: number; code: string | null; about: string | null; collected: number; charge: number; paid: number; faults: string[]; short: number; due: number | null; parcel: Parcel | null };
+type Missing = Parcel & { charge: number | null; owed: number; days: number };
 type Seen = {
     seen?: string; said: number | null; unread: boolean; sums: { collected: number; charge: number; paid: number };
     wrong: Row[]; wrong_count: number; right: Row[]; right_count: number; missing: Missing[]; missing_count: number; claim: { amount: number; text: string } | null;
@@ -120,8 +120,8 @@ function Rows({ payout }: { payout: Extract<Payout, { enough: true }> }) {
             {payout.missing_count > 0 && (
                 <Part title={t('payouts/missing', { count: count(payout.missing_count) })} hint={t('payouts/missing_hint')} more={payout.missing_count - payout.missing.length}>
                     {payout.missing.map((one) => (
-                        <Line key={one.id} parcel={one} code={one.code} numbers={[one.collect, one.agreed]} paid={0} bad>
-                            <Badge tone="bad">{t('payouts/fault/missing')}</Badge><span className="text-small text-muted">{t('payouts/waits', { amount: taka(one.owed), days: count(one.days) })}</span>
+                        <Line key={one.id} parcel={one} code={one.code} numbers={[one.collect, one.charge]} paid={0} bad>
+                            <Badge tone="bad">{t('payouts/fault/missing')}</Badge><span className="text-small text-muted">{t('payouts/waits', { amount: taka(one.owed), when: one.days === 0 ? t('payouts/today') : t('payouts/ago', { days: count(one.days) }) })}</span>
                         </Line>
                     ))}
                 </Part>
@@ -131,7 +131,7 @@ function Rows({ payout }: { payout: Extract<Payout, { enough: true }> }) {
                     {payout.wrong.map((row) => (
                         <Line key={row.place} parcel={row.parcel} code={row.code ?? row.about} place={row.place} numbers={[row.collected, row.charge]} paid={row.paid} bad>
                             {row.faults.map((fault) => <Badge key={fault} tone="bad">{t(`payouts/fault/${fault}`)}</Badge>)}
-                            <span className="w-full text-small text-muted">{row.faults.map((fault) => t(`payouts/why/${fault}`, { collect: taka(row.parcel?.collect ?? 0), charge: taka(row.parcel?.agreed ?? 0) })).join(' ')}</span>
+                            <span className="w-full text-small text-muted">{row.faults.map((fault) => t(`payouts/why/${fault}`, { collect: taka(row.parcel?.collect ?? 0), charge: taka(row.due ?? 0) })).join(' ')}</span>
                             {payout.state === 'closed' && row.parcel && row.short > 0 && <LetGo parcel={row.parcel.id} number={row.parcel.number} owed={row.short} />}
                         </Line>
                     ))}
@@ -172,7 +172,7 @@ function Line({ parcel, code, place, numbers: [collected, charge], paid, bad = f
             <div className="grid grid-cols-[1fr_auto] items-start gap-x-3 text-right tabular-nums sm:grid-cols-[1fr_6rem_5rem_6rem]">
                 <div className="min-w-0 text-left">
                     {parcel
-                        ? <>{parcel.order ? <Link href={`/s/${shop?.slug}/orders/${parcel.order}`} className="font-semibold underline underline-offset-4">{parcel.number}</Link> : <b className="font-semibold">{parcel.number}</b>} <span className="wrap-anywhere">{parcel.name}</span></>
+                        ? <>{parcel.order ? <Link href={`/s/${shop?.slug}/orders/${parcel.order}`} className="relative font-semibold underline underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-2">{parcel.number}</Link> : <b className="font-semibold">{parcel.number}</b>} <span className="wrap-anywhere">{parcel.name}</span></>
                         : <b className="font-semibold">{t('payouts/line', { place: place ?? 0 })}</b>}
                     {code && <span className="block text-small text-muted wrap-anywhere">{code}</span>}
                     <span className="block text-small text-muted sm:hidden">{t('payouts/col_collected')} {taka(collected)}, {t('payouts/col_charge')} {charge === null ? '?' : taka(charge)}</span>

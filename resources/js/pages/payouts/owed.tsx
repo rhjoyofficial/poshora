@@ -6,7 +6,7 @@ import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { LetGo } from './let-go';
 
-type Row = { id: number; order: number | null; number: number; name: string; code: string | null; owed: number; collect: number; agreed: number | null; paid: number; refused: boolean; days: number | null };
+type Row = { id: number; order: number | null; number: number; name: string; code: string | null; owed: number; collect: number; charge: number | null; paid: number; refused: boolean; days: number | null };
 
 export default function Owed({ courier, dues }: { courier: string; dues: { owed: number; rows: Row[]; more: number } }) {
     const { shop } = useShared();
@@ -23,12 +23,12 @@ export default function Owed({ courier, dues }: { courier: string; dues: { owed:
                         {dues.rows.map((row) => (
                             <li key={row.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 border-b border-line py-2.5">
                                 <div className="min-w-0">
-                                    {row.order ? <Link href={`${home}/orders/${row.order}`} className="font-semibold underline underline-offset-4">{row.number}</Link> : <b className="font-semibold">{row.number}</b>} <span className="wrap-anywhere">{row.name}</span>
-                                    <p className="text-small text-muted wrap-anywhere">{[row.code, row.refused ? t('payouts/came_back') : t('payouts/collect', { amount: taka(row.collect) }), row.agreed !== null && t('payouts/charge_of', { amount: taka(row.agreed) }), row.paid !== 0 && t('payouts/paid_of', { amount: taka(row.paid) })].filter(Boolean).join(', ')}</p>
-                                    {row.agreed === null && row.paid === 0 && <p className="text-small text-warn">{t('payouts/no_charge')}</p>}
+                                    {row.order ? <Link href={`${home}/orders/${row.order}`} className="relative font-semibold underline underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-2">{row.number}</Link> : <b className="font-semibold">{row.number}</b>} <span className="wrap-anywhere">{row.name}</span>
+                                    <p className="text-small text-muted wrap-anywhere">{[row.code, row.refused ? t('payouts/came_back') : t('payouts/collect', { amount: taka(row.collect) }), row.charge !== null && t('payouts/charge_of', { amount: taka(row.charge) }), row.paid !== 0 && t('payouts/paid_of', { amount: taka(row.paid) })].filter(Boolean).join(', ')}</p>
+                                    {row.charge === null && row.paid === 0 && <p className="text-small text-warn">{t('payouts/no_charge')}</p>}
                                     {row.owed > 0 && <LetGo parcel={row.id} number={row.number} owed={row.owed} />}
                                 </div>
-                                <div className="text-right"><b className="font-semibold tabular-nums">{row.owed < 0 ? '- ' : ''}{taka(Math.abs(row.owed))}</b>{row.days !== null && <p className={`text-small ${row.days > 7 ? 'text-bad' : 'text-muted'}`}>{t('payouts/days', { days: count(row.days) })}</p>}</div>
+                                <div className="text-right"><b className="font-semibold tabular-nums">{row.owed < 0 ? '- ' : ''}{taka(Math.abs(row.owed))}</b>{row.days !== null && <p className={`text-small ${row.days > 7 ? 'text-bad' : 'text-muted'}`}>{row.days === 0 ? t('payouts/today') : t('payouts/days', { days: count(row.days) })}</p>}</div>
                             </li>
                         ))}
                     </ul>

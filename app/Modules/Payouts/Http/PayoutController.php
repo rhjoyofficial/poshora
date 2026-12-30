@@ -64,7 +64,7 @@ final class PayoutController extends Controller
         $data = $request->validate([
             'courier' => ['required', 'string', 'max:40'], 'reference' => ['required', 'string', 'max:60'], 'day' => ['required', 'string', 'max:10'],
             'received' => ['required', 'string', 'max:20'], 'file' => ['required', 'file', 'max:5120'],
-        ]);
+        ], ['file.required' => __('payouts.file_missing')], array_map(fn (string $name) => (string) __("ui.payouts.$name"), ['courier' => 'courier', 'reference' => 'reference', 'day' => 'day', 'received' => 'received', 'file' => 'file']));
         if (! in_array($data['courier'], array_column(self::couriers(), 'id'), true)) {
             throw ValidationException::withMessages(['courier' => __('payouts.courier_gone')]);
         }
@@ -80,7 +80,7 @@ final class PayoutController extends Controller
     public function file(Request $request, Shop $shop, int $payout, OpenPayout $open): RedirectResponse
     {
         /** @var array{file: UploadedFile} $data */
-        $data = $request->validate(['file' => ['required', 'file', 'max:5120']]);
+        $data = $request->validate(['file' => ['required', 'file', 'max:5120']], ['file.required' => __('payouts.file_missing')], ['file' => __('ui.payouts.file')]);
         $old = Payout::query()->findOrFail($payout);
 
         return $this->kept($shop, fn () => $open(['courier' => $old->courier, 'reference' => $old->reference, 'day' => $old->day, 'received' => $old->received], $data['file'], $old));

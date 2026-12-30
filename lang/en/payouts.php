@@ -5,6 +5,7 @@ return [
     'turned' => 'The payment does not count any more. You can still read it here.',
     'removed' => 'The payment was removed.',
     'let_go' => 'Let go. It is counted as a cost of this order.',
+    'file_missing' => 'Choose the file of the payment.',
     'courier_gone' => 'Choose a courier from the list.',
     'sheet_kind' => 'This file could not be read. Choose an Excel (.xlsx) or CSV file.',
     'sheet_large' => 'This file is too large. A payment can have up to 5,000 parcels and 5 MB.',
