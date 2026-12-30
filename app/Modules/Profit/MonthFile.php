@@ -101,7 +101,7 @@ final class MonthFile
                 (int) $row->number, $row->sold ? $this->day($row->delivered_at) : null, $row->back || $row->refused ? $this->day($row->ended_at) : null,
                 $sale / 100.0, $row->cost === null ? null : $goods / 100.0, $row->charge === null ? null : $charge / 100.0,
                 $row->counts ? ($sale - $goods - $charge) / 100.0 : null,
-                $row->counts ? null : __(! $row->refused && $row->cost === null ? 'profit.lines.no_cost' : 'profit.lines.no_charge'),
+                $row->counts ? null : (string) trans(! $row->refused && $row->cost === null ? 'profit.lines.no_cost' : 'profit.lines.no_charge'),
             );
         }
     }

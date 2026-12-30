@@ -128,6 +128,6 @@ final class Facts
     {
         $shop = $this->tenant->requireShopId();
 
-        return DB::select($sql, [...$values, 'shop1' => $shop, 'shop3' => $shop, 'shop4' => $shop, 'shop5' => $shop]);
+        return array_values(DB::select($sql, [...$values, 'shop1' => $shop, 'shop3' => $shop, 'shop4' => $shop, 'shop5' => $shop]));
     }
 }

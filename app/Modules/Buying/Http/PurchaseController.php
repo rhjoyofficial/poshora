@@ -13,6 +13,8 @@ use App\Modules\Buying\Models\Supplier;
 use App\Modules\Buying\SentBack;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,9 +58,10 @@ final class PurchaseController extends Controller
     public function create(Request $request, Shop $shop): Response
     {
         $lines = $this->variants()->where('active', true)->whereKey($request->integer('variant'))->get();
+        $costs = self::mayCosts($request);
 
         return Inertia::render('buying/form', [
-            'key' => (string) Str::uuid(), 'today' => BuyingInput::today(), 'lines' => $lines->map(self::good(...))->values(),
+            'key' => (string) Str::uuid(), 'today' => BuyingInput::today(), 'lines' => $lines->map(fn (Variant $variant) => self::good($variant, $costs))->values(),
             'suppliers' => Supplier::query()->orderBy('name')->limit(500)->get(['id', 'name', 'due'])->map->only(['id', 'name', 'due']),
             'supplier' => $request->integer('supplier') ?: null,
         ]);
@@ -68,11 +71,12 @@ final class PurchaseController extends Controller
     public function goods(Request $request): JsonResponse
     {
         $like = '%'.addcslashes(ProductController::searched($request), '%_\\').'%';
+        $costs = self::mayCosts($request);
 
         return response()->json($this->variants()->where('active', true)
             ->where(fn (Builder $either) => $either->where('sku', 'ilike', $like)
                 ->orWhereRaw("concat_ws(' ', (select p.name from products p where p.id = variants.product_id), option1, option2) ilike ?", [$like]))
-            ->orderByDesc('product_id')->orderBy('position')->limit(20)->get()->map(self::good(...)));
+            ->orderByDesc('product_id')->orderBy('position')->limit(20)->get()->map(fn (Variant $variant) => self::good($variant, $costs)));
     }
 
     public function store(Request $request, Shop $shop, Buy $buy): RedirectResponse
@@ -187,12 +191,20 @@ final class PurchaseController extends Controller
         return Variant::query()->with(['product.photos', 'level']);
     }
 
+    /** Who may buy sees the bills. What a piece costs on average is told only to those who may see costs. */
+    private static function mayCosts(Request $request): bool
+    {
+        $member = $request->attributes->get('member');
+
+        return $member instanceof Member && $member->may(Permission::Costs);
+    }
+
     /** @return array{id: int, name: string, label: string, photo: string|null, free: int|null, cost: int|null} */
-    private static function good(Variant $variant): array
+    private static function good(Variant $variant, bool $costs): array
     {
         return [
             'id' => $variant->id, 'name' => $variant->product->name, 'label' => $variant->label(), 'photo' => $variant->product->photos->first()?->url(320),
-            'free' => $variant->level->on_hand, 'cost' => $variant->level->cost(),
+            'free' => $variant->level->on_hand, 'cost' => $costs ? $variant->level->cost() : null,
         ];
     }
 }

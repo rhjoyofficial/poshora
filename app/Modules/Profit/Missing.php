@@ -42,8 +42,8 @@ final class Missing
 
         $sizes = Variant::query()->with('product')->whereKey(array_keys($orders))->get()->keyBy('id');
 
-        return array_values(array_map(fn (int $id, int $count) => [
+        return array_map(fn (int $id, int $count) => [
             'id' => $id, 'product_id' => $sizes->findOrFail($id)->product_id, 'name' => $sizes->findOrFail($id)->product->name, 'label' => $sizes->findOrFail($id)->label(), 'orders' => $count,
-        ], array_keys($orders), $orders));
+        ], array_keys($orders), $orders);
     }
 }

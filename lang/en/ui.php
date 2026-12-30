@@ -670,7 +670,7 @@ return [
     'p_stock_hint' => 'Leave empty if you do not know yet, and count later',
     'p_sku' => 'Code',
     'taka' => 'taka',
-    'profit' => 'Profit :amount',
+    'profit_of_one' => 'Profit :amount',
     'loss' => 'Loss :amount',
     'p_text' => 'Description',
     'p_category' => 'Category',

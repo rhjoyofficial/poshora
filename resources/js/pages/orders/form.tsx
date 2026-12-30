@@ -94,6 +94,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
         <Field label={label} hint={hint} error={errors[name]} after={t('taka')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={data[name]} onChange={(event) => form.setData(name, event.target.value)} />
     );
     const wrong = errors.key ?? errors.order ?? errors.total ?? errors.lines ?? Object.entries(errors).find(([name]) => name.startsWith('lines.'))?.[1];
+    const about = (good: Good) => (good.free === null ? t('order/kept') : t('order/free', { count: count(good.free) }));
     const title = order ? t('order/number', { number: order.number }) : t(fromMessage ? 'order/from_message_title' : 'order/new');
 
     return (

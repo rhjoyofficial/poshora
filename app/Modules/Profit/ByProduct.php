@@ -12,7 +12,7 @@ final class ByProduct
 
     /**
      * @return array{products: array<int, array{pieces: int, back: int, sales: int, goods: int, courier: int, ads: int, left: int}>, ads_left: int}
-     *     product id => its month; ads_left: ads of days on which nothing was delivered
+     *                                                                                                                                              product id => its month; ads_left: ads of days on which nothing was delivered
      */
     public function of(Period $in): array
     {
@@ -56,6 +56,7 @@ final class ByProduct
             ksort($sold);
             $nobody += $sold === [] ? (int) $ad->amount : 0;
             foreach (Shares::of((int) $ad->amount, $sold) as $id => $part) {
+                $products[$id] ??= self::EMPTY;
                 $products[$id]['ads'] += $part;
             }
         }

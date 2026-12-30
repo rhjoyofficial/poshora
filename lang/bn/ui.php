@@ -670,7 +670,7 @@ return [
     'p_stock_hint' => 'এখন না জানলে খালি রাখুন, পরে গুনবেন',
     'p_sku' => 'কোড',
     'taka' => 'টাকা',
-    'profit' => 'লাভ :amount',
+    'profit_of_one' => 'লাভ :amount',
     'loss' => 'লোকসান :amount',
     'p_text' => 'বিবরণ',
     'p_category' => 'ধরন',
