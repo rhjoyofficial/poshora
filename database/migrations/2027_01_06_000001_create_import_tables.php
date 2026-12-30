@@ -24,6 +24,8 @@ return new class extends Migration
             $table->timestampTz('created_at')->useCurrent();
             // When the work last moved on. Silence for long means the worker is gone.
             $table->timestampTz('moved_at')->useCurrent();
+            // Since when a worker has it. Empty while it waits for one.
+            $table->timestampTz('turn_at')->nullable();
             $table->unique(['shop_id', 'id']);
             $table->index(['shop_id', 'created_at']);
         });
@@ -75,11 +77,12 @@ return new class extends Migration
             CREATE TRIGGER keep BEFORE UPDATE ON import_rows FOR EACH ROW EXECUTE FUNCTION keep_import_row();
 
             -- The worker is gone: what was read can still be looked at, and what was coming can be asked for again.
+            -- Work that has not had its turn yet is only waiting, and may wait much longer.
             CREATE OR REPLACE FUNCTION wake_imports() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ UPDATE public.imports i SET why = 'stopped', moved_at = now(),
                              state = CASE WHEN EXISTS (SELECT 1 FROM public.import_rows r WHERE r.import_id = i.id) THEN 'ready' ELSE 'failed' END
-                       WHERE i.state IN ('reading','bringing') AND i.moved_at < now() - interval '20 minutes' $$;
+                       WHERE i.state IN ('reading','bringing') AND i.moved_at < now() - CASE WHEN i.turn_at IS NULL THEN interval '6 hours' ELSE interval '20 minutes' END $$;
 
             CREATE OR REPLACE FUNCTION forget_imports() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
@@ -88,7 +91,7 @@ return new class extends Migration
             REVOKE ALL ON FUNCTION keep_import_row(), wake_imports(), forget_imports() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION wake_imports(), forget_imports() TO poshora_app;
             GRANT SELECT, INSERT ON imports TO poshora_app;
-            GRANT UPDATE (state, why, live, moved_at) ON imports TO poshora_app;
+            GRANT UPDATE (state, why, live, moved_at, turn_at) ON imports TO poshora_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON import_rows TO poshora_app;
             GRANT USAGE ON SEQUENCE imports_id_seq, import_rows_id_seq TO poshora_app;
         SQL);

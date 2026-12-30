@@ -26,8 +26,14 @@ final class Shopify implements Source
      */
     private function all(StrangerSite $site, string $root, array $products): iterable
     {
-        $about = Json::read($site->get("$root/meta.json"));
-        $money = is_string($about['currency'] ?? null) ? strtoupper($about['currency']) : null;
+        try {
+            $about = Json::read($site->get("$root/meta.json"));
+        } catch (SiteFailed $e) {
+            in_array($e->why, ['address', 'unknown', 'time'], true) && throw $e;
+            $about = [];
+        }
+        // These shops are all over the world. When this one does not say its currency, the seller is asked.
+        $money = Json::text($about['currency'] ?? null) ?: '?';
 
         for ($page = 2; $products !== [] && $page < 10; $page++) {
             foreach ($products as $product) {

@@ -24,6 +24,9 @@ final class Sheet
 
     private const MOST_TEXT = 8_388_608;
 
+    /** Cells of a text file. Each one takes room, also when nothing stands in it. */
+    private const MOST_CELLS = 500_000;
+
     private int $text = 0;
 
     /** The names a column may have, in small letters. The first one is what we write ourselves. */
@@ -138,8 +141,8 @@ final class Sheet
         $kinds = $photos = $money = [];
         foreach ($rows as $row) {
             [$price, $said] = $this->money($get($row, 'price'));
-            [$offer] = $this->money($get($row, 'offer'));
-            $said !== null && $money[] = $said;
+            [$offer, $also] = $this->money($get($row, 'offer'));
+            array_push($money, $said, $also);
             $pieces = ProductForm::pieces($get($row, 'stock'));
             $word = ProductPages::stock($get($row, 'said'));
             $kinds[] = new Kind(
@@ -153,7 +156,7 @@ final class Sheet
         $size = $colours ? $first('size') !== '' : false;
 
         return [Found::of($key, $first('name'), $first('text'), $this->lastOf($first('category')), $colours ? (string) trans('import.colour') : ($first('size') !== '' ? (string) trans('import.size') : null), $size ? (string) trans('import.size') : null,
-            $kinds, array_values(array_filter($photos)), $money === [] ? null : (count(array_unique($money)) === 1 ? $money[0] : '?'))];
+            $kinds, array_values(array_filter($photos)), Found::oneCurrency($money))];
     }
 
     /** "Clothing > Men > Shirts" is about shirts. */
@@ -173,7 +176,7 @@ final class Sheet
         }
         $word = strtoupper($part[1] !== '' ? $part[1] : ($part[3] ?? ''));
 
-        return [Money::read($part[2]), $word === '' ? null : (in_array($word, ['BDT', 'TK', 'TAKA'], true) ? 'BDT' : $word)];
+        return [Money::read($part[2]), $word === '' ? null : $word];
     }
 
     /** @return list<list<string>> */
@@ -189,6 +192,9 @@ final class Sheet
         }
         $head = strtok((string) $text, "\r\n") ?: '';
         $by = array_search(max($many = [',' => substr_count($head, ','), ';' => substr_count($head, ';'), "\t" => substr_count($head, "\t")]), $many, true);
+        if (substr_count((string) $text, (string) $by) > self::MOST_CELLS) {
+            throw ValidationException::withMessages(['file' => __('import.sheet_large')]);
+        }
 
         $stream = fopen('php://temp', 'r+');
         if ($stream === false) {

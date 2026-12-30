@@ -72,7 +72,7 @@ final class Woo implements Source
 
         return Found::of("$root/$id", Json::text($product['name'] ?? null), $text, is_array($category) ? Json::text($category['name'] ?? null) : null,
             $names[0] ?? null, count($names) > 1 ? implode(' / ', array_slice($names, 1)) : null, $kinds, array_values(array_filter($photos)),
-            Json::text(((array) ($product['prices'] ?? []))['currency_code'] ?? null) ?: null);
+            Json::text(((array) ($product['prices'] ?? []))['currency_code'] ?? null) ?: null, $names !== [] && count($values) > count($kinds));
     }
 
     /**
