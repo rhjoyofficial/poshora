@@ -2,7 +2,7 @@ import { Head, Link, useForm, useHttp } from '@inertiajs/react';
 import { MicrophoneIcon, StopIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Area, Button, buttonClass, Field, Logo, Step, SwitchLine } from '@/kit/parts';
-import { useFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 
 type Now = { delivery_dhaka: string; delivery_outside: string; show_phone: boolean; seen: string };
@@ -27,6 +27,7 @@ function Say({ kinds, said, onSaid, onDraft }: Props & { said: Said; onSaid: (sa
     const t = useText();
     const base = `/s/${shop?.slug}`;
     const http = useHttp<Record<string, never>, Draft>({});
+    const refused = useRefused();
     const problem = Object.values(http.errors as Record<string, string | undefined>)[0];
     const old = site.test(said.about);
     const voice = useVoice((words) => onSaid({ ...said, about: [said.about.trim(), words].filter(Boolean).join(' ').slice(0, 1000) }));
@@ -35,7 +36,11 @@ function Say({ kinds, said, onSaid, onDraft }: Props & { said: Said; onSaid: (sa
         voice.stop();
         http.clearErrors();
         http.transform(() => said);
-        http.post(`${base}/begin/draft`, { onSuccess: onDraft, onNetworkError: () => http.setError({ about: t('no_line') } as never) }).catch(() => undefined);
+        http.post(`${base}/begin/draft`, {
+            onSuccess: onDraft,
+            onHttpException: (answer) => http.setError({ about: refused(answer) } as never),
+            onNetworkError: () => http.setError({ about: t('no_line') } as never),
+        }).catch(() => undefined);
     };
 
     return (
@@ -127,7 +132,7 @@ function Look({ looks, most, phone, now, draft, onBack }: Props & { draft: Draft
                                     {t(`look_names/${look}`)}
                                 </span>
                             </label>
-                            <a href={`${base}/preview?look=${look}`} target="_blank" rel="noreferrer" aria-label={`${t('look_see')}: ${t(`look_names/${look}`)}`} className="inline-flex min-h-11 items-center text-small underline underline-offset-4">{t('look_see')}</a>
+                            <a href={`${base}/preview?look=${look}`} target="_blank" rel="noreferrer" aria-label={`${t('look_see')}: ${t(`look_names/${look}`)}`} className="inline-flex min-h-11 min-w-11 items-center text-small underline underline-offset-4">{t('look_see')}</a>
                         </div>
                     ))}
                 </div>

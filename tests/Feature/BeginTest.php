@@ -18,8 +18,10 @@ use App\Modules\Writing\WriterFailed;
 use App\Modules\Writing\Written;
 use App\Support\Tenancy\Tenant;
 use App\Support\Words;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -235,5 +237,13 @@ final class BeginTest extends TestCase
         foreach (['বাচ্চাদের খেলনা' => 'children', 'Orders are pending, telephone us' => null, 'hater kaj kora kantha' => 'home', 'সাবান ও আতর' => 'beauty', 'বইয়ের দোকান' => 'books', 'panjabis and shirts' => 'clothes'] as $text => $kind) {
             $this->assertSame($kind, Kind::in(Words::clean($text))?->value, $text);
         }
+    }
+
+    public function test_a_question_after_the_page_expired_gets_a_plain_answer(): void
+    {
+        Route::post('/expired-for-test', fn () => throw new TokenMismatchException);
+
+        $this->postJson('/expired-for-test')->assertStatus(419)->assertExactJson(['message' => __('ui.page_expired')]);
+        $this->from('/start')->post('/expired-for-test')->assertRedirect('/start')->assertSessionHas('note', __('ui.page_expired'));
     }
 }

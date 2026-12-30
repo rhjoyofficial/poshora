@@ -2,7 +2,7 @@ import { Head, Link, useForm, useHttp } from '@inertiajs/react';
 import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Field, Switch } from '@/kit/parts';
-import { useFirstError, useShared, useText } from '@/kit/shared';
+import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
 import { count, poisha, shrink, taka } from '@/kit/shop';
 
 type Variant = { id: number; option1: string; option2: string; sku: string | null; price: number; offer_price: number | null; cost?: number | null; on_hand: number; counted: boolean };
@@ -274,6 +274,7 @@ function WriteForMe({ url, left: start, shot, filled, about, onUse }: { url: str
     const [left, setLeft] = useState(start);
     const [text, setText] = useState('');
     const http = useHttp<Record<string, never>, { text: string; left: number }>({});
+    const refused = useRefused();
     const problem = Object.values(http.errors as Record<string, string | undefined>)[0];
     const go = () => {
         http.clearErrors();
@@ -281,6 +282,7 @@ function WriteForMe({ url, left: start, shot, filled, about, onUse }: { url: str
         http.transform(() => ({ ...about, ...picture }));
         http.post(url, {
             onSuccess: (found) => { setText(found.text); setLeft(found.left); },
+            onHttpException: (answer) => http.setError({ writer: refused(answer) } as never),
             onNetworkError: () => http.setError({ writer: t('no_line') } as never),
         }).catch(() => undefined);
     };
