@@ -20,6 +20,8 @@ final class Workbook
     /** All cells the library would make room for, the empty ones too. */
     private const MOST_CELLS = 1_000_000;
 
+    private const MOST_IN_A_ROW = 67_108_864;
+
     /** Excel itself allows 32,767 letters in one cell. */
     private const LONGEST_TEXT = 131_072;
 
@@ -41,15 +43,16 @@ final class Workbook
         }
 
         // Which part is a sheet stands inside the file, so every part is looked at.
-        $cells = 0;
+        $sum = ['cells' => 0, 'longest' => 0, 'fullest' => 0];
         foreach ($names as $name) {
-            $why = self::part("zip://$path#$name", $cells);
+            $why = self::part("zip://$path#$name", $sum);
             if ($why !== null) {
                 return $why;
             }
         }
 
-        return null;
+        // One text can stand in every cell of a row, and a row is held as a whole.
+        return $sum['longest'] * $sum['fullest'] > self::MOST_IN_A_ROW ? 'large' : null;
     }
 
     /** What the file says about its own size can be a lie, so it is counted. */
@@ -71,28 +74,51 @@ final class Workbook
         return $size;
     }
 
-    /** @return 'kind'|'large'|null */
-    private static function part(string $address, int &$cells): ?string
+    /**
+     * @param  array{cells: int, longest: int, fullest: int}  $sum
+     * @return 'kind'|'large'|null
+     */
+    private static function part(string $address, array &$sum): ?string
     {
         $before = libxml_use_internal_errors(true);
         $xml = @XMLReader::open($address, null, LIBXML_NONET | LIBXML_COMPACT);
-        $why = null;
-        $column = $text = 0;
+        $why = $inside = null;
+        // How wide every row is made, because the sheet says so at its beginning.
+        $usual = $column = $here = $text = 0;
 
         // A part that is no XML ends here at once. The library stops at the same place.
         while ($xml instanceof XMLReader && $why === null && @$xml->read()) {
             if ($xml->nodeType === XMLReader::DOC_TYPE) {
                 $why = 'kind';
-            } elseif ($xml->nodeType === XMLReader::ELEMENT && in_array($xml->localName, ['row', 'c', 'si', 'comment'], true)) {
-                $text = 0;
-                if ($xml->localName === 'row' || $xml->localName === 'c') {
-                    $width = $xml->localName === 'row' ? self::span((string) $xml->getAttribute('spans')) : self::column((string) $xml->getAttribute('r'), $column + 1);
-                    $cells += $xml->localName === 'row' ? $width : max(1, $width - $column);
-                    $column = $xml->localName === 'row' ? 0 : $width;
-                    $why = $width > self::MOST_COLUMNS || $cells > self::MOST_CELLS ? 'large' : null;
+            } elseif ($xml->nodeType === XMLReader::ELEMENT) {
+                $width = 0;
+                if ($xml->localName === 'dimension') {
+                    $width = $usual = max($usual, self::column((string) strrchr(':'.$xml->getAttribute('ref'), ':'), 1));
+                } elseif ($xml->localName === 'row') {
+                    $spans = (string) $xml->getAttribute('spans');
+                    if ($spans !== '' && preg_match('/^\d{1,9}:\d{1,9}(?: \d{1,9}:\d{1,9})*$/D', $spans) !== 1) {
+                        $why = 'kind';
+
+                        break;
+                    }
+                    $width = max(1, $usual, ...array_map(intval(...), preg_split('/[: ]/', $spans) ?: []));
+                    $sum['cells'] += $width;
+                    $column = $here = 0;
+                } elseif ($xml->localName === 'c') {
+                    $width = self::column((string) $xml->getAttribute('r'), $column + 1);
+                    $sum['cells'] += max(1, $width - $column);
+                    $sum['fullest'] = max($sum['fullest'], ++$here);
+                    $column = $width;
                 }
-            } elseif (in_array($xml->nodeType, [XMLReader::TEXT, XMLReader::CDATA, XMLReader::SIGNIFICANT_WHITESPACE], true)) {
-                $text += strlen($xml->value);
+                if ($inside === null && ! $xml->isEmptyElement && in_array($xml->localName, ['c', 'si', 'comment'], true)) {
+                    [$inside, $text] = [$xml->depth, 0];
+                }
+                $why = $width > self::MOST_COLUMNS || $sum['cells'] > self::MOST_CELLS ? 'large' : null;
+            } elseif ($xml->nodeType === XMLReader::END_ELEMENT) {
+                $inside = $inside === $xml->depth ? null : $inside;
+            } elseif (in_array($xml->nodeType, [XMLReader::TEXT, XMLReader::CDATA, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE], true)) {
+                $text = ($inside === null ? 0 : $text) + strlen($xml->value);
+                $sum['longest'] = max($sum['longest'], $text);
                 $why = $text > self::LONGEST_TEXT ? 'large' : null;
             }
         }
@@ -104,21 +130,13 @@ final class Workbook
         return $why;
     }
 
-    /** "1:12" is twelve wide. */
-    private static function span(string $spans): int
-    {
-        preg_match_all('/\d++/', substr($spans, 0, 100), $ends);
-
-        return max([1, ...array_map(fn (string $end) => strlen($end) > 7 ? PHP_INT_MAX >> 1 : (int) $end, $ends[0])]);
-    }
-
     /** "AB7" stands in column 28. */
     private static function column(string $place, int $next): int
     {
-        $letters = strlen((string) strpbrk($place, '0123456789')) > 0 ? strtoupper(substr($place, 0, strcspn($place, '0123456789'))) : '';
-        if ($letters === '') {
+        if (preg_match('/^:?([A-Za-z]++)\d/', $place, $part) !== 1) {
             return $next;
         }
+        $letters = strtoupper($part[1]);
         if (strlen($letters) > 3) {
             return PHP_INT_MAX >> 1;
         }

@@ -2,12 +2,12 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Field, Switch } from '@/kit/parts';
-import { useShared, useText } from '@/kit/shared';
+import { useFirstError, useShared, useText } from '@/kit/shared';
 import { count, poisha, shrink, taka } from '@/kit/shop';
 
 type Variant = { id: number; option1: string; option2: string; sku: string | null; price: number; offer_price: number | null; cost?: number | null; on_hand: number; counted: boolean };
 type Product = {
-    id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'live'; version: number; option1_name: string | null; option2_name: string | null;
+    id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'live'; version: number; claims: string[]; option1_name: string | null; option2_name: string | null;
     sell_without_stock: boolean; photos: { id: number; url: string }[]; variants: Variant[];
 };
 type Row = { key: number; id: number | null; option1: string; option2: string; sku: string; price: string; offer_price: string; cost: string; cost_was: number | null; stock: string; on_hand: number | null };
@@ -42,8 +42,14 @@ export default function ProductPage({ product, categories, isOwner }: { product:
     });
     const { data, setData, processing } = form;
     const errors = form.errors as Record<string, string | undefined>;
+    useFirstError(form.errors);
     const many = data.option1_name !== '';
     const failed = Object.keys(errors).length > 0;
+    const claims = [...new Set(Object.entries(errors).flatMap(([field, words]) => (field.startsWith('claims.') && words ? [words] : [])))];
+    const open = claims.length > 0 ? claims : product?.claims ?? [];
+    // The words that were ticked. Only some fit on the page at once, so the earlier ones are kept.
+    const [proved, setProved] = useState<string[]>([]);
+    const papers = open.length > 0 && open.every((words) => proved.includes(words));
     const photoError = heavy ? t('photo_heavy') : Object.entries(errors).find(([field]) => /^(files|photos)/.test(field))?.[1];
 
     // The browser keeps a chosen file in memory until its address is given back.
@@ -75,15 +81,13 @@ export default function ProductPage({ product, categories, isOwner }: { product:
         setHeavy(false);
         const fresh = shots.filter((shot) => shot.file);
         form.transform(({ rows, ...about }) => ({
-            ...about, status, sell_without_stock: about.sell_without_stock ? 1 : 0,
+            ...about, papers: proved, status, sell_without_stock: about.sell_without_stock ? 1 : 0,
             variants: rows.map(({ key: _key, on_hand: _on_hand, ...row }) => row),
             photos: shots.map((shot) => (shot.id ? String(shot.id) : `new${fresh.indexOf(shot)}`)),
             files: fresh.map((shot) => shot.file),
         }));
         form.post(product ? `${list}/${product.id}` : list, {
             forceFormData: true, preserveScroll: true,
-            // After the page has drawn the errors, and again after every failed save.
-            onError: () => requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()),
         });
     };
 
@@ -223,6 +227,16 @@ export default function ProductPage({ product, categories, isOwner }: { product:
                         <textarea id={textId} rows={5} maxLength={5000} aria-invalid={!!errors.description} value={data.description} onChange={(event) => setData('description', event.target.value)} className="field-sizing-content min-h-32 w-full rounded-box wrap-anywhere border border-line bg-surface px-3.5 py-2.5 outline-none focus:border-ink focus:ring-1 focus:ring-ink" />
                         {errors.description && <p role="alert" className="mt-1 text-small text-bad">{errors.description}</p>}
                     </div>
+                    {open.length > 0 && (
+                        <section role={claims.length > 0 ? 'alert' : undefined} className="border-l-3 border-brand pl-3.5">
+                            <p className="font-semibold wrap-anywhere">{t('claims/found', { words: open.join(', ') })}</p>
+                            <p className="mt-0.5 text-small text-muted">{t('claims/why')}</p>
+                            <label className="mt-1 flex min-h-12 cursor-pointer items-start gap-3 py-2">
+                                <input type="checkbox" checked={papers} aria-invalid={claims.length > 0 && !papers} onChange={(event) => setProved([...proved.filter((words) => !open.includes(words)), ...(event.target.checked ? open : [])])} className="mt-0.5 size-6 shrink-0 accent-good" />
+                                <span>{t('claims/have')}</span>
+                            </label>
+                        </section>
+                    )}
                     {isOwner && (
                         <div className="flex items-center justify-between gap-4 border-t border-line pt-3">
                             <span><b className="block font-semibold">{t('free_sell')}</b><span className="text-small text-muted">{t('free_sell_hint')}</span></span>

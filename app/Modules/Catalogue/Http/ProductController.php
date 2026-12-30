@@ -86,6 +86,7 @@ final class ProductController extends Controller
                 'category' => $product->category?->name,
                 'status' => $product->status,
                 'version' => $product->version,
+                'claims' => $product->openClaims(),
                 'option1_name' => $product->option1_name,
                 'option2_name' => $product->option2_name,
                 'sell_without_stock' => $product->variants->contains('sell_without_stock', true),

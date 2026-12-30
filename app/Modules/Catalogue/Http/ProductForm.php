@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue\Http;
 
+use App\Modules\Catalogue\Claims;
 use App\Support\Money;
 use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
@@ -28,6 +29,9 @@ final class ProductForm extends FormRequest
             'option2_name' => ['nullable', 'string', 'max:30'],
             'sell_without_stock' => ['boolean'],
             'version' => ['nullable', 'integer'],
+            // The words for which the seller ticked "I have papers", as they were shown.
+            'papers' => ['array', 'list', 'max:500'],
+            'papers.*' => ['string', 'max:100'],
             'variants' => ['required', 'array', 'list', 'min:1', 'max:'.($this->filled('option1_name') ? self::MOST_VARIANTS : 1)],
             'variants.*' => ['array'],
             'variants.*.id' => ['nullable', 'integer', 'min:1', 'max:999999999999999999', 'distinct'],
@@ -117,6 +121,15 @@ final class ProductForm extends FormRequest
             'name' => (string) $this->string('name'), 'description' => $text('description'), 'category' => $text('category'),
             'status' => (string) $this->string('status'), 'option1_name' => $text('option1_name'), 'option2_name' => $text('option2_name'),
         ];
+    }
+
+    /** @return array<string, list<string>> what the texts claim, by sentence */
+    public function claims(): array
+    {
+        $about = $this->about();
+        $kinds = array_unique(array_merge(...array_map(fn (array $row) => [$row['option1'], $row['option2']], $this->variants())));
+
+        return Claims::in($about['name'], $about['description'], $about['category'], $about['option1_name'], $about['option2_name'], ...array_values($kinds));
     }
 
     /** @return list<array{id: int|null, option1: string, option2: string, sku: string|null, price: int, offer_price: int|null, cost: int|null, cost_was: int|null, stock: int|null}> */

@@ -3,6 +3,7 @@
 namespace App\Modules\Import\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Models\Product;
 use App\Modules\Import\Actions\ChangeRow;
 use App\Modules\Import\Actions\StartImport;
 use App\Modules\Import\Jobs\BringRows;
@@ -42,13 +43,16 @@ final class ImportController extends Controller
         $tab = is_string($asked) && in_array($asked, self::TABS, true) ? $asked : ($import->state === 'done' ? 'here' : array_key_first(array_filter($counts)) ?? 'fine');
         $page = $this->tab($import, $tab)->orderBy('id')->simplePaginate(30)->withQueryString();
 
+        // What is in the shop by now has its proof.
+        $drafts = Product::query()->whereKey(array_filter(array_map(fn (ImportRow $row) => $row->product_id, $page->items())))->where('status', 'draft')->pluck('id')->all();
+
         return Inertia::render('catalogue/import', [
             'import' => [
                 'source' => $import->source, 'place' => $import->source === 'site' ? StrangerSite::host($import->place) : $import->place, 'state' => $import->state,
                 'why' => $import->why, 'found' => array_sum($counts), 'uncounted' => $this->tab($import, 'fine')->whereRaw("jsonb_path_exists(about, '$.kinds[*] ? (@.stock == null)')")->count(),
                 'missed' => (int) $import->rows()->sum('photos_missed'), 'live' => $import->live,
             ],
-            'counts' => $counts, 'tab' => $tab, 'rows' => array_map($this->line(...), $page->items()),
+            'counts' => $counts, 'tab' => $tab, 'rows' => array_map(fn (ImportRow $row) => $this->line($row, $drafts), $page->items()),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
         ]);
     }
@@ -143,8 +147,11 @@ final class ImportController extends Controller
         };
     }
 
-    /** @return array<string, mixed> */
-    private function line(ImportRow $row): array
+    /**
+     * @param  array<int>  $drafts
+     * @return array<string, mixed>
+     */
+    private function line(ImportRow $row, array $drafts): array
     {
         $about = $row->about;
         $photo = $about['photos'][0] ?? null;
@@ -154,6 +161,7 @@ final class ImportController extends Controller
             'product' => $row->product_id, 'money' => $about['money'], 'cut' => $about['cut'], 'photos' => count($about['photos']), 'missed' => $row->photos_missed,
             // Shown from where it stands now. An address without a lock would warn in the browser.
             'photo' => $photo !== null && str_starts_with($photo, 'https://') ? $photo : null, 'twin_ok' => $row->twin_ok,
+            'claims' => $row->product_id === null || in_array($row->product_id, $drafts, true) ? $row->claims() : [],
             'kinds' => array_map(fn (array $kind) => [
                 'label' => trim("{$kind['option1']} {$kind['option2']}"), 'code' => $kind['code'], 'price' => $kind['price'], 'offer' => $kind['offer'],
                 'said' => $kind['said'], 'pieces' => $kind['pieces'], 'stock' => $kind['stock'],

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Import\Models;
 
+use App\Modules\Catalogue\Claims;
 use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Model;
 
@@ -34,4 +35,13 @@ final class ImportRow extends Model
     protected $fillable = ['import_id', 'key', 'name', 'category', 'about', 'ask', 'twin_ok', 'skip', 'state', 'fault', 'photos_missed', 'product_id'];
 
     protected $casts = ['about' => 'array', 'twin_ok' => 'boolean', 'skip' => 'boolean'];
+
+    /** @return list<string> words that need a proof before this can stand in the shop */
+    public function claims(): array
+    {
+        $about = $this->about;
+        $kinds = array_unique(array_merge(...array_map(fn (array $kind) => [$kind['option1'], $kind['option2']], $about['kinds'])));
+
+        return Claims::flat(Claims::in($this->name, $about['description'], $this->category, $about['option1_name'], $about['option2_name'], ...array_values($kinds)));
+    }
 }

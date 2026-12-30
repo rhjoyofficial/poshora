@@ -507,6 +507,12 @@ return [
     'no_cost_title' => 'Products without a cost price: :count',
     'no_cost_why' => 'Without it they are left out of the profit.',
     'no_cost_go' => 'Add cost prices',
+    'claims' => [
+        'found' => 'These words need a proof: :words',
+        'why' => 'Your shop cannot say that something heals, is guaranteed or was approved without a proof. Take the words out, or tick below. Without a proof it can only be kept as a draft.',
+        'have' => 'I have papers for this and can show them',
+        'import' => 'Needs a proof: :words. So it stays a draft.',
+    ],
     'import' => [
         'title' => 'Bring products in',
         'short' => 'Bring in',

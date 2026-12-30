@@ -25,6 +25,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
@@ -429,19 +430,39 @@ final class ImportTest extends TestCase
         $wide = $with('<row r="3" spans="1:90000000"><c r="A3"><v>1</v></c></row>');
         $endless = $with('<row r="3"><c r="A3" t="s"><v>0</v></c></row>', '<t>'.str_repeat('a', 9_000_000).'</t>');
         $pieces = $with('<row r="3"><c r="A3" t="s"><v>0</v></c></row>', str_repeat('<r><t>'.str_repeat('a', 1000).'</t></r>', 9000));
+        $loose = array_map(fn (string $spans) => $with('<row r="3" spans="'.$spans.'"><c r="A3"><v>1</v></c></row>'), ['1:9e8', '1:'.str_repeat(' ', 200).'90000000', '1:+90000000', '1:2:90000000']);
+        $nested = $with('<row r="3"><c r="A3" t="s"><v>0</v></c></row>', str_repeat('<t>'.str_repeat('a', 1000).'</t><si/><c/><comment><t>b</t></comment>', 9000));
+        $row = $with('<row r="3">'.str_repeat('<c t="s"><v>0</v></c>', 900).'</row>', '<t>'.str_repeat('a', 100_000).'</t>');
+        file_put_contents($path, $good);
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('/<sheetData>/', '<dimension ref="A1:XFD3000"/><sheetData>', (string) preg_replace('/<dimension[^>]*>/', '', $xml), 1));
+        $zip->close();
+        $dimension = (string) file_get_contents($path);
         $usual = $with('<row r="3" spans="1:4"><c r="A3" t="inlineStr"><is><t>Ghee</t></is></c><c r="B3"><v>700</v></c><c r="D3" t="inlineStr"><is><t>'.str_repeat('ঘি ', 3000).'</t></is></c></row>');
         @unlink($path);
 
-        foreach (['far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+        foreach (['loose 1' => $loose[0], 'loose 2' => $loose[1], 'loose 3' => $loose[2], 'loose 4' => $loose[3], 'nested' => $nested, 'row' => $row, 'dimension' => $dimension, 'far' => $far, 'further' => $further, 'wide' => $wide, 'endless' => $endless, 'pieces' => $pieces, 'bomb' => $bomb, 'many' => $many, 'lie' => $lie, 'broken' => "PK\x03\x04".random_bytes(400), 'photo' => self::photo(), 'empty' => '', 'no names' => "a,b\n1,2\n", 'only names' => "name,price\n"] as $what => $file) {
+            RateLimiter::clear("import-files:{$this->mine->id}");
             [$start, $peak] = [microtime(true), memory_get_peak_usage()];
             $this->sheet($file, 'list.xlsx')->assertSessionHasErrors('file');
             $this->assertLessThan(3.0, microtime(true) - $start, $what);
             $this->assertLessThan(120_000_000, memory_get_peak_usage() - $peak, $what);
         }
+        RateLimiter::clear("import-files:{$this->mine->id}");
         $this->sheet($usual, 'list.xlsx')->assertSessionHasNoErrors();
         $this->assertSame(70000, $this->row('Ghee')->about['kinds'][0]['price']);
         $this->sheet($outside, 'list.xlsx')->assertSessionHasErrors('file');
         $this->assertSame(0, $this->inShop(fn () => ImportRow::query()->whereRaw("name || about::text like '%root:%'")->count()));
+    }
+
+    public function test_what_needs_a_proof_comes_as_a_draft(): void
+    {
+        $this->sheet("name,price,stock,description\nHoney,900,3,Cures diabetes\nMug,300,2,Holds tea\n");
+        $this->get("/s/{$this->mine->slug}/products/import?tab=fine")->assertInertia(fn (Page $page) => $page->where('rows.0.claims', ['cures diabetes'])->where('rows.1.claims', []));
+        $this->bring(true);
+        $this->assertSame(['Honey' => 'draft', 'Mug' => 'live'], $this->inShop(fn () => Product::query()->orderBy('name')->pluck('status', 'name')->all()));
+        $this->get("/s/{$this->mine->slug}/products/import?tab=here")->assertInertia(fn (Page $page) => $page->where('rows.0.claims', ['cures diabetes'])->where('rows.1.claims', []));
     }
 
     public function test_wrong_files_have_an_end_too(): void

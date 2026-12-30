@@ -9,7 +9,7 @@ import { count, taka } from '@/kit/shop';
 type Kind = { label: string; code: string | null; price: number | null; offer: number | null; said: 'in' | 'out' | 'unknown'; pieces: number | null; stock: number | null };
 type Row = {
     id: number; name: string; category: string | null; ask: 'name' | 'price' | 'twice' | null; skip: boolean; twin_ok: boolean; state: 'waiting' | 'here' | 'failed'; fault: string | null;
-    product: number | null; money: string | null; cut: boolean; photos: number; missed: number; photo: string | null; kinds: Kind[];
+    product: number | null; money: string | null; cut: boolean; photos: number; missed: number; photo: string | null; claims: string[]; kinds: Kind[];
 };
 type Import = { source: 'site' | 'sheet'; place: string; state: 'reading' | 'ready' | 'bringing' | 'done' | 'failed'; why: string | null; found: number; uncounted: number; missed: number; live: boolean };
 type Props = { import: Import | null; counts: Record<'look' | 'fine' | 'skip' | 'here', number> | null; tab: string; rows: Row[]; before: string | null; after: string | null };
@@ -135,6 +135,7 @@ function List({ now, works, counts, tab, rows, before, after }: Props & { now: I
                             <b className="block font-semibold wrap-anywhere">{row.name || t('import/no_name')}</b>
                             <span className="text-small text-muted wrap-anywhere">{[row.kinds.length > 1 ? t('kinds', { count: row.kinds.length }) : row.kinds[0]?.label, row.category].filter(Boolean).join(', ')}</span>
                             {row.cut && <span className="block text-small text-warn">{t('import/cut')}</span>}
+                            {row.claims.length > 0 && <span className="block text-small text-warn wrap-anywhere">{t('claims/import', { words: row.claims.join(', ') })}</span>}
                         </div>
                         <div className="col-start-2 min-w-0 lg:col-start-auto"><State row={row} site={now.source === 'site'} /></div>
                         <div className="col-start-2 tabular-nums lg:col-start-auto lg:text-right"><Price row={row} /></div>

@@ -49,7 +49,8 @@ final class BringRow
 
                     return;
                 }
-                $product = ($this->save)($this->form($now, $photos, $import->live), $by);
+                // Words that need a proof wait as a draft. The seller settles them on the product page.
+                $product = ($this->save)($this->form($now, $photos, $import->live && $now->claims() === []), $by);
                 $now->update(['state' => 'here', 'product_id' => $product->id, 'fault' => null, 'photos_missed' => count($row->about['photos']) - count($photos)]);
             });
         } catch (ValidationException $e) {

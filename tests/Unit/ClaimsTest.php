@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Modules\Catalogue\Claims;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class ClaimsTest extends TestCase
+{
+    /** @return list<array{string}> */
+    public static function claims(): array
+    {
+        return array_map(fn (string $text) => [$text], [
+            'ডায়াবেটিস সারায়', 'ক্যান্সার প্রতিরোধ করে', '১০০% গ্যারান্টি', 'কোনো পার্শ্বপ্রতিক্রিয়া নেই', 'ডাক্তারের পরামর্শে তৈরি',
+            '৭ দিনে ওজন কমায়', '১০০% খাঁটি মধু', 'Cures diabetes fast', 'No side effects at all', 'diabetes komay',
+            'ojon komay 7 dine', 'Doctor recommended', 'clinically proven formula', 'গ্যাস্ট্রিক দূর করে', 'রোগ প্রতিরোধ ক্ষমতা বাড়ায়',
+            'Lose 5 kg in 10 days', 'ত্বক ফর্সা করে', 'BSTI অনুমোদিত', 'c.u.r.e.s cancer', "cu\u{200B}res cancer",
+            'ＣＵＲＥＳ cancer', '𝐂𝐮𝐫𝐞𝐬 cancer', 'বাতের ব্যথা কমায়', 'চুল পড়া বন্ধ করে', 'হাই প্রেসার নিয়ন্ত্রণে রাখে',
+            'ভেজালমুক্ত ঘি', 'Result guaranteed', 'রং উঠবে না গ্যারান্টি', 'weight loss tea', 'Relieves joint pain',
+            'কালোজিরা সর্ব রোগের মহৌষধ', 'side effect nai', '100% khati', 'সেরা গ্যারান্টি সহ', 'ডাক্তারেরা পরামর্শ দেন',
+            '১০০% গ্যারান্টি, ১ বছরের গ্যারান্টি', 'c u r e s cancer', 'Boosts immunity', 'মেদ ঝরায়', 'ডায়াবেটিস রোগীর জন্য ভালো, সুগার কমাবে',
+        ]);
+    }
+
+    /** @return list<array{string}> */
+    public static function plain(): array
+    {
+        return array_map(fn (string $text) => [$text], [
+            '100% cotton panjabi', '১০০% সুতি কাপড়', '১ বছরের গ্যারান্টি', 'গ্যারান্টি ১ বছর', '2 years guarantee',
+            'Money back guarantee', 'মানি ব্যাক গ্যারান্টি', 'manicure set', 'secure lock', 'প্রেসার কুকার রান্নার সময় কমায়',
+            'ওজন 500 গ্রাম', 'ঠান্ডা বাতাস দেয়, গরম কমায়', 'heel height 2 inch', 'Treats for your cat', 'ভালো করে ধুয়ে নিন',
+            'কাপড়ের দাগ দূর করে', 'Health book', 'দাম কমানো হয়েছে', 'Fat free milk', 'হাতে কাজ করা শাড়ি',
+            'ব্যথা দেয় না, নরম সোল', 'Pain au chocolat', 'cured beef', 'whole wheat', 'এক জোড়া',
+            'সরিষার তেল, ঘানি ভাঙা', 'Weight 2 kg', 'Medium size', 'Iso 100 film', 'Treatment room door sign',
+            'Remove the belt before washing', '৭ দিনে ডেলিভারি', 'Red pepper', '1 year warranty', 'কিডনি বিন 500 গ্রাম',
+            'টাকা ফেরত', '৬ মাসের গ্যারান্টি সহ চার্জার', 'লাইফটাইম গ্যারান্টি', 'ওজনে হালকা',
+        ]);
+    }
+
+    #[DataProvider('claims')]
+    public function test_a_claim_is_found(string $text): void
+    {
+        $this->assertNotSame([], Claims::in("A nice thing. $text"), $text);
+    }
+
+    #[DataProvider('plain')]
+    public function test_a_plain_text_is_left_alone(string $text): void
+    {
+        $this->assertSame([], Claims::in($text), $text);
+    }
+
+    public function test_a_long_text_is_read_in_no_time(): void
+    {
+        $start = microtime(true);
+        foreach (['ডায়াবেটিস ', 'cure ', 'a ', 'গ্যারান্টি ', '1', 'c.', 'fair 1 '] as $part) {
+            Claims::in(str_repeat($part, intdiv(5000, mb_strlen($part))));
+        }
+        $this->assertLessThan(1.0, microtime(true) - $start);
+        $this->assertSame(PREG_NO_ERROR, preg_last_error());
+    }
+}
