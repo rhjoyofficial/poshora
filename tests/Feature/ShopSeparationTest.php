@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Modules\Ads\Models\AdAccount;
 use App\Modules\Ads\Models\AdEvent;
+use App\Modules\Buying\Actions\Buy;
+use App\Modules\Buying\Models\Supplier;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
@@ -26,6 +28,8 @@ use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\CustomerNote;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
+use App\Modules\Profit\Models\CostEntry;
+use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
@@ -135,6 +139,11 @@ final class ShopSeparationTest extends TestCase
             AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
             $import = Import::query()->create(['source' => 'site', 'place' => 'https://old.example/', 'state' => 'ready']);
             ImportRow::query()->create(['import_id' => $import->id, 'key' => 'k', 'name' => 'Honey', 'about' => []]);
+            app(Buy::class)([
+                'day' => now()->format('Y-m-d'), 'supplier_id' => Supplier::query()->create(['name' => 'Habib'])->id, 'transport' => 0, 'paid' => 0, 'how' => null, 'bill' => null, 'note' => null,
+            ], [Variant::query()->value('id') => ['quantity' => 1, 'amount' => 100]], (string) Str::uuid());
+            CostEntry::query()->create(['once_key' => Str::uuid(), 'day' => now()->format('Y-m-d'), 'kind' => 'rent', 'amount' => 100]);
+            OrderCost::query()->create(['order_id' => Order::query()->value('id'), 'source' => 'person', 'amount' => 100]);
             Writing::query()->create(['kind' => 'product', 'user_id' => DB::table('shop_members')->value('user_id')]);
         });
 

@@ -23,13 +23,14 @@ final class StockBook
      * @param  array{string, int}|null  $ref  what caused it, such as ['order', 12]
      * @param  int|null  $unitCost  poisha for one piece, for goods coming in
      * @param  int|null  $seen  the number in the book that the counting person saw
+     * @param  int|null  $totalCost  poisha for all pieces together, so that nothing is lost in a division
      *
      * @throws StockRefused
      */
-    public function move(int $variantId, Kind $kind, int $change, ?int $unitCost = null, ?string $note = null, ?array $ref = null, ?int $seen = null): Move
+    public function move(int $variantId, Kind $kind, int $change, ?int $unitCost = null, ?string $note = null, ?array $ref = null, ?int $seen = null, ?int $totalCost = null): Move
     {
         return $this->write($variantId, [
-            'kind' => $kind->value, 'change' => $change, 'unit_cost' => $unitCost,
+            'kind' => $kind->value, 'change' => $change, 'unit_cost' => $unitCost, 'total_cost' => $totalCost,
             'note' => $note, 'ref_type' => $ref[0] ?? null, 'ref_id' => $ref[1] ?? null, 'seen' => $seen,
         ]);
     }

@@ -3,10 +3,9 @@ import { LockSimpleIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge } from '@/kit/lists';
-import { Button, Copy, Field } from '@/kit/parts';
+import { Button, Choice, Copy, Field } from '@/kit/parts';
 import { useFirstError, useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
-import { Choice } from '../orders/one';
 import { type Spot, quiet } from './parcel';
 
 type Kept = { id: number; end: string; ready: boolean; usual: boolean; needs_place: boolean; place: string | null; last: string | null; heard: string | null; door: string; secret: string | null };

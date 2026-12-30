@@ -5,6 +5,9 @@ export function taka(poisha: number): string {
 
 export const count = (pieces: number) => new Intl.NumberFormat('en-IN').format(pieces);
 
+/** A product with its size, in one line. */
+export const full = (good: { name: string; label: string }) => [good.name, good.label].filter(Boolean).join(', ');
+
 /** What a person is typing, to poisha. Null while it is not a clear amount; the server decides in the end. */
 export function poisha(typed: string): number | null {
     const text = latin(typed).replace(/[\s৳]/g, '').replace(/^\d{1,3}(?:,\d{2,3})*,\d{3}(?=\.|$)/, (whole) => whole.replaceAll(',', ''));

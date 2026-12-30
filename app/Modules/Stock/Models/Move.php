@@ -14,6 +14,8 @@ use Illuminate\Support\Carbon;
  * @property string $kind
  * @property int $change
  * @property int|null $unit_cost
+ * @property int|null $total_cost for all pieces that came in or went back to the supplier
+ * @property numeric-string|null $worth what one piece was worth when it moved
  * @property int|null $seen
  * @property int $left_after
  * @property string|null $note
@@ -28,7 +30,7 @@ class Move extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['variant_id', 'kind', 'change', 'unit_cost', 'seen', 'note', 'ref_type', 'ref_id', 'hold_id', 'by_name'];
+    protected $fillable = ['variant_id', 'kind', 'change', 'unit_cost', 'total_cost', 'seen', 'note', 'ref_type', 'ref_id', 'hold_id', 'by_name'];
 
-    protected $casts = ['change' => 'integer', 'left_after' => 'integer', 'unit_cost' => 'integer', 'created_at' => 'datetime'];
+    protected $casts = ['change' => 'integer', 'left_after' => 'integer', 'unit_cost' => 'integer', 'total_cost' => 'integer', 'worth' => 'decimal:4', 'created_at' => 'datetime'];
 }

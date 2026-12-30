@@ -16,6 +16,8 @@ final class OlderVersion
         'parcels', 'courier_accounts', 'courier_messages', 'sent_messages', 'message_texts', 'no_messages', 'ad_accounts', 'ad_events',
     ];
 
+    public const PROFIT = ['suppliers', 'purchases', 'supplier_moves', 'cost_entries', 'order_costs'];
+
     public const IMPORT_TEXTS = ['imports', 'import_rows', 'writings'];
 
     /** @param list<string> $tables */
@@ -26,6 +28,12 @@ final class OlderVersion
         if ($used !== []) {
             throw new RuntimeException('Shops already use '.implode(', ', $used).'. Go back with the code only and leave the tables: the older code does not mind them.');
         }
+    }
+
+    /** Purchases, costs and what goods were worth came together. */
+    public static function refuseIfProfit(): void
+    {
+        self::refuseIfUsed(self::PROFIT);
     }
 
     /** Imports, texts and what sellers said about their papers came together. */

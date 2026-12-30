@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Modules\Profit;
+
+use App\Modules\Orders\Models\Order;
+use App\Modules\Profit\Models\CostEntry;
+use App\Modules\Stock\Models\Move;
+
+/** The days as a shopkeeper writes them: what came in, one line for each thing that is taken off, what is left. */
+final class Khata
+{
+    public function __construct(private readonly Facts $facts) {}
+
+    /**
+     * @return array{delivered: int, sales: int, goods: int, courier: int, back_orders: int, back: int, refused_orders: int, refused: int, kept: int,
+     *     damaged: int, costs: array<value-of<CostEntry::KINDS>, int>, left: int, on_the_way: array{orders: int, total: int},
+     *     missing: array{cost: int, charge: int, damaged: int}}
+     */
+    public function of(Period $in): array
+    {
+        $row = $this->facts->orders($in, <<<'SQL'
+            select count(*) filter (where counts and sold) as delivered,
+                   coalesce(sum(total) filter (where counts and sold), 0) as sales,
+                   coalesce(sum(cost) filter (where counts and sold), 0) as goods,
+                   coalesce(sum(charge) filter (where counts and sold), 0) as courier,
+                   count(*) filter (where counts and back) as back_orders,
+                   coalesce(sum(total - cost) filter (where counts and back), 0) as back,
+                   count(*) filter (where counts and refused) as refused_orders,
+                   coalesce(sum(charge) filter (where counts and refused), 0) as refused,
+                   coalesce(sum(paid) filter (where counts and refused), 0) as kept,
+                   count(*) filter (where not refused and cost is null) as no_cost,
+                   count(*) filter (where charge is null and (refused or cost is not null)) as no_charge
+              from known
+            SQL)[0];
+        $goods = Move::query()->toBase()->whereIn('kind', ['damaged', 'lost'])->where('created_at', '>=', $in->from)->where('created_at', '<', $in->to)
+            ->selectRaw('coalesce(sum(round(-change * worth)), 0) as gone, count(distinct variant_id) filter (where worth is null) as unknown')->first();
+        $spent = CostEntry::query()->toBase()->whereBetween('day', [$in->first, $in->last])->groupBy('kind')->selectRaw('kind, sum(amount) as amount')->pluck('amount', 'kind');
+        $way = Order::query()->toBase()->whereIn('state', ['confirmed', 'packed', 'sent'])->selectRaw('count(*) as orders, coalesce(sum(total), 0) as total')->first();
+
+        $costs = [];
+        foreach (CostEntry::KINDS as $kind) {
+            $costs[$kind] = (int) ($spent[$kind] ?? 0);
+        }
+        $damaged = (int) ($goods->gone ?? 0);
+
+        return [
+            'delivered' => (int) $row->delivered, 'sales' => (int) $row->sales, 'goods' => (int) $row->goods, 'courier' => (int) $row->courier,
+            'back_orders' => (int) $row->back_orders, 'back' => (int) $row->back, 'refused_orders' => (int) $row->refused_orders, 'refused' => (int) $row->refused, 'kept' => (int) $row->kept,
+            'damaged' => $damaged, 'costs' => $costs,
+            'left' => (int) $row->sales - (int) $row->goods - (int) $row->courier - (int) $row->back - (int) $row->refused + (int) $row->kept - $damaged - array_sum($costs),
+            'on_the_way' => ['orders' => (int) ($way->orders ?? 0), 'total' => (int) ($way->total ?? 0)],
+            'missing' => ['cost' => (int) $row->no_cost, 'charge' => (int) $row->no_charge, 'damaged' => (int) ($goods->unknown ?? 0)],
+        ];
+    }
+}

@@ -1,13 +1,14 @@
 import { useForm, useHttp } from '@inertiajs/react';
 import { MinusIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
+import { Finder, GoodList } from '@/kit/finder';
 import { Thumb } from '@/kit/lists';
-import { Area, Button, Field } from '@/kit/parts';
+import { Area, Button, Choice, Field } from '@/kit/parts';
 import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
-import { count, latin, poisha, taka } from '@/kit/shop';
-import { type Good, type Said, full } from './kinds';
-import { Before, Choice } from './one';
+import { count, full, latin, poisha, taka } from '@/kit/shop';
+import type { Good, Said } from './kinds';
+import { Before } from './one';
 
 type Picked = Good & { pieces: number; agreed?: boolean };
 type Values = { key: string; name: string; phone: string; address: string; area: string; note: string; delivery: string; lowered: string };
@@ -93,6 +94,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
         <Field label={label} hint={hint} error={errors[name]} after={t('taka')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={data[name]} onChange={(event) => form.setData(name, event.target.value)} />
     );
     const wrong = errors.key ?? errors.order ?? errors.total ?? errors.lines ?? Object.entries(errors).find(([name]) => name.startsWith('lines.'))?.[1];
+    const about = (good: Good) => (good.free === null ? t('order/kept') : t('order/free', { count: count(good.free) }));
     const title = order ? t('order/number', { number: order.number }) : t(fromMessage ? 'order/from_message_title' : 'order/new');
 
     return (
@@ -121,7 +123,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
                         {maybe.length > 0 && (
                             <div className="rounded-box bg-warn-soft p-3.5">
                                 <p className="mb-1 font-semibold">{t('order/maybe')}</p>
-                                <GoodList goods={maybe} onPick={(good) => put(good)} />
+                                <GoodList goods={maybe} about={about} price={(good) => taka(good.price)} onPick={(good) => put(good)} />
                             </div>
                         )}
                         {lines.length > 0 && (
@@ -129,7 +131,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
                                 {lines.map((line) => <PickedLine key={line.id} line={line} onPieces={(pieces) => setPieces(line.id, pieces)} onDrop={() => setLines((now) => now.filter((one) => one.id !== line.id))} />)}
                             </ul>
                         )}
-                        {lines.length < MOST_LINES && <Finder base={base} onPick={(good) => put(good)} />}
+                        {lines.length < MOST_LINES && <Finder from={`${base}/goods`} label={t('order/add_good')} hint={t('order/add_hint')} none={t('order/add_none')} about={about} price={(good: Good) => taka(good.price)} onPick={(good) => put(good)} />}
                         <div className="grid grid-cols-2 items-start gap-3">
                             {money('delivery', t('order/delivery'), sum.usual === null ? (data.area ? t('order/usual_none') : '') : t('order/usual', { amount: taka(sum.usual) }))}
                             {money('lowered', t('order/lower'), t('order/lower_hint'))}
@@ -203,78 +205,6 @@ function KnownBuyer({ base, phone, empty, onUse }: { base: string; phone: string
             <Before said={known.history} />
             {empty && known.name && <button type="button" onClick={() => onUse(known)} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t('order/known')}</button>}
         </div>
-    );
-}
-
-function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }) {
-    const t = useText();
-    const [text, setText] = useState('');
-    const [found, setFound] = useState<Good[] | null>(null);
-    const [lost, setLost] = useState('');
-    const refused = useRefused();
-    const http = useHttp<Record<string, never>, Good[]>({});
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    const wanted = useRef('');
-    // For which words the list was made, and for which ones Enter was pressed too early.
-    const shown = useRef('');
-    const eager = useRef('');
-
-    const look = (typed: string) => {
-        setText(typed);
-        clearTimeout(timer.current);
-        const words = typed.trim();
-        wanted.current = words;
-        if (words === '') { setFound(null); setLost(''); return; }
-        timer.current = setTimeout(() => {
-            setLost('');
-            http.get(`${base}/goods?q=${encodeURIComponent(words)}`, {
-                onSuccess: (goods) => {
-                    if (wanted.current !== words) return;
-                    shown.current = words;
-                    if (eager.current === words && goods[0]) pick(goods[0]); else setFound(goods);
-                    eager.current = '';
-                },
-                onHttpException: (answer) => setLost(refused(answer)),
-                onNetworkError: () => setLost(t('no_line')),
-            }).catch(() => undefined);
-        }, 250);
-    };
-    const pick = (good: Good) => { onPick(good); look(''); };
-
-    return (
-        <div>
-            <Field
-                label={t('order/add_good')} error={lost || undefined} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
-                onChange={(event) => look(event.target.value)}
-                // Enter takes the first one found, also when the list is still on its way, as after
-                // a scanner. It never saves a half-written order.
-                onKeyDown={(event) => {
-                    if (event.key !== 'Enter') return;
-                    event.preventDefault();
-                    if (found?.[0] && shown.current === text.trim()) pick(found[0]); else eager.current = text.trim();
-                }}
-            />
-            {found && found.length > 0 && <GoodList goods={found} onPick={pick} />}
-        </div>
-    );
-}
-
-function GoodList({ goods, onPick }: { goods: Good[]; onPick: (good: Good) => void }) {
-    const t = useText();
-
-    return (
-        <ul>
-            {goods.map((good) => (
-                <li key={good.id} className="border-b border-line">
-                    <button type="button" onClick={() => onPick(good)} className="flex min-h-14 w-full items-center gap-3 py-2 text-left hover:bg-sunken">
-                        <Thumb src={good.photo} className="h-11 w-9" />
-                        <span className="min-w-0 flex-1"><b className="block font-semibold wrap-anywhere">{full(good)}</b><span className="text-small text-muted">{good.free === null ? t('order/kept') : t('order/free', { count: count(good.free) })}</span></span>
-                        <span className="font-semibold tabular-nums">{taka(good.price)}</span>
-                        <PlusIcon size={20} className="mr-1 shrink-0" aria-hidden />
-                    </button>
-                </li>
-            ))}
-        </ul>
     );
 }
 

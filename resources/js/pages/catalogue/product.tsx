@@ -102,7 +102,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
         const cost = poisha(row.cost);
         if (price === null || cost === null) return undefined;
 
-        return price >= cost ? t('profit', { amount: taka(price - cost) }) : t('loss', { amount: taka(cost - price) });
+        return price >= cost ? t('profit_of_one', { amount: taka(price - cost) }) : t('loss', { amount: taka(cost - price) });
     };
     const money = (row: Row, i: number, field: 'price' | 'offer_price' | 'cost', hint?: string) => (
         <Field

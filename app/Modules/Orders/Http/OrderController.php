@@ -140,6 +140,7 @@ final class OrderController extends Controller
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
             'order' => $order === null ? null : $view->one($order, $shop),
             'courier' => fn () => $order === null ? null : ParcelView::box($order, $view),
+            'earned' => fn () => $order === null ? null : $view->earned($order),
             'sms' => fn () => $order === null || ! $view->all() ? null : NewsBox::of($order, $shop),
         ]);
     }
