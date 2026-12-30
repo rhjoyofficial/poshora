@@ -215,6 +215,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/look/step', [LookController::class, 'step'])->name('look.step');
                 Route::post('/look/undo', [LookController::class, 'undo'])->name('look.undo');
                 Route::post('/look/say', [ChatController::class, 'say'])->name('look.say');
+                Route::post('/look/stop/{turn}', [ChatController::class, 'stop'])->where('turn', '[0-9]{1,18}')->name('look.stop');
                 Route::post('/look/offers/{turn}/{answer}', [ChatController::class, 'offers'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.offers');
                 Route::post('/look/live', [LookController::class, 'live'])->name('look.live');
                 Route::post('/look/drop', [LookController::class, 'drop'])->name('look.drop');

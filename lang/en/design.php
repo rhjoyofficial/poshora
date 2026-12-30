@@ -5,6 +5,7 @@ return [
     'dropped' => 'The draft is gone. Your shop is as it was.',
     'is_back' => 'The older design is in the draft. Buyers do not see it yet.',
     'refused' => [
+        'too_late' => 'It was done already. Take it back with "One step back".',
         'step' => 'This cannot be done here.',
         'look' => 'Choose one of the looks.',
         'colour' => 'Choose a colour.',
@@ -86,6 +87,7 @@ return [
             'odd' => 'Something went wrong on our side. Nothing was changed and nothing was paid.',
             'off' => 'The chat is not set up. Nothing was paid.',
             'no_right' => 'The owner has not opened this to you. Nothing was paid.',
+            'stopped' => 'Stopped. Nothing was changed and nothing was paid.',
         ],
         'cannot' => [
             'orders' => 'Orders are never changed from here. Open them on the page Orders.',

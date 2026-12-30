@@ -39,7 +39,7 @@ final class Chat
             'left' => $this->credits->balance(), 'most' => $this->credits->most(),
             'turns' => array_values($turns->map(fn (Turn $one) => [
                 'id' => $one->id, 'said' => (string) $one->said, 'by' => $one->user_id === $reader->user_id ? null : $one->by_name, 'at' => $one->created_at->toIso8601String(),
-                'photo' => $one->photo !== null, 'state' => $one->state, 'used' => $one->used,
+                'photo' => $one->photo !== null, 'state' => ($one->answer[0]['say'] ?? '') === 'failed.stopped' ? 'stopped' : $one->state, 'used' => $one->used,
                 'lines' => array_map(fn (array $line) => $this->line($line, $reader), $one->answer),
                 'page' => $this->page($one->answer, $reader, $shop),
                 'offers' => $this->offers($offers->get($one->id)),

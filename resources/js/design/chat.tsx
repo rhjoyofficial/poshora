@@ -8,7 +8,7 @@ import { count, shrink, taka } from '@/kit/shop';
 
 type Row = { id: number; kind: 'price' | 'offer' | 'show' | 'stock'; name: string; before: number | null; after: number | null };
 type Turn = {
-    id: number; said: string; by: string | null; at: string; photo: boolean; state: 'waiting' | 'working' | 'done' | 'failed' | 'undone'; used: number;
+    id: number; said: string; by: string | null; at: string; photo: boolean; state: 'waiting' | 'working' | 'done' | 'failed' | 'stopped' | 'undone'; used: number;
     lines: string[]; page: string | null; offers: { state: 'open' | 'done' | 'left' | 'old'; rows: Row[] } | null;
 };
 export type Talk = { left: number; most: number; turns: Turn[] };
@@ -40,6 +40,10 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
             onSuccess: () => { setSaid(''); setFile(null); onSent(); },
         });
     };
+    const stop = (turn: number) => router.post(`/s/${shop?.slug}/look/stop/${turn}`, {}, {
+        preserveScroll: true, preserveState: true, onStart: () => { setState('sending'); setProblem(null); }, onFinish: () => setState(null),
+        onError: (errors) => setProblem(Object.values(errors)[0] ?? ''),
+    });
     const take = async (chosen: File | undefined) => {
         if (!chosen) return;
         setState('reading');
@@ -70,7 +74,12 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
                                 </p>
                                 <div className={`mt-2 grid gap-1 wrap-anywhere ${turn.state === 'undone' ? 'text-muted' : ''}`}>
                                     {turn.state === 'waiting' || turn.state === 'working'
-                                        ? <p className="text-muted">{t('design/chat/working')}</p>
+                                        ? (
+                                            <>
+                                                <p className="text-muted">{t('design/chat/working')}</p>
+                                                <button type="button" disabled={state !== null} onClick={() => stop(turn.id)} className={`${small} justify-self-start`}>{t('design/chat/stop')}</button>
+                                            </>
+                                        )
                                         : turn.lines.map((line, n) => <p key={n} className={turn.state === 'failed' ? 'text-bad' : ''}>{line}</p>)}
                                     {turn.page && <Link href={turn.page} className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4">{t('design/chat/see_page')}</Link>}
                                 </div>

@@ -420,6 +420,35 @@ final class ChatTest extends TestCase
         $this->assertSame(['done', ['colour']], [$turn->state, $this->lines($turn)]);
     }
 
+    public function test_a_stop_costs_nothing_and_what_comes_later_is_thrown_away(): void
+    {
+        $this->writer(function (): Written {
+            $this->inShop(fn () => $this->assertTrue(app(Wishes::class)->fail(Turn::query()->firstOrFail()->id, 'stopped')));
+            app(Tenant::class)->enter($this->mine);
+
+            return new Written(['steps' => [['do' => 'colour', 'colour' => '#1f6b3b']]]);
+        });
+        $this->post('/s/rongdhonu/look/say', ['seen' => 0, 'said' => 'green'])->assertSessionHasNoErrors();
+        $turn = $this->work();
+        $this->assertSame(['failed', ['failed.stopped'], 300, 0], [$turn->state, $this->lines($turn), $this->left(), $this->seen()]);
+
+        // Before the worker has begun, with the button.
+        $this->post('/s/rongdhonu/look/say', ['seen' => 0, 'said' => 'green'])->assertSessionHasNoErrors();
+        $id = $this->inShop(fn () => Turn::query()->orderByDesc('id')->firstOrFail()->id);
+        $this->post("/s/rongdhonu/look/stop/$id")->assertSessionHasNoErrors();
+        $this->work();
+        $this->assertSame([300, 1], [$this->left(), $this->inShop(fn () => Writing::query()->count())]);
+        $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $page) => $page->where('draft.busy', false)->where('chat.turns.1.state', 'stopped'));
+        $this->post("/s/rongdhonu/look/stop/$id")->assertSessionHasErrors(['said' => __('design.refused.too_late', locale: 'bn')]);
+
+        // Nobody stops the work of another shop.
+        $this->post('/s/rongdhonu/look/say', ['seen' => 0, 'said' => 'green'])->assertSessionHasNoErrors();
+        $other = $this->person('+8801712000009', 'Keya');
+        $this->shop($other, 'keya');
+        $this->actingAs($other)->post('/s/keya/look/stop/'.($id + 1))->assertSessionHasErrors('said');
+        $this->assertSame(294, $this->left());
+    }
+
     public function test_a_crash_gives_the_credits_back_at_once(): void
     {
         $this->writer(fn () => throw new \RuntimeException('bug'));
@@ -624,7 +653,7 @@ final class ChatTest extends TestCase
     {
         $keys = [
             ...array_map(fn (string $do) => "said.$do", Steps::ALL), ...array_map(fn (string $where) => "said.cannot.$where", Carry::ELSEWHERE),
-            ...array_map(fn (string $when) => "when.$when", Answers::WHEN), ...array_map(fn (string $why) => "said.failed.$why", ['off', 'away', 'busy', 'odd', 'no_right']),
+            ...array_map(fn (string $when) => "when.$when", Answers::WHEN), ...array_map(fn (string $why) => "said.failed.$why", ['off', 'away', 'busy', 'odd', 'no_right', 'stopped']),
         ];
         foreach (glob(app_path('Modules/Design/{*,*/*}.php'), GLOB_BRACE) ?: [] as $file) {
             $code = (string) file_get_contents($file);

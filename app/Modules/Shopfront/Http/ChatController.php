@@ -41,6 +41,14 @@ final class ChatController extends Controller
         return back();
     }
 
+    /** The writer may still be thinking. What it says after this is thrown away. */
+    public function stop(Shop $shop, int $turn, Wishes $wishes): RedirectResponse
+    {
+        $wishes->fail($turn, 'stopped') || throw ValidationException::withMessages(['said' => __('design.refused.too_late')]);
+
+        return back();
+    }
+
     public function offers(Request $request, Shop $shop, int $turn, string $answer, Offers $offers): RedirectResponse
     {
         abort_unless($this->member($request)->may(Permission::Products), 403);

@@ -942,7 +942,7 @@ return [
             'try' => ['Make the colour green', 'Add a notice: "Closed on Friday"', 'How much did I sell today?'],
             'label' => 'What should change?', 'photo' => 'Add a photo', 'photo_off' => 'Leave the photo out',
             'send' => 'Send', 'price' => 'At most :most credits. You have :left.', 'price_none' => 'No credits left. Questions about sales and stock still work, and so does changing by hand.',
-            'working' => 'I am on it. This takes up to half a minute.', 'cost' => ':count credits', 'cost_one' => '1 credit', 'undone' => 'Taken back',
+            'working' => 'I am on it. This takes up to half a minute.', 'stop' => 'Stop', 'cost' => ':count credits', 'cost_one' => '1 credit', 'undone' => 'Taken back',
             'with_photo' => 'With a photo', 'see_page' => 'Open the page', 'list' => 'What was said',
             'offers' => 'Before and after', 'yes' => 'Yes, change it', 'no' => 'Leave it', 'was' => 'Now', 'will' => 'Then',
             'done' => 'Changed', 'left' => 'Left as it was', 'old' => 'Too old. Ask again.', 'no_offer' => 'none', 'shown' => 'In the shop', 'hidden' => 'Hidden',

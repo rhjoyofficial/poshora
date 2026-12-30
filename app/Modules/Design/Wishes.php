@@ -133,8 +133,8 @@ final class Wishes
         $unused && $this->dropPhoto($turn);
     }
 
-    /** Nothing has changed and nothing is paid. */
-    public function fail(int $id, string $why): void
+    /** Nothing has changed and nothing is paid. False when it was over already. */
+    public function fail(int $id, string $why): bool
     {
         $turn = DB::transaction(function () use ($id, $why): ?Turn {
             $turn = Turn::query()->lockForUpdate()->find($id);
@@ -147,6 +147,8 @@ final class Wishes
             return $turn;
         });
         $turn === null || $this->dropPhoto($turn);
+
+        return $turn !== null;
     }
 
     private function dropPhoto(Turn $turn): void
