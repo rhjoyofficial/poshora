@@ -48,6 +48,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const [lines, setLines] = useState(first);
     const [maybe, setMaybe] = useState<Good[]>([]);
     const [read, setRead] = useState<Found | null>(null);
+    const otherPhone = useRef('');
     const prices = useHttp<Record<string, never>, Good[]>({});
     const sum = addUp(lines, coupon, charges, data);
 
@@ -60,11 +61,15 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     const setPieces = (id: number, pieces: number) => setLines((now) => now.map((line) => (line.id === id ? { ...line, pieces } : line)));
 
     const take = (found: Found) => {
+        // The line about the other number of the message before this one goes, what a person typed stays.
+        const before = otherPhone.current;
+        const other = found.other ? t('order/other_phone', { phone: found.other }) : '';
+        otherPhone.current = other;
         setRead(found);
         setLines(found.lines);
         setMaybe(found.maybe);
         form.clearErrors();
-        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '', note: found.other ? t('order/other_phone', { phone: found.other }) : now.note }));
+        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', address: found.address ?? '', area: found.area ?? '', note: [other, (before ? now.note.replace(before, '') : now.note).trim()].filter(Boolean).join(' ') }));
     };
 
     const save = () => {
@@ -158,7 +163,7 @@ function Message({ base, onFound }: { base: string; onFound: (found: Found) => v
     const t = useText();
     const http = useHttp<{ body: string }, Found>({ body: '' });
     const problem = (http.errors as Record<string, string | undefined>).body;
-    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound });
+    const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, { onSuccess: onFound, onNetworkError: () => http.setError('body', t('no_line')) }).catch(() => undefined);
 
     return (
         <div className="mb-7 max-w-2xl">
@@ -183,7 +188,7 @@ function KnownBuyer({ base, phone, empty, onUse }: { base: string; phone: string
         setKnown(null);
         if (!whole) return;
         http.transform(() => ({ phone: whole }));
-        http.post(`${base}/buyer`, { onSuccess: (found) => { if (asked.current === whole) setKnown(found); } });
+        http.post(`${base}/buyer`, { onSuccess: (found) => { if (asked.current === whole) setKnown(found); } }).catch(() => undefined);
     }, [whole, base, http]);
 
     if (!known) return null;
@@ -200,6 +205,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     const t = useText();
     const [text, setText] = useState('');
     const [found, setFound] = useState<Good[] | null>(null);
+    const [lost, setLost] = useState(false);
     const http = useHttp<Record<string, never>, Good[]>({});
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const wanted = useRef('');
@@ -212,8 +218,9 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
         clearTimeout(timer.current);
         const words = typed.trim();
         wanted.current = words;
-        if (words === '') { setFound(null); return; }
+        if (words === '') { setFound(null); setLost(false); return; }
         timer.current = setTimeout(() => {
+            setLost(false);
             http.get(`${base}/goods?q=${encodeURIComponent(words)}`, {
                 onSuccess: (goods) => {
                     if (wanted.current !== words) return;
@@ -221,7 +228,8 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
                     if (eager.current === words && goods[0]) pick(goods[0]); else setFound(goods);
                     eager.current = '';
                 },
-            });
+                onNetworkError: () => setLost(true),
+            }).catch(() => undefined);
         }, 250);
     };
     const pick = (good: Good) => { onPick(good); look(''); };
@@ -229,7 +237,7 @@ function Finder({ base, onPick }: { base: string; onPick: (good: Good) => void }
     return (
         <div>
             <Field
-                label={t('order/add_good')} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
+                label={t('order/add_good')} error={lost ? t('no_line') : undefined} hint={found?.length === 0 ? t('order/add_none') : t('order/add_hint')} type="search" maxLength={60} autoComplete="off" value={text}
                 onChange={(event) => look(event.target.value)}
                 // Enter takes the first one found, also when the list is still on its way, as after
                 // a scanner. It never saves a half-written order.

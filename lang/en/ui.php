@@ -547,6 +547,7 @@ return [
     'keep_draft' => 'Keep as draft',
     'save' => 'Save',
     'to_draft' => 'Take down',
+    'no_line' => 'There is no connection. Nothing is lost here: try again in a moment.',
     'open_new' => 'Open the new page',
     'photo_heavy' => 'This photo could not be opened here, and it is over 4 MB. Choose another one.',
     'fix_first' => 'Please fix the fields marked in red.',

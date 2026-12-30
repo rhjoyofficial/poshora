@@ -47,6 +47,8 @@ main { display: grid; justify-content: center; gap: 24px; padding: 24px 12px; }
 .label footer { padding-top: 2mm; font-size: 9.5pt; }
 
 .bill, tr, dl { break-inside: avoid; }
+/* The last line never stands alone on a page. */
+.a4 footer { break-before: avoid; }
 td + td, th + th { white-space: nowrap; }
 .bill { page: bill; width: 80mm; padding: 4mm; font-size: 10pt; font-weight: 500; }
 .bill header { text-align: center; padding-bottom: 2mm; border-bottom: 0.25mm solid; }

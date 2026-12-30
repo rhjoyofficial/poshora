@@ -206,9 +206,10 @@ final class OrderLifeTest extends TestCase
         // Sent without taking anything from the shelf, or while it is still kept.
         $this->breaks('PS007', fn () => DB::table('orders')->where('id', $order->id)->update(['state' => 'sent']));
         $this->breaks('PS404', fn () => app(StockBook::class)->hold(['order', 987654], [$sari->id => 1]));
+        $this->breaks('23514', fn () => app(StockBook::class)->hold(['Order', 987654], [$sari->id => 1]));
 
         $other = ['token' => str_repeat('a', 32), 'once_key' => (string) Str::uuid(), 'source' => 'hand', ...$order->only(['shop_id', 'customer_id', 'name', 'phone', 'address', 'area', 'subtotal', 'delivery', 'total'])];
-        foreach ([['paid' => 100], ['state' => 'sent'], ['version' => 5]] as $wrong) {
+        foreach ([['paid' => 100], ['state' => 'sent'], ['version' => 5], ['sent_at' => now()], ['delivered_at' => now()]] as $wrong) {
             $this->breaks('PS006', fn () => DB::table('orders')->insert([...$other, ...$wrong]));
         }
 

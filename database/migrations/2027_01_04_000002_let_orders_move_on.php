@@ -71,6 +71,8 @@ return new class extends Migration
                 subtotal >= 0 AND delivery BETWEEN 0 AND 1000000 AND discount >= 0 AND lowered >= 0
                 AND discount + lowered <= subtotal AND total = subtotal - discount - lowered + delivery);
             ALTER TABLE orders ADD CONSTRAINT orders_paid CHECK (paid BETWEEN 0 AND total);
+            -- Written any other way it would get past the rules about orders.
+            ALTER TABLE stock_holds ADD CONSTRAINT holds_ref CHECK (ref_type = lower(ref_type));
             ALTER TABLE orders ADD CONSTRAINT orders_asked CHECK (asked_advance BETWEEN 0 AND total);
             ALTER TABLE shop_fronts ADD CONSTRAINT fronts_advance CHECK (advance_under BETWEEN 1 AND 100 AND advance_after BETWEEN 1 AND 50);
             ALTER TABLE order_payments ADD CONSTRAINT payments_amount CHECK (amount <> 0);
@@ -123,7 +125,8 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION start_order() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF NEW.state <> 'new' OR NEW.paid <> 0 OR NEW.version <> 1 THEN
+                    IF NEW.state <> 'new' OR NEW.paid <> 0 OR NEW.version <> 1
+                       OR num_nonnulls(NEW.confirmed_at, NEW.sent_at, NEW.delivered_at, NEW.ended_at) > 0 THEN
                         RAISE EXCEPTION 'An order starts as new and unpaid' USING ERRCODE = 'PS006';
                     END IF;
                     RETURN NEW;
@@ -236,9 +239,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('orders')->where('state', '<>', 'new')->orWhereIn('source', ['hand', 'message'])->orWhere('lowered', '>', 0)->orWhere('paid', '>', 0)->exists()
+        if (DB::table('orders')->where('state', '<>', 'new')->orWhereIn('source', ['hand', 'message'])->orWhere('lowered', '>', 0)->orWhere('paid', '>', 0)->orWhere('asked_advance', '>', 0)->exists()
+            || DB::table('shop_fronts')->where('advance_on', true)->orWhere('advance_under', '<>', 60)->orWhere('advance_after', '<>', 3)->orWhereNotNull('bill_foot')->exists()
             || DB::table('order_payments')->exists() || DB::table('customer_notes')->exists()) {
-            throw new RuntimeException('There are orders, payments or notes that the older version cannot keep.');
+            throw new RuntimeException('There are orders, payments, notes or settings that the older version cannot keep.');
         }
 
         foreach (self::TABLES as $table) {
@@ -247,6 +251,7 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             REVOKE UPDATE (customer_id, name, phone, address, area, note, subtotal, discount, lowered, delivery, total, asked_advance, state, updated_at) ON orders FROM poshora_app;
             REVOKE UPDATE (quantity), DELETE ON order_lines FROM poshora_app;
+            ALTER TABLE stock_holds DROP CONSTRAINT holds_ref;
             DROP TRIGGER start ON orders;
             DROP TRIGGER move ON orders;
             DROP TRIGGER fits_shelf ON orders;
