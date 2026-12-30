@@ -488,6 +488,15 @@ final class CourierTest extends TestCase
         $no($parcel)->assertSessionHasNoErrors();
         $this->assertSame(['refused', 'not_taken'], [$parcel->refresh()->state, $parcel->reason]);
 
+        // New keys since then: that this account does not have it is not their word about the parcel.
+        $parcel = $lost();
+        $this->travel(5)->minutes();
+        $this->accountOf($parcel)->update(['keys_at' => now()]);
+        $this->travel(6)->minutes();
+        $steadfast(404);
+        $no($parcel)->assertSessionHasNoErrors();
+        $this->assertSame(['refused', 'looked_not_there'], [$parcel->refresh()->state, $parcel->reason]);
+
         // They never answer again, or our keys are dead: then the word of a person counts.
         $parcel = $lost();
         $this->travel(25)->hours();

@@ -89,7 +89,7 @@ final class KeepAnswer
                 $parcel->state === 'booked' => $parcel->update(['phase' => Phase::Unknown, 'reason' => 'not_known', ...($parcel->reason === 'not_known' ? [] : ['looked_at' => null])]),
                 $called->diffInMinutes(now()) < self::SURE_AFTER => $parcel->update(['next_ask_at' => now()->addMinutes(3)]),
                 // It was sent with other keys. That this account does not have it proves nothing, so a person looks.
-                $parcel->account?->keys_at?->greaterThanOrEqualTo($called) === true => $parcel->update(['next_ask_at' => null]),
+                $parcel->sentWithOtherKeys() => $parcel->update(['next_ask_at' => null]),
                 default => $this->end($parcel, $order, 'not_taken'),
             };
         });
@@ -133,6 +133,8 @@ final class KeepAnswer
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order) use ($theySaidSo): void {
             if ($parcel->state === 'unsure') {
+                // Asked with other keys than it was sent with, their "no" is about another account.
+                $theySaidSo = $theySaidSo && ! $parcel->sentWithOtherKeys();
                 $this->end($parcel, $order, $theySaidSo ? 'not_taken' : 'looked_not_there');
 
                 return;
