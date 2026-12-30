@@ -18,15 +18,18 @@ final class Workbook
     private const MOST_COLUMNS = 1000;
 
     /** All cells the library would make room for, the empty ones too. */
-    private const MOST_CELLS = 1_000_000;
+    private const MOST_CELLS = 500_000;
 
-    /** Everything that is no cell: styles, shared texts, names of sheets. The library keeps each of them. */
+    /** Everything that is no cell and stands in none: styles, shared texts, names of sheets. The library keeps each of them. */
     private const MOST_PARTS = 200_000;
 
-    /** Values, formulas and texts. One cell or shared text holds a few of them, a file a few for each cell. */
+    /** Values, formulas, texts and how they look. One cell or shared text holds a few of them, a file a few for each cell. */
     private const MOST_INSIDE = 1000;
 
-    private const MOST_SMALL = 2_000_000;
+    private const MOST_SMALL = 1_000_000;
+
+    /** How one piece of a text looks. */
+    private const LOOKS = ['r', 'rPr', 'b', 'i', 'u', 'strike', 'sz', 'color', 'rFont', 'family', 'scheme', 'charset', 'vertAlign'];
 
     private const MOST_IN_A_ROW = 67_108_864;
 
@@ -122,7 +125,7 @@ final class Workbook
                     $sum['cells'] += max(1, $width - $column);
                     $sum['fullest'] = max($sum['fullest'], ++$here);
                     $column = $width;
-                } elseif (! in_array($xml->localName, ['v', 'f', 'is', 't'], true)) {
+                } elseif (! in_array($xml->localName, ['v', 'f', 'is', 't', ...($inside === null ? [] : self::LOOKS)], true)) {
                     $sum['parts']++;
                 } else {
                     $sum['small']++;

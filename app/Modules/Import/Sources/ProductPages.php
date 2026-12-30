@@ -214,7 +214,7 @@ final class ProductPages implements Source
             $inner = array_filter(is_array($offer['offers'] ?? null) ? (array_is_list($offer['offers']) ? $offer['offers'] : [$offer['offers']]) : [], is_array(...));
             if ($inner !== []) {
                 // What the offer around them says about money counts for each of them.
-                $around = array_intersect_key($offer, ['priceCurrency' => 0]);
+                $around = array_filter(['priceCurrency' => Found::oneCurrency($this->currencies($offer))]);
                 array_push($all, ...array_map(fn (array $one) => $one + $around, array_values($inner)));
             } else {
                 // "From 300 to 500" is no price. Both ends the same is one.
