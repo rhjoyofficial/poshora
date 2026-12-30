@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
+use App\Modules\Buying\Actions\UndoPurchase;
 use App\Modules\Buying\Models\Purchase;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Buying\Models\SupplierMove;
@@ -329,6 +330,38 @@ final class AccountsPagesTest extends TestCase
         $this->post(self::AT.'/accounts/filled/999999', ['cost' => '5'])->assertNotFound();
         $this->as(Role::Packer);
         $this->post($at, ['cost' => '5'])->assertForbidden();
+    }
+
+    public function test_a_first_price_is_put_right_also_when_a_wrong_purchase_was_undone_before_it(): void
+    {
+        $this->inShop(fn () => app(StockBook::class)->move($this->saree, Kind::Opening, 5));
+        $order = $this->delivered($this->saree, 185000);
+        $this->post(self::AT.'/accounts/charges', ['orders' => [$order->id], 'charge' => '110']);
+        // Undone, and sent back in two parts: neither purchase left a price.
+        $wrong = $this->buy();
+        $this->inShop(fn () => app(UndoPurchase::class)($wrong->id, 'Typed wrong'));
+        $gone = $this->buy();
+        foreach ([0 => '4', 4 => '6'] as $seen => $pieces) {
+            $this->post(self::AT."/purchases/$gone->id/back", ['seen' => $seen, 'day' => now('Asia/Dhaka')->format('Y-m-d'), 'pieces' => [$this->saree => $pieces]])->assertSessionHasNoErrors();
+        }
+        $this->post(self::AT."/accounts/missing/$this->saree", ['cost' => '10'])->assertSessionHasNoErrors();
+        $this->assertSame(1000, $this->shown('/accounts')['khata']['goods']);
+
+        $filled = $this->shown('/accounts/missing')['filled'];
+        $this->assertSame([['Saree', 1000]], array_map(fn (array $row) => [$row['name'], $row['cost']], $filled));
+        $this->post(self::AT."/accounts/filled/{$filled[0]['id']}", ['cost' => '1000'])->assertSessionHasNoErrors();
+        $this->assertSame(100000, $this->shown('/accounts')['khata']['goods']);
+
+        // A purchase of which one piece stayed did leave a price.
+        $this->inShop(function (): void {
+            $book = app(StockBook::class);
+            $book->move($this->bag, Kind::Opening, 5);
+            $book->move($this->bag, Kind::Damaged, -1);
+            $book->move($this->bag, Kind::Bought, 3, ref: ['purchase', 999], totalCost: 90000);
+            $book->move($this->bag, Kind::SentBack, -2, ref: ['purchase', 999], totalCost: 60000);
+            $book->move($this->bag, Kind::Cost, 0, 40000);
+        });
+        $this->assertCount(1, $this->shown('/accounts/missing')['filled']);
     }
 
     public function test_an_old_charge_is_kept_when_it_is_put_right(): void

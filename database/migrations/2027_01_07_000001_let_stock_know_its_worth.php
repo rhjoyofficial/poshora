@@ -11,7 +11,7 @@ return new class extends Migration
     {
         DB::unprepared(<<<'SQL'
             ALTER TABLE stock_moves ADD COLUMN total_cost bigint, ADD COLUMN worth numeric(16,4);
-            ALTER TABLE stock_moves ADD CONSTRAINT moves_total CHECK (total_cost IS NULL OR (kind IN ('bought','sent_back') AND total_cost BETWEEN 0 AND 100000000000000));
+            ALTER TABLE stock_moves ADD CONSTRAINT moves_total CHECK (total_cost IS NULL OR (kind IN ('bought','sent_back') OR kind = 'returned' AND change > 0) AND total_cost BETWEEN 0 AND 100000000000000);
             ALTER TABLE stock_moves DROP CONSTRAINT moves_kind;
             ALTER TABLE stock_moves ADD CONSTRAINT moves_kind CHECK (CASE kind
                 WHEN 'opening'   THEN change >= 0
@@ -21,7 +21,7 @@ return new class extends Migration
                 WHEN 'damaged'   THEN change < 0 AND unit_cost IS NULL
                 WHEN 'lost'      THEN change < 0 AND unit_cost IS NULL
                 WHEN 'corrected' THEN unit_cost IS NULL
-                WHEN 'cost'      THEN change = 0 AND unit_cost IS NOT NULL
+                WHEN 'cost'      THEN change = 0 AND unit_cost IS NOT NULL AND (ref_type IS NULL OR ref_type = 'cost')
                 WHEN 'sent_back' THEN change < 0 AND unit_cost IS NULL AND total_cost IS NOT NULL
                 ELSE false END);
 
@@ -58,8 +58,13 @@ return new class extends Migration
                         WHERE w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind = 'bought' AND w.ref_type = 'purchase' AND w.ref_type = NEW.ref_type AND w.ref_id = NEW.ref_id) THEN
                         RAISE EXCEPTION 'No such purchase to send back' USING ERRCODE = 'PS006';
                     END IF;
+                    -- Never more pieces, and never more money, than came with the purchase.
+                    IF NEW.kind = 'sent_back' AND (SELECT sum(w.change) < 0 OR sum(CASE w.kind WHEN 'bought' THEN w.total_cost ELSE -w.total_cost END) < 0 FROM public.stock_moves w
+                        WHERE w.shop_id = NEW.shop_id AND w.variant_id = NEW.variant_id AND w.kind IN ('bought','sent_back') AND w.ref_type = 'purchase' AND w.ref_id = NEW.ref_id) THEN
+                        RAISE EXCEPTION 'More goes back than came' USING ERRCODE = 'PS006';
+                    END IF;
                     FOR m IN
-                        SELECT s.id, s.kind, s.change, s.total_cost, s.worth, coalesce(g.pieces, 0) AS gone, coalesce(g.whole, 0) AS gone_cost,
+                        SELECT s.id, s.kind, s.change, s.total_cost, s.worth, s.ref_type, s.ref_id, coalesce(g.pieces, 0) AS gone, coalesce(g.whole, 0) AS gone_cost,
                                coalesce((SELECT c.unit_cost FROM public.stock_moves c WHERE s.kind = 'cost' AND c.variant_id = s.variant_id AND c.kind = 'cost'
                                             AND c.ref_type = 'cost' AND c.ref_id = s.id ORDER BY c.id DESC LIMIT 1), s.unit_cost) AS unit_cost
                           FROM public.stock_moves s
@@ -73,10 +78,23 @@ return new class extends Migration
                         pieces := m.change - m.gone;
                         whole := m.total_cost - m.gone_cost;
                         CONTINUE WHEN m.kind = 'bought' AND pieces <= 0;
+                        -- What came back from a buyer is worth what it is worth in the sale now.
+                        IF m.kind = 'returned' AND m.ref_type = 'order' AND pieces > 0 THEN
+                            whole := NULL;
+                            IF before IS NOT NULL THEN
+                                SELECT round(sum(-z.change * z.worth) / sum(-z.change) * pieces) INTO whole FROM public.stock_moves z
+                                 WHERE z.shop_id = NEW.shop_id AND z.ref_type = 'order' AND z.ref_id = m.ref_id AND z.variant_id = NEW.variant_id AND z.kind = 'sold';
+                            END IF;
+                            IF whole IS DISTINCT FROM m.total_cost THEN
+                                UPDATE public.stock_moves s SET total_cost = whole WHERE s.id = m.id;
+                            END IF;
+                        END IF;
                         cost := public.next_cost(on_hand, cost, m.kind, pieces, m.unit_cost, whole);
                         IF before IS NULL AND cost IS NOT NULL THEN
                             UPDATE public.stock_moves s SET worth = cost
                              WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.id < m.id AND s.kind NOT IN ('opening','bought','sent_back','cost') AND s.worth IS DISTINCT FROM cost;
+                            UPDATE public.stock_moves s SET total_cost = round(cost * s.change)
+                             WHERE s.shop_id = NEW.shop_id AND s.variant_id = NEW.variant_id AND s.id < m.id AND s.kind = 'returned' AND s.ref_type = 'order';
                             guess := array_fill(cost, ARRAY[cardinality(ids)]);
                         END IF;
                         IF before IS NOT NULL AND m.kind NOT IN ('opening','bought','cost') AND m.worth IS DISTINCT FROM before THEN
@@ -158,7 +176,8 @@ return new class extends Migration
                     NEW.worth := CASE WHEN NEW.kind IN ('opening','bought','sent_back','cost') THEN NULL ELSE level.unit_cost END;
                     -- The first price that is known counts for what left before it, too.
                     IF level.unit_cost IS NULL AND cost IS NOT NULL THEN
-                        UPDATE public.stock_moves m SET worth = cost
+                        UPDATE public.stock_moves m SET worth = cost,
+                               total_cost = CASE WHEN m.kind = 'returned' AND m.ref_type = 'order' THEN round(cost * m.change) ELSE m.total_cost END
                          WHERE m.shop_id = NEW.shop_id AND m.variant_id = NEW.variant_id AND m.worth IS NULL
                            AND m.kind NOT IN ('opening','bought','sent_back','cost');
                     END IF;

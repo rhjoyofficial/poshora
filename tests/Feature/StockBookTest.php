@@ -144,15 +144,20 @@ final class StockBookTest extends TestCase
         $this->assertSame([10, '100000.0000'], $this->shelf($id));
 
         // Never more than is there and free, also where the shop sells before it has.
+        $this->book->move($id, Kind::Bought, 10, ref: ['purchase', 2], totalCost: 1000000);
+        $this->book->move($id, Kind::Sold, -10);
         $this->book->hold(['order', 1], [$id => 4]);
         try {
-            $this->book->move($id, Kind::SentBack, -7, ref: ['purchase', 1], totalCost: 700000);
+            $this->book->move($id, Kind::SentBack, -7, ref: ['purchase', 2], totalCost: 700000);
             $this->fail('Pieces kept for an order went back.');
         } catch (StockRefused $e) {
             $this->assertSame('short', $e->reason);
         }
-        // A price that cannot be right does not make the others free.
-        $this->book->move($id, Kind::SentBack, -6, ref: ['purchase', 1], totalCost: 9000000);
+        // Nor more pieces or more money than came with the purchase.
+        $this->refused('PS006', fn () => $this->book->move($id, Kind::SentBack, -1, ref: ['purchase', 1], totalCost: 0));
+        $this->refused('PS006', fn () => $this->book->move($id, Kind::SentBack, -1, ref: ['purchase', 2], totalCost: 1000001));
+        $this->refused('23514', fn () => $this->book->move($id, Kind::Cost, 0, 5, ref: ['purchase', 2]));
+        $this->book->move($id, Kind::SentBack, -6, ref: ['purchase', 2], totalCost: 600000);
         $this->assertSame([4, '100000.0000'], $this->shelf($id));
     }
 
