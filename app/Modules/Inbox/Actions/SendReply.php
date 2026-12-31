@@ -51,7 +51,7 @@ final class SendReply
     /** Only what went from here. What the seller types in the WhatsApp app itself is not counted by Meta. */
     public static function sentThisMonth(InboxLine $line): int
     {
-        return ChatMessage::query()->where('from_us', true)->whereNotNull('once_key')->where('state', '<>', 'failed')->where('created_at', '>=', Day::monthStart())
-            ->whereIn('chat_id', fn ($chats) => $chats->select('id')->from('chats')->where('line_id', $line->id))->count();
+        // Kept by the database for the number. Counting the messages would forget those of a deleted chat.
+        return (int) DB::table('inbox_sent')->where('shop_id', $line->shop_id)->where('number', $line->outside_id)->where('month', Day::monthStart()->timezone('Asia/Dhaka')->toDateString())->value('sent');
     }
 }

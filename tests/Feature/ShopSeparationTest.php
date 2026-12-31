@@ -194,9 +194,11 @@ final class ShopSeparationTest extends TestCase
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
             $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);
             AdDay::query()->create(['campaign_id' => $campaign->id, 'day' => now()->format('Y-m-d'), 'spend' => '1', 'currency' => 'BDT', 'rate' => '1', 'amount' => 0, 'how' => 'typed']);
-            $line = InboxLine::query()->create(['place' => 'messenger', 'outside_id' => (string) (100000 + $turn->shop_id), 'name' => 'Page', 'secret' => 'x']);
+            $line = InboxLine::query()->create(['place' => 'whatsapp', 'outside_id' => (string) (100000 + $turn->shop_id), 'name' => 'Page', 'secret' => 'x']);
             $chat = Chat::query()->create(['line_id' => $line->id, 'person' => '1']);
             ChatMessage::query()->create(['chat_id' => $chat->id, 'from_us' => false, 'kind' => 'text', 'body' => 'x', 'state' => 'here']);
+            // Also puts a row in the count of answers.
+            ChatMessage::query()->create(['chat_id' => $chat->id, 'once_key' => (string) Str::uuid(), 'from_us' => true, 'kind' => 'text', 'body' => 'x', 'state' => 'sent']);
             SpendAccount::query()->create(['place' => 'meta', 'code' => '12345', 'secret' => 'x', 'key_end' => 'x', 'rate' => '1']);
             DB::table('credit_moves')->insert(['shop_id' => $turn->shop_id, 'kind' => 'start', 'amount' => 10]);
         });

@@ -74,6 +74,15 @@ return new class extends Migration
             $table->string('name', 40)->primary();
         });
 
+        // How many answers of a number went out in a month. On its own, so that it stays when a chat or the whole number is taken off.
+        Schema::create('inbox_sent', function (Blueprint $table) {
+            $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
+            $table->string('number', 30);
+            $table->date('month');
+            $table->integer('sent')->default(0);
+            $table->primary(['shop_id', 'number', 'month']);
+        });
+
         Schema::table('orders', fn (Blueprint $table) => $table->unsignedBigInteger('chat_id')->nullable());
 
         DB::unprepared(<<<'SQL'
@@ -90,7 +99,6 @@ return new class extends Migration
             CREATE UNIQUE INDEX chat_messages_once ON chat_messages (shop_id, outside_id) WHERE outside_id IS NOT NULL;
             CREATE UNIQUE INDEX chat_messages_key ON chat_messages (shop_id, once_key) WHERE once_key IS NOT NULL;
             CREATE INDEX chat_messages_talk ON chat_messages (chat_id, created_at, id);
-            CREATE INDEX chat_messages_ours ON chat_messages (shop_id, created_at) WHERE from_us;
             ALTER TABLE orders ADD CONSTRAINT orders_chat FOREIGN KEY (shop_id, chat_id) REFERENCES chats (shop_id, id) ON DELETE SET NULL (chat_id);
             CREATE INDEX orders_chat ON orders (shop_id, chat_id) WHERE chat_id IS NOT NULL;
 
@@ -118,6 +126,19 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER add AFTER INSERT ON chat_messages FOR EACH ROW EXECUTE FUNCTION add_chat_message();
 
+            CREATE OR REPLACE FUNCTION count_chat_answer() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    INSERT INTO inbox_sent AS s (shop_id, number, month, sent)
+                    SELECT l.shop_id, l.outside_id, date_trunc('month', NEW.created_at AT TIME ZONE 'Asia/Dhaka')::date, CASE WHEN NEW.state = 'failed' THEN -1 ELSE 1 END
+                      FROM chats c JOIN inbox_lines l ON l.id = c.line_id
+                     WHERE c.id = NEW.chat_id AND c.shop_id = NEW.shop_id AND l.place = 'whatsapp'
+                    ON CONFLICT (shop_id, number, month) DO UPDATE SET sent = s.sent + excluded.sent;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER count AFTER INSERT ON chat_messages FOR EACH ROW WHEN (NEW.once_key IS NOT NULL AND NEW.state <> 'failed') EXECUTE FUNCTION count_chat_answer();
+            CREATE TRIGGER uncount AFTER UPDATE OF state ON chat_messages FOR EACH ROW WHEN (NEW.once_key IS NOT NULL AND (OLD.state = 'failed') <> (NEW.state = 'failed')) EXECUTE FUNCTION count_chat_answer();
+
             CREATE OR REPLACE FUNCTION lose_chat_photo() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
@@ -133,7 +154,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION forget_chats() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DELETE FROM public.chats WHERE last_at < now() - interval '180 days' $$;
-            REVOKE ALL ON FUNCTION time_chat_message(), add_chat_message(), lose_chat_photo(), inbox_door(text, text), forget_chats() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION time_chat_message(), add_chat_message(), count_chat_answer(), lose_chat_photo(), inbox_door(text, text), forget_chats() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION inbox_door(text, text), forget_chats() TO poshora_app;
 
             ALTER TABLE shops DROP CONSTRAINT shops_menus;
@@ -149,6 +170,10 @@ return new class extends Migration
             GRANT SELECT, INSERT, DELETE, UPDATE (name, secret, state, paid_ok, heard_at, updated_at) ON inbox_lines TO poshora_app;
             GRANT SELECT, INSERT, DELETE, UPDATE (person, name, phone, ad_id, campaign_id, unread) ON chats TO poshora_app;
             GRANT SELECT, INSERT, UPDATE (outside_id, state, fault, charged, photo, photo_from) ON chat_messages TO poshora_app;
+            ALTER TABLE inbox_sent ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY own_shop ON inbox_sent USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
+            -- Only the counting function above writes here: nobody makes room for free answers by hand.
+            GRANT SELECT ON inbox_sent TO poshora_app;
             GRANT SELECT, DELETE ON lost_photos TO poshora_app;
             GRANT UPDATE (chat_id) ON orders TO poshora_app;
             GRANT USAGE ON SEQUENCE inbox_lines_id_seq, chats_id_seq, chat_messages_id_seq TO poshora_app;
@@ -161,10 +186,10 @@ return new class extends Migration
 
         DB::unprepared('ALTER TABLE orders DROP CONSTRAINT orders_chat; DROP INDEX orders_chat;');
         Schema::table('orders', fn (Blueprint $table) => $table->dropColumn('chat_id'));
-        foreach (['chat_messages', 'chats', 'inbox_lines', 'lost_photos'] as $table) {
+        foreach (['chat_messages', 'chats', 'inbox_lines', 'inbox_sent', 'lost_photos'] as $table) {
             Schema::dropIfExists($table);
         }
-        DB::unprepared('DROP FUNCTION time_chat_message(), add_chat_message(), lose_chat_photo(), inbox_door(text, text), forget_chats();');
+        DB::unprepared('DROP FUNCTION time_chat_message(), add_chat_message(), count_chat_answer(), lose_chat_photo(), inbox_door(text, text), forget_chats();');
         DB::unprepared(<<<'SQL'
             UPDATE shops SET menus_off = menus_off - 'inbox' WHERE menus_off @> '["inbox"]';
             ALTER TABLE shops DROP CONSTRAINT shops_menus;

@@ -91,7 +91,7 @@ function Bubble({ one, place, locale }: { one: Message; place: string; locale: '
             <p className={`text-small text-muted ${one.from_us ? 'text-right' : ''}`}>
                 {[one.from_us && (one.here ? one.by : t('inbox/in_app', { place })), when(one.at, locale), one.from_us && !wrong && t(`inbox/state/${one.state}`), one.charged && t('inbox/charged')].filter(Boolean).join(', ')}
             </p>
-            {wrong && <p className={`text-small text-right ${one.state === 'failed' ? 'text-bad' : 'text-warn'}`}>{t(`inbox/state/${one.state}`, { place })}{one.state === 'failed' && one.fault && `. ${t(`inbox/fault/${one.fault}`)}`}</p>}
+            {wrong && <p className={`text-small text-right ${one.state === 'failed' ? 'text-bad' : 'text-warn'}`}>{t(`inbox/state/${one.state}`, { place })}{one.state === 'failed' && one.fault && ` ${t(`inbox/fault/${one.fault}`)}`}</p>}
         </li>
     );
 }
@@ -111,7 +111,11 @@ function Answer({ at, base, chat, maySet }: { at: string; base: string; chat: Ab
         return () => clearTimeout(timer);
     }, [chat.open_until]);
     const no = !chat.line_ok ? 'line' : !chat.open_until || over ? 'closed' : chat.stopped ? 'paid' : null;
-    const send = () => form.post(at, { preserveScroll: true, onSuccess: () => form.setData({ body: '', key: crypto.randomUUID() }) });
+    const send = () => {
+        const sent = form.data.body;
+        // Somebody may write the next line while this one is on its way.
+        form.post(at, { preserveScroll: true, onSuccess: () => form.setData((now) => ({ body: now.body === sent ? '' : now.body, key: crypto.randomUUID() })) });
+    };
 
     return (
         <div className="sticky bottom-0 -mx-4 border-t border-line bg-bg px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:mx-0 lg:px-0">

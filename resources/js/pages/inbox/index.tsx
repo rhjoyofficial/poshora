@@ -15,12 +15,7 @@ export default function Inbox({ tab, q, connected, maySet, chats, before, after,
     const base = `/s/${shop?.slug}/inbox`;
     const keep = new URLSearchParams({ ...(tab === 'waits' ? { tab } : {}), ...(q ? { q } : {}) }).toString();
     const tail = keep ? `?${keep}` : '';
-    const action = (
-        <>
-            {connected && <Search value={q} label={t('inbox/search')} hint={t('inbox/search_hint')} keep={tab === 'waits' ? { tab } : {}} />}
-            {maySet && <Link href={`${base}/lines`} aria-label={t('inbox/lines/title')} title={t('inbox/lines/title')} className="grid size-12 place-items-center rounded-box hover:bg-sunken"><GearIcon size={24} aria-hidden /></Link>}
-        </>
-    );
+    const action = maySet && <Link href={`${base}/lines`} aria-label={t('inbox/lines/title')} title={t('inbox/lines/title')} className="grid size-12 place-items-center rounded-box hover:bg-sunken"><GearIcon size={24} aria-hidden /></Link>;
 
     if (!connected) {
         return (
@@ -33,7 +28,8 @@ export default function Inbox({ tab, q, connected, maySet, chats, before, after,
     return (
         <Shell title={t('inbox/title')} action={action} bare={chat !== null}>
             <div className="lg:grid lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:gap-8">
-                <section aria-label={t('inbox/title')} className={chat ? 'hidden lg:block' : ''}>
+                <section aria-label={t('inbox/title')} className={`lg:sticky lg:top-0 lg:max-h-dvh lg:self-start lg:overflow-y-auto lg:pb-4 [&_label]:lg:w-full ${chat ? 'hidden lg:block' : ''}`}>
+                    <div className="p-0.5"><Search value={q} label={t('inbox/search')} hint={t('inbox/search_hint')} keep={tab === 'waits' ? { tab } : {}} /></div>
                     <nav aria-label={t('inbox/title')} className="flex gap-5 border-b border-line">
                         {(['all', 'waits'] as const).map((name) => <Link key={name} href={`${base}${name === 'waits' ? '?tab=waits' : ''}`} aria-current={name === tab ? 'page' : undefined} className="flex min-h-12 min-w-11 items-center border-b-3 border-transparent text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink">{t(`inbox/tab/${name}`)}</Link>)}
                     </nav>

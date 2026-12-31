@@ -66,6 +66,7 @@ final class LineController extends Controller
             $found->place, $found->outside_id, ($isPhone ? 'BD.' : '')."10000$data[who]", $isPhone ? "+880171100000$data[who]" : null, $isPhone ? "Buyer $data[who]" : null,
             'practice-'.Str::uuid(), false, now(), $isPhoto ? 'photo' : 'text', $data['body'] ?? null, $isPhoto ? '12345' : null,
         ));
+        $found->update(['heard_at' => now()]);
 
         return back();
     }

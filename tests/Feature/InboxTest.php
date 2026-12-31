@@ -303,6 +303,19 @@ class InboxTest extends TestCase
         } catch (ReplyRefused $e) {
             $this->assertSame('paid', $e->why);
         }
+        // Neither a deleted chat nor taking the number off and on makes room for more.
+        $chat->delete();
+        $this->assertSame(1000, SendReply::sentThisMonth($line));
+        $line->delete();
+        $line = InboxLine::query()->create(['place' => 'whatsapp', 'outside_id' => self::PHONE, 'name' => '01712000001', 'secret' => 'phone-key']);
+        $this->fromWhatsapp('w2', '8801711223344', self::SIGN);
+        $chat = Chat::query()->sole();
+        try {
+            $this->reply($chat);
+            $this->fail('It was sent.');
+        } catch (ReplyRefused $e) {
+            $this->assertSame('paid', $e->why);
+        }
         $line->update(['paid_ok' => true]);
         $this->assertSame('sent', $this->reply($chat)->state);
     }

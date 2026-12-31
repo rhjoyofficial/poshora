@@ -61,7 +61,7 @@ export default function Lines({ lines, practice, free }: { lines: Line[]; practi
 function Buyer({ at }: { at: string }) {
     const t = useText();
     const form = useForm({ who: '1', body: '', photo: false });
-    const send = (photo: boolean) => { form.transform((data) => ({ ...data, photo })); form.post(at, { preserveScroll: true, onSuccess: () => form.setData('body', '') }); };
+    const send = (photo: boolean) => { form.transform((data) => ({ ...data, photo })); form.post(at, { preserveScroll: true, onSuccess: () => form.setData((now) => ({ ...now, body: now.body === form.data.body ? '' : now.body })) }); };
 
     return (
         <details className="mt-3">
