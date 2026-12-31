@@ -50,6 +50,8 @@ use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
+use App\Modules\Stock\Models\Sheet;
+use App\Modules\Stock\Models\SheetCount;
 use App\Modules\Stock\StockBook;
 use App\Modules\Writing\Models\Writing;
 use App\Support\Tenancy\Tenant;
@@ -180,6 +182,8 @@ final class ShopSeparationTest extends TestCase
             Version::query()->create(['sign' => 'x', 'design' => []]);
             $turn = Turn::query()->create(['user_id' => DB::table('shop_members')->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
+            $sheet = Sheet::query()->create(['by_name' => 'Karim']);
+            SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
             DB::table('credit_moves')->insert(['shop_id' => $turn->shop_id, 'kind' => 'start', 'amount' => 10]);
         });
 

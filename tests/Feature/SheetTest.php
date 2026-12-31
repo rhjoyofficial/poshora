@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Accounts\Models\User;
+use App\Modules\Catalogue\Models\Category;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Shop;
+use App\Modules\Stock\Actions\CloseSheet;
+use App\Modules\Stock\Actions\OpenSheet;
+use App\Modules\Stock\Actions\WriteCounts;
+use App\Modules\Stock\Codes;
+use App\Modules\Stock\Enums\Kind;
+use App\Modules\Stock\Models\Level;
+use App\Modules\Stock\Models\Move;
+use App\Modules\Stock\Models\Sheet;
+use App\Modules\Stock\Models\SheetCount;
+use App\Modules\Stock\SheetRefused;
+use App\Modules\Stock\SheetSums;
+use App\Modules\Stock\StockBook;
+use App\Modules\Stock\StockRefused;
+use App\Support\Tenancy\Tenant;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** Many hands count one shelf. */
+final class SheetTest extends TestCase
+{
+    private const A = '11111111-1111-4111-8111-111111111111';
+
+    private const B = '22222222-2222-4222-8222-222222222222';
+
+    private User $owner;
+
+    private Shop $shop;
+
+    private int $saree;
+
+    private int $mug;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->owner = $this->person();
+        $this->shop = $this->shop($this->owner);
+        $this->enter();
+        $this->saree = $this->thing('Saree', 10);
+        $this->mug = $this->thing('Mug', 5);
+    }
+
+    private function enter(): void
+    {
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+    }
+
+    private function thing(string $name, ?int $pieces, ?int $category = null): int
+    {
+        $id = Variant::query()->create(['product_id' => Product::query()->create(['name' => $name, 'status' => 'live', 'category_id' => $category])->id, 'price' => 50000])->id;
+        if ($pieces !== null) {
+            app(StockBook::class)->move($id, Kind::Opening, $pieces, 20000);
+        }
+
+        return $id;
+    }
+
+    private function sheet(?int $category = null): Sheet
+    {
+        return app(OpenSheet::class)($category, $this->owner->id);
+    }
+
+    /** @param array<int, int> $found */
+    private function counts(Sheet $sheet, array $found, string $hand = self::A): void
+    {
+        app(WriteCounts::class)($sheet, $hand, $found);
+    }
+
+    private function close(Sheet $sheet, Kind $why = Kind::Lost): int
+    {
+        return app(CloseSheet::class)($sheet->id, $why, SheetSums::sign(SheetSums::of($sheet)));
+    }
+
+    private function here(int $variant): int
+    {
+        return Level::query()->findOrFail($variant)->on_hand;
+    }
+
+    /** @param Closure(): mixed $work */
+    private function refused(Closure $work): ?string
+    {
+        try {
+            DB::transaction($work);
+        } catch (SheetRefused|StockRefused $e) {
+            return $e->reason;
+        } catch (QueryException $e) {
+            return (string) $e->getCode();
+        }
+
+        return null;
+    }
+
+    public function test_two_hands_count_together_and_a_message_that_comes_twice_counts_once(): void
+    {
+        $new = $this->thing('New', null);
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 3, $this->mug => 5]);
+        $this->counts($sheet, [$this->saree => 4, $this->mug => 5]);
+        $this->counts($sheet, [$this->saree => 4, $this->mug => 5]);
+        $this->counts($sheet, [$this->saree => 5, $new => 2], self::B);
+        $this->assertSame([10, 5], [$this->here($this->saree), $this->here($this->mug)]);
+
+        $this->assertSame(2, $this->close($sheet));
+        $this->assertSame([9, 5, 2], [$this->here($this->saree), $this->here($this->mug), $this->here($new)]);
+        $this->assertSame(
+            [[$this->saree, 'lost', -1], [$this->mug, 'corrected', 0], [$new, 'opening', 2]],
+            Move::query()->where('ref_type', 'sheet')->orderBy('variant_id')->get()->map(fn (Move $move) => [$move->variant_id, $move->kind, $move->change])->all(),
+        );
+        $this->assertTrue(Level::query()->findOrFail($new)->counted);
+        $this->assertSame('ended', $this->refused(fn () => $this->close($sheet)));
+        $this->assertSame('ended', $this->refused(fn () => $this->counts($sheet, [$this->saree => 1])));
+    }
+
+    public function test_what_is_sold_while_people_count_stays_sold(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 9]);
+        app(StockBook::class)->move($this->saree, Kind::Sold, -4);
+        app(StockBook::class)->move($this->saree, Kind::Bought, 6, 20000);
+        $this->counts($sheet, [$this->saree => 9]);
+        $this->close($sheet);
+        // One was missing: 10 - 4 + 6 - 1.
+        $this->assertSame(11, $this->here($this->saree));
+    }
+
+    public function test_the_page_that_is_older_than_the_count_cannot_close_it(): void
+    {
+        $sheet = $this->sheet();
+        $this->assertSame('empty', $this->refused(fn () => $this->close($sheet)));
+        $this->counts($sheet, [$this->saree => 9]);
+        $seen = SheetSums::sign(SheetSums::of($sheet));
+        $this->counts($sheet, [$this->mug => 1], self::B);
+        $this->assertSame('moved', $this->refused(fn () => app(CloseSheet::class)($sheet->id, Kind::Lost, $seen)));
+        $this->assertSame(10, $this->here($this->saree));
+        $this->assertSame('one_open', $this->refused(fn () => $this->sheet()));
+
+        app(CloseSheet::class)->leave($sheet->id);
+        $this->assertSame([10, 5], [$this->here($this->saree), $this->here($this->mug)]);
+        $this->assertNotSame($sheet->id, $this->sheet()->id);
+    }
+
+    public function test_a_difference_that_would_go_below_zero_changes_nothing_at_all(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->mug => 9, $this->saree => 2]);
+        app(StockBook::class)->move($this->saree, Kind::Sold, -9);
+        $this->assertSame('short', $this->refused(fn () => $this->close($sheet)));
+        $this->assertSame([1, 5, 'open'], [$this->here($this->saree), $this->here($this->mug), $sheet->refresh()->state]);
+    }
+
+    public function test_a_person_puts_one_right_or_takes_it_off_and_says_that_the_rest_is_not_there(): void
+    {
+        $bags = Category::query()->create(['name' => 'Bags']);
+        $bag = $this->thing('Bag', 3, $bags->id);
+        $purse = $this->thing('Purse', 2, $bags->id);
+        $sheet = $this->sheet($bags->id);
+        $write = app(WriteCounts::class);
+        $this->counts($sheet, [$bag => 1]);
+        $this->counts($sheet, [$bag => 4], self::B);
+        $write->instead($sheet, (string) Str::uuid(), $bag, 3);
+        $this->assertSame([$bag => ['found' => 3, 'book' => 3]], SheetSums::of($sheet));
+        $write->instead($sheet, (string) Str::uuid(), $bag, null);
+        $this->assertSame([], SheetSums::of($sheet));
+        $write->instead($sheet, (string) Str::uuid(), $bag, 2);
+        $write->nothingElse($sheet, (string) Str::uuid());
+        $this->close($sheet, Kind::Corrected);
+        // The other categories were not on this sheet.
+        $this->assertSame([2, 0, 10, 5], [$this->here($bag), $this->here($purse), $this->here($this->saree), $this->here($this->mug)]);
+    }
+
+    public function test_the_database_holds_the_rules_too(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 2]);
+        $this->assertSame('42501', $this->refused(fn () => SheetCount::query()->toBase()->update(['book' => 1])));
+        $this->assertSame('23514', $this->refused(fn () => $this->counts($sheet, [$this->saree => -1])));
+        $this->close($sheet);
+        $this->assertSame('PS006', $this->refused(fn () => SheetCount::query()->toBase()->update(['pieces' => 1])));
+        $this->assertSame('PS006', $this->refused(fn () => SheetCount::query()->toBase()->delete()));
+        $this->assertSame('PS006', $this->refused(fn () => $sheet->refresh()->update(['state' => 'open'])));
+    }
+
+    public function test_nothing_is_added_to_a_size_out_of_use_but_a_return_still_comes_in(): void
+    {
+        $old = $this->thing('Old', 1);
+        app(StockBook::class)->move($old, Kind::Sold, -1);
+        Variant::query()->findOrFail($old)->update(['active' => false]);
+        foreach ([Kind::Bought, Kind::Corrected, Kind::Opening] as $kind) {
+            $this->assertSame('unused', $this->refused(fn () => app(StockBook::class)->move($old, $kind, 1, $kind === Kind::Corrected ? null : 100)));
+        }
+        app(StockBook::class)->move($old, Kind::Returned, 1);
+        $this->assertSame(1, $this->here($old));
+    }
+
+    public function test_a_code_finds_one_size_of_this_shop(): void
+    {
+        $saree = Variant::query()->findOrFail($this->saree);
+        $mug = Variant::query()->findOrFail($this->mug);
+        $mug->update(['sku' => 'MUG-1']);
+        $this->assertTrue(Codes::give($saree, '8901234567894'));
+        $this->assertFalse(Codes::give($mug, '8901234567894'));
+        $this->assertTrue(Codes::give($mug, 'mug-abc'));
+        $this->assertSame([$this->saree, $this->mug, $this->mug, null, null], array_map(fn (string $code) => Codes::find($code)?->id, [' 8901234567894 ', 'MUG-ABC', 'mug-1', 'x', str_repeat('9', 90)]));
+        $plain = Variant::query()->findOrFail($this->thing('Plain', 1));
+        $this->assertSame("P$plain->id", Codes::own($plain));
+        $this->assertSame("P$plain->id", Codes::own($plain->refresh()));
+
+        $other = $this->shop($this->person('+8801712000009', 'Other'), 'onno');
+        app(Tenant::class)->enter($other);
+        $this->assertNull(Codes::find('8901234567894'));
+        // The same maker's code in another shop is no quarrel.
+        $theirs = Variant::query()->findOrFail($this->thing('Theirs', 1));
+        $this->assertTrue(Codes::give($theirs, '8901234567894'));
+    }
+
+    public function test_the_pages(): void
+    {
+        $this->actingAs($this->owner)->post('/s/rongdhonu/stock/sheets')->assertRedirect();
+        $this->enter();
+        $sheet = Sheet::query()->sole();
+        $base = "/s/rongdhonu/stock/sheets/$sheet->id";
+        // A second person lands on the same sheet.
+        $this->post('/s/rongdhonu/stock/sheets')->assertRedirect(route('sheets.show', ['shop' => 'rongdhonu', 'sheet' => $sheet->id]));
+        $this->get('/s/rongdhonu/stock/sheets')->assertOk();
+        $this->get($base)->assertOk();
+        $this->post("/s/rongdhonu/stock/$this->saree/barcode", ['barcode' => 'bad code!'])->assertSessionHasErrors('barcode');
+        $this->post("/s/rongdhonu/stock/$this->saree/barcode", ['barcode' => '890123'])->assertSessionHasNoErrors();
+        $this->getJson("$base/code?c=890123")->assertOk()->assertJsonPath('id', $this->saree);
+        $this->getJson("$base/code?c[]=890123")->assertNotFound();
+        $this->getJson("$base/code?c=nothing")->assertNotFound();
+
+        $this->postJson("$base/counts", ['hand' => self::A, 'found' => [['id' => $this->saree, 'pieces' => 8], ['id' => $this->mug, 'pieces' => 6]]])->assertOk()->assertJsonPath('all.0.pieces', 8);
+        $this->postJson("$base/counts", ['hand' => 'x', 'found' => [['id' => $this->saree, 'pieces' => 8]]])->assertUnprocessable();
+        $this->postJson("$base/counts", ['hand' => self::A, 'found' => [['id' => 999999, 'pieces' => 8]]])->assertNotFound();
+
+        $page = $this->get("$base/review")->assertOk();
+        $this->assertSame([$this->saree, $this->mug], array_column($page->inertiaProps('rows'), 'id'));
+        $this->assertSame([1, 2, 0, ['amount' => -20000, 'unknown' => 0]], [$page->inertiaProps('more'), $page->inertiaProps('fewer'), $page->inertiaProps('missing'), $page->inertiaProps('worth')]);
+        $this->post("$base/close", ['seen' => $page->inertiaProps('seen')])->assertSessionHasErrors('why');
+        $this->post("$base/close", ['seen' => 'old', 'why' => 'lost'])->assertSessionHasErrors('sheet');
+        $this->post("$base/close", ['seen' => $page->inertiaProps('seen'), 'why' => 'lost'])->assertSessionHasNoErrors();
+        $this->enter();
+        $this->assertSame([8, 6], [$this->here($this->saree), $this->here($this->mug)]);
+        $this->postJson("$base/counts", ['hand' => self::A, 'found' => [['id' => $this->saree, 'pieces' => 8]]])->assertConflict();
+        $this->get($base)->assertRedirect("$base/review");
+        $this->get("$base/review")->assertOk();
+    }
+
+    public function test_other_people_and_other_shops_stay_out(): void
+    {
+        $sheet = $this->sheet();
+        $packer = $this->person('+8801712000002', 'Rafi');
+        $this->seat($this->shop, $packer, Role::Packer);
+        $stranger = $this->person('+8801712000003', 'Other');
+        $this->shop($stranger, 'onno');
+        $this->actingAs($packer)->get("/s/rongdhonu/stock/sheets/$sheet->id/review")->assertForbidden();
+        $this->actingAs($packer)->post("/s/rongdhonu/stock/sheets/$sheet->id/close", [])->assertForbidden();
+        $this->actingAs($stranger)->get("/s/rongdhonu/stock/sheets/$sheet->id")->assertNotFound();
+        foreach (['', '/review', '/code?c=1'] as $path) {
+            $this->actingAs($stranger)->get("/s/onno/stock/sheets/$sheet->id$path")->assertNotFound();
+        }
+        $this->actingAs($stranger)->post("/s/onno/stock/$this->saree/barcode", ['barcode' => '123456'])->assertNotFound();
+    }
+}

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $option1
  * @property string $option2
  * @property string|null $sku
+ * @property string|null $barcode
  * @property int $price
  * @property int|null $offer_price
  * @property int|null $low_at
@@ -32,7 +33,7 @@ class Variant extends Model
 
     protected $fillable = [
         'product_id', 'option1', 'option2', 'sku', 'price', 'offer_price',
-        'low_at', 'grams', 'sell_without_stock', 'active', 'position',
+        'low_at', 'grams', 'barcode', 'sell_without_stock', 'active', 'position',
     ];
 
     protected $casts = [

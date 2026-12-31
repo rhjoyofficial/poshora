@@ -38,6 +38,7 @@ use App\Modules\Shopfront\Http\OfferController;
 use App\Modules\Shopfront\Http\SettingsController;
 use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
+use App\Modules\Stock\Http\SheetController;
 use App\Modules\Stock\Http\StockController;
 use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
@@ -331,12 +332,27 @@ Route::middleware('auth')->group(function () {
             Route::get('/products/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::get('/stock', [StockController::class, 'index'])->name('stock');
             Route::get('/stock/count', [StockController::class, 'count'])->name('stock.count');
+            Route::pattern('sheet', '[0-9]{1,18}');
+            Route::get('/stock/sheets', [SheetController::class, 'index'])->name('sheets');
+            Route::get('/stock/sheets/{sheet}', [SheetController::class, 'show'])->name('sheets.show');
+            Route::get('/stock/sheets/{sheet}/review', [SheetController::class, 'review'])->name('sheets.review');
+            Route::middleware('throttle:typing')->group(function () {
+                Route::get('/stock/sheets/{sheet}/code', [SheetController::class, 'code'])->name('sheets.code');
+                Route::post('/stock/sheets/{sheet}/counts', [SheetController::class, 'write'])->name('sheets.write');
+            });
             Route::get('/stock/{variant}', [StockController::class, 'show'])->name('stock.show');
+            Route::get('/stock/{variant}/labels', [SheetController::class, 'labels'])->middleware('throttle:writes')->name('stock.labels');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/products', [ProductController::class, 'store'])->name('products.store');
                 Route::post('/products/{product}', [ProductController::class, 'update'])->name('products.update');
                 Route::post('/stock/{variant}/count', [StockController::class, 'saveCount'])->name('stock.save-count');
                 Route::patch('/stock/{variant}', [StockController::class, 'warnAt'])->name('stock.warn-at');
+                Route::post('/stock/{variant}/barcode', [SheetController::class, 'give'])->name('stock.barcode');
+                Route::post('/stock/sheets', [SheetController::class, 'store'])->name('sheets.store');
+                Route::post('/stock/sheets/{sheet}/sizes/{variant}', [SheetController::class, 'change'])->name('sheets.change');
+                Route::post('/stock/sheets/{sheet}/rest', [SheetController::class, 'rest'])->name('sheets.rest');
+                Route::post('/stock/sheets/{sheet}/close', [SheetController::class, 'close'])->name('sheets.close');
+                Route::delete('/stock/sheets/{sheet}', [SheetController::class, 'leave'])->name('sheets.leave');
             });
         });
 

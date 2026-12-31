@@ -56,7 +56,7 @@ final class StockController extends Controller
             ->orderByDesc('id')->simplePaginate(self::PER_PAGE);
 
         return Inertia::render('stock/variant', [
-            'variant' => [...$this->line($found), 'low_at' => $found->low_at, 'photo' => $found->product->photos->first()?->url(1200)],
+            'variant' => [...$this->line($found), 'low_at' => $found->low_at, 'barcode' => $found->barcode, 'photo' => $found->product->photos->first()?->url(1200)],
             'moves' => array_map(fn (Move $m) => [
                 'id' => $m->id, 'at' => $m->created_at->toIso8601String(), 'kind' => $m->kind, 'change' => $m->change,
                 'left' => $m->left_after, 'by' => $m->by_name, 'note' => $m->note, 'counted' => $m->seen !== null,

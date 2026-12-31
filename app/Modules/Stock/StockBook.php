@@ -141,6 +141,7 @@ final class StockBook
             throw match ($e->getCode()) {
                 'PS001' => new StockRefused('short', $variantId),
                 'PS002' => new StockRefused('changed', $variantId),
+                'PS012' => new StockRefused('unused', $variantId),
                 default => $e,
             };
         }
