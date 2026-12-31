@@ -13,6 +13,8 @@ use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Profit\ByCampaign;
 use App\Modules\Profit\Http\AccountsController;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Money;
@@ -39,6 +41,7 @@ final class CampaignController extends Controller
         return Inertia::render('profit/ads', [
             ...AccountsController::frame($in), ...$campaigns->of($in), 'today' => BuyingInput::today(), 'lines' => FromAd::LINES, 'days' => FromAd::DAYS,
             'campaigns' => Campaign::query()->orderByDesc('id')->limit(200)->get(['id', 'name', 'place']),
+            'mayConnect' => $request->attributes->get('member') instanceof Member && $request->attributes->get('member')->may(Permission::Settings),
             'account' => $account === null ? null : ['code' => $account->code, 'key_end' => $account->key_end, 'rate' => rtrim(rtrim($account->rate, '0'), '.'), 'state' => $account->state, 'read_at' => $account->read_at?->toIso8601String()],
         ]);
     }
@@ -80,6 +83,10 @@ final class CampaignController extends Controller
         $code = (string) preg_replace('/^act_/', '', trim($data['code']));
         $key = trim($data['keys']['token'] ?? '');
         $rate = Money::read($data['rate']);
+        if ($old !== null && $old->code !== $code && $key === '') {
+            // The key that is kept belongs to the account it was typed for.
+            throw ValidationException::withMessages(['keys.token' => __('ads.spend.key')]);
+        }
         $wrong = array_filter([
             'code' => preg_match('/^\d{5,30}$/D', $code) === 1 ? '' : __('ads.spend.code'),
             'keys.token' => $key === '' || preg_match('/^[A-Za-z0-9_|-]{30,500}$/D', $key) === 1 ? '' : __('ads.wrong.key'),

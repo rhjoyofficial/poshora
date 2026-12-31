@@ -33,7 +33,7 @@ final class KeepSpend
         DB::transaction(function () use ($rows, $account): void {
             $campaigns = [];
             foreach ($rows as $row) {
-                $campaigns[$row['id']] ??= Campaign::known($account->place, $row['id'], $row['name'])?->id;
+                $campaigns[$row['id']] ??= Campaign::known($account->place, $row['id'], $row['name'], true)?->id;
                 if ($campaigns[$row['id']] !== null) {
                     // A day that somebody typed is replaced by what the ad account says, not added to it.
                     $this->put($campaigns[$row['id']], $row['day'], $row['spend'], $row['currency'], $row['currency'] === 'BDT' ? '1' : $account->rate, 'read');

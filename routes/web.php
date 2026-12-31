@@ -210,8 +210,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/accounts/file', [AccountsController::class, 'file'])->middleware(['allow:reports', 'throttle:looks'])->name('accounts.file');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/accounts/ads', [CampaignController::class, 'spend'])->name('accounts.ads.spend');
-                Route::post('/accounts/ads/account', [CampaignController::class, 'connect'])->name('accounts.ads.connect');
-                Route::delete('/accounts/ads/account', [CampaignController::class, 'disconnect'])->name('accounts.ads.disconnect');
+                Route::post('/accounts/ads/account', [CampaignController::class, 'connect'])->middleware('allow:settings')->name('accounts.ads.connect');
+                Route::delete('/accounts/ads/account', [CampaignController::class, 'disconnect'])->middleware('allow:settings')->name('accounts.ads.disconnect');
                 Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');
                 Route::post('/accounts/costs/{cost}/undo', [AccountsController::class, 'undoCost'])->name('accounts.costs.undo');
                 Route::post('/accounts/missing/{variant}', [AccountsController::class, 'sizeCost'])->name('accounts.size-cost');

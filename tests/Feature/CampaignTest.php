@@ -29,6 +29,7 @@ use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Profit\Period;
 use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\Client\Request as Sent;
@@ -268,5 +269,28 @@ final class CampaignTest extends TestCase
         $this->shop($stranger, 'onno');
         $this->actingAs($stranger)->post('/s/onno/accounts/ads', ['campaign' => $campaign->id, 'from' => $this->today(), 'to' => $this->today(), 'amount' => '5'])->assertNotFound();
         $this->actingAs($stranger)->get(self::AT)->assertNotFound();
+    }
+
+    public function test_a_link_cannot_rename_a_campaign_and_only_settings_people_touch_the_account(): void
+    {
+        $this->enter();
+        $this->assertSame('120210000000007', Campaign::known('meta', '120210000000007', null)?->name);
+        $this->assertSame('Eid', Campaign::known('meta', '120210000000007', 'Eid')?->name);
+        $this->assertSame('Eid', Campaign::known('meta', '120210000000007', 'Written by a stranger')?->name);
+        $this->assertSame('Eid sarees', Campaign::known('meta', '120210000000007', 'Eid sarees', true)?->name);
+
+        $account = ['code' => '1234567', 'keys' => ['token' => str_repeat('k', 40)], 'rate' => '125'];
+        $this->actingAs($this->owner)->post(self::AT.'/account', $account)->assertSessionHasNoErrors();
+        // The kept key is not carried over to another account.
+        $this->post(self::AT.'/account', ['code' => '7654321', 'rate' => '125'])->assertSessionHasErrors('keys.token');
+        $this->post(self::AT.'/account', ['code' => '1234567', 'rate' => '126'])->assertSessionHasNoErrors();
+
+        $this->enter();
+        $person = User::factory()->create();
+        Member::query()->create(['user_id' => $person->id, 'name' => 'Counts', 'role' => Role::Accounts, 'phone' => $person->phone, 'status' => 'active']);
+        $this->actingAs($person);
+        $this->get(self::AT)->assertOk()->assertInertia(fn ($page) => $page->where('mayConnect', false));
+        $this->post(self::AT.'/account', $account)->assertForbidden();
+        $this->delete(self::AT.'/account')->assertForbidden();
     }
 }

@@ -9,9 +9,9 @@ import { Accounts, type Frame } from './frame';
 
 type Row = { id: number | null; name: string | null; place: string | null; ads: number; placed: number; way: number; delivered: number; back: number; sales: number; goods: number; courier: number; waits: number; left: number; each: number | null };
 type Account = { code: string; key_end: string; rate: string; state: 'new' | 'ok' | 'refused'; read_at: string | null };
-type Props = Frame & { rows: Row[]; other_ads: number; today: string; lines: Record<string, string>; days: number; campaigns: { id: number; name: string; place: string }[]; account: Account | null };
+type Props = Frame & { rows: Row[]; other_ads: number; today: string; lines: Record<string, string>; days: number; campaigns: { id: number; name: string; place: string }[]; account: Account | null; mayConnect: boolean };
 
-export default function Ads({ rows, other_ads, today, lines, days, campaigns, account, ...frame }: Props) {
+export default function Ads({ rows, other_ads, today, lines, days, campaigns, account, mayConnect, ...frame }: Props) {
     const t = useText();
     const signed = rows.some((row) => row.id !== null);
     const waits = rows.reduce((sum, row) => sum + row.waits, 0);
@@ -68,7 +68,7 @@ export default function Ads({ rows, other_ads, today, lines, days, campaigns, ac
                     ))}
                 </dl>
             </section>
-            <Connect account={account} />
+            {(account || mayConnect) && <Connect account={account} may={mayConnect} />}
         </Accounts>
     );
 }
@@ -108,7 +108,7 @@ function Spend({ today, month, campaigns }: { today: string; month: string; camp
 }
 
 /** The account that tells the cost by itself. */
-function Connect({ account }: { account: Account | null }) {
+function Connect({ account, may }: { account: Account | null; may: boolean }) {
     const { shop, locale } = useShared();
     const t = useText();
     const box = useRef<HTMLDialogElement>(null);
@@ -129,10 +129,10 @@ function Connect({ account }: { account: Account | null }) {
                     {t(`ads_by/state/${account.state}`)}{account.read_at && ` ${t('ads_by/read_at', { at: when(account.read_at, locale) })}`} {t('ads_by/rate_is', { rate: account.rate })}
                 </p>
             )}
-            <div className="mt-3 flex flex-wrap gap-3">
+            {may && <div className="mt-3 flex flex-wrap gap-3">
                 <Button type="button" look="plain" onClick={open}>{t(account ? 'ads_by/change' : 'ads_by/connect')}</Button>
                 {account && <Button type="button" look="danger" onClick={() => off.current?.showModal()}>{t('ads_by/off')}</Button>}
-            </div>
+            </div>}
             <Ask box={box} title={t('ads_by/account')} go={t('save')} busy={form.processing} onGo={() => form.post(at, { preserveScroll: true, onSuccess: () => { form.reset(); box.current?.close(); } })}>
                 <Field label={t('ads_by/code')} hint={t('ads_by/code_hint')} {...wrong('code')} maxLength={40} autoComplete="off" spellCheck={false} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} />
                 <Field label={t('ads_by/key')} hint={account ? t('ads_by/key_kept', { end: account.key_end }) : t('ads_by/key_hint')} {...wrong('keys.token')} type="password" maxLength={600} autoComplete="off" value={form.data.keys.token} onChange={(event) => form.setData('keys', { token: event.target.value })} />

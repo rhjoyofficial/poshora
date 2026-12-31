@@ -26,8 +26,12 @@ class Campaign extends Model
 
     protected $fillable = ['place', 'outside_id', 'name'];
 
-    /** Finds it by their number or makes it. A better name than the number replaces it. */
-    public static function known(string $place, string $outsideId, ?string $name): ?self
+    /**
+     * Finds it by their number or makes it.
+     *
+     * @param  bool  $sure  the ad account itself says the name. Anybody can write one into a link, so that one only fills a gap.
+     */
+    public static function known(string $place, string $outsideId, ?string $name, bool $sure = false): ?self
     {
         $name = $name === null || trim($name) === '' ? null : mb_substr(trim($name), 0, 120);
         $found = self::query()->where('place', $place)->where('outside_id', $outsideId)->first();
@@ -37,7 +41,7 @@ class Campaign extends Model
             }
             $found = self::query()->createOrFirst(['place' => $place, 'outside_id' => $outsideId], ['name' => $name ?? $outsideId]);
         }
-        if ($name !== null && $found->name !== $name) {
+        if ($name !== null && $found->name !== $name && ($sure || $found->name === $outsideId)) {
             $found->update(['name' => $name]);
         }
 
