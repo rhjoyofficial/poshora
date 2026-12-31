@@ -588,6 +588,20 @@ final class ChatTest extends TestCase
 
         $this->assertSame(['no.offer_over'], $this->lines($this->say('dam 800', [self::price($product->id, '800')])));
         $this->assertSame(['no.offer_over'], $this->lines($this->say('offer 1200', [self::price($product->id, '1200', 'set', 'offer')])));
+        // What is good in the same wish is not lost with it, and the answer names what was left out.
+        $other = $this->product('Red saree', [2000]);
+        $turn = $this->say('B stock 20, A dam 400', [['do' => 'offer', 'field' => 'stock', 'how' => 'set', 'which' => 'chosen', 'products' => [$other->id], 'amount' => '20'], self::price($product->id, '400')]);
+        $this->assertSame(['over', 'offer'], $this->lines($turn));
+        // Only the step that is offered is paid.
+        $this->assertSame(1, $turn->used);
+        $this->assertSame('Tangail saree', $turn->answer[0]['with']['names']);
+        $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasNoErrors();
+        $this->assertSame([99900, 84900, 20], [$this->first($product)->price, $this->first($product)->offer_price, $this->first($other)->level->on_hand]);
+        // What was to be shown with the new price is not shown with the old one.
+        $this->inShop(fn () => Product::query()->findOrFail($product->id)->update(['status' => 'draft']));
+        $show = ['do' => 'offer', 'field' => 'show', 'how' => 'on', 'which' => 'chosen', 'products' => [$product->id]];
+        $this->assertSame(['no.offer_over'], $this->lines($this->say('show A, dam 400', [$show, self::price($product->id, '400')])));
+        $this->inShop(fn () => Product::query()->findOrFail($product->id)->update(['status' => 'live']));
         // Both in one sentence are looked at together.
         $turn = $this->say('dam 800 offer 700', [self::price($product->id, '700', 'set', 'offer'), self::price($product->id, '800')]);
         $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasNoErrors();
@@ -751,6 +765,9 @@ final class ChatTest extends TestCase
             'a charge' => ['pathao charge koto taka', null], 'the worst' => ['সবচেয়ে কম বিক্রি কোনটা', null], 'the orders' => ['আজ কত অর্ডার বাতিল হলো', null],
             'a colour' => ['what is the best colour for my shop', null], 'a place' => ['show me best sellers first on the page', null], 'a headline' => ['title hobe "Koto sale"', null],
             'none sold' => ['কোন কোন পণ্য বিক্রি হয়নি আজ', null], 'stock last week' => ['গত মাসে কোন স্টক কম', null],
+            'who owes whom' => ['how much do I owe the courier', null], 'we owe' => ['how much do we owe couriers', null], 'more than before' => ['গত মাস থেকে কি বেশি বিক্রি হয়েছে', null], 'more today' => ['আজ কি বেশি বিক্রি হয়েছে', null],
+            'cheap' => ['কোন পণ্যের কম টাকা', null], 'cheap in letters' => ['kon product er taka kom', null], 'which order' => ['কোন অর্ডার কত টাকার', null], 'most of all' => ['সব থেকে বেশি বিক্রি কোন পণ্য', ['best', null]],
+            'my shop owes' => ['how much does my shop owe the courier', null], 'they want' => ['আমার কাছে কুরিয়ারের কত টাকা বাকি', null], 'they owe' => ['how much does the courier owe me', ['courier', null]],
             'a wish' => ['আজ কত ছাড় দেব লিখে দাও', null], 'also a wish' => ['what about change the price of sale items', null], 'nothing' => ['কেমন আছেন', null],
         ];
     }
@@ -769,6 +786,19 @@ final class ChatTest extends TestCase
 
         $this->assertSame([185000, 1250, 200000, 50000, 150000, 70000, 325000], array_map($takes, ['1850', '12.50', '2000', '500', '1500', '700', '3250']));
         $this->assertSame([null, null, null, null, null, null, null], array_map($takes, ['1849', '5', '', '-1850', '7', '1712', '345678']));
+
+        $all = fn (string $said, string ...$ones): array => array_map(fn (string $one) => rescue(fn () => new Amounts($said)->take($one), report: false), $ones);
+        // No part of a phone number is a price, and a price beside one stays.
+        $this->assertSame([null, null], $all('call +880 1712 345678', '1712', '345678'));
+        $this->assertSame([null, null], $all('call (017) 12345678', '017', '12345678'));
+        $this->assertSame([60000], $all('phone 01712345678 600', '600'));
+        $this->assertSame([50000, 100000, 200000], $all('0500 1000 2000', '500', '1000', '2000'));
+        $this->assertSame([200000, 185000], $all('2000.00 - 1850.00', '2000', '1850'));
+        $this->assertSame([35000, 45000], $all('design 01 350 400 450', '350', '450'));
+        // Numbers in words of three parts, and pieces behind one.
+        $this->assertSame([12050000, null], $all('1 লাখ 20 হাজার 500', '120500', '100500'));
+        $this->assertSame([255000, null], $all('২ হাজার ৫ শ ৫০', '2550', '2050'));
+        $this->assertSame([100000, null], $all('1 hajar 5 ta', '1000', '1005'));
         $this->expectException(DesignRefused::class);
         $amounts->take(null);
     }

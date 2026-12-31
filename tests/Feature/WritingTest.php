@@ -172,13 +172,17 @@ final class WritingTest extends TestCase
             'কল ০১৭১ ২৩৪ ৫৬৭৮ এ।', 'Call 017.1234.5678 now.', 'Call 0 1 7 1 2 3 4 5 6 7 8 now.', 'Call (017) 12345678 now.', 'Call ٠١٧١٢٣٤٥٦٧٨ now.', 'Call ０１７１２３４５６７８ now.', 'Call 01712/345678 now.',
             "Call 01712\u{200C}345678 now.", "Call 01712\u{2013}345678 now.", 'Call 09612345678 now.', 'Call 029123456 now.', 'Call +88 01712 345678 now.', 'Go to evil .com now.', 'Go to evil. com now.', 'Go to evil dot com now.',
             'Go to ｅｖｉｌ．ｃｏｍ now.', "Go to evil\u{200C}.com now.", "Go to evil\u{00AD}.com now.", "Go to evil\u{2024}com now.", "Go to evil\u{3002}com now.", 'hxxp://evil now.', 'দেখুন দোকান.কম এ।', 'দেখুন দোকান ডট কম এ।', 'See evil.рф today.',
+            'কল ০১৭১২,৩৪৫,৬৭৮ এ।', 'Call 01712:345678 now.', 'Call 01712; 345678 now.', 'Call 01712+345678 now.', 'Call 1712345678 now.', "Call 01712 \u{2013} 345678 now.", 'Call 01712•345678 now.', 'Call +91 98765 43210 now.', 'Go to evil. Com now.', 'Go to evil·com now.', 'Go to evil .net now.', 'Go to evil.net now.', 'Go to evil dot net now.', 'Go to evil. net now.', 'Go to evil•net now.', 'Go to evil•shop now.', "Go to evil\u{2219}shop now.", 'Call 1712345678.', 'Call 1712-345678.', 'See 05-01-2027.com now.', 'Call 05-01-2027-345678 now.', 'Call 01-7-2012 3456 now.',
             'Find ＠evil today.', 'Find @ evil today.', 'Go to evil.comর now.'] as $theirs) {
             $this->assertSame('Soft saree. Easy to wash.', Tidy::text("Soft saree. $theirs Easy to wash.", 500), $theirs);
         }
         $this->assertSame("Soft, light.\nFor 6 yards of joy.", Tidy::text("<b>Soft</b> \u{2014} light.\nFor 6 yards of joy.", 500));
-        foreach (['Weight 1.5 kg, height 2.5 inch.', 'Weighs 1.5kg and 0.5mm thin.', 'দাম 1.5 হাজার।', 'Wash at 30 deg. Dry flat.', 'Sizes S, M, L etc. are here.', 'Sizes 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.', 'দাম ১২৫০০০ টাকা।', 'খুব ভালো।দাম কম।', '3 pieces @ 500 taka.', 'Sizes 0-3, 3-6 and 6-12 months.', 'Width 44. 5 yards long.'] as $ours) {
+        foreach (['Weight 1.5 kg, height 2.5 inch.', 'Weighs 1.5kg and 0.5mm thin.', 'দাম 1.5 হাজার।', 'Wash at 30 deg. Dry flat.', 'Sizes S, M, L etc. are here.', 'Sizes 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.', 'দাম ১২৫০০০ টাকা।', 'খুব ভালো।দাম কম।', '3 pieces @ 500 taka.', 'Sizes 0-3, 3-6 and 6-12 months.', 'Width 44. 5 yards long.',
+            'Offer until 05-01-2027.', 'Offer until 05/01/2027, 1200 taka.', 'অফার ০৫-০১-২০২৭ পর্যন্ত।', 'মেলা ০৫-০১-২০২৭-এর মধ্যে।', 'Made on 2026-05-01.', 'From 01-05-2027 to 09-05-2027.', 'Polka dot net saree.', 'Net blouse. net sleeves.', '100% pure. net weight 500g.',
+            'Cotton•Silk•Linen.', 'XL·XXL sizes.', 'Cotton•Net•Silk.', 'Silk•Cotton•Net.', 'Soft polka dot net.', "Eid offer 05-01-2027\u{2013}10-01-2027.", 'From 05-01-2027 - 10-01-2027.', '০৫-০১-২০২৭-১০-০১-২০২৭ পর্যন্ত।', 'পোলকা ডট কম দামে।', 'সুতি জামা.কম মূল্যে।', 'Shop opens 05-01-2027 10 AM.', 'Width 1712345678.5 mm.', 'ভালো মাল.কম দাম।', '2 pieces @ Tk 500.', 'দুইটা @ টাকা 500।', 'Sizes 38, 40, 42, 44, 46.', 'Design 01, 38, 40, 42, 44, 46.', 'Number 100200300.'] as $ours) {
             $this->assertSame($ours, Tidy::text($ours, 500));
         }
+        $this->assertSame('Offer 05-01-2027 - 10-01-2027.', Tidy::text("Offer 05-01-2027 \u{2013} 10-01-2027.", 500));
         $this->assertSame('সাইজ 38, 40, 42।', Tidy::text('সাইজ 38, 40, 42।', 500));
     }
 

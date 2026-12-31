@@ -68,9 +68,10 @@ final class Offers
 
     /**
      * What all steps of a wish come to. Only now it is known which price an offer has to stay under.
+     * A size whose offer would not stay under its price keeps both as they are; the rest goes on.
      *
      * @param  array<string, array{kind: string, product_id: int, variant_id: int|null, before: int|null, after: int|null}>  $lines
-     * @return array<string, array{kind: string, product_id: int, variant_id: int|null, before: int|null, after: int|null}>
+     * @return array{array<string, array{kind: string, product_id: int, variant_id: int|null, before: int|null, after: int|null}>, list<string>} the lines, and the names of the sizes that were left out
      *
      * @throws DesignRefused
      */
@@ -80,15 +81,21 @@ final class Offers
         if ($lines === [] || count($lines) > self::MOST) {
             throw new DesignRefused($lines === [] ? 'same_already' : 'many_prices');
         }
-        foreach (Variant::query()->whereKey(array_filter(array_column($lines, 'variant_id')))->get() as $size) {
+        $over = [];
+        foreach (Variant::query()->with('product')->whereKey(array_filter(array_column($lines, 'variant_id')))->get() as $size) {
             $price = isset($lines["price:$size->id"]) ? $lines["price:$size->id"]['after'] : $size->price;
             $offer = isset($lines["offer:$size->id"]) ? $lines["offer:$size->id"]['after'] : $size->offer_price;
             if ($offer !== null && $offer >= $price) {
-                throw new DesignRefused('offer_over');
+                $over[] = trim("{$size->product->name} {$size->label()}");
+                unset($lines["price:$size->id"], $lines["offer:$size->id"]);
+                // To be shown with the new price, and not with the old one.
+                if (($lines["show:$size->product_id"]['after'] ?? 0) === 1) {
+                    unset($lines["show:$size->product_id"]);
+                }
             }
         }
 
-        return $lines;
+        return $lines === [] ? throw new DesignRefused('offer_over') : [$lines, $over];
     }
 
     /**
