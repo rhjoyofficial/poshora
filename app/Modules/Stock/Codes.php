@@ -44,7 +44,7 @@ final class Codes
             if ($variant->barcode !== null) {
                 break;
             }
-            self::give($variant, "P$variant->id$end");
+            self::give($variant, sprintf('P%05d', $variant->id).$end);
         }
 
         return (string) $variant->barcode;

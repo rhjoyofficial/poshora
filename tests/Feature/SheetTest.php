@@ -216,8 +216,8 @@ final class SheetTest extends TestCase
         $this->assertTrue(Codes::give($mug, 'mug-abc'));
         $this->assertSame([$this->saree, $this->mug, $this->mug, null, null], array_map(fn (string $code) => Codes::find($code)?->id, [' 8901234567894 ', 'MUG-ABC', 'mug-1', 'x', str_repeat('9', 90)]));
         $plain = Variant::query()->findOrFail($this->thing('Plain', 1));
-        $this->assertSame("P$plain->id", Codes::own($plain));
-        $this->assertSame("P$plain->id", Codes::own($plain->refresh()));
+        $this->assertSame(sprintf('P%05d', $plain->id), Codes::own($plain));
+        $this->assertSame(sprintf('P%05d', $plain->id), Codes::own($plain->refresh()));
 
         $other = $this->shop($this->person('+8801712000009', 'Other'), 'onno');
         app(Tenant::class)->enter($other);

@@ -2,8 +2,8 @@ import { CameraSlashIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { useText } from './shared';
 
-/** Between two readings of the same code. Shorter, and one piece in front of the camera counts twice. */
-const AGAIN = 1300;
+/** So long a code has to be out of the picture before it counts again. A piece that is held still counts once. */
+const GONE = 800;
 
 /** Reads barcodes. Phones without a reader of their own get one from our server, and only on this page. */
 export function Camera({ onCode }: { onCode: (code: string) => void }) {
@@ -41,13 +41,15 @@ export function Camera({ onCode }: { onCode: (code: string) => void }) {
                 try {
                     const code = (await reader.detect(video.current))[0]?.rawValue.trim();
                     const now = Date.now();
-                    if (code && (code !== last.code || now - last.at > AGAIN)) {
-                        last = { code, at: now };
-                        navigator.vibrate?.(40);
+                    const fresh = code && (code !== last.code || now - last.at > GONE);
+                    if (code) last = { code, at: now };
+                    if (code && fresh) {
+                        if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(40);
                         tell.current(code);
                     }
-                } catch {
-                    // One picture that could not be read. The next one comes in a moment.
+                } catch (error) {
+                    // The reader itself could not be started. One picture that fails is no matter, the next comes in a moment.
+                    if (error instanceof DOMException && error.name === 'NotSupportedError') { setProblem('none'); return; }
                 }
                 timer = setTimeout(look, 150);
             };

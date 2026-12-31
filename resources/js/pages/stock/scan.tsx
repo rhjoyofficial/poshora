@@ -50,12 +50,17 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
     }), []);
 
     // The numbers go up a moment after the last scan, and again and again until they have arrived.
-    const { late, found, hand } = kept;
+    const { late, found } = kept;
     const [turn, setTurn] = useState(0);
+    const newest = useRef(kept);
+    useEffect(() => { newest.current = kept; }, [kept]);
+    // The wait counts from the first number that has not gone up. Were it from the last, steady scanning would hold all of them back.
+    const waiting = late.length > 0;
     useEffect(() => {
-        if (late.length === 0 || sends.processing || ended) return;
+        if (!waiting || sends.processing || ended) return;
         const timer = setTimeout(() => {
-            const going = found.filter((one) => late.includes(one.id)).slice(0, 200).map(({ id, pieces }) => ({ id, pieces }));
+            const { hand, found: all, late: open } = newest.current;
+            const going = all.filter((one) => open.includes(one.id)).slice(0, 200).map(({ id, pieces }) => ({ id, pieces }));
             sends.transform(() => ({ hand, found: going }));
             sends.post(`${base}/counts`, {
                 onSuccess: () => {
@@ -70,9 +75,9 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
         }, lost ? 5000 : 900);
 
         return () => clearTimeout(timer);
-        // One message at a time: it starts again when one has ended or a number has changed.
+        // One message at a time: the next one starts when the last has ended.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [late, found, turn, ended]);
+    }, [waiting, turn, ended]);
 
     const scan = (raw: string) => {
         const code = latin(raw.trim());

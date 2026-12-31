@@ -999,7 +999,7 @@ return [
         'unknown' => 'No product has the code :code.',
         'unknown_how' => 'Open the size under Stock and write this code there. Then scan it again.',
         'so_far' => ':done of :all sizes counted',
-        'first' => 'Hold a barcode in front of the camera. Each scan counts one piece.',
+        'first' => 'Hold a barcode in front of the camera. It counts one piece. Take it away before you show the next one.',
         'going_up' => 'Saving',
         'up' => 'All saved',
         'late' => 'No connection. Your numbers stay on this phone and go up by themselves.',
