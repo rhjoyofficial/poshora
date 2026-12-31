@@ -9,6 +9,12 @@ A shop builder and back office for people who sell online in Bangladesh. One sys
 - Open a shop and pick a free address
 - Add staff by phone and set what each person may do
 - A change log that the website itself cannot edit
+- Products with sizes, stock with a full history, and import from an old site
+- A shop page and checkout that work without scripts
+- Orders by checkout, by hand or from a pasted message, with printing
+- Couriers, SMS to buyers and ad tracking, all against practice versions until a shop puts in its own keys
+- Purchases, costs and what was really left, returns, and matching the payments of couriers
+- The look of the shop by hand or in the seller's own words, as a draft first
 - Bangla first, with an English switch
 
 ## Built with
