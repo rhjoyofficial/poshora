@@ -4,7 +4,7 @@ namespace App\Modules\Reviews;
 
 use Illuminate\Contracts\Pagination\Paginator;
 
-/** What the page of a product says about its reviews. Hidden ones count in the average, and the page says how many there are. */
+/** What the page of a product says about its reviews. Those that are not shown count in the average too, and the page says how many there are. */
 final class Stars
 {
     private const PER_PAGE = 6;
@@ -13,8 +13,8 @@ final class Stars
 
     public static function of(int $productId): self
     {
-        $row = Review::query()->toBase()->where('product_id', $productId)->where('state', '<>', 'held')
-            ->selectRaw("count(*) as many, count(*) filter (where state = 'hidden') as hidden, coalesce(avg(stars), 0) as average")->first();
+        $row = Review::query()->toBase()->where('product_id', $productId)
+            ->selectRaw("count(*) as many, count(*) filter (where state <> 'shown') as hidden, coalesce(avg(stars), 0) as average")->first();
 
         return new self((int) ($row->many ?? 0), (int) ($row->hidden ?? 0), round((float) ($row->average ?? 0), 1));
     }

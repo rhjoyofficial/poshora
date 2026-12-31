@@ -196,6 +196,7 @@ final class ShopSeparationTest extends TestCase
             AdDay::query()->create(['campaign_id' => $campaign->id, 'day' => now()->format('Y-m-d'), 'spend' => '1', 'currency' => 'BDT', 'rate' => '1', 'amount' => 0, 'how' => 'typed']);
             $line = InboxLine::query()->create(['place' => 'whatsapp', 'outside_id' => (string) (100000 + $turn->shop_id), 'name' => 'Page', 'secret' => 'x']);
             Chat::query()->create(['line_id' => $line->id, 'person' => 'gone'])->delete();
+            DB::select('select change_chat_message(?, ?, null, ?, null, now())', [$line->id, '1', 'not-here-yet']);
             $chat = Chat::query()->create(['line_id' => $line->id, 'person' => '1']);
             ChatMessage::query()->create(['chat_id' => $chat->id, 'from_us' => false, 'kind' => 'text', 'body' => 'x', 'state' => 'here']);
             // Also puts a row in the count of answers.

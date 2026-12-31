@@ -151,7 +151,7 @@ return [
         'of_five' => ':count of 5 stars',
         'count' => 'Reviews: :count',
         'real' => 'Only people who bought it here can write.',
-        'hidden' => 'The shop has hidden :count of them. They still count in the average.',
+        'hidden' => 'Not shown: :count. They still count in the average.',
         'photo_of' => 'Photo by :name',
         'bought' => 'bought here, :at',
         'returned' => 'It was given back later',

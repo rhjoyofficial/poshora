@@ -6,14 +6,14 @@ use App\Modules\Stock\Models\Sheet;
 use App\Modules\Stock\Models\SheetCount;
 use stdClass;
 
-/** What all hands together found, against what the book said when the first of them began. */
+/** What all hands together found, against what the book said when the first of them began, or when somebody last counted the size anew. */
 final class SheetSums
 {
     /** @return array<int, array{found: int, book: int}> variant id => pieces */
     public static function of(Sheet $sheet): array
     {
-        return SheetCount::query()->toBase()->where('sheet_id', $sheet->id)->groupBy('variant_id')->orderBy('variant_id')
-            ->selectRaw('variant_id, sum(pieces) as found, (array_agg(book order by id))[1] as book')->get()
+        return SheetCount::query()->toBase()->where('sheet_id', $sheet->id)->where('off', false)->groupBy('variant_id')->orderBy('variant_id')
+            ->selectRaw('variant_id, greatest(0, sum(pieces - before)) as found, coalesce((array_agg(book order by id desc) filter (where whole))[1], (array_agg(book order by id))[1]) as book')->get()
             ->mapWithKeys(fn (stdClass $row) => [(int) $row->variant_id => ['found' => (int) $row->found, 'book' => (int) $row->book]])->all();
     }
 

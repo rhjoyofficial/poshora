@@ -47,7 +47,7 @@ final class ReadSpend implements ShouldQueue
         try {
             $keep->read($account);
         } catch (AdFailed $e) {
-            $same->update($e->why === 'away' ? ['next_at' => now()->addMinutes(20)] : ['state' => 'refused']);
+            $same->update($e->why === 'away' ? ['next_at' => now()->addMinutes(20)] : ['state' => $e->why === 'money' ? 'money' : 'refused']);
 
             return;
         } catch (Throwable $e) {

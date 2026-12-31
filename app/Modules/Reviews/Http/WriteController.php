@@ -11,7 +11,6 @@ use App\Modules\Reviews\Review;
 use App\Modules\Reviews\WriteReview;
 use App\Modules\Shopfront\ShopPage;
 use App\Support\Counter;
-use App\Support\Phone;
 use App\Support\Typed;
 use App\Support\Words;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +20,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use IntlChar;
 use Normalizer;
 
 /** Where a buyer says how it was. Only the link of the order leads here. */
@@ -123,8 +123,15 @@ final class WriteController extends Controller
     {
         // Wide digits, signs nobody sees and anything short between two digits hide nothing. A text that cannot be read counts as one with a number.
         $plain = Normalizer::normalize($text, Normalizer::FORM_KC);
-        $plain = $plain === false ? null : preg_replace('/\p{Cf}/u', '', Phone::latinDigits($plain));
+        $plain = $plain === false ? null : preg_replace_callback('/\p{Nd}/u', fn (array $one) => (string) IntlChar::charDigitValue($one[0]), (string) preg_replace('/\p{Cf}/u', '', $plain));
 
-        return $plain === null || preg_match('/(?:\p{Nd}[^\p{L}\p{Nd}]{0,4}){9,}/u', $plain) !== 0;
+        if ($plain === null) {
+            return true;
+        }
+        // "28-12-2026, size 38, 40, 42, paid 1500" is no phone number. A mobile number of here is one in any disguise.
+        $days = preg_replace('#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]20\d\d(?!\d)#', 'day', $plain);
+
+        return preg_match('/0(?:[^\p{L}\p{Nd}]{0,4})1(?:[^\p{L}\p{Nd}]{0,4})[3-9](?:[^\p{L}\p{Nd}]{0,4}\p{Nd}){8}/u', $plain) !== 0
+            || preg_match('/(?:\p{Nd}[ .()-]?){9,}/u', (string) $days) !== 0;
     }
 }

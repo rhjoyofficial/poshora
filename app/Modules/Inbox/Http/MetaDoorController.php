@@ -72,7 +72,7 @@ final class MetaDoorController extends Controller
         }
         match (true) {
             $one instanceof Heard => $keep->message($line, $one),
-            $one instanceof Changed => $keep->changed($one),
+            $one instanceof Changed => $keep->changed($line, $one),
             $one instanceof Pressed => $keep->pressed($line, $one),
             default => $keep->told($line, $one),
         };

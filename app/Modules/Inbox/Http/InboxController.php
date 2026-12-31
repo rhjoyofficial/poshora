@@ -129,7 +129,7 @@ final class InboxController extends Controller
 
         return [
             'messages' => array_values($shown->map(fn (ChatMessage $one) => [
-                'id' => $one->id, 'from_us' => $one->from_us, 'by' => $one->by_name, 'here' => $one->once_key !== null, 'kind' => $one->kind, 'body' => $one->body, 'edited' => $one->edited,
+                'id' => $one->id, 'from_us' => $one->from_us, 'by' => $one->by_name, 'here' => $one->once_key !== null, 'kind' => $one->kind, 'body' => $one->body, 'edited' => $one->edited_at !== null,
                 'photo' => $one->photo === null ? null : route('inbox.photo', [$shop, $one->id], false), 'coming' => $one->photo_from !== null,
                 // A worker that died in the middle leaves it like this for good.
                 'state' => $one->state === 'sending' && $one->created_at->diffInMinutes(now()) > 5 ? 'unsure' : $one->state,

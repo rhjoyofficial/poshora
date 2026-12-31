@@ -8,10 +8,10 @@ import { count, taka } from '@/kit/shop';
 import { Accounts, type Frame } from './frame';
 
 type Row = { id: number | null; name: string | null; place: string | null; ads: number; placed: number; way: number; delivered: number; back: number; sales: number; goods: number; courier: number; waits: number; left: number; each: number | null };
-type Account = { code: string; key_end: string; rate: string; state: 'new' | 'ok' | 'refused'; read_at: string | null };
-type Props = Frame & { rows: Row[]; other_ads: number; today: string; lines: Record<string, string>; days: number; campaigns: { id: number; name: string; place: string }[]; account: Account | null; mayConnect: boolean };
+type Account = { code: string; key_end: string; rate: string; state: 'new' | 'ok' | 'refused' | 'money'; read_at: string | null };
+type Props = Frame & { rows: Row[]; other_ads: number; today: string; lines: Record<string, string>; days: number; campaigns: { id: number; name: string; place: string }[]; account: Account | null; mayConnect: boolean; told: number[]; twice: { id: number; name: string; amount: number }[] };
 
-export default function Ads({ rows, other_ads, today, lines, days, campaigns, account, mayConnect, ...frame }: Props) {
+export default function Ads({ rows, other_ads, today, lines, days, campaigns, account, mayConnect, told, twice, ...frame }: Props) {
     const t = useText();
     const signed = rows.some((row) => row.id !== null);
     const waits = rows.reduce((sum, row) => sum + row.waits, 0);
@@ -20,6 +20,7 @@ export default function Ads({ rows, other_ads, today, lines, days, campaigns, ac
 
     return (
         <Accounts {...frame} tab="ads" action={<Spend today={today} month={frame.month} campaigns={campaigns} />}>
+            {twice.map((one) => <Twice key={one.id} {...one} />)}
             {!signed && <div className="max-w-3xl"><Nothing title={t('ads_by/none')} hint={t('ads_by/none_hint')} /></div>}
             {signed && (
                 <>
@@ -39,6 +40,7 @@ export default function Ads({ rows, other_ads, today, lines, days, campaigns, ac
                                         <b className={`wrap-anywhere ${row.id === null ? 'font-normal' : 'font-semibold'}`}>{row.name ?? t('ads_by/no_sign')}</b>
                                         <span className="block text-small text-muted">{[row.place && t(`ads_by/place/${row.place}`), row.way > 0 && t('ads_by/way', { count: count(row.way) }), row.waits > 0 && t('ads_by/waits_row', { count: count(row.waits) })].filter(Boolean).join(', ')}</span>
                                         <span className="block text-small text-muted lg:hidden">{[row.ads > 0 && `${t('ads_by/col/ads')} ${taka(row.ads)}`, `${t('ads_by/col/delivered')} ${count(row.delivered)}`, row.back > 0 && `${t('ads_by/col/back')} ${count(row.back)}`, row.each !== null && `${t('ads_by/col/each')} ${taka(row.each)}`].filter(Boolean).join(', ')}</span>
+                                        {row.id !== null && !told.includes(row.id) && <Rename id={row.id} name={row.name ?? ''} />}
                                     </td>
                                     <td className={cell}>{row.ads > 0 && taka(row.ads)}</td>
                                     <td className={cell}>{count(row.placed)}</td>
@@ -70,6 +72,38 @@ export default function Ads({ rows, other_ads, today, lines, days, campaigns, ac
             </section>
             {(account || mayConnect) && <Connect account={account} may={mayConnect} />}
         </Accounts>
+    );
+}
+
+/** Typed by a person, on days for which the ad account tells the cost of all its campaigns. */
+function Twice({ id, name, amount }: { id: number; name: string; amount: number }) {
+    const { shop } = useShared();
+    const t = useText();
+    const form = useForm({});
+
+    return (
+        <div className="mb-4 max-w-3xl rounded-box bg-warn-soft px-4 py-3">
+            <b className="block font-semibold">{t('ads_by/twice')}</b>
+            <p className="wrap-anywhere">{t('ads_by/twice_say', { amount: taka(amount).replace(/^৳\s*/, ''), name })}</p>
+            <div className="mt-2"><Button type="button" look="plain" busy={form.processing} onClick={() => form.delete(`/s/${shop?.slug}/accounts/ads/${id}/typed`, { preserveScroll: true })}>{t('ads_by/twice_go')}</Button></div>
+        </div>
+    );
+}
+
+/** One that a person or a link named. The ad account keeps the names of its own. */
+function Rename({ id, name }: { id: number; name: string }) {
+    const { shop } = useShared();
+    const t = useText();
+    const box = useRef<HTMLDialogElement>(null);
+    const form = useForm({ name });
+
+    return (
+        <>
+            <button type="button" className="min-h-11 text-small underline underline-offset-4" onClick={() => { form.setData('name', name); form.clearErrors(); box.current?.showModal(); }} aria-label={`${t('ads_by/rename')}: ${name}`}>{t('ads_by/rename')}</button>
+            <Ask box={box} title={t('ads_by/rename')} go={t('save')} busy={form.processing} onGo={() => form.post(`/s/${shop?.slug}/accounts/ads/${id}/name`, { preserveScroll: true, onSuccess: () => box.current?.close() })}>
+                <Field label={t('ads_by/name')} hint={t('ads_by/name_hint')} {...(form.errors.name ? { error: form.errors.name } : {})} maxLength={120} autoComplete="off" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} />
+            </Ask>
+        </>
     );
 }
 
@@ -114,17 +148,17 @@ function Connect({ account, may }: { account: Account | null; may: boolean }) {
     const box = useRef<HTMLDialogElement>(null);
     const off = useRef<HTMLDialogElement>(null);
     const at = `/s/${shop?.slug}/accounts/ads/account`;
-    const form = useForm({ code: '', keys: { token: '' }, rate: '' });
+    const form = useForm({ code: '', keys: { token: '' }, rate: '', again: false });
     const errors = form.errors as Record<string, string | undefined>;
     const wrong = (name: string) => (errors[name] ? { error: errors[name] } : {});
-    const open = () => { form.setData({ code: account?.code ?? '', keys: { token: '' }, rate: account?.rate ?? '' }); form.clearErrors(); box.current?.showModal(); };
+    const open = () => { form.setData({ code: account?.code ?? '', keys: { token: '' }, rate: account?.rate ?? '', again: false }); form.clearErrors(); box.current?.showModal(); };
 
     return (
         <section className="mt-9 max-w-3xl">
             <h2 className="text-h3 font-semibold">{t('ads_by/account')}</h2>
             <p className="mt-1 text-muted">{t('ads_by/account_hint')}</p>
             {account && (
-                <p className={`mt-3 rounded-box px-4 py-3 ${account.state === 'refused' ? 'bg-bad-soft text-bad' : 'bg-sunken'}`}>
+                <p className={`mt-3 rounded-box px-4 py-3 ${account.state === 'refused' || account.state === 'money' ? 'bg-bad-soft text-bad' : 'bg-sunken'}`}>
                     <b className="block font-semibold tabular-nums">{account.code}</b>
                     {t(`ads_by/state/${account.state}`)}{account.read_at && ` ${t('ads_by/read_at', { at: when(account.read_at, locale) })}`} {t('ads_by/rate_is', { rate: account.rate })}
                 </p>
@@ -137,6 +171,7 @@ function Connect({ account, may }: { account: Account | null; may: boolean }) {
                 <Field label={t('ads_by/code')} hint={t('ads_by/code_hint')} {...wrong('code')} maxLength={40} autoComplete="off" spellCheck={false} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} />
                 <Field label={t('ads_by/key')} hint={account ? t('ads_by/key_kept', { end: account.key_end }) : t('ads_by/key_hint')} {...wrong('keys.token')} type="password" maxLength={600} autoComplete="off" value={form.data.keys.token} onChange={(event) => form.setData('keys', { token: event.target.value })} />
                 <Field label={t('ads_by/rate')} hint={t('ads_by/rate_hint')} {...wrong('rate')} after={t('taka')} inputMode="decimal" maxLength={12} autoComplete="off" value={form.data.rate} onChange={(event) => form.setData('rate', event.target.value)} />
+                {account && account.read_at && account.rate !== form.data.rate && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-6 shrink-0 accent-good" checked={form.data.again} onChange={(event) => form.setData('again', event.target.checked)} />{t('ads_by/again')}</label>}
             </Ask>
             <Ask box={off} title={t('ads_by/off_sure')} go={t('ads_by/off')} danger onGo={() => router.delete(at, { preserveScroll: true, onFinish: () => off.current?.close() })}><p className="text-muted">{t('ads_by/off_hint')}</p></Ask>
         </section>

@@ -4,6 +4,7 @@ return [
     'code_unknown' => 'No product has this code yet.',
     'code_shape' => 'A code has 3 to 48 letters, digits or - . / + _',
     'code_taken' => 'Another product has this code.',
+    'code_elsewhere' => ':name does not belong to :category. Put it aside, it is not counted.',
     'closed' => 'The stock is put right. Sizes with a difference: :count.',
     'closed_same' => 'The stock is as the book says.',
     'review_claim' => 'Your answer says ":words". That needs a proof, so write it another way.',

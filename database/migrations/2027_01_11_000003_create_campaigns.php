@@ -28,7 +28,7 @@ return new class extends Migration
             $table->unsignedBigInteger('shop_id');
             $table->unsignedBigInteger('campaign_id');
             $table->date('day');
-            // In the money of the ad account, and what one of it cost the shop then. The rate of a day stays.
+            // In the money of the ad account, and what one of it cost the shop then.
             $table->decimal('spend', 14, 2);
             $table->char('currency', 3);
             $table->decimal('rate', 10, 4);
@@ -62,14 +62,11 @@ return new class extends Migration
             ALTER TABLE orders ADD CONSTRAINT orders_campaign FOREIGN KEY (shop_id, campaign_id) REFERENCES campaigns (shop_id, id);
             CREATE INDEX orders_campaign ON orders (shop_id, campaign_id, created_at) WHERE campaign_id IS NOT NULL;
             ALTER TABLE ad_days ADD CONSTRAINT ad_days_sums CHECK (spend >= 0 AND rate > 0 AND amount >= 0 AND amount = round(spend * rate * 100) AND how IN ('read','typed'));
-            ALTER TABLE spend_accounts ADD CONSTRAINT spend_accounts_known CHECK (place IN ('meta') AND state IN ('new','ok','refused') AND rate > 0 AND code ~ '^[0-9]{5,30}$');
+            ALTER TABLE spend_accounts ADD CONSTRAINT spend_accounts_known CHECK (place IN ('meta') AND state IN ('new','ok','refused','money') AND rate > 0 AND code ~ '^[0-9]{5,30}$');
 
             CREATE OR REPLACE FUNCTION stamp_ad_day() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF TG_OP = 'UPDATE' AND NEW.currency = OLD.currency AND NEW.how = OLD.how THEN
-                        NEW.rate := OLD.rate;
-                    END IF;
                     NEW.amount := round(NEW.spend * NEW.rate * 100);
                     NEW.updated_at := clock_timestamp();
                     RETURN NEW;
@@ -80,7 +77,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION spend_due(most integer) RETURNS TABLE (shop_id bigint, id bigint)
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ UPDATE public.spend_accounts a SET next_at = now() + interval '1 hour'
-                       WHERE a.id IN (SELECT w.id FROM public.spend_accounts w WHERE w.state <> 'refused' AND w.next_at <= now() ORDER BY w.next_at LIMIT most FOR UPDATE SKIP LOCKED)
+                       WHERE a.id IN (SELECT w.id FROM public.spend_accounts w WHERE w.state NOT IN ('refused','money') AND w.next_at <= now() ORDER BY w.next_at LIMIT most FOR UPDATE SKIP LOCKED)
                       RETURNING a.shop_id, a.id $$;
             REVOKE ALL ON FUNCTION stamp_ad_day(), spend_due(integer) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION spend_due(integer) TO poshora_app;
@@ -91,7 +88,7 @@ return new class extends Migration
             CREATE POLICY own_shop ON ad_days USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             ALTER TABLE spend_accounts ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON spend_accounts USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
-            GRANT SELECT, INSERT, UPDATE (name) ON campaigns TO poshora_app;
+            GRANT SELECT, INSERT, UPDATE (name, outside_id) ON campaigns TO poshora_app;
             GRANT SELECT, INSERT, DELETE, UPDATE (spend, currency, rate, how, by_name, amount) ON ad_days TO poshora_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON spend_accounts TO poshora_app;
             GRANT UPDATE (campaign_id) ON orders TO poshora_app;

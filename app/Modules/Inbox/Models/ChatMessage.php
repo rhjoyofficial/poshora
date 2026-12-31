@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string $state
  * @property string|null $fault
  * @property bool|null $charged
- * @property bool $edited
+ * @property Carbon|null $edited_at
  * @property Carbon $created_at
  */
 class ChatMessage extends Model
@@ -32,5 +32,5 @@ class ChatMessage extends Model
 
     protected $fillable = ['chat_id', 'outside_id', 'once_key', 'from_us', 'by_name', 'kind', 'body', 'photo', 'photo_from', 'state', 'fault', 'charged', 'created_at'];
 
-    protected $casts = ['from_us' => 'boolean', 'charged' => 'boolean', 'edited' => 'boolean', 'created_at' => 'datetime'];
+    protected $casts = ['from_us' => 'boolean', 'charged' => 'boolean', 'edited_at' => 'datetime', 'created_at' => 'datetime'];
 }

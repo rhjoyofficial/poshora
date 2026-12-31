@@ -8,10 +8,10 @@ import { useRefused, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, latin } from '@/kit/shop';
 
-type Size = { id: number; name: string; label: string; photo: string | null; code: string | null };
+type Size = { id: number; name: string; label: string; photo: string | null; code: string | null; held?: number };
 type Mine = Size & { pieces: number };
-/** What this phone has found. Kept on the phone, so a lost line or a closed page loses nothing. */
-type Kept = { hand: string; found: Mine[]; late: number[] };
+/** What this phone has found. "anew" are numbers that were typed: the person looked at the shelf of now. Kept on the phone, so a lost line or a closed page loses nothing. */
+type Kept = { hand: string; found: Mine[]; late: number[]; anew?: number[] };
 
 const read = (key: string): Kept => {
     try {
@@ -38,15 +38,17 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
     const [ended, setEnded] = useState(false);
     const codes = useRef(new Map<string, Size | 'asked'>());
     const asks = useHttp<Record<string, never>, Size>({});
-    const sends = useHttp<{ hand: string; found: { id: number; pieces: number }[] }, { all: { id: number; pieces: number }[] }>({ hand: '', found: [] });
+    const sends = useHttp<{ hand: string; found: { id: number; pieces: number; anew: boolean }[] }, { all: { id: number; pieces: number }[] }>({ hand: '', found: [] });
 
     useEffect(() => { try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* A private window keeps nothing; the server has it a second later. */ } }, [key, kept]);
 
-    const set = useCallback((size: Size, to: (now: number) => number) => setKept((now) => {
+    // What all phones have together, as the server last said it.
+    const [together, setTogether] = useState<Record<number, number>>({});
+    const set = useCallback((size: Size, to: (now: number) => number, typed = false) => setKept((now) => {
         const old = now.found.find((one) => one.id === size.id);
         const pieces = Math.min(1_000_000, Math.max(0, to(old?.pieces ?? 0)));
 
-        return { ...now, found: [{ ...size, pieces }, ...now.found.filter((one) => one.id !== size.id)], late: [...now.late.filter((id) => id !== size.id), size.id] };
+        return { ...now, found: [{ ...size, pieces }, ...now.found.filter((one) => one.id !== size.id)], late: [...now.late.filter((id) => id !== size.id), size.id], anew: typed ? [...(now.anew ?? []).filter((id) => id !== size.id), size.id] : now.anew ?? [] };
     }), []);
 
     // The numbers go up a moment after the last scan, and again and again until they have arrived.
@@ -59,14 +61,19 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
     useEffect(() => {
         if (!waiting || sends.processing || ended) return;
         const timer = setTimeout(() => {
-            const { hand, found: all, late: open } = newest.current;
-            const going = all.filter((one) => open.includes(one.id)).slice(0, 200).map(({ id, pieces }) => ({ id, pieces }));
+            const { hand, found: all, late: open, anew = [] } = newest.current;
+            const going = all.filter((one) => open.includes(one.id)).slice(0, 200).map(({ id, pieces }) => ({ id, pieces, anew: anew.includes(id) }));
             sends.transform(() => ({ hand, found: going }));
             sends.post(`${base}/counts`, {
-                onSuccess: () => {
+                onSuccess: (answer) => {
                     setLost('');
+                    setTogether((now) => ({ ...now, ...Object.fromEntries(answer.all.map((one) => [one.id, one.pieces])) }));
                     // What was scanned while this was on its way goes with the next one.
-                    setKept((now) => ({ ...now, late: now.late.filter((id) => !going.some((one) => one.id === id && now.found.find((mine) => mine.id === id)?.pieces === one.pieces)) }));
+                    setKept((now) => {
+                        const there = (id: number) => going.some((one) => one.id === id && now.found.find((mine) => mine.id === id)?.pieces === one.pieces);
+
+                        return { ...now, late: now.late.filter((id) => !there(id)), anew: (now.anew ?? []).filter((id) => !there(id)) };
+                    });
                 },
                 onHttpException: (answer) => { if (answer.status === 409) setEnded(true); setLost(answer.status === 409 ? t('count/ended') : refused(answer)); },
                 onNetworkError: () => setLost(t('count/late')),
@@ -89,7 +96,7 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
         const forget = (text: string, unknown = false) => { codes.current.delete(code.toUpperCase()); setNote(unknown ? { text, code } : { text }); };
         asks.get(`${base}/code?c=${encodeURIComponent(code)}`, {
             onSuccess: (size) => { codes.current.set(code.toUpperCase(), size); setNote(null); set(size, (now) => now + 1); },
-            onHttpException: (answer) => forget(answer.status === 404 ? t('count/unknown', { code }) : refused(answer), answer.status === 404),
+            onHttpException: (answer) => forget(answer.status === 404 ? t('count/unknown', { code }) : answer.status === 422 ? (JSON.parse(answer.data) as { message: string }).message : refused(answer), answer.status === 404),
             onNetworkError: () => forget(t('no_line')),
             onFinish: () => { if (codes.current.get(code.toUpperCase()) === 'asked') codes.current.delete(code.toUpperCase()); },
         }).catch(() => undefined);
@@ -118,12 +125,14 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
                     {now && (
                         <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-ink py-3">
                             <Thumb src={now.photo} className="h-16 w-13" />
-                            <p className="min-w-0 flex-1 basis-32"><b className="block font-semibold wrap-anywhere">{now.name}</b><span className="text-small text-muted">{now.label}</span></p>
+                            <p className="min-w-0 flex-1 basis-32"><b className="block font-semibold wrap-anywhere">{now.name}</b><span className="text-small text-muted">{now.label}</span>
+                                {together[now.id] !== undefined && together[now.id] !== now.pieces && !late.includes(now.id) && <span className="block text-small">{t('count/together', { count: count(together[now.id] ?? 0) })}</span>}
+                                {(now.held ?? 0) > 0 && <span className="block text-small text-warn">{t('count/held', { count: count(now.held ?? 0) })}</span>}</p>
                             <div className="flex items-center gap-2">
                                 <button type="button" aria-label={t('one_less')} disabled={now.pieces === 0} onClick={() => set(now, (n) => n - 1)} className={round}><MinusIcon size={20} aria-hidden /></button>
                                 <input
                                     aria-label={t('count_field')} inputMode="numeric" autoComplete="off" maxLength={7} value={String(now.pieces)} onFocus={(event) => event.target.select()}
-                                    onChange={(event) => { const text = latin(event.target.value).replace(/\D/g, ''); set(now, () => Number(text || 0)); }}
+                                    onChange={(event) => { const text = latin(event.target.value).replace(/\D/g, ''); set(now, () => Number(text || 0), true); }}
                                     className="h-12 w-20 rounded-box bg-transparent text-center text-h2 font-bold tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ink"
                                 />
                                 <button type="button" aria-label={t('one_more')} onClick={() => set(now, (n) => n + 1)} className={round}><PlusIcon size={20} aria-hidden /></button>

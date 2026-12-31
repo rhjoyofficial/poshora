@@ -6,7 +6,7 @@
 @push('head')
     {{-- For search engines. "<" is written as a code, so a name cannot end the block. --}}
     <script type="application/ld+json">{!! json_encode([
-        '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name,
+        '@@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name,
         'description' => (string) $product->description, 'image' => array_map(fn ($picture) => url($picture->large()), $pictures),
         'offers' => $product->variants->map(fn ($kind) => [
             '@type' => 'Offer', 'name' => $kind->label() ?: $product->name, 'priceCurrency' => 'BDT',

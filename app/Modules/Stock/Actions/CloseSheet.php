@@ -41,15 +41,15 @@ final class CloseSheet
                 throw new SheetRefused('moved');
             }
 
-            $changed = 0;
-            foreach ($sums as $id => $sum) {
-                $change = $sum['found'] - $sum['book'];
+            $gaps = array_filter(array_map(fn (array $sum) => $sum['found'] - $sum['book'], $sums));
+            // Even an equal number is written down, as proof of the look. Those are most of a sheet, so they go together.
+            $this->stock->looked(array_keys(array_diff_key($sums, $gaps)), ['sheet', $sheet->id]);
+            foreach ($gaps as $id => $change) {
                 $this->book($sheet, $id, $change, $why);
-                $changed += $change === 0 ? 0 : 1;
             }
             $sheet->update(['state' => 'closed']);
 
-            return $changed;
+            return count($gaps);
         }, 3);
     }
 
@@ -75,7 +75,6 @@ final class CloseSheet
                 default => Kind::Corrected,
             };
             try {
-                // Even an equal number is written down, as proof of the look.
                 $this->stock->move($id, $kind, $change, ref: ['sheet', $sheet->id], seen: $level->on_hand);
 
                 return;

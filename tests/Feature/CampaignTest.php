@@ -141,7 +141,7 @@ final class CampaignTest extends TestCase
         $this->app->instance(SpendReader::class, $reader);
         $typed = Campaign::known('meta', '120210000000001', null);
         $this->assertNotNull($typed);
-        $this->assertTrue(app(KeepSpend::class)->type($typed, $this->today(2), $this->today(1), 100001));
+        $this->assertSame(0, app(KeepSpend::class)->type($typed, $this->today(2), $this->today(1), 100001));
         $this->assertSame([50000, 50001], AdDay::query()->orderBy('amount')->pluck('amount')->all());
 
         $reader->rows = $rows('4.00');
@@ -157,11 +157,127 @@ final class CampaignTest extends TestCase
         $this->assertSame((int) round(4.10 * 125.5 * 100), AdDay::query()->where('day', $this->today(1))->sole()->amount);
         $this->assertSame([$this->today(31).' '.$this->today(), $this->today(3).' '.$this->today()], $reader->asked);
         // What the account tells is not typed over.
-        $this->assertFalse(app(KeepSpend::class)->type($typed, $this->today(3), $this->today(), 5));
-        $this->assertSame(2, AdDay::query()->count());
+        $this->assertNull(app(KeepSpend::class)->type($typed, $this->today(3), $this->today(), 5));
+        // The day before cost nothing, says the account: it leaves such days out.
+        $this->assertSame(1, AdDay::query()->count());
         // The amount is worked out by the database, whatever is sent.
         DB::table('ad_days')->update(['amount' => 1]);
         $this->assertSame(0, AdDay::query()->where('amount', 1)->count());
+    }
+
+    /** @param list<array{id: string, name: string, day: string, spend: string, currency: string}> $rows */
+    private function told(array $rows): string
+    {
+        $this->app->instance(SpendReader::class, new class($rows) implements SpendReader
+        {
+            /** @param list<array{id: string, name: string, day: string, spend: string, currency: string}> $rows */
+            public function __construct(private readonly array $rows) {}
+
+            public function campaignOf(SpendAccount $account, string $ad): ?array
+            {
+                return null;
+            }
+
+            public function read(SpendAccount $account, string $from, string $to): array
+            {
+                return $this->rows;
+            }
+        });
+        $account = SpendAccount::query()->first() ?? SpendAccount::query()->create(['place' => 'meta', 'code' => '1234567', 'secret' => 'key', 'key_end' => 'x', 'rate' => '125'])->refresh();
+        (new ReadSpend($this->shop->id, $account->id))->handle(app(Tenant::class), app(KeepSpend::class));
+        $this->enter();
+
+        return $account->refresh()->state;
+    }
+
+    /** @return array{id: string, name: string, day: string, spend: string, currency: string} */
+    private function row(string $spend, int $before = 0, string $currency = 'USD'): array
+    {
+        return ['id' => '120210000000001', 'name' => 'Eid sarees', 'day' => $this->today($before), 'spend' => $spend, 'currency' => $currency];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function type(array $data): void
+    {
+        $this->actingAs($this->owner)->post(self::AT, $data + ['place' => 'meta', 'from' => $this->today(), 'to' => $this->today()])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+    }
+
+    public function test_a_campaign_typed_by_name_and_told_by_the_account_costs_once(): void
+    {
+        $this->type(['name' => 'eid Sarees', 'amount' => '1250']);
+        $this->assertSame('ok', $this->told([$this->row('10.00')]));
+        $this->assertSame([1, 125000, '120210000000001'], [Campaign::query()->count(), (int) AdDay::query()->sum('amount'), Campaign::query()->sole()->outside_id]);
+        // The other way round the page refuses it.
+        $this->post(self::AT, ['name' => 'EID sarees', 'place' => 'meta', 'from' => $this->today(), 'to' => $this->today(), 'amount' => '1250'])->assertSessionHasErrors('amount');
+        $this->enter();
+        $this->assertSame(1, Campaign::query()->count());
+        // The same name on TikTok is another campaign.
+        $this->type(['name' => 'Eid sarees', 'place' => 'tiktok', 'amount' => '300']);
+        $this->assertSame([2, 155000], [Campaign::query()->count(), (int) AdDay::query()->sum('amount')]);
+    }
+
+    public function test_typed_under_another_name_is_shown_and_can_be_taken_away(): void
+    {
+        $this->type(['name' => 'Boost of Friday', 'amount' => '1250']);
+        $this->told([$this->row('10.00')]);
+        $mine = Campaign::query()->whereNull('outside_id')->sole();
+        $this->get(self::AT)->assertOk()->assertInertia(fn ($page) => $page->where('twice', [['id' => $mine->id, 'name' => 'Boost of Friday', 'amount' => 125000]]));
+        $this->delete(self::AT."/$mine->id/typed")->assertRedirect()->assertSessionHasNoErrors();
+        $this->delete(self::AT.'/'.Campaign::query()->whereNotNull('outside_id')->sole()->id.'/typed')->assertNotFound();
+        $this->enter();
+        $this->assertSame(125000, (int) AdDay::query()->sum('amount'));
+        $this->assertSame(1, DB::table('audit_entries')->where('action', 'ads.typed_gone')->count());
+    }
+
+    public function test_an_account_in_other_money_is_not_read_as_dollars(): void
+    {
+        $this->assertSame('money', $this->told([$this->row('1000.00', currency: 'INR')]));
+        $this->assertSame(0, AdDay::query()->count());
+        SpendAccount::query()->update(['next_at' => now()->subMinute()]);
+        $this->assertCount(0, DB::select('select * from spend_due(10)'));
+    }
+
+    public function test_the_rate_of_read_days_changes_only_when_the_owner_says_so(): void
+    {
+        $this->told([$this->row('10.00', 1)]);
+        $account = ['code' => '1234567', 'rate' => '215'];
+        $this->actingAs($this->owner)->post(self::AT.'/account', $account)->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->told([$this->row('10.00', 1)]);
+        $this->assertSame(125000, (int) AdDay::query()->sum('amount'));
+        $this->post(self::AT.'/account', ['again' => true] + $account)->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->assertSame(215000, (int) AdDay::query()->sum('amount'));
+    }
+
+    public function test_without_an_account_every_day_can_be_typed(): void
+    {
+        $this->told([$this->row('2.00')]);
+        $this->actingAs($this->owner)->delete(self::AT.'/account')->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->type(['campaign' => Campaign::query()->sole()->id, 'amount' => '1250']);
+        $this->assertSame([125000, 'typed'], [AdDay::query()->sole()->amount, AdDay::query()->sole()->how]);
+        // A second number takes the place of the first, and the page says so.
+        $this->type(['campaign' => Campaign::query()->sole()->id, 'amount' => '300']);
+        $this->assertStringContainsString('1,250', (string) session('note'));
+    }
+
+    public function test_names_from_links_do_not_crowd_out_the_account_and_can_be_changed(): void
+    {
+        $this->assertSame('/seen', Campaign::known('other', '/seen', "\u{200B}")?->name);
+        DB::insert("insert into campaigns (shop_id, place, outside_id, name) select ?, 'other', '/x'||g, 'x'||g from generate_series(1, ?) g", [$this->shop->id, Campaign::MOST]);
+        $this->assertNull(Campaign::known('other', '/one-more', 'one more'));
+        $this->told([$this->row('10.00')]);
+        $this->assertSame(125000, (int) AdDay::query()->sum('amount'));
+
+        $from_link = Campaign::query()->where('outside_id', '/x1')->sole();
+        $this->actingAs($this->owner)->post(self::AT."/$from_link->id/name", ['name' => "Page\u{202E} post"])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(self::AT."/$from_link->id/name", ['name' => "\u{200B}"])->assertSessionHasErrors('name');
+        $this->enter();
+        $this->assertSame('Page post', $from_link->refresh()->name);
+        $this->post(self::AT.'/'.Campaign::query()->where('place', 'meta')->sole()->id.'/name', ['name' => 'Mine'])->assertConflict();
+        $this->enter();
     }
 
     public function test_the_words_behind_a_link_are_read_and_nothing_else(): void

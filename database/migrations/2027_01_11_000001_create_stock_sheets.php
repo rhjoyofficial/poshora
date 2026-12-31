@@ -37,6 +37,12 @@ return new class extends Migration
             $table->integer('pieces');
             // What the book said when this hand began with this size.
             $table->integer('book')->default(0);
+            // What this hand had when somebody counted the size anew: only what it finds after that is added.
+            $table->integer('before')->default(0);
+            // One number for the whole size, typed by a person who looked again.
+            $table->boolean('whole')->default(false);
+            // Taken off the sheet. The phone still knows its old number, and only what it finds from here on counts.
+            $table->boolean('off')->default(false);
             $table->string('by_name', 80)->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->foreign(['shop_id', 'sheet_id'])->references(['shop_id', 'id'])->on('stock_sheets')->cascadeOnDelete();
@@ -52,7 +58,7 @@ return new class extends Migration
             ALTER TABLE stock_sheets ADD CONSTRAINT stock_sheets_state CHECK (state IN ('open','closed','left') AND (state = 'open') = (ended_at IS NULL));
             -- Two sheets at once would each put the same difference right.
             CREATE UNIQUE INDEX stock_sheets_one_open ON stock_sheets (shop_id) WHERE state = 'open';
-            ALTER TABLE stock_sheet_counts ADD CONSTRAINT stock_sheet_counts_pieces CHECK (pieces BETWEEN 0 AND 1000000);
+            ALTER TABLE stock_sheet_counts ADD CONSTRAINT stock_sheet_counts_pieces CHECK (pieces BETWEEN 0 AND 1000000 AND before BETWEEN 0 AND 1000000);
 
             CREATE OR REPLACE FUNCTION end_stock_sheet() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
@@ -78,7 +84,10 @@ return new class extends Migration
                     IF TG_OP = 'DELETE' THEN
                         RETURN OLD;
                     END IF;
-                    IF TG_OP = 'INSERT' THEN
+                    IF TG_OP = 'UPDATE' AND OLD.off AND NEW.off AND NEW.pieces <> OLD.pieces THEN
+                        NEW.off := false;
+                    END IF;
+                    IF TG_OP = 'INSERT' OR (OLD.off AND NOT NEW.off) THEN
                         SELECT l.on_hand INTO NEW.book FROM public.stock_levels l WHERE l.variant_id = NEW.variant_id AND l.shop_id = NEW.shop_id;
                         IF NOT FOUND THEN
                             RAISE EXCEPTION 'No such variant in this shop' USING ERRCODE = 'PS404';
@@ -107,7 +116,7 @@ return new class extends Migration
             ALTER TABLE stock_sheet_counts ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON stock_sheet_counts USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             GRANT SELECT, INSERT, UPDATE (state) ON stock_sheets TO poshora_app;
-            GRANT SELECT, INSERT, DELETE, UPDATE (pieces) ON stock_sheet_counts TO poshora_app;
+            GRANT SELECT, INSERT, DELETE, UPDATE (pieces, before, off) ON stock_sheet_counts TO poshora_app;
             GRANT USAGE ON SEQUENCE stock_sheets_id_seq, stock_sheet_counts_id_seq TO poshora_app;
             GRANT UPDATE (barcode) ON variants TO poshora_app;
         SQL);

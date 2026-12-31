@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $hand
  * @property int $pieces
  * @property int $book
+ * @property int $before
+ * @property bool $whole
+ * @property bool $off
  */
 class SheetCount extends Model
 {
@@ -23,7 +26,7 @@ class SheetCount extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['sheet_id', 'variant_id', 'hand', 'pieces', 'by_name'];
+    protected $fillable = ['sheet_id', 'variant_id', 'hand', 'pieces', 'before', 'whole', 'off', 'by_name'];
 
-    protected $casts = ['pieces' => 'integer', 'book' => 'integer'];
+    protected $casts = ['pieces' => 'integer', 'book' => 'integer', 'before' => 'integer', 'whole' => 'boolean', 'off' => 'boolean'];
 }

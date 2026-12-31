@@ -5,6 +5,7 @@ namespace App\Modules\Reviews;
 use App\Modules\Catalogue\Claims;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -21,6 +22,10 @@ final class WriteReview
     public static function open(Order $order): Collection
     {
         if ($order->state !== OrderState::Delivered || $order->delivered_at === null || $order->delivered_at->copy()->addDays(self::DAYS)->isPast()) {
+            return new Collection;
+        }
+        // An order that the shop wrote itself needs a parcel, or anybody of the shop could praise it with three taps.
+        if (in_array($order->source, ['hand', 'message'], true) && ! Parcel::query()->where('order_id', $order->id)->where('state', 'booked')->exists()) {
             return new Collection;
         }
         $kept = array_keys(array_filter($order->kept()));

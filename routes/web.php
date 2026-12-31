@@ -229,6 +229,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/accounts/file', [AccountsController::class, 'file'])->middleware(['allow:reports', 'throttle:looks'])->name('accounts.file');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/accounts/ads', [CampaignController::class, 'spend'])->name('accounts.ads.spend');
+                Route::post('/accounts/ads/{campaign}/name', [CampaignController::class, 'rename'])->whereNumber('campaign')->name('accounts.ads.rename');
+                Route::delete('/accounts/ads/{campaign}/typed', [CampaignController::class, 'drop'])->whereNumber('campaign')->name('accounts.ads.drop');
                 Route::post('/accounts/ads/account', [CampaignController::class, 'connect'])->middleware('allow:settings')->name('accounts.ads.connect');
                 Route::delete('/accounts/ads/account', [CampaignController::class, 'disconnect'])->middleware('allow:settings')->name('accounts.ads.disconnect');
                 Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePart;
 use App\Modules\Orders\Actions\WriteOrder;
@@ -66,9 +67,11 @@ final class ReviewTest extends TestCase
         app(Tenant::class)->enter($this->shop);
     }
 
-    private function order(OrderState $to = OrderState::Delivered, string $name = 'Mst. Labonee Akter'): Order
+    /** Written like one of the shop page, unless said otherwise. */
+    private function order(OrderState $to = OrderState::Delivered, string $name = 'Mst. Labonee Akter', string $source = 'shop'): Order
     {
-        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer($name, '+8801819336200', 'House 14', 'dhaka'), Basket::of([$this->saree->id => 2, $this->mug->id => 1]), 7000, 0, 157000), 'hand', (string) Str::uuid());
+        // @phpstan-ignore argument.type (the page of the shop has its own way in)
+        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer($name, '+8801819336200', 'House 14', 'dhaka'), Basket::of([$this->saree->id => 2, $this->mug->id => 1]), 7000, 0, 157000), $source, (string) Str::uuid());
         foreach ([OrderState::Confirmed, OrderState::Packed, OrderState::Sent, OrderState::Delivered, OrderState::Returned] as $step) {
             $order = app(MoveOrder::class)($order->id, $step, $order->version, true);
             if ($step === $to) {
@@ -152,6 +155,27 @@ final class ReviewTest extends TestCase
         $this->assertSame(1, Review::query()->count());
     }
 
+    public function test_an_order_the_shop_wrote_needs_a_parcel(): void
+    {
+        $order = $this->order(source: 'hand');
+        $this->say($order);
+        $this->assertSame(0, Review::query()->count());
+        $sent = $this->order(OrderState::Packed, source: 'message');
+        Parcel::query()->create(['order_id' => $sent->id, 'courier' => 'steadfast', 'ref' => 'x', 'state' => 'booked', 'code' => 'SF123']);
+        foreach ([OrderState::Sent, OrderState::Delivered] as $step) {
+            $sent = app(MoveOrder::class)($sent->id, $step, $sent->refresh()->version, true);
+        }
+        $this->say($sent);
+        $this->assertSame([$sent->id], Review::query()->pluck('order_id')->all());
+    }
+
+    public function test_a_waiting_review_counts_in_the_average(): void
+    {
+        $this->say($this->order(), ['stars' => '5', 'body' => 'Lovely']);
+        $this->say($this->order(), ['stars' => '1', 'body' => 'They said it cures diabetes. A lie.']);
+        $this->look('/product/'.$this->saree->product_id)->assertSee('"ratingValue":3', false)->assertSee('"@context":"https://schema.org"', false)->assertSee(__('shopfront.review.hidden', ['count' => 1]))->assertDontSee('A lie');
+    }
+
     public function test_the_database_lets_not_even_the_shop_write_or_change_one(): void
     {
         $sent = $this->order(OrderState::Sent);
@@ -190,6 +214,9 @@ final class ReviewTest extends TestCase
         }
         $this->assertSame(0, Review::query()->count());
         $this->assertSame([], Storage::disk('private_photos')->allFiles());
+        foreach (['Ordered 28-12-2026, 3 pieces, all good', 'Paid 1500 + 120, size 38, 40, 42', 'অর্ডার 1/1/2027, পেলাম 3/1/2027'] as $fine) {
+            $this->say($this->order(), ['body' => $fine])->assertRedirect();
+        }
         $this->say($order, ['body' => '<script>alert(1)</script> 100 taka, size 38, bought 2 of 3']);
         $this->look('/product/'.$this->saree->product_id)->assertDontSee('<script>alert(1)', false)->assertSee('&lt;script&gt;alert(1)', false);
     }
@@ -199,7 +226,7 @@ final class ReviewTest extends TestCase
         $this->say($this->order(), ['body' => 'It cures diabetes in a week']);
         $this->say($this->order(), ['name' => 'Cures diabetes', 'body' => 'Good']);
         $this->assertSame(['held', 'held'], Review::query()->pluck('state')->all());
-        $this->look('/product/'.$this->saree->product_id)->assertDontSee('cures diabetes')->assertDontSee(__('shopfront.review.title'));
+        $this->look('/product/'.$this->saree->product_id)->assertDontSee('cures diabetes')->assertSee(__('shopfront.review.hidden', ['count' => 2]));
 
         $rows = $this->actingAs($this->owner)->get(self::AT.'?tab=held')->assertOk()->inertiaProps('rows');
         $this->assertNotSame([[], []], array_column($rows, 'claims'));

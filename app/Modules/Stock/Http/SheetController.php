@@ -69,27 +69,34 @@ final class SheetController extends Controller
 
     public function code(Request $request, Shop $shop, int $sheet): JsonResponse
     {
-        Sheet::query()->findOrFail($sheet);
+        $row = Sheet::query()->findOrFail($sheet);
         $found = Codes::find(Typed::text($request, 'c'));
 
-        return $found === null ? response()->json(['message' => __('stock.code_unknown')], 404) : response()->json(self::size($found));
+        return match (true) {
+            $found === null => response()->json(['message' => __('stock.code_unknown')], 404),
+            ! $row->sizes()->whereKey($found->id)->exists() => response()->json(['message' => __('stock.code_elsewhere', ['name' => $found->product->name, 'category' => (string) $row->category])], 422),
+            default => response()->json(self::size($found)),
+        };
     }
 
     public function write(Request $request, Shop $shop, int $sheet, WriteCounts $write): JsonResponse
     {
         $data = $request->validate([
             'hand' => ['required', 'uuid'], 'found' => ['required', 'array', 'min:1', 'max:200'],
-            'found.*.id' => ['required', 'integer', 'min:1', 'distinct'], 'found.*.pieces' => ['required', 'integer', 'between:0,1000000'],
+            'found.*.id' => ['required', 'integer', 'min:1', 'distinct'], 'found.*.pieces' => ['required', 'integer', 'between:0,1000000'], 'found.*.anew' => ['nullable', 'boolean'],
         ]);
         $row = Sheet::query()->findOrFail($sheet);
-        $found = [];
+        [$found, $anew] = [[], []];
         foreach ($data['found'] as $one) {
             $found[(int) $one['id']] = (int) $one['pieces'];
+            if ($one['anew'] ?? false) {
+                $anew[] = (int) $one['id'];
+            }
         }
         abort_unless(Variant::query()->whereKey(array_keys($found))->count() === count($found), 404);
 
         try {
-            $write($row, $data['hand'], $found);
+            $write($row, $data['hand'], $found, $anew);
         } catch (SheetRefused $e) {
             return response()->json(['message' => __("stock.refused.$e->reason")], 409);
         }
@@ -134,7 +141,10 @@ final class SheetController extends Controller
         $pieces = $typed === null ? null : ProductForm::pieces($typed) ?? throw ValidationException::withMessages(['pieces' => __('products.pieces_wrong')]);
         $row = Sheet::query()->findOrFail($sheet);
 
-        $this->try(fn () => $write->instead($row, (string) str()->uuid(), $row->sizes()->findOrFail($variant)->id, $pieces), 'pieces');
+        // One that stands on the sheet can be put right or taken off, also when it went out of use meanwhile.
+        abort_unless($row->sizes()->whereKey($variant)->exists() || $row->counts()->where('variant_id', $variant)->exists(), 404);
+
+        $this->try(fn () => $write->instead($row, (string) str()->uuid(), $variant, $pieces), 'pieces');
 
         return back();
     }
@@ -223,9 +233,9 @@ final class SheetController extends Controller
         return ['amount' => $amount, 'unknown' => $unknown];
     }
 
-    /** @return array{id: int, name: string, label: string, photo: string|null, code: string|null} */
+    /** @return array{id: int, name: string, label: string, photo: string|null, code: string|null, held: int} */
     private static function size(Variant $size): array
     {
-        return ['id' => $size->id, 'name' => $size->product->name, 'label' => $size->label(), 'photo' => $size->product->photos->first()?->url(320), 'code' => $size->barcode ?? $size->sku];
+        return ['id' => $size->id, 'name' => $size->product->name, 'label' => $size->label(), 'photo' => $size->product->photos->first()?->url(320), 'code' => $size->barcode ?? $size->sku, 'held' => $size->level->held];
     }
 }

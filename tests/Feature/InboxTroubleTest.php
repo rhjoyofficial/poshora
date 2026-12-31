@@ -462,13 +462,54 @@ final class InboxTroubleTest extends TestCase
         $this->assertSame('gone', ChatMessage::query()->where('outside_id', 'm1')->sole()->kind);
     }
 
-    public function test_another_shop_cannot_change_a_message(): void
+    public function test_only_the_one_who_wrote_a_message_can_change_it(): void
     {
         $this->fromWhatsapp('w1', '8801819336200', self::SIGN);
+        $edit = ['type' => 'revoke', 'revoke' => ['original_message_id' => 'w1']];
+        // Another buyer of the same number.
+        $this->fromWhatsapp('w2', '8801819336299', 'BD.OTHER', $edit)->assertOk();
+        // The same buyer on the page of the shop, where the number of the message is another one's.
+        $this->messenger(['message' => ['mid' => 'w1', 'is_deleted' => true]])->assertOk();
+        $line = InboxLine::query()->where('place', 'whatsapp')->sole()->id;
         $this->enter($this->shop($this->person('+8801712000002', 'Rafi'), 'other'));
-        DB::select('select change_chat_message(?, ?)', ['w1', 'theirs']);
+        DB::select('select change_chat_message(?, ?, ?, ?, ?, now())', [$line, self::SIGN, null, 'w1', 'theirs']);
         $this->enter();
-        $this->assertSame('hi', ChatMessage::query()->sole()->body);
+        $this->assertSame(['hi', 'text'], [ChatMessage::query()->sole()->body, ChatMessage::query()->sole()->kind]);
+    }
+
+    public function test_a_change_that_overtakes_its_message_is_not_lost(): void
+    {
+        $photo = fn (string $n) => ['type' => 'image', 'payload' => ['url' => "https://scontent.test/$n.jpg"]];
+        $this->messenger(['message' => ['mid' => 'm1', 'is_deleted' => true]]);
+        $this->messenger(['message' => ['mid' => 'm1', 'text' => 'my secret', 'attachments' => [$photo('a'), $photo('b')]]]);
+        $this->assertSame([['gone', 'gone'], [null, null], [null, null]], [ChatMessage::query()->pluck('kind')->all(), ChatMessage::query()->pluck('body')->all(), ChatMessage::query()->pluck('photo')->all()]);
+
+        $edit = fn (string $words, int $at) => $this->messenger(['message_edit' => ['mid' => 'm2', 'text' => $words, 'num_edit' => 1]], at: $at);
+        $now = now()->getTimestampMs();
+        $edit('three', $now + 3000);
+        $edit('two', $now + 2000);
+        $this->messenger(['message' => ['mid' => 'm2', 'text' => 'one']], at: $now);
+        $one = ChatMessage::query()->where('outside_id', 'm2')->sole();
+        $this->assertSame('three', $one->body);
+        // An older one that comes again later does not turn it back.
+        $edit('two', $now + 2000);
+        $this->assertSame('three', $one->refresh()->body);
+
+        // What belongs to a talk that was deleted is not kept anywhere.
+        Chat::query()->delete();
+        $edit('four', $now + 4000);
+        $this->assertStringNotContainsString('four', (string) json_encode(DB::table('early_changes')->get()));
+    }
+
+    public function test_pictures_sent_together_are_taken_back_together(): void
+    {
+        $photo = fn (string $n) => ['type' => 'image', 'payload' => ['url' => "https://scontent.test/$n.jpg"]];
+        $this->messenger(['message' => ['mid' => 'm1', 'attachments' => [$photo('a'), $photo('b'), $photo('c')]]]);
+        $this->messenger(['message' => ['mid' => 'm10', 'attachments' => [$photo('d')]]]);
+        $this->assertSame(4, ChatMessage::query()->whereNotNull('photo')->count());
+        $this->messenger(['message' => ['mid' => 'm1', 'is_deleted' => true]]);
+        $this->assertSame([3, 1], [ChatMessage::query()->where('kind', 'gone')->count(), ChatMessage::query()->whereNotNull('photo')->count()]);
+        $this->assertSame(3, DB::table('lost_photos')->count());
     }
 
     public function test_the_picture_of_a_message_that_was_taken_back_goes_too(): void

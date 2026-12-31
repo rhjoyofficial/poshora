@@ -75,7 +75,7 @@ final class MetaPost
         if ($edit !== []) {
             [$id, $body] = [self::text($edit, 'mid'), self::words($edit['text'] ?? null)];
 
-            return $id === null || $body === null ? [] : [new Changed('messenger', $page, $id, $body)];
+            return $id === null || $body === null ? [] : [new Changed('messenger', $page, $person, null, $id, $body, $at)];
         }
         $ad = self::number(self::row($event, 'referral')['ad_id'] ?? null);
         if ($message === [] && $ad !== null) {
@@ -89,7 +89,7 @@ final class MetaPost
             return [];
         }
         if (($message['is_deleted'] ?? false) === true) {
-            return $fromUs ? [] : [new Changed('messenger', $page, $id, null)];
+            return $fromUs ? [] : [new Changed('messenger', $page, $person, null, $id, null, $at)];
         }
 
         $body = self::words($message['text'] ?? $pressed['title'] ?? null);
@@ -166,7 +166,7 @@ final class MetaPost
             $part = self::row($now, (string) self::text($now, 'type'));
             $body = $type === 'revoke' ? null : self::words($part['body'] ?? $part['caption'] ?? null);
 
-            return $fromUs || $first === null || ($type === 'edit' && $body === null) ? null : new Changed('whatsapp', $line, $first, $body);
+            return $fromUs || $first === null || ($type === 'edit' && $body === null) ? null : new Changed('whatsapp', $line, $person, $phone, $first, $body, self::time($message['timestamp'] ?? null, 1) ?? now());
         }
         $name = null;
         foreach ($contacts as $contact) {

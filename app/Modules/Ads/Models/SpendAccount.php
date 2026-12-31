@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $secret
  * @property string $key_end
  * @property numeric-string $rate what one dollar costs the shop, with card fee and tax
- * @property 'new'|'ok'|'refused' $state
+ * @property 'new'|'ok'|'refused'|'money' $state
  * @property Carbon|null $read_at
  */
 class SpendAccount extends Model
@@ -27,4 +27,20 @@ class SpendAccount extends Model
     protected $hidden = ['secret'];
 
     protected $casts = ['secret' => 'encrypted', 'read_at' => 'datetime', 'next_at' => 'datetime'];
+
+    /**
+     * The days this account answers for.
+     *
+     * @return array{string, string}|null
+     */
+    public function tells(): ?array
+    {
+        if ($this->read_at === null) {
+            return null;
+        }
+        $last = $this->read_at->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d');
+        $first = AdDay::query()->where('how', 'read')->whereIn('campaign_id', Campaign::query()->where('place', $this->place)->select('id'))->min('day');
+
+        return [is_string($first) ? substr($first, 0, 10) : $last, in_array($this->state, ['new', 'ok'], true) ? '9999-12-31' : $last];
+    }
 }

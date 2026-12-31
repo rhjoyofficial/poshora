@@ -60,9 +60,9 @@ final class KeepHeard
         });
     }
 
-    public function changed(Changed $changed): void
+    public function changed(InboxLine $line, Changed $changed): void
     {
-        DB::select('select change_chat_message(?, ?)', [$changed->id, $changed->body]);
+        DB::select('select change_chat_message(?, ?, ?, ?, ?, ?)', [$line->id, $changed->person, $changed->phone, $changed->id, $changed->body, $changed->at->toIso8601ZuluString('microsecond')]);
     }
 
     public function pressed(InboxLine $line, Pressed $pressed): void

@@ -3,6 +3,7 @@
 namespace App\Modules\Stock;
 
 use App\Modules\Catalogue\Models\Variant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -17,24 +18,41 @@ final class Codes
         if ($code === '' || mb_strlen($code) > 60) {
             return null;
         }
-        $in = fn () => Variant::query()->with(['level', 'product.photos'])->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'));
+        $in = fn () => self::inUse()->with(['level', 'product.photos']);
 
         // Many shops print their own code under the bars already.
         return $in()->whereNotNull('barcode')->whereRaw('upper(barcode) = upper(?)', [$code])->first() ?? $in()->whereRaw('lower(sku) = lower(?)', [$code])->first();
     }
 
-    /** @return bool false when another size has this code */
+    /**
+     * A size out of use or in the bin gives its code away: a scan does not find it there either.
+     *
+     * @return bool false when another size has this code, under its bars or as its own
+     */
     public static function give(Variant $variant, ?string $code): bool
     {
         try {
-            DB::transaction(fn () => $variant->update(['barcode' => $code]));
+            return DB::transaction(function () use ($variant, $code): bool {
+                if ($code !== null) {
+                    if (self::inUse()->whereKeyNot($variant->id)->whereRaw('lower(sku) = lower(?)', [$code])->exists()) {
+                        return false;
+                    }
+                    Variant::query()->whereRaw('upper(barcode) = upper(?)', [$code])->whereNotIn('id', self::inUse()->select('id'))->whereKeyNot($variant->id)->update(['barcode' => null]);
+                }
+
+                return $variant->update(['barcode' => $code]);
+            });
         } catch (UniqueConstraintViolationException) {
             $variant->refresh();
 
             return false;
         }
+    }
 
-        return true;
+    /** @return Builder<Variant> */
+    private static function inUse(): Builder
+    {
+        return Variant::query()->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'));
     }
 
     /** A size without a code gets one of ours when its label is printed. */

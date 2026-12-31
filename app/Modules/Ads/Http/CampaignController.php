@@ -5,6 +5,7 @@ namespace App\Modules\Ads\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Ads\Actions\KeepSpend;
 use App\Modules\Ads\FromAd;
+use App\Modules\Ads\Models\AdDay;
 use App\Modules\Ads\Models\Campaign;
 use App\Modules\Ads\Models\SpendAccount;
 use App\Modules\Buying\Http\BuyingInput;
@@ -13,6 +14,7 @@ use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Profit\ByCampaign;
 use App\Modules\Profit\Http\AccountsController;
+use App\Modules\Profit\Period;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -40,6 +42,7 @@ final class CampaignController extends Controller
 
         return Inertia::render('profit/ads', [
             ...AccountsController::frame($in), ...$campaigns->of($in), 'today' => BuyingInput::today(), 'lines' => FromAd::LINES, 'days' => FromAd::DAYS,
+            'told' => AdDay::query()->where('how', 'read')->distinct()->pluck('campaign_id'), 'twice' => $this->twice($account, $in),
             'campaigns' => Campaign::query()->orderByDesc('id')->limit(200)->get(['id', 'name', 'place']),
             'mayConnect' => $request->attributes->get('member') instanceof Member && $request->attributes->get('member')->may(Permission::Settings),
             'account' => $account === null ? null : ['code' => $account->code, 'key_end' => $account->key_end, 'rate' => rtrim(rtrim($account->rate, '0'), '.'), 'state' => $account->state, 'read_at' => $account->read_at?->toIso8601String()],
@@ -58,27 +61,67 @@ final class CampaignController extends Controller
             throw ValidationException::withMessages(['to' => __('ads.spend.days', ['most' => self::LONGEST])]);
         }
         $amount = Money::read($data['amount']) ?? throw ValidationException::withMessages(['amount' => __('products.money_wrong')]);
-        $name = trim($data['name'] ?? '');
-        if (! isset($data['campaign']) && $name === '') {
+        $name = Campaign::named($data['name'] ?? null);
+        if (! isset($data['campaign']) && $name === null) {
             throw ValidationException::withMessages(['name' => __('ads.spend.name')]);
         }
 
-        DB::transaction(function () use ($data, $name, $keep, $from, $to, $amount): void {
+        $before = DB::transaction(function () use ($data, $name, $keep, $from, $to, $amount): int {
+            $place = $data['place'] ?? 'other';
             $campaign = isset($data['campaign']) ? Campaign::query()->findOrFail((int) $data['campaign'])
-                : Campaign::query()->whereNull('outside_id')->whereRaw('lower(name) = lower(?)', [$name])->first() ?? Campaign::query()->create(['place' => $data['place'] ?? 'other', 'name' => $name]);
-            if (! $keep->type($campaign, $from, $to, $amount)) {
-                throw ValidationException::withMessages(['amount' => __('ads.spend.read_already')]);
-            }
+                : Campaign::query()->where('place', $place)->whereRaw('lower(name) = lower(?)', [$name])->orderByRaw('outside_id is null, id desc')->first() ?? Campaign::query()->create(['place' => $place, 'name' => (string) $name]);
+
+            return $keep->type($campaign, $from, $to, $amount) ?? throw ValidationException::withMessages(['amount' => __('ads.spend.read_already')]);
         });
 
-        return back()->with('note', __('ads.spend.saved'));
+        // Two boosts on one day are typed as one sum, so it is said when a number took the place of another.
+        return back()->with('note', $before === 0 || $before === $amount ? __('ads.spend.saved') : __('ads.spend.replaced', ['amount' => Money::show($before)]));
+    }
+
+    /** Typed for a campaign without their number, on days for which the ad account tells the cost of all its campaigns. */
+    public function drop(Shop $shop, int $campaign, AuditLog $audit): RedirectResponse
+    {
+        $found = Campaign::query()->whereNull('outside_id')->findOrFail($campaign);
+        $told = SpendAccount::query()->where('place', $found->place)->first()?->tells() ?? abort(404);
+        DB::transaction(function () use ($found, $told, $audit): void {
+            $days = AdDay::query()->where('campaign_id', $found->id)->where('how', 'typed')->whereBetween('day', $told);
+            $audit->write('ads.typed_gone', $found, ['amount' => (int) $days->clone()->sum('amount'), 'from' => $days->clone()->min('day'), 'to' => $days->clone()->max('day')], []);
+            $days->delete();
+        });
+
+        return back()->with('note', __('ads.spend.dropped'));
+    }
+
+    public function rename(Request $request, Shop $shop, int $campaign): RedirectResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+        $found = Campaign::query()->findOrFail($campaign);
+        // The ad account would write its own name over it.
+        abort_if(AdDay::query()->where('campaign_id', $found->id)->where('how', 'read')->exists(), 409);
+        $found->update(['name' => Campaign::named($data['name']) ?? throw ValidationException::withMessages(['name' => __('ads.spend.name')])]);
+
+        return back()->with('note', __('ads.spend.renamed'));
+    }
+
+    /** @return list<array{id: int, name: string, amount: int}> */
+    private function twice(?SpendAccount $account, Period $in): array
+    {
+        $told = $account?->tells();
+        if ($account === null || $told === null) {
+            return [];
+        }
+
+        return array_values(Campaign::query()->toBase()->join('ad_days', fn ($join) => $join->on('ad_days.campaign_id', '=', 'campaigns.id')->on('ad_days.shop_id', '=', 'campaigns.shop_id'))
+            ->where('place', $account->place)->whereNull('outside_id')->where('how', 'typed')->whereBetween('day', [max($told[0], $in->first), min($told[1], $in->last)])
+            ->groupBy('campaigns.id', 'name')->orderBy('campaigns.id')->selectRaw('campaigns.id, name, sum(amount) as amount')->get()
+            ->map(fn (object $row) => ['id' => (int) $row->id, 'name' => (string) $row->name, 'amount' => (int) $row->amount])->all());
     }
 
     /** The account that tells the cost by itself. The key is never shown again. */
-    public function connect(Request $request, Shop $shop, AuditLog $audit): RedirectResponse
+    public function connect(Request $request, Shop $shop, AuditLog $audit, KeepSpend $keep): RedirectResponse
     {
         $old = SpendAccount::query()->where('place', 'meta')->first();
-        $data = $request->validate(['code' => ['required', 'string', 'max:40'], 'keys' => ['nullable', 'array'], 'keys.token' => [$old === null ? 'required' : 'nullable', 'string', 'max:600'], 'rate' => ['required', 'string', 'max:12']], ['keys.token.required' => __('ads.spend.key')]);
+        $data = $request->validate(['code' => ['required', 'string', 'max:40'], 'keys' => ['nullable', 'array'], 'keys.token' => [$old === null ? 'required' : 'nullable', 'string', 'max:600'], 'rate' => ['required', 'string', 'max:12'], 'again' => ['nullable', 'boolean']], ['keys.token.required' => __('ads.spend.key')]);
         // People copy it as "act_123".
         $code = (string) preg_replace('/^act_/', '', trim($data['code']));
         $key = trim($data['keys']['token'] ?? '');
@@ -100,7 +143,10 @@ final class CampaignController extends Controller
         // Another account begins from the start.
         $old !== null && $old->code !== $code && $new['read_at'] = null;
         $old === null ? $old = SpendAccount::query()->create($new + ['place' => 'meta']) : $old->update($new);
-        $audit->write('ads.spend_account', $old, [], ['code' => $code, 'rate' => $new['rate'], 'new_key' => $key !== '']);
+        if ($data['again'] ?? false) {
+            $keep->rate('meta', $new['rate']);
+        }
+        $audit->write('ads.spend_account', $old, [], ['code' => $code, 'rate' => $new['rate'], 'new_key' => $key !== '', 'days_too' => $data['again'] ?? false]);
 
         return back()->with('note', __('ads.spend.connected'));
     }

@@ -182,6 +182,90 @@ final class SheetTest extends TestCase
         $this->assertSame([2, 0, 10, 5], [$this->here($bag), $this->here($purse), $this->here($this->saree), $this->here($this->mug)]);
     }
 
+    public function test_one_counted_again_belongs_to_the_book_of_now(): void
+    {
+        $sheet = $this->sheet();
+        $write = app(WriteCounts::class);
+        $this->counts($sheet, [$this->saree => 5, $this->mug => 5]);
+        $this->counts($sheet, [$this->saree => 5], self::B);
+        app(StockBook::class)->move($this->saree, Kind::Sold, -9);
+        app(StockBook::class)->move($this->mug, Kind::Sold, -2);
+        $this->counts($sheet, [$this->saree => 0, $this->mug => 5]);
+        $this->assertSame('short', $this->refused(fn () => $this->close($sheet)));
+        // One saree and three mugs lie there now. The mug is typed on the phone that counted it.
+        $write->instead($sheet, (string) Str::uuid(), $this->saree, 1);
+        app(WriteCounts::class)($sheet, self::A, [$this->mug => 3], [$this->mug]);
+        app(WriteCounts::class)($sheet, self::A, [$this->mug => 3], [$this->mug]);
+        $this->assertSame([$this->saree => ['found' => 1, 'book' => 1], $this->mug => ['found' => 3, 'book' => 3]], SheetSums::of($sheet));
+        // The phones still know their own numbers. Only what they find from here on is added.
+        $this->counts($sheet, [$this->saree => 5], self::B);
+        $this->assertSame(1, SheetSums::of($sheet)[$this->saree]['found']);
+        $this->counts($sheet, [$this->saree => 6], self::B);
+        $this->assertSame(2, SheetSums::of($sheet)[$this->saree]['found']);
+        $this->assertSame(1, $this->close($sheet, Kind::Corrected));
+        $this->assertSame([2, 3], [$this->here($this->saree), $this->here($this->mug)]);
+    }
+
+    public function test_taken_off_and_found_again(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 4, $this->mug => 5]);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->saree, null);
+        $this->counts($sheet, [$this->saree => 4]);
+        $this->assertSame([$this->mug], array_keys(SheetSums::of($sheet)));
+        app(StockBook::class)->move($this->saree, Kind::Sold, -3);
+        $this->counts($sheet, [$this->saree => 6]);
+        $this->assertSame(['found' => 2, 'book' => 7], SheetSums::of($sheet)[$this->saree]);
+    }
+
+    public function test_one_size_counted_alone_goes_into_the_open_count_too(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 9]);
+        $this->actingAs($this->owner)->post("/s/rongdhonu/stock/$this->saree/count", ['found' => '9', 'seen' => 10, 'why' => 'lost', 'one' => true])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->close($sheet);
+        $this->assertSame(9, $this->here($this->saree));
+    }
+
+    public function test_a_size_that_does_not_belong_can_be_taken_off_and_is_not_scanned(): void
+    {
+        $bags = Category::query()->create(['name' => 'Bags']);
+        $bag = $this->thing('Bag', 3, $bags->id);
+        Codes::give(Variant::query()->findOrFail($this->saree), '8901234567894');
+        $sheet = $this->sheet($bags->id);
+        $this->counts($sheet, [$bag => 3, $this->saree => 1]);
+        $at = "/s/rongdhonu/stock/sheets/$sheet->id";
+        $this->actingAs($this->owner)->getJson("$at/code?c=8901234567894")->assertUnprocessable()->assertJsonPath('message', __('stock.code_elsewhere', ['name' => 'Saree', 'category' => 'Bags']));
+        $this->post("$at/sizes/$this->saree", ['pieces' => null])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post("$at/sizes/$this->mug", ['pieces' => '1'])->assertNotFound();
+        $this->enter();
+        // One that went out of use meanwhile holds nothing up.
+        $empty = $this->thing('Empty', 0, $bags->id);
+        $this->counts($sheet, [$empty => 2]);
+        Variant::query()->findOrFail($empty)->update(['active' => false]);
+        $this->assertSame('unused', $this->refused(fn () => $this->close($sheet)));
+        $this->post("$at/sizes/$empty", ['pieces' => null])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->assertSame([$bag], array_keys(SheetSums::of($sheet)));
+        $this->assertSame(0, $this->close($sheet));
+    }
+
+    public function test_a_code_goes_to_another_size_when_its_own_is_out_of_use_and_never_doubles_an_own_code(): void
+    {
+        [$old, $binned, $new] = array_map(fn (string $name) => Variant::query()->findOrFail($this->thing($name, 0)), ['Old', 'Binned', 'New']);
+        Codes::give($old, '111111');
+        Codes::give($binned, '222222');
+        $old->update(['active' => false]);
+        $binned->product->forceFill(['status' => 'draft', 'binned_at' => now()])->save();
+        $this->assertTrue(Codes::give($new, '111111'));
+        $this->assertTrue(Codes::give($new, '222222'));
+        $this->assertSame([$new->id, null], [Codes::find('222222')?->id, $old->refresh()->barcode]);
+        Variant::query()->findOrFail($this->mug)->update(['sku' => 'MUG-1']);
+        $this->assertFalse(Codes::give($new, 'mug-1'));
+        $this->assertSame('222222', $new->refresh()->barcode);
+    }
+
     public function test_the_database_holds_the_rules_too(): void
     {
         $sheet = $this->sheet();

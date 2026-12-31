@@ -7,7 +7,7 @@ import { useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 
-type Row = { id: number; name: string; label: string; photo: string | null; found: number; book: number; first: boolean };
+type Row = { id: number; name: string; label: string; photo: string | null; found: number; book: number; first: boolean; held: number };
 type Props = {
     sheet: { id: number; category: string | null; state: 'open' | 'closed' | 'left'; by: string | null; at: string }; seen: string; missing: number; sizes: number; more: number; fewer: number;
     worth?: { amount: number; unknown: number }; rows: Row[]; before: string | null; after: string | null;
@@ -55,7 +55,7 @@ export default function Review({ sheet, seen, missing, sizes, more, fewer, worth
                     <tbody>
                         {rows.map((size) => {
                             const by = size.found - size.book;
-                            const name = <><b className="block font-semibold wrap-anywhere">{size.name}</b><span className="text-small text-muted wrap-anywhere">{size.label}</span></>;
+                            const name = <><b className="block font-semibold wrap-anywhere">{size.name}</b><span className="text-small text-muted wrap-anywhere">{size.label}</span>{open && size.held > 0 && <span className="block text-small text-warn">{t('count/held', { count: count(size.held) })}</span>}</>;
 
                             return (
                                 <tr key={size.id} className={`relative border-b border-line text-right ${open ? 'hover:bg-sunken' : ''}`}>

@@ -9,14 +9,18 @@ use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Stock\Actions\WriteCounts;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Move;
+use App\Modules\Stock\Models\Sheet;
+use App\Modules\Stock\SheetRefused;
 use App\Modules\Stock\StockBook;
 use App\Modules\Stock\StockRefused;
 use App\Support\Audit\AuditLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -91,7 +95,7 @@ final class StockController extends Controller
         ]);
     }
 
-    public function saveCount(Request $request, Shop $shop, int $variant, StockBook $book): RedirectResponse
+    public function saveCount(Request $request, Shop $shop, int $variant, StockBook $book, WriteCounts $write): RedirectResponse
     {
         $data = $request->validate([
             'found' => ['required', 'string', 'max:12'],
@@ -108,7 +112,16 @@ final class StockController extends Controller
         }
 
         try {
-            $book->count($row->id, $seen, $found, Kind::from($data['why'] ?? 'corrected'));
+            DB::transaction(function () use ($book, $write, $row, $seen, $found, $data): void {
+                // A count of the whole shelf that is going on takes the same number, or it would put the same difference right once more.
+                $sheet = Sheet::query()->where('state', 'open')->sharedLock()->first();
+                $book->count($row->id, $seen, $found, Kind::from($data['why'] ?? 'corrected'));
+                if ($sheet !== null && $sheet->sizes()->whereKey($row->id)->exists()) {
+                    $write->instead($sheet, (string) str()->uuid(), $row->id, $found);
+                }
+            }, 3);
+        } catch (SheetRefused $e) {
+            throw ValidationException::withMessages(['found' => __("stock.refused.$e->reason", ['most' => WriteCounts::MOST])]);
         } catch (StockRefused) {
             throw ValidationException::withMessages(['found' => __('products.count_changed')]);
         }
