@@ -144,7 +144,7 @@ final class OrderController extends Controller
         $page->setPath(route('orders', $shop, false))->appends(array_diff_key($keep, ['page' => 0]));
 
         // One that was switched off still finds the orders that have it.
-        $marks = $view->all() ? [...ShopFront::mine()->marks, ...Order::query()->whereNotNull('mark')->distinct()->toBase()->pluck('mark')->all(), ...($tab === OrderState::Delivered && Order::query()->whereNotNull('came_back')->exists() ? [Mark::Part->value] : [])] : [];
+        $marks = $view->all() ? [...$view->front()->marks, ...Order::query()->whereNotNull('mark')->distinct()->toBase()->pluck('mark')->all(), ...($tab === OrderState::Delivered && Order::query()->whereNotNull('came_back')->exists() ? [Mark::Part->value] : [])] : [];
 
         return Inertia::render('orders/index', [
             'tab' => $tab->value, 'search' => $search, 'keep' => http_build_query($keep),

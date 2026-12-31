@@ -31,7 +31,29 @@ use App\Support\Phone;
 /** What one person may see of an order. What is not for them is not sent to the page at all. */
 final class OrderView
 {
+    private ?ShopFront $front = null;
+
+    /** @var array<string, BuyerHistory> phone => what is known of it, for the list and the order beside it */
+    private array $known = [];
+
     public function __construct(private readonly Member $member) {}
+
+    /** Asked for once, because a page needs it in many places. */
+    public function front(): ShopFront
+    {
+        return $this->front ??= ShopFront::mine();
+    }
+
+    /**
+     * @param  list<string>  $phones
+     * @return array<string, BuyerHistory>
+     */
+    private function known(array $phones): array
+    {
+        $new = array_values(array_diff(array_unique($phones), array_keys($this->known)));
+
+        return $this->known += $new === [] ? [] : BuyerHistory::of($new);
+    }
 
     /** @return array{sales: int, goods: int|null, charge: int|null, source: string|null, left: int|null, sure: bool}|null */
     public function earned(Order $order): ?array
@@ -72,7 +94,7 @@ final class OrderView
     {
         return $this->all() && $order->came_back === null && array_sum($order->pieces()) > 1
             && ($order->state === OrderState::Sent || $order->state === OrderState::Delivered && in_array($this->member->role, [Role::Owner, Role::Manager], true))
-            && (in_array(Mark::Part->value, ShopFront::mine()->marks, true) || self::courierSaysPart($order));
+            && (in_array(Mark::Part->value, $this->front()->marks, true) || self::courierSaysPart($order));
     }
 
     private static function courierSaysPart(Order $order): bool
@@ -100,7 +122,7 @@ final class OrderView
      */
     public function rows(array $orders): array
     {
-        $history = $this->history() ? BuyerHistory::of(array_values(array_unique(array_map(fn (Order $order) => $order->phone, $orders)))) : [];
+        $history = $this->history() ? $this->known(array_map(fn (Order $order) => $order->phone, $orders)) : [];
         $twins = $this->all() ? Twins::of(array_map(fn (Order $order) => $order->id, $orders)) : [];
 
         return array_map(fn (Order $order) => [
@@ -133,8 +155,8 @@ final class OrderView
 
         $waits = in_array($order->state, [OrderState::New, OrderState::Confirmed, OrderState::Packed], true);
         $free = $order->state === OrderState::New ? $this->free($order) : [];
-        $history = BuyerHistory::of([$order->phone])[$order->phone];
-        $ask = Advance::due($order, ShopFront::mine(), $history);
+        $history = $this->known([$order->phone])[$order->phone];
+        $ask = Advance::due($order, $this->front(), $history);
 
         return [
             ...$seen,
@@ -153,7 +175,7 @@ final class OrderView
             'events' => $order->events->reverse()->values()->map(fn (OrderEvent $event) => [
                 'id' => $event->id, 'kind' => $event->kind, 'by' => $event->by_name, 'note' => $event->note, 'at' => $event->created_at->toIso8601String(),
             ])->all(),
-            'marks' => array_values(array_filter(ShopFront::mine()->marks, fn (string $one) => $one !== Mark::Part->value && Mark::from($one)->fits($order->state))),
+            'marks' => array_values(array_filter($this->front()->marks, fn (string $one) => $one !== Mark::Part->value && Mark::from($one)->fits($order->state))),
             'tags' => $order->tags->map(fn (Tag $tag) => $tag->name)->all(),
             'later' => $order->followUp === null ? null : ['day' => $order->followUp->due_on, 'note' => $order->followUp->note, 'by' => $order->followUp->by_name],
             'twins' => Twins::of([$order->id])[$order->id] ?? [],
@@ -164,7 +186,7 @@ final class OrderView
             'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,
             'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),
-            ...($this->history() ? ['customer_id' => $order->customer_id, 'history' => $waits ? self::said($history, ShopFront::mine()) : null] : []),
+            ...($this->history() ? ['customer_id' => $order->customer_id, 'history' => $waits ? self::said($history, $this->front()) : null] : []),
         ];
     }
 
