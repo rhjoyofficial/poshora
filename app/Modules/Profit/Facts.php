@@ -23,12 +23,12 @@ final class Facts
 {
     private const ORDERS = <<<'SQL'
         picked as materialized (
-            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, true as sold,
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, o.campaign_id, true as sold,
                    coalesce(o.state = 'returned' and o.ended_at >= :from2 and o.ended_at < :to2, false) as back, false as refused
               from orders o
              where o.shop_id = :shop1 and o.delivered_at >= :from1 and o.delivered_at < :to1
             union all
-            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, false, o.delivered_at is not null, o.delivered_at is null
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, o.campaign_id, false, o.delivered_at is not null, o.delivered_at is null
               from orders o
              where o.shop_id = :shop2 and o.state = 'returned' and o.ended_at >= :from3 and o.ended_at < :to3
                and (o.delivered_at is null or o.delivered_at < :from4 or o.delivered_at >= :to4)
@@ -37,7 +37,7 @@ final class Facts
 
     private const ONE = <<<'SQL'
         picked as materialized (
-            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, o.delivered_at is not null as sold,
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, o.campaign_id, o.delivered_at is not null as sold,
                    o.state = 'returned' and o.delivered_at is not null as back, o.state = 'returned' and o.delivered_at is null as refused
               from orders o where o.shop_id = :shop1 and o.id = :order
         )

@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Modules\Ads\Models\AdAccount;
+use App\Modules\Ads\Models\AdDay;
 use App\Modules\Ads\Models\AdEvent;
+use App\Modules\Ads\Models\Campaign;
+use App\Modules\Ads\Models\SpendAccount;
 use App\Modules\Buying\Actions\Buy;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Catalogue\Models\Category;
@@ -20,6 +23,9 @@ use App\Modules\Domains\Models\Domain;
 use App\Modules\Help\HelpMessage;
 use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
+use App\Modules\Inbox\Models\Chat;
+use App\Modules\Inbox\Models\ChatMessage;
+use App\Modules\Inbox\Models\InboxLine;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
@@ -44,12 +50,15 @@ use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Returns\Models\ReturnCheck;
 use App\Modules\Returns\Models\ReturnPhoto;
 use App\Modules\Returns\Models\ReturnRequest;
+use App\Modules\Reviews\Review;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
+use App\Modules\Stock\Models\Sheet;
+use App\Modules\Stock\Models\SheetCount;
 use App\Modules\Stock\StockBook;
 use App\Modules\Writing\Models\Writing;
 use App\Support\Tenancy\Tenant;
@@ -174,12 +183,25 @@ final class ShopSeparationTest extends TestCase
             }
             $asked = ReturnRequest::query()->create(['order_id' => Order::query()->value('id'), 'kind' => 'return', 'reason' => 'fit', 'pieces' => [Variant::query()->value('id') => 1]]);
             ReturnPhoto::query()->create(['order_id' => $asked->order_id, 'request_id' => $asked->id, 'name' => 'x']);
+            Review::query()->create(['order_id' => Order::query()->value('id'), 'product_id' => Product::query()->value('id'), 'stars' => 5, 'name' => 'Labonee']);
             Order::query()->update(['state' => 'returned']);
             ReturnCheck::query()->create(['order_id' => Order::query()->value('id'), 'variant_id' => Variant::query()->value('id'), 'good' => 1, 'damaged' => 0, 'missing' => 0, 'wrong' => 0]);
             OwnPage::query()->create(['position' => 0, 'address' => 'about', 'title' => 'About', 'text' => 'x', 'foot' => true]);
             Version::query()->create(['sign' => 'x', 'design' => []]);
             $turn = Turn::query()->create(['user_id' => DB::table('shop_members')->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
+            $sheet = Sheet::query()->create(['by_name' => 'Karim']);
+            SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
+            $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);
+            AdDay::query()->create(['campaign_id' => $campaign->id, 'day' => now()->format('Y-m-d'), 'spend' => '1', 'currency' => 'BDT', 'rate' => '1', 'amount' => 0, 'how' => 'typed']);
+            $line = InboxLine::query()->create(['place' => 'whatsapp', 'outside_id' => (string) (100000 + $turn->shop_id), 'name' => 'Page', 'secret' => 'x']);
+            Chat::query()->create(['line_id' => $line->id, 'person' => 'gone'])->delete();
+            DB::select('select change_chat_message(?, ?, null, ?, null, now())', [$line->id, '1', 'not-here-yet']);
+            $chat = Chat::query()->create(['line_id' => $line->id, 'person' => '1']);
+            ChatMessage::query()->create(['chat_id' => $chat->id, 'from_us' => false, 'kind' => 'text', 'body' => 'x', 'state' => 'here']);
+            // Also puts a row in the count of answers.
+            ChatMessage::query()->create(['chat_id' => $chat->id, 'once_key' => (string) Str::uuid(), 'from_us' => true, 'kind' => 'text', 'body' => 'x', 'state' => 'sent']);
+            SpendAccount::query()->create(['place' => 'meta', 'code' => '12345', 'secret' => 'x', 'key_end' => 'x', 'rate' => '1']);
             DB::table('credit_moves')->insert(['shop_id' => $turn->shop_id, 'kind' => 'start', 'amount' => 10]);
         });
 

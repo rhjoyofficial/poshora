@@ -4,6 +4,7 @@ use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
+use App\Modules\Ads\Http\CampaignController;
 use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Bin\Http\BinController;
 use App\Modules\Buying\Http\PurchaseController;
@@ -15,6 +16,8 @@ use App\Modules\Domains\Http\DomainController;
 use App\Modules\Help\Http\DeskController;
 use App\Modules\Help\Http\HelpController;
 use App\Modules\Import\Http\ImportController;
+use App\Modules\Inbox\Http\InboxController;
+use App\Modules\Inbox\Http\LineController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\AroundController;
@@ -31,6 +34,7 @@ use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
+use App\Modules\Reviews\Http\ReviewController;
 use App\Modules\Shopfront\Http\ChatController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
@@ -38,6 +42,7 @@ use App\Modules\Shopfront\Http\OfferController;
 use App\Modules\Shopfront\Http\SettingsController;
 use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
+use App\Modules\Stock\Http\SheetController;
 use App\Modules\Stock\Http\StockController;
 use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
@@ -135,10 +140,28 @@ Route::middleware('auth')->group(function () {
             Route::post('/returns/{order}', [ReturnController::class, 'store'])->middleware('throttle:writes')->name('returns.check');
         });
 
+        Route::middleware('allow:inbox')->group(function () {
+            Route::get('/inbox/lines', [LineController::class, 'index'])->middleware('allow:settings')->name('inbox.lines');
+            Route::get('/inbox/photo/{message}', [InboxController::class, 'photo'])->where('message', '[0-9]{1,18}')->name('inbox.photo');
+            Route::get('/inbox', [InboxController::class, 'index'])->name('inbox');
+            Route::get('/inbox/{chat}', [InboxController::class, 'index'])->where('chat', '[0-9]{1,18}')->name('inbox.chat');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/inbox/{chat}', [InboxController::class, 'reply'])->where('chat', '[0-9]{1,18}')->name('inbox.reply');
+                Route::middleware('allow:settings')->group(function () {
+                    Route::delete('/inbox/{chat}', [InboxController::class, 'clear'])->where('chat', '[0-9]{1,18}')->name('inbox.clear');
+                    Route::post('/inbox/lines', [LineController::class, 'practice'])->name('inbox.lines.practice');
+                    Route::post('/inbox/lines/{line}/buyer', [LineController::class, 'buyer'])->where('line', '[0-9]{1,18}')->name('inbox.lines.buyer');
+                    Route::post('/inbox/lines/{line}/paid', [LineController::class, 'paid'])->where('line', '[0-9]{1,18}')->middleware('allow:billing')->name('inbox.lines.paid');
+                    Route::delete('/inbox/lines/{line}', [LineController::class, 'drop'])->where('line', '[0-9]{1,18}')->name('inbox.lines.drop');
+                });
+            });
+        });
+
         Route::middleware('allow:orders')->group(function () {
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
+            Route::get('/orders/campaigns', [CampaignController::class, 'names'])->middleware('throttle:typing')->name('orders.campaigns');
             Route::get('/find', FindController::class)->middleware('throttle:typing')->name('find');
             Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
@@ -155,6 +178,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/{order}/later', [AroundController::class, 'later'])->name('orders.later.set');
                 Route::delete('/orders/{order}/later', [AroundController::class, 'done'])->name('orders.later.done');
                 Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
+                Route::post('/orders/{order}/campaign', [CampaignController::class, 'order'])->name('orders.campaign');
                 Route::post('/orders/{order}/part', PartController::class)->name('orders.part');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
@@ -200,9 +224,15 @@ Route::middleware('auth')->group(function () {
             Route::get('/accounts', [AccountsController::class, 'month'])->name('accounts');
             Route::get('/accounts/products', [AccountsController::class, 'products'])->name('accounts.products');
             Route::get('/accounts/costs', [AccountsController::class, 'costs'])->name('accounts.costs');
+            Route::get('/accounts/ads', [CampaignController::class, 'show'])->name('accounts.ads');
             Route::get('/accounts/missing', [AccountsController::class, 'missing'])->name('accounts.missing');
             Route::get('/accounts/file', [AccountsController::class, 'file'])->middleware(['allow:reports', 'throttle:looks'])->name('accounts.file');
             Route::middleware('throttle:writes')->group(function () {
+                Route::post('/accounts/ads', [CampaignController::class, 'spend'])->name('accounts.ads.spend');
+                Route::post('/accounts/ads/{campaign}/name', [CampaignController::class, 'rename'])->whereNumber('campaign')->name('accounts.ads.rename');
+                Route::delete('/accounts/ads/{campaign}/typed', [CampaignController::class, 'drop'])->whereNumber('campaign')->name('accounts.ads.drop');
+                Route::post('/accounts/ads/account', [CampaignController::class, 'connect'])->middleware('allow:settings')->name('accounts.ads.connect');
+                Route::delete('/accounts/ads/account', [CampaignController::class, 'disconnect'])->middleware('allow:settings')->name('accounts.ads.disconnect');
                 Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');
                 Route::post('/accounts/costs/{cost}/undo', [AccountsController::class, 'undoCost'])->name('accounts.costs.undo');
                 Route::post('/accounts/missing/{variant}', [AccountsController::class, 'sizeCost'])->name('accounts.size-cost');
@@ -331,12 +361,35 @@ Route::middleware('auth')->group(function () {
             Route::get('/products/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::get('/stock', [StockController::class, 'index'])->name('stock');
             Route::get('/stock/count', [StockController::class, 'count'])->name('stock.count');
+            Route::pattern('review', '[0-9]{1,18}');
+            Route::get('/reviews', [ReviewController::class, 'index'])->name('reviews');
+            Route::get('/reviews/{review}/photo/{which}', [ReviewController::class, 'photo'])->where('which', '[0-2]')->name('reviews.photo');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/reviews/{review}/answer', [ReviewController::class, 'answer'])->name('reviews.answer');
+                Route::post('/reviews/{review}/show', [ReviewController::class, 'show'])->name('reviews.show');
+                Route::post('/reviews/{review}/hide', [ReviewController::class, 'hide'])->name('reviews.hide');
+            });
+            Route::pattern('sheet', '[0-9]{1,18}');
+            Route::get('/stock/sheets', [SheetController::class, 'index'])->name('sheets');
+            Route::get('/stock/sheets/{sheet}', [SheetController::class, 'show'])->name('sheets.show');
+            Route::get('/stock/sheets/{sheet}/review', [SheetController::class, 'review'])->name('sheets.review');
+            Route::middleware('throttle:typing')->group(function () {
+                Route::get('/stock/sheets/{sheet}/code', [SheetController::class, 'code'])->name('sheets.code');
+                Route::post('/stock/sheets/{sheet}/counts', [SheetController::class, 'write'])->name('sheets.write');
+            });
             Route::get('/stock/{variant}', [StockController::class, 'show'])->name('stock.show');
+            Route::get('/stock/{variant}/labels', [SheetController::class, 'labels'])->middleware('throttle:writes')->name('stock.labels');
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/products', [ProductController::class, 'store'])->name('products.store');
                 Route::post('/products/{product}', [ProductController::class, 'update'])->name('products.update');
                 Route::post('/stock/{variant}/count', [StockController::class, 'saveCount'])->name('stock.save-count');
                 Route::patch('/stock/{variant}', [StockController::class, 'warnAt'])->name('stock.warn-at');
+                Route::post('/stock/{variant}/barcode', [SheetController::class, 'give'])->name('stock.barcode');
+                Route::post('/stock/sheets', [SheetController::class, 'store'])->name('sheets.store');
+                Route::post('/stock/sheets/{sheet}/sizes/{variant}', [SheetController::class, 'change'])->name('sheets.change');
+                Route::post('/stock/sheets/{sheet}/rest', [SheetController::class, 'rest'])->name('sheets.rest');
+                Route::post('/stock/sheets/{sheet}/close', [SheetController::class, 'close'])->name('sheets.close');
+                Route::delete('/stock/sheets/{sheet}', [SheetController::class, 'leave'])->name('sheets.leave');
             });
         });
 

@@ -20,7 +20,7 @@ export default function Stock({ search, variants, before, after }: { search: str
     const tone = (line: StockLine) => (!line.counted ? 'text-warn' : line.on_hand - line.held <= 0 ? 'text-bad' : line.low ? 'text-warn' : '');
 
     return (
-        <Shell title={t('stock')} action={<><Search value={search} label={t('search')} hint={t('search_hint')} /><Link href={`${base}/count`} className={buttonClass()}>{t('stock_count')}</Link></>}>
+        <Shell title={t('stock')} action={<><Search value={search} label={t('search')} hint={t('search_hint')} /><Link href={`${base}/sheets`} className={buttonClass()}>{t('stock_count')}</Link></>}>
             {variants.length === 0 && <Nothing title={t('products_none_found')} />}
             {variants.length > 0 && (
                 <table className="w-full border-collapse">

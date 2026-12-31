@@ -31,6 +31,15 @@ return [
         'cash_fee' => (int) env('PAYOUT_CASH_FEE', 1),
     ],
 
+    'inbox' => [
+        // practice = nothing leaves this computer (local work only), real = Messenger and WhatsApp through our own Meta app, off = no inbox
+        'driver' => env('INBOX_DRIVER', 'practice'),
+        'address' => env('META_ADDRESS', 'https://graph.facebook.com/v27.0'),
+        // The secret of our Meta app signs every message. Without it the door stays shut.
+        'secret' => env('META_APP_SECRET', ''),
+        // The word we type at Meta when the address is set up.
+        'word' => env('META_HOOK_WORD', ''),
+    ],
     'ads' => [
         // practice = nothing leaves this computer (local work only), real = the shops' own ad accounts
         'driver' => env('ADS_DRIVER', 'practice'),

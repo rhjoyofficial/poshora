@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders\Http;
 
+use App\Modules\Ads\Models\Campaign;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Enums\Phase;
@@ -188,6 +189,8 @@ final class OrderView
                 'at' => $one['order']->created_at->toIso8601String(), 'total' => $one['order']->total, 'why' => $one['why'],
             ], array_slice($around, 0, OrderList::AROUND)),
             'around_more' => count($around) > OrderList::AROUND,
+            'campaign' => $order->campaign_id === null ? null : Campaign::query()->whereKey($order->campaign_id)->value('name'),
+            'chat' => $this->member->may(Permission::Inbox) ? $order->chat_id : null,
             'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,
             'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),

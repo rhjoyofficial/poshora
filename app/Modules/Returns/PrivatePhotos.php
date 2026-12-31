@@ -5,12 +5,13 @@ namespace App\Modules\Returns;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Returns\Models\ReturnPhoto;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Photos of parcels, and pictures in the help chat. They can show a home or a name, so no address on the web leads to
+ * Photos of parcels, and pictures in the help chat and from buyers in the inbox. They can show a home or a name, so no address on the web leads to
  * them: only our own page hands them out, to people of the shop
  * and, for the help chat, to our own people who answer there.
  */
@@ -67,8 +68,19 @@ final class PrivatePhotos
         return $this->read($photo->name);
     }
 
+    /** Files whose message is gone. The file goes first: if we stop in between, the name is still there for the next time. */
+    public function dropLost(): void
+    {
+        foreach (DB::table('lost_photos')->limit(500)->pluck('name') as $name) {
+            Storage::disk('private_photos')->delete("$name.webp");
+            DB::table('lost_photos')->where('name', $name)->delete();
+        }
+    }
+
     public function read(string $name): ?string
     {
-        return Storage::disk('private_photos')->get("$name.webp");
+        $files = Storage::disk('private_photos');
+
+        return $files->exists("$name.webp") ? $files->get("$name.webp") : null;
     }
 }

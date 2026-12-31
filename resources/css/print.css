@@ -95,3 +95,16 @@ dl .total { margin: 1mm 0; padding-top: 1mm; border-top: 0.25mm solid; font-size
     main { display: block; padding: 0; }
     .sheet + .sheet { break-before: page; }
 }
+
+/* Stickers of 50 by 25 mm, the usual roll for goods. */
+@page code { size: 50mm 25mm; margin: 0; }
+.codes { grid-template-columns: repeat(auto-fill, 50mm); gap: 8px; }
+.code { page: code; display: flex; flex-direction: column; justify-content: space-between; width: 50mm; height: 25mm; padding: 1.5mm 2.5mm; overflow: hidden; break-after: page; font-size: 7.5pt; font-weight: 600; line-height: 1.35; }
+/* Signs above a Bangla letter need the room. */
+.code p { display: -webkit-box; margin-top: -0.5mm; padding-top: 0.5mm; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.code .barcode { width: 45mm; height: 9mm; }
+.code footer { display: flex; justify-content: space-between; gap: 2mm; white-space: nowrap; }
+.tools form { display: flex; align-items: center; gap: 8px; }
+.tools input { width: 72px; min-height: 44px; padding: 0 10px; border: 1px solid #6b7a72; border-radius: 6px; background: #fff; color: #15201b; font: inherit; text-align: right; }
+.tools .quiet { background: none; text-decoration: underline; text-underline-offset: 4px; }
+@media print { .codes { display: block; } }

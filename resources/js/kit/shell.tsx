@@ -1,10 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
+import { count } from './shop';
 
 export function Note() {
     const { note } = useShared();
@@ -90,8 +91,10 @@ export function Shell({ title, action, bare = false, children }: { title: string
     const links = [
         { href: home, label: t('today'), Icon: HouseIcon, show: true },
         { href: `${home}/orders`, label: t('orders'), Icon: ReceiptIcon, show: seat?.may.includes('orders') || seat?.may.includes('packing') },
+        { href: `${home}/inbox`, label: t('inbox/title'), Icon: ChatsCircleIcon, show: seat?.may.includes('inbox') },
         { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
         { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
+        { href: `${home}/reviews`, label: t('reviews/title'), Icon: StarIcon, show: seat?.may.includes('products') },
         { href: `${home}/customers`, label: t('customer/title'), Icon: UsersThreeIcon, show: seat?.may.includes('customers') },
         { href: `${home}/couriers`, label: t('parcel/title'), Icon: TruckIcon, show: seat?.may.includes('couriers') },
         { href: `${home}/returns`, label: t('returns/title'), Icon: ArrowUUpLeftIcon, show: seat?.may.includes('packing') },
@@ -110,6 +113,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
     // A thumb can reach five things in the bar. The rest opens above it.
     const [inBar, inMore] = links.length <= IN_BAR ? [links, []] : [links.slice(0, IN_BAR - 1), links.slice(IN_BAR - 1)];
     const help = `${home}/help`;
+    const inbox = `${home}/inbox`;
     const more = useRef<HTMLDialogElement>(null);
     const find = useRef<HTMLDialogElement>(null);
     const finds = seat?.may.includes('orders') ?? false;
@@ -127,7 +131,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                             key={href} href={href} aria-current={here(href) ? 'page' : undefined}
                             className="flex min-h-11 items-center gap-3 rounded-box px-3 text-on-bar hover:bg-white/8 aria-[current=page]:bg-brand aria-[current=page]:font-semibold aria-[current=page]:text-on-brand"
                         >
-                            <Icon size={20} aria-hidden />{label}{href === help && seat?.news && <News />}
+                            <Icon size={20} aria-hidden />{label}{href === help && seat?.news && <News />}{href === inbox && (seat?.chats ?? 0) > 0 && <span className="ml-auto rounded-box bg-brand px-1.5 text-small font-semibold text-on-brand tabular-nums in-aria-[current=page]:bg-on-brand in-aria-[current=page]:text-brand">{count(Math.min(seat?.chats ?? 0, 999))}<span className="sr-only"> {t('inbox/tab/waits')}</span></span>}
                         </Link>
                     ))}
                 </nav>
@@ -159,7 +163,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
             <nav aria-label={t('menu')} className={`fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden ${bare ? 'hidden' : 'flex'}`}>
                 {inBar.map(({ href, label, Icon }) => (
                     <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined} className={barItem}>
-                        <Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}
+                        <span className="relative"><Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{href === inbox && (seat?.chats ?? 0) > 0 && <span className="absolute -top-1.5 -right-3 min-w-4.5 rounded-full bg-brand px-1 text-center text-tiny font-semibold text-on-brand tabular-nums">{count(Math.min(seat?.chats ?? 0, 99))}</span>}</span>{label}
                     </Link>
                 ))}
                 {inMore.length > 0 && (
@@ -173,7 +177,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 <ul>
                     {inMore.map(({ href, label, Icon }) => (
                         <li key={href} className="border-b border-line">
-                            <Link href={href} aria-current={here(href) ? 'page' : undefined} className="flex min-h-14 items-center gap-3.5 aria-[current=page]:font-semibold"><Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}{href === help && seat?.news && <News />}</Link>
+                            <Link href={href} aria-current={here(href) ? 'page' : undefined} className="flex min-h-14 items-center gap-3.5 aria-[current=page]:font-semibold"><Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}{href === help && seat?.news && <News />}{href === inbox && (seat?.chats ?? 0) > 0 && <span className="ml-auto rounded-box bg-brand px-1.5 text-small font-semibold text-on-brand tabular-nums in-aria-[current=page]:bg-on-brand in-aria-[current=page]:text-brand">{count(Math.min(seat?.chats ?? 0, 999))}<span className="sr-only"> {t('inbox/tab/waits')}</span></span>}</Link>
                         </li>
                     ))}
                 </ul>

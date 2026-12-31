@@ -52,7 +52,7 @@ export default function Daily({ values, all, tags, product_tags: productTags, me
     );
 }
 
-const names: Record<string, string> = { products: 'products', stock: 'stock', customers: 'customer/title', couriers: 'parcel/title', returns: 'returns/title', payouts: 'payouts/title', purchases: 'buying/title', accounts: 'profit/title', offers: 'offers', look: 'look', staff: 'staff' };
+const names: Record<string, string> = { products: 'products', stock: 'stock', reviews: 'reviews/title', customers: 'customer/title', couriers: 'parcel/title', returns: 'returns/title', payouts: 'payouts/title', purchases: 'buying/title', accounts: 'profit/title', offers: 'offers', look: 'look', staff: 'staff' };
 
 function Menu({ menus }: { menus: string[] }) {
     const { shop } = useShared();

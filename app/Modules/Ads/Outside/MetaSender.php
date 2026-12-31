@@ -8,6 +8,7 @@ use App\Modules\Ads\Models\AdAccount;
 use App\Modules\Ads\Sale;
 use App\Support\Outgoing;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\Response;
 
 /** Conversions API. Asked for: https://developers.facebook.com/documentation/ads-commerce/conversions-api */
 final class MetaSender implements AdSender
@@ -48,10 +49,18 @@ final class MetaSender implements AdSender
         if ($answer->successful() && is_array($body) && ($body['events_received'] ?? 0) === 1) {
             return;
         }
+
+        throw self::why($answer);
+    }
+
+    /** What their "no" means for us. */
+    public static function why(Response $answer): AdFailed
+    {
+        $body = $answer->json();
         $error = is_array($body) && is_array($body['error'] ?? null) ? $body['error'] : [];
         $code = is_int($error['code'] ?? null) ? $error['code'] : 0;
 
-        throw new AdFailed(match (true) {
+        return new AdFailed(match (true) {
             $answer->serverError(), $answer->status() === 429, in_array($code, self::BUSY, true) => 'away',
             $answer->status() === 401, in_array($code, self::ABOUT_KEYS, true), $code >= 200 && $code < 300,
             // "This number does not exist, or you may not see it."

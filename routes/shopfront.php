@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Returns\Http\AskController;
+use App\Modules\Reviews\Http\WriteController;
 use App\Modules\Shopfront\Http\BasketController;
 use App\Modules\Shopfront\Http\CheckoutController;
 use App\Modules\Shopfront\Http\InFrame;
@@ -17,6 +18,9 @@ Route::post('/language', [ShopfrontController::class, 'language']);
 Route::get('/o/{token}', [CheckoutController::class, 'track'])->where('token', '[0-9a-f]{32}');
 Route::get('/o/{token}/return', [AskController::class, 'show'])->where('token', '[0-9a-f]{32}');
 Route::post('/o/{token}/return', [AskController::class, 'send'])->where('token', '[0-9a-f]{32}');
+Route::get('/o/{token}/review/{product}', [WriteController::class, 'show'])->where(['token' => '[0-9a-f]{32}', 'product' => '[0-9]{1,18}']);
+Route::post('/o/{token}/review/{product}', [WriteController::class, 'send'])->where(['token' => '[0-9a-f]{32}', 'product' => '[0-9]{1,18}']);
+Route::get('/review/{review}/{which}', [WriteController::class, 'photo'])->where(['review' => '[0-9]{1,18}', 'which' => '[0-2]']);
 Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token', '[0-9a-f]{32}');
 
 Route::get('/draft/{pass}/{address?}', [ShopfrontController::class, 'draft'])->middleware(InFrame::class)

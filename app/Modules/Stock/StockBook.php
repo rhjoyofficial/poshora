@@ -49,6 +49,34 @@ final class StockBook
     }
 
     /**
+     * Sizes where the number was right. One statement for many, because a full shelf has thousands of them.
+     *
+     * @param  list<int>  $variantIds
+     * @param  array{string, int}  $ref
+     */
+    public function looked(array $variantIds, array $ref): void
+    {
+        sort($variantIds);
+        $seat = request()->attributes->get('member');
+        foreach (array_chunk($variantIds, 250) as $some) {
+            for ($try = 1; ; $try++) {
+                try {
+                    DB::transaction(fn () => DB::table('stock_moves')->insertUsing(
+                        ['shop_id', 'variant_id', 'by_name', 'kind', 'change', 'ref_type', 'ref_id', 'seen'],
+                        Level::query()->toBase()->whereIn('variant_id', $some)->orderBy('variant_id')
+                            ->selectRaw("shop_id, variant_id, ?::text, case when not counted and on_hand = 0 then 'opening' else 'corrected' end, 0, ?::text, ?::bigint, on_hand", [$seat instanceof Member ? $seat->name : null, ...$ref]),
+                    ));
+
+                    break;
+                } catch (QueryException $e) {
+                    // A parcel left in this very moment. The look was right all the same.
+                    $e->getCode() === 'PS002' && $try < 5 ?: throw $e;
+                }
+            }
+        }
+    }
+
+    /**
      * Keeps pieces for an order: all lines or none.
      *
      * @param  array{string, int}  $ref
@@ -141,6 +169,7 @@ final class StockBook
             throw match ($e->getCode()) {
                 'PS001' => new StockRefused('short', $variantId),
                 'PS002' => new StockRefused('changed', $variantId),
+                'PS012' => new StockRefused('unused', $variantId),
                 default => $e,
             };
         }

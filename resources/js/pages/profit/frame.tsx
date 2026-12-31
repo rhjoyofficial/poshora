@@ -6,11 +6,11 @@ import { monthName, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 
 export type Frame = { month: string; months: string[] };
-type Tab = 'month' | 'products' | 'costs';
+type Tab = 'month' | 'products' | 'ads' | 'costs';
 
-const paths: Record<Tab, string> = { month: '', products: '/products', costs: '/costs' };
+const paths: Record<Tab, string> = { month: '', products: '/products', ads: '/ads', costs: '/costs' };
 
-/** The three pages of the accounts and the month they are about. */
+/** The pages of the accounts and the month they are about. */
 export function Accounts({ month, months, tab, action, children }: Frame & { tab: Tab | null; action?: ReactNode; children: ReactNode }) {
     const { shop, seat, locale } = useShared();
     const t = useText();

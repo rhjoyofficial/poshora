@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { BellIcon } from '@phosphor-icons/react';
+import { BarcodeIcon, BellIcon } from '@phosphor-icons/react';
 import { useId } from 'react';
 import { Pages, Thumb } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
@@ -9,7 +9,7 @@ import { count, taka } from '@/kit/shop';
 import type { StockLine } from './index';
 
 type Move = { id: number; at: string; kind: string; change: number; left: number; by: string | null; note: string | null; counted: boolean; cost?: number | null };
-type Props = { variant: StockLine & { low_at: number | null }; moves: Move[]; before: string | null; after: string | null };
+type Props = { variant: StockLine & { low_at: number | null; barcode: string | null }; moves: Move[]; before: string | null; after: string | null };
 
 export default function VariantStock({ variant, moves, before, after }: Props) {
     const { shop, locale } = useShared();
@@ -54,6 +54,7 @@ export default function VariantStock({ variant, moves, before, after }: Props) {
                         />
                     </form>
                     <p id={`${id}-note`} role={form.errors.low_at ? 'alert' : undefined} className={`mt-1.5 text-small ${form.errors.low_at ? 'text-bad' : 'text-muted'}`}>{form.errors.low_at ?? t('warn_off')}</p>
+                    <Code id={variant.id} code={variant.barcode} />
                 </section>
 
                 <section>
@@ -88,5 +89,30 @@ export default function VariantStock({ variant, moves, before, after }: Props) {
                 </section>
             </div>
         </Shell>
+    );
+}
+
+/** Typed, or read by a scanner that types. */
+function Code({ id, code }: { id: number; code: string | null }) {
+    const { shop } = useShared();
+    const t = useText();
+    const field = useId();
+    const at = `/s/${shop?.slug}/stock/${id}`;
+    const form = useForm({ barcode: code ?? '' });
+    const save = () => { if (form.isDirty) form.post(`${at}/barcode`, { preserveScroll: true, onSuccess: () => form.setDefaults() }); };
+
+    return (
+        <>
+            <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }} className="mt-3 flex min-h-14 items-center justify-between gap-3 border-y border-line">
+                <label htmlFor={field} className="flex items-center gap-2"><BarcodeIcon size={20} aria-hidden />{t('count/barcode')}</label>
+                <input
+                    id={field} maxLength={48} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={!!form.errors.barcode} aria-describedby={`${field}-note`} value={form.data.barcode}
+                    onChange={(event) => form.setData('barcode', event.target.value.trim())} onBlur={save}
+                    className="min-h-11 w-40 min-w-0 rounded-box border border-line bg-surface px-3 text-right tabular-nums outline-none focus:border-ink focus:ring-1 focus:ring-ink aria-invalid:border-bad"
+                />
+            </form>
+            <p id={`${field}-note`} role={form.errors.barcode ? 'alert' : undefined} className={`mt-1.5 text-small ${form.errors.barcode ? 'text-bad' : 'text-muted'}`}>{form.errors.barcode ?? t('count/barcode_hint')}</p>
+            <a href={`${at}/labels`} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t('count/labels')}</a>
+        </>
     );
 }

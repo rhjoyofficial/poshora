@@ -16,6 +16,7 @@ type Coupon = { code: string; kind: string; value: number; least: number };
 type Props = {
     values: Values; lines: Picked[]; fromMessage: boolean; order: { id: number; number: number; version: number; paid: number } | null;
     coupon: Coupon | null; charges: { dhaka: number | null; outside: number | null; free_from: number | null }; mayHistory: boolean;
+    chat: { id: number; name: string | null; phone: string; words: string } | null;
 };
 type Found = { name: string | null; phone: string | null; other: string; address: string | null; area: string | null; lines: Picked[]; maybe: Good[] };
 type Known = { name: string | null; address: string | null; area: string | null; history: Said };
@@ -36,7 +37,7 @@ function addUp(lines: Picked[], coupon: Coupon | null, charges: Props['charges']
     return { goods, cut, lowered, usual, delivery, total: rest + (delivery ?? 0) };
 }
 
-export default function OrderForm({ values, lines: first, fromMessage, order, coupon, charges, mayHistory }: Props) {
+export default function OrderForm({ values, lines: first, fromMessage, order, coupon, charges, mayHistory, chat }: Props) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
@@ -65,11 +66,11 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
         setLines(found.lines);
         setMaybe(found.maybe);
         form.clearErrors();
-        form.setData((now) => ({ ...now, name: found.name ?? '', phone: found.phone ?? '', phone2: found.other, address: found.address ?? '', area: found.area ?? '' }));
+        form.setData((now) => ({ ...now, name: found.name ?? chat?.name ?? '', phone: found.phone || (chat?.phone ?? ''), phone2: found.other, address: found.address ?? '', area: found.area ?? '' }));
     };
 
     const save = () => {
-        form.transform((now) => ({ ...now, source: fromMessage ? 'message' : 'hand', seen: order?.version, total: sum.total, lines: lines.map(({ id, pieces }) => ({ id, pieces })) }) as unknown as Values);
+        form.transform((now) => ({ ...now, source: fromMessage ? 'message' : 'hand', chat: chat?.id, seen: order?.version, total: sum.total, lines: lines.map(({ id, pieces }) => ({ id, pieces })) }) as unknown as Values);
         form.post(order ? `${base}/${order.id}/change` : base, {
             preserveScroll: true,
             onError: (wrong) => {
@@ -95,7 +96,7 @@ export default function OrderForm({ values, lines: first, fromMessage, order, co
     return (
         <Shell title={title}>
             <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
-                {fromMessage && <Message base={base} onFound={take} />}
+                {fromMessage && <Message base={base} words={chat?.words ?? ''} onFound={take} />}
                 <div className="grid gap-9 lg:grid-cols-2 lg:gap-12">
                     <section className="grid content-start gap-4">
                         <Field label={t('order/phone')} hint={mark('phone')} error={errors.phone} type="tel" inputMode="tel" maxLength={30} autoComplete="off" className="tabular-nums" value={data.phone} onChange={(event) => form.setData('phone', event.target.value)} />
@@ -157,9 +158,9 @@ function Sum({ label, amount, off = false }: { label: string; amount: number; of
     return <div className="flex justify-between gap-3 py-1.5"><dt>{label}</dt><dd className="whitespace-nowrap tabular-nums">{off ? '- ' : ''}{taka(amount)}</dd></div>;
 }
 
-function Message({ base, onFound }: { base: string; onFound: (found: Found) => void }) {
+function Message({ base, words, onFound }: { base: string; words: string; onFound: (found: Found) => void }) {
     const t = useText();
-    const http = useHttp<{ body: string }, Found>({ body: '' });
+    const http = useHttp<{ body: string }, Found>({ body: words });
     const problem = (http.errors as Record<string, string | undefined>).body;
     const refused = useRefused();
     const go = () => http.data.body.trim() !== '' && http.post(`${base}/message`, {
@@ -167,6 +168,13 @@ function Message({ base, onFound }: { base: string; onFound: (found: Found) => v
         onHttpException: (answer) => http.setError('body', refused(answer)),
         onNetworkError: () => http.setError('body', t('no_line')),
     }).catch(() => undefined);
+    // From a chat the words are here already, so nobody has to press for it.
+    const started = useRef(false);
+    useEffect(() => {
+        if (started.current) return;
+        started.current = true;
+        void go();
+    });
 
     return (
         <div className="mb-7 max-w-2xl">

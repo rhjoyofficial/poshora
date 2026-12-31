@@ -65,6 +65,13 @@ final class OlderVersion
         }
     }
 
+    public static function refuseIfBarcodes(): void
+    {
+        if (Schema::hasColumn('variants', 'barcode') && DB::table('variants')->whereNotNull('barcode')->exists()) {
+            throw new RuntimeException('Products have barcodes. Go back with the code only and leave the column.');
+        }
+    }
+
     /** Everything of the daily tools came in one version, so each step back asks for all of it. */
     public static function refuseIfDailyTools(): void
     {
