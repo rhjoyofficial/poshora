@@ -72,6 +72,65 @@ final class PlanTest extends PlanCase
         $this->assertSame(3, Room::now()->used);
     }
 
+    public function test_an_order_that_is_opened_again_counts_from_then(): void
+    {
+        $this->orders(4, '2027-03-05');
+        [$one, $two] = Order::query()->orderBy('id')->limit(2)->get()->all();
+        app(MoveOrder::class)($one->id, OrderState::Cancelled, $one->version);
+        $this->assertSame('near', Room::now()->state());
+        // Too many since the fifth would mean: closed at once, without a word before.
+        app(MoveOrder::class)($one->id, OrderState::New, $one->refresh()->version);
+        $this->at($one, '2027-03-05');
+        $this->stamp($one, now()->toIso8601String());
+        $this->assertSame(['over', '2027-03-27T12:00:00+00:00'], [Room::now()->state(), Room::now()->stopsAt()?->utc()->toIso8601String()]);
+
+        // Told once is told. The same trick a week later wins no second week.
+        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+        $this->enter();
+        Carbon::setTestNow('2027-03-26 12:00:00');
+        app(MoveOrder::class)($two->id, OrderState::Cancelled, $two->refresh()->version);
+        app(MoveOrder::class)($two->id, OrderState::New, $two->refresh()->version);
+        $this->stamp($two, now()->toIso8601String());
+        $this->assertSame('2027-03-27T12:00:00+00:00', Room::now()->stopsAt()?->utc()->toIso8601String());
+        app(MoveOrder::class)($two->id, OrderState::Confirmed, $two->refresh()->version);
+
+        Carbon::setTestNow('2027-03-27 12:00:00');
+        $this->assertSame('stopped', Room::now()->state());
+        app(MoveOrder::class)($one->id, OrderState::Cancelled, $one->refresh()->version);
+        $this->assertSame('near', Room::now()->state());
+        $this->orders(1, '2027-03-06');
+        $this->assertSame('plan', $this->refusal(fn () => app(MoveOrder::class)($one->id, OrderState::New, $one->refresh()->version)));
+        $this->assertSame(OrderState::Cancelled, $one->refresh()->state);
+    }
+
+    public function test_paid_month_by_month_is_as_long_as_a_year(): void
+    {
+        $next = fn (int $months): string => (string) DB::selectOne("select until_day from plan_terms('khata', $months)")->until_day;
+        foreach (['2027-01-30', '2027-01-29', '2027-01-14', '2028-01-30'] as $until) {
+            $this->has('khata', $until);
+            $year = $next(12);
+            for ($i = 0; $i < 12; $i++) {
+                $this->has('khata', $next(1));
+            }
+            $months = (string) DB::table('shop_plans')->value('until_day');
+            $this->assertLessThanOrEqual(3, abs((int) Carbon::parse($year)->diffInDays($months)), "$until: $year, $months");
+        }
+        $this->has('khata', '2027-01-30');
+        $this->assertSame('2027-02-28', $next(1));
+        $this->has('khata', '2027-01-14');
+        $this->assertSame('2027-02-14', $next(1));
+    }
+
+    /** The database stamps with its own clock, which knows nothing of the days of a test. */
+    private function stamp(Order $order, string $moment): void
+    {
+        DB::statement('set constraints all immediate');
+        DB::statement('alter table orders disable trigger user');
+        DB::table('orders')->where('id', $order->id)->update(['counts_from' => $moment]);
+        DB::statement('alter table orders enable trigger user');
+        DB::statement('set constraints all deferred');
+    }
+
     public function test_when_the_paid_time_ends_a_week_is_left(): void
     {
         $this->orders(5, '2027-03-02');
@@ -173,6 +232,11 @@ final class PlanTest extends PlanCase
         $warn();
         $this->assertCount(3, $sms->sent);
         $this->assertStringContainsString($this->owner->phone, $sms->sent[2]);
+        // A bigger plan in the same month has its own number, so it has its own word too.
+        $this->has('khata', '2027-04-30', '2027-03-22');
+        $this->orders(3, '2027-03-22');
+        $warn();
+        $this->assertCount(4, $sms->sent);
         $this->assertStringNotContainsString('sms.plan', implode($sms->sent));
     }
 

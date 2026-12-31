@@ -38,6 +38,9 @@ final class SecondStep
     /** A key that was begun and not finished is good for this long. */
     private const BEGUN_MINUTES = 30;
 
+    /** The way of a person who is signed in already. */
+    public const INSIDE = 'inside';
+
     private const TRIES = 5;
 
     private const TRIES_A_DAY = 30;
@@ -72,7 +75,7 @@ final class SecondStep
     /** @return list<string> the codes for paper, shown this one time */
     public function confirm(User $user, string $typed): array
     {
-        $this->slowDown($user);
+        $this->slowDown($user, self::INSIDE);
 
         $codes = DB::transaction(function () use ($user, $typed): ?array {
             $key = self::unfinished()->lockForUpdate()->find($user->id);
@@ -89,15 +92,19 @@ final class SecondStep
         });
 
         $codes ?? $this->wrong();
-        $this->forgiveTries($user);
+        $this->forgiveTries($user, self::INSIDE);
 
         return $codes;
     }
 
-    /** @throws ValidationException */
-    public function check(User $user, string $typed): void
+    /**
+     * @param  string  $way  what the person proved before this: the phone, Google, or that they are signed in
+     *
+     * @throws ValidationException
+     */
+    public function check(User $user, string $typed, string $way): void
     {
-        $this->slowDown($user);
+        $this->slowDown($user, $way);
         $typed = self::clean($typed);
 
         $right = DB::transaction(function () use ($user, $typed): bool {
@@ -128,7 +135,7 @@ final class SecondStep
         });
 
         $right || $this->wrong();
-        $this->forgiveTries($user);
+        $this->forgiveTries($user, $way);
     }
 
     public function codesLeft(User $user): int
@@ -263,20 +270,23 @@ final class SecondStep
         return hash_hmac('sha256', "recovery|$code", (string) config('app.key'));
     }
 
-    /** Counted before looking, so many guesses at one moment are counted one by one. */
-    private function slowDown(User $user): void
+    /**
+     * Counted before looking, so many guesses at one moment are counted one by one. Each way to this door
+     * has a count of its own: whoever stole the phone number guesses it full, and the owner still comes in with Google.
+     */
+    private function slowDown(User $user, string $way): void
     {
         foreach ([[self::TRIES, 900, 'soon'], [self::TRIES_A_DAY, 86400, 'day']] as [$most, $seconds, $name]) {
-            if (RateLimiter::hit($key = "second:$name:$user->id", $seconds) > $most) {
+            if (RateLimiter::hit($key = "second:$name:$way:$user->id", $seconds) > $most) {
                 throw ValidationException::withMessages(['code' => __('auth.second_slow', ['minutes' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60))])]);
             }
         }
     }
 
-    private function forgiveTries(User $user): void
+    private function forgiveTries(User $user, string $way): void
     {
-        RateLimiter::clear("second:soon:$user->id");
-        RateLimiter::clear("second:day:$user->id");
+        RateLimiter::clear("second:soon:$way:$user->id");
+        RateLimiter::clear("second:day:$way:$user->id");
     }
 
     private function wrong(): never

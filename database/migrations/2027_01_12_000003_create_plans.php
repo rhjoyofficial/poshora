@@ -74,7 +74,7 @@ return new class extends Migration
         Schema::create('plan_warnings', function (Blueprint $table) {
             $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
             $table->string('kind', 8);
-            $table->string('about', 10);
+            $table->string('about', 24);
             $table->timestampTz('created_at')->useCurrent();
             $table->primary(['shop_id', 'kind', 'about']);
         });
@@ -87,6 +87,11 @@ return new class extends Migration
             $table->foreign(['shop_id', 'bill_id'])->references(['shop_id', 'id'])->on('bills')->noActionOnDelete();
         });
 
+        Schema::table('orders', function (Blueprint $table) {
+            // Cancelled and opened again: it takes a place in the plan from that moment on, not from the day it was made.
+            $table->timestampTz('counts_from')->nullable();
+        });
+
         DB::unprepared(<<<'SQL'
             ALTER TABLE pay_tries ADD CONSTRAINT tries_for_one_thing CHECK (num_nonnulls(order_id, bill_id) = 1 AND (bill_id IS NULL) = (account_id IS NOT NULL));
             CREATE UNIQUE INDEX tries_one_open_bill ON pay_tries (shop_id) WHERE bill_id IS NOT NULL AND state IN ('paying','unsure');
@@ -94,7 +99,15 @@ return new class extends Migration
             ALTER TABLE bills ADD CONSTRAINT bills_paid CHECK (state IN ('open','paid') AND (state = 'paid') = (num_nonnulls(number, to_name, from_day, until_day, try_id, paid_at) = 6));
             ALTER TABLE bills ADD CONSTRAINT bills_sums CHECK (months IN (1, 3, 6, 12) AND amount = price * months AND price > 0 AND vat >= 0 AND carried >= 0 AND until_day >= from_day);
             ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','stopped'));
-            CREATE INDEX orders_of_month ON orders (shop_id, created_at, id) INCLUDE (state, binned_at);
+            CREATE INDEX orders_of_month ON orders (shop_id, created_at, id) INCLUDE (state, binned_at, counts_from);
+
+            CREATE OR REPLACE FUNCTION count_order_again() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    NEW.counts_from := clock_timestamp();
+                    RETURN NEW;
+                END $$;
+            CREATE TRIGGER counts_again BEFORE UPDATE ON orders FOR EACH ROW WHEN (OLD.state = 'cancelled' AND NEW.state <> 'cancelled') EXECUTE FUNCTION count_order_again();
 
             -- The price comes from the table of plans, whatever the page says.
             CREATE OR REPLACE FUNCTION start_bill() RETURNS trigger
@@ -123,7 +136,9 @@ return new class extends Migration
                         SELECT coalesce(sum(((b.amount + b.carried) * (b.until_day - greatest(b.from_day, today) + 1)) / (b.until_day - b.from_day + 1)), 0) INTO carried
                           FROM public.bills b WHERE b.shop_id = public.current_shop() AND b.state = 'paid' AND b.ended_on IS NULL AND b.until_day >= today;
                     END IF;
-                    until_day := (from_day + make_interval(months => how_many))::date - 1
+                    -- From 31 January a month ends on 28 February and not a day before it. Month by month nobody gets less than for a year at once.
+                    until_day := (from_day + make_interval(months => how_many))::date;
+                    until_day := until_day - CASE WHEN extract(day FROM until_day) = extract(day FROM from_day) THEN 1 ELSE 0 END
                                + coalesce((SELECT (carried * 30 / nullif(p.price, 0))::integer FROM public.plans p WHERE p.code = which), 0);
                 END $$;
 
@@ -170,10 +185,13 @@ return new class extends Migration
                            p AS (SELECT * FROM public.plans l WHERE l.code = coalesce((SELECT s.plan FROM s WHERE s.runs), 'start'))
                       SELECT p.code, p.orders, (SELECT s.until_day FROM s),
                              (SELECT count(*) FROM public.orders o, m WHERE o.shop_id = public.current_shop() AND o.created_at >= m.start AND o.state <> 'cancelled' AND o.binned_at IS NULL),
-                             (SELECT greatest(n.created_at, (SELECT CASE WHEN s.runs THEN s.since ELSE (s.until_day + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' END FROM s))
-                                FROM (SELECT o.created_at FROM public.orders o, m
+                             (SELECT greatest(
+                                  -- Told once is told: the week does not begin again when orders are cancelled and opened anew.
+                                  least(n.began, (SELECT w.created_at FROM public.plan_warnings w WHERE w.shop_id = public.current_shop() AND w.kind = 'over' AND w.about = to_char(at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || p.code)),
+                                  (SELECT CASE WHEN s.runs THEN s.since ELSE (s.until_day + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' END FROM s))
+                                FROM (SELECT coalesce(o.counts_from, o.created_at) AS began FROM public.orders o, m
                                        WHERE p.orders IS NOT NULL AND o.shop_id = public.current_shop() AND o.created_at >= m.start AND o.state <> 'cancelled' AND o.binned_at IS NULL
-                                       ORDER BY o.created_at, o.id OFFSET coalesce(p.orders, 0) LIMIT 1) n)
+                                       ORDER BY 1, o.id OFFSET coalesce(p.orders, 0) LIMIT 1) n)
                         FROM p $$;
 
             -- No shop is chosen yet when the clock asks whom to look at.
@@ -185,7 +203,7 @@ return new class extends Migration
                        WHERE o.created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka' AND o.state <> 'cancelled' AND o.binned_at IS NULL
                        GROUP BY o.shop_id HAVING count(*) > (SELECT min(l.orders) FROM public.plans l) $$;
 
-            REVOKE ALL ON FUNCTION start_bill(), plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION start_bill(), count_order_again(), plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() TO poshora_app;
             GRANT SELECT ON plans, shop_plans, bills TO poshora_app;
             GRANT INSERT ON bills TO poshora_app;
@@ -208,12 +226,15 @@ return new class extends Migration
         }
 
         DB::unprepared('
+            DROP TRIGGER counts_again ON orders;
+            DROP FUNCTION count_order_again();
             DROP INDEX orders_of_month;
             DROP INDEX tries_one_open_bill;
             DROP INDEX tries_of_bill;
             ALTER TABLE pay_tries DROP CONSTRAINT tries_for_one_thing;
             DROP FUNCTION plan_use(timestamptz), shops_to_warn(), settle_bill(bigint), plan_terms(text, integer);
         ');
+        Schema::table('orders', fn (Blueprint $table) => $table->dropColumn('counts_from'));
         Schema::table('pay_tries', function (Blueprint $table) {
             $table->dropForeign(['shop_id', 'bill_id']);
             $table->dropColumn('bill_id');

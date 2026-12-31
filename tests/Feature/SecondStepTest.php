@@ -6,6 +6,7 @@ use App\Modules\Accounts\Jobs\WarnOfLoss;
 use App\Modules\Accounts\Models\RecoveryCode;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\Models\UserKey;
+use App\Modules\Accounts\SecondStep;
 use App\Support\Tenancy\Tenant;
 use App\Support\Totp;
 use Illuminate\Database\Events\QueryExecuted;
@@ -13,6 +14,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
 use Tests\TestCase;
 
@@ -151,6 +153,25 @@ final class SecondStepTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_whoever_has_the_number_does_not_lock_the_owner_out(): void
+    {
+        $secret = $this->withKey($this->owner);
+        for ($i = 0; $i < 6; $i++) {
+            $this->phone();
+            $this->post('/sign-in/second', ['code' => '000000'])->assertSessionHasErrors('code');
+            $this->out();
+            $this->travel(61)->seconds();
+        }
+        // With Google, and where somebody is signed in already, nobody has guessed.
+        $this->withSession(['second.id' => $this->owner->id, 'second.way' => 'google', 'second.at' => now()->getTimestamp()]);
+        $this->me();
+        app(SecondStep::class)->check($this->owner->refresh(), $this->now($secret), 'google');
+        $this->travel(31)->seconds();
+        app(SecondStep::class)->check($this->owner->refresh(), $this->now($secret), SecondStep::INSIDE);
+        $this->expectException(ValidationException::class);
+        app(SecondStep::class)->check($this->owner->refresh(), $this->now($secret), 'phone');
+    }
+
     public function test_a_code_from_paper_works_once(): void
     {
         $this->withKey($this->owner);
@@ -260,7 +281,8 @@ final class SecondStepTest extends TestCase
 
     public function test_signing_out_everywhere_else_ends_the_older_visits(): void
     {
-        $this->actingAs($this->owner)->withSession(['signed_in_at' => now()->getTimestamp() - 100])->post('/me/security/others')->assertRedirect('/me/security');
+        $this->actingAs($this->owner)->withSession(['signed_in_at' => now()->getTimestamp() - 3600])->post('/me/security/others')->assertRedirect('/prove');
+        $this->withSession(['signed_in_at' => now()->getTimestamp() - 100, 'proved_at' => now()->getTimestamp()])->post('/me/security/others')->assertRedirect('/me/security');
         $this->get('/me/security')->assertOk();
         // Another device that came in before, and one whose visit is older than this rule.
         foreach ([['signed_in_at' => now()->getTimestamp() - 100], []] as $old) {

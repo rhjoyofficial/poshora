@@ -55,8 +55,8 @@ final class WarnOfPlan implements ShouldQueue
         if (! in_array($state, ['ending', 'over', 'stopped'], true)) {
             return null;
         }
-        $about = $state === 'ending' ? (string) $room->untilDay : now('Asia/Dhaka')->format('Y-m');
-        $new = DB::table('plan_warnings')->insertOrIgnore(['shop_id' => $this->shopId, 'kind' => $state, 'about' => $about]) === 1;
+        $about = $state === 'ending' ? (string) $room->untilDay : now('Asia/Dhaka')->format('Y-m ').$room->plan;
+        $new = DB::table('plan_warnings')->insertOrIgnore(['shop_id' => $this->shopId, 'kind' => $state, 'about' => $about, 'created_at' => now()]) === 1;
         $day = $state === 'ending' ? Carbon::parse((string) $room->untilDay) : $room->stopsAt()?->copy()->setTimezone('Asia/Dhaka');
 
         return $new ? ["sms.plan_$state", ['day' => $day?->format('j/n') ?? '', 'used' => $room->used, 'most' => $room->most ?? 0]] : null;

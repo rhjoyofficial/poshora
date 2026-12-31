@@ -40,7 +40,7 @@ final class SecondStepController extends Controller
         if ($user === null) {
             return to_route('sign-in');
         }
-        $this->second->check($user, $typed);
+        $this->second->check($user, $typed, (string) $request->session()->get('second.way'));
 
         return $this->open($request, $user, $signIn);
     }
@@ -109,7 +109,7 @@ final class SecondStepController extends Controller
         $user = $this->user($request);
 
         if ($this->second->isOn($user)) {
-            $this->second->check($user, $typed);
+            $this->second->check($user, $typed, SecondStep::INSIDE);
         } else {
             $id = $request->session()->get('prove.code');
 
