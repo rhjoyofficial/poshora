@@ -5,6 +5,7 @@ namespace App\Modules\Payments;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Shops\Models\Shop;
 
@@ -25,6 +26,8 @@ final class Taking
             PayTry::query()->where('order_id', $order->id)->whereIn('state', ['paying', 'unsure'])->exists() => 'open',
             // Paid already, and not on the order: only just now, or because a person has to decide.
             PayTry::withoutPlace()->where('order_id', $order->id)->exists() => 'open',
+            // Nobody has looked yet whether what was sent has come.
+            PayClaim::waiting()->where('order_id', $order->id)->exists() => 'open',
             $amount < self::LEAST, $order->paid + $amount > $order->total => 'amount',
             default => null,
         };

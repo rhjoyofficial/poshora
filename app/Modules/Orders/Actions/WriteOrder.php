@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Actions;
 
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Orders\Advance;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Customer;
@@ -47,9 +48,10 @@ final class WriteOrder
             }
 
             $variants = $this->variants($typed);
+            $money = $this->money($typed, $variants);
             $order = Order::query()->create([
                 'token' => bin2hex(random_bytes(16)), 'once_key' => $onceKey, 'source' => $source,
-                ...$this->buyer($typed), ...$this->money($typed, $variants),
+                ...$this->buyer($typed), ...$money, 'asked_advance' => Advance::ofAll(ShopFront::mine(), $typed->buyer->area, $money['total']),
             ])->refresh();
             foreach ($typed->basket->lines as $id => $pieces) {
                 $this->addLine($order, $variants->findOrFail($id), $pieces);
@@ -97,7 +99,7 @@ final class WriteOrder
                 $line = $order->lines->firstWhere('variant_id', $id);
                 $line === null ? $this->addLine($order, $variants->findOrFail($id), $pieces) : $line->update(['quantity' => $pieces]);
             }
-            $order->update([...$this->buyer($typed), ...$money, 'asked_advance' => min($order->asked_advance, $money['total'])]);
+            $order->update([...$this->buyer($typed), ...$money, 'asked_advance' => $this->askedNow($order, $typed->buyer->area, $money['total'])]);
 
             if ($held) {
                 try {
@@ -112,6 +114,15 @@ final class WriteOrder
 
             return $order->refresh();
         }, 3));
+    }
+
+    /** A sum that came from the rule for everybody goes with the order. One that somebody has asked for stays. */
+    private function askedNow(Order $order, string $area, int $total): int
+    {
+        $front = ShopFront::mine();
+        $byRule = $order->asked_advance > 0 && $order->asked_advance === Advance::ofAll($front, (string) $order->getRawOriginal('area'), (int) $order->getRawOriginal('total'));
+
+        return $byRule ? Advance::ofAll($front, $area, $total) : min($order->asked_advance, $total);
     }
 
     /** The same page sent twice says the same. Anything else is another order, and must not vanish. */

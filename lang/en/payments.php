@@ -16,6 +16,22 @@ return [
     'not_given' => 'bKash did not accept it. No money went back.',
     'given' => 'BDT :amount went back to the buyer.',
     'asking' => 'bKash has not answered yet. We keep asking, and nothing is sent twice.',
+    'ways' => ['bkash' => 'bKash', 'nagad' => 'Nagad', 'rocket' => 'Rocket', 'upay' => 'Upay', 'cellfin' => 'CellFin', 'bank' => 'Bank'],
+    'number' => [
+        'saved' => 'Saved.',
+        'account_wrong' => 'Write the account number, 8 to 20 digits.',
+        'routing_wrong' => 'A routing number has 9 digits.',
+        'charge_wrong' => 'Write a percent up to 5, for example 1.85.',
+    ],
+    'claim' => [
+        'yes' => 'The money now stands on the order.',
+        'over' => 'Written down. BDT :amount more came than the order takes. Send that back to the buyer.',
+        'not_come' => 'Written down. The buyer sees it and can write the TrxID again.',
+        'went_back' => 'Written down as sent back.',
+        'written' => 'Settled. The order stays as it is.',
+        'used' => 'This TrxID already counts for an order in another shop of yours.',
+        'full' => 'This order takes no more money. If it came, send it back and answer "I have sent it back".',
+    ],
     'failed' => [
         'keys' => 'bKash does not accept these. Check all four.',
         'busy' => 'bKash allows only two tries an hour. Try again in an hour.',

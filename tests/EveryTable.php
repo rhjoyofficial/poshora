@@ -47,6 +47,8 @@ use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayBack;
+use App\Modules\Payments\Models\PayClaim;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payouts\Models\Payout;
 use App\Modules\Payouts\Models\PayoutAccept;
@@ -116,6 +118,8 @@ trait EveryTable
                 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',
             ]);
             CourierMessage::query()->create(['account_id' => $account->id, 'key' => hash('sha256', 'm')]);
+            PayNumber::query()->create(['how' => 'nagad', 'kind' => 'personal', 'number' => '01712000009']);
+            PayClaim::query()->create(['order_id' => Order::query()->value('id'), 'once_key' => Str::uuid(), 'how' => 'nagad', 'sent_to' => '01712000009', 'trx' => 'ABC12345', 'asked' => 100])->update(['state' => 'no', 'reason' => 'not_come']);
             $pay = PayAccount::query()->create(['how' => 'bkash', 'keys' => ['app_key' => 'x'], 'key_end' => 'x']);
             $try = PayTry::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $pay->id, 'invoice' => 'P1', 'once_key' => Str::uuid(), 'amount' => 100]);
             $try->update(['state' => 'paying', 'payment_id' => 'x', 'tried_at' => now()]);

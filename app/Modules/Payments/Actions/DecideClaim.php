@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Modules\Payments\Actions;
+
+use App\Modules\Orders\Actions\History;
+use App\Modules\Orders\Actions\TakePayment;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\OrderRefused;
+use App\Modules\Payments\Models\PayClaim;
+use App\Modules\Payments\PayRefused;
+use App\Support\Audit\AuditLog;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+
+/** Somebody has looked whether the money of a buyer is there. */
+final class DecideClaim
+{
+    public function __construct(private readonly TakePayment $take, private readonly AuditLog $audit) {}
+
+    /**
+     * It is there. No more counts for the order than the order still takes.
+     *
+     * @param  int  $came  poisha, as it stands in the message or the app
+     * @return int what came and has no place on the order
+     *
+     * @throws PayRefused
+     */
+    public function yes(int $claimId, int $came, bool $byItself = false): int
+    {
+        try {
+            return DB::transaction(function () use ($claimId, $came, $byItself): int {
+                [$claim, $order] = $this->hold($claimId);
+                $sum = $claim->forOrder($came);
+                $place = min($sum, $order->toCollect());
+                if ($place < 1) {
+                    throw new PayRefused('closed');
+                }
+                $claim->update(['state' => 'yes', 'came' => $came, 'by_itself' => $byItself, 'by_name' => History::person()]);
+                try {
+                    ($this->take)($order->id, $place, $claim->how, $claim->trx, $claim->once_key, claimId: $claim->id);
+                } catch (OrderRefused) {
+                    throw new PayRefused('closed');
+                }
+                $this->audit->write('pay.claim_yes', $claim, null, ['order' => $order->number, 'came' => $came, 'by_itself' => $byItself]);
+
+                return $sum - $place;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // It counts in another shop of the same owner.
+            throw new PayRefused('used');
+        }
+    }
+
+    /**
+     * @param  value-of<PayClaim::REASONS>  $reason
+     *
+     * @throws PayRefused
+     */
+    public function no(int $claimId, string $reason): void
+    {
+        DB::transaction(function () use ($claimId, $reason): void {
+            [$claim, $order] = $this->hold($claimId);
+            $claim->update(['state' => 'no', 'reason' => $reason, 'by_name' => History::person()]);
+            History::add($order, "claim_$reason");
+            $this->audit->write('pay.claim_no', $claim, null, ['order' => $order->number, 'reason' => $reason]);
+        });
+    }
+
+    /**
+     * The order first, as everywhere, so that two people never wait for each other.
+     *
+     * @return array{PayClaim, Order}
+     */
+    private function hold(int $claimId): array
+    {
+        $order = Order::withBinned()->lockForUpdate()->whereKey(PayClaim::query()->whereKey($claimId)->valueOrFail('order_id'))->firstOrFail();
+        $claim = PayClaim::query()->lockForUpdate()->findOrFail($claimId);
+        if ($claim->state !== 'waiting') {
+            throw new PayRefused('decided');
+        }
+
+        return [$claim, $order];
+    }
+}

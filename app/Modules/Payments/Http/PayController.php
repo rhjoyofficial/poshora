@@ -11,6 +11,8 @@ use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
+use App\Modules\Payments\Models\PayClaim;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
 use App\Modules\Payments\PayRefused;
@@ -34,6 +36,7 @@ final class PayController extends Controller
 
         return Inertia::render('payments/account', [
             'account' => $now === null ? null : ['end' => $now->key_end, 'ready' => $now->state === 'ready'],
+            'numbers' => PayNumber::query()->get()->mapWithKeys(fn (PayNumber $one) => [$one->how => ['number' => $one->number, 'is_on' => $one->is_on, 'charge' => $one->charge === 0 ? null : NumberController::percent($one->charge), 'bank' => $one->bank]])->all(), 'ways' => PayNumber::WAYS,
             'offered' => config('poshora.pay.driver') !== 'off', 'practice' => config('poshora.pay.driver') === 'practice' && ! app()->isProduction(),
         ]);
     }
@@ -69,10 +72,14 @@ final class PayController extends Controller
         return to_route('pay', $shop)->with('note', __('payments.off'));
     }
 
-    /** Payments that no machine can finish. */
+    /** Payments that no machine can finish, and what buyers say they have sent. */
     public function look(Shop $shop): Response
     {
-        return Inertia::render('payments/look', ['rows' => PayTry::forAPerson()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get()->map(fn (PayTry $try) => [
+        // The oldest first: that buyer has waited longest.
+        $claims = PayClaim::waiting()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get();
+        $orders = $claims->mapWithKeys(fn (PayClaim $claim) => [$claim->id => ['number' => $claim->order?->number, 'name' => $claim->order?->name]]);
+
+        return Inertia::render('payments/look', ['claims' => array_map(fn (array $row) => $row + $orders[$row['id']], ClaimBox::rows($claims)), 'rows' => PayTry::forAPerson()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get()->map(fn (PayTry $try) => [
             'id' => $try->id, 'order' => $try->order_id, 'number' => $try->order?->number, 'name' => $try->order?->name, 'amount' => $try->amount,
             'why' => match (true) {
                 $try->state === 'unsure' => $try->reason ?? 'silent',

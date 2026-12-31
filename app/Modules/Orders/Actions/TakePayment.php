@@ -16,12 +16,13 @@ final class TakePayment
      * @param  value-of<OrderPayment::WAYS>  $how
      * @param  int|null  $tryId  the payment page it came through
      * @param  int|null  $backId  what was sent back the same way
+     * @param  int|null  $claimId  the word of the buyer that it was sent
      *
      * @throws OrderRefused
      */
-    public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey, ?int $tryId = null, ?int $backId = null): Order
+    public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey, ?int $tryId = null, ?int $backId = null, ?int $claimId = null): Order
     {
-        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey, $tryId, $backId): Order {
+        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey, $tryId, $backId, $claimId): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($orderId);
 
             // The same form sent twice: the second one finds the line of the first.
@@ -36,7 +37,7 @@ final class TakePayment
 
             OrderPayment::query()->create([
                 'order_id' => $order->id, 'once_key' => $onceKey, 'amount' => $amount, 'how' => $how,
-                'reference' => $reference, 'by_name' => History::person(), 'try_id' => $tryId, 'back_id' => $backId,
+                'reference' => $reference, 'by_name' => History::person(), 'try_id' => $tryId, 'back_id' => $backId, 'claim_id' => $claimId,
             ]);
             History::add($order, $amount > 0 ? 'paid' : 'paid_back');
 

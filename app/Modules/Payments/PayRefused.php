@@ -8,7 +8,7 @@ use RuntimeException;
 final class PayRefused extends RuntimeException
 {
     /**
-     * @param  'off'|'closed'|'amount'|'parcel'|'open'|'many'|'away'|'late'|'soon'|'more'|'changed'  $why
+     * @param  'off'|'closed'|'amount'|'parcel'|'open'|'many'|'away'|'late'|'soon'|'more'|'changed'|'used'|'decided'  $why
      */
     public function __construct(public readonly string $why)
     {

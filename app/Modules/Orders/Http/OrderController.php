@@ -19,6 +19,7 @@ use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\OrderRefused;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Returns\Waiting;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -91,10 +92,10 @@ final class OrderController extends Controller
             $found = Order::query()->lockForUpdate()->findOrFail($order);
             if ($what === 'asked') {
                 $due = Advance::due($found, ShopFront::mine(), BuyerHistory::of([$found->phone])[$found->phone]);
-                if ($due === 0) {
+                if ($due === 0 || PayClaim::waiting()->where('order_id', $found->id)->exists()) {
                     return $found;
                 }
-                $found->update(['asked_advance' => $due]);
+                $found->update(['asked_advance' => $due + $found->paid]);
             }
             History::add($found, $what);
             // A shop that sorts its calls by it gets the mark with the same tap.

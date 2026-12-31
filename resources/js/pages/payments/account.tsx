@@ -8,8 +8,10 @@ import { Shell } from '@/kit/shell';
 
 const quiet = 'inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4';
 
-/** The shop's own bKash account, where the money of the buyers goes. */
-export default function Account({ account, offered, practice }: { account: { end: string; ready: boolean } | null; offered: boolean; practice: boolean }) {
+type Own = Record<string, { number: string; is_on: boolean; charge: string | null; bank: string | null } | undefined>;
+
+/** Where the money of the buyers goes: the seller's own numbers, and the merchant account at bKash. */
+export default function Account({ account, numbers, ways, offered, practice }: { account: { end: string; ready: boolean } | null; numbers: Own; ways: string[]; offered: boolean; practice: boolean }) {
     const { shop } = useShared();
     const t = useText();
     const keys = `/s/${shop?.slug}/pay/keys`;
@@ -20,12 +22,31 @@ export default function Account({ account, offered, practice }: { account: { end
         <Shell title={t('pay/title')}>
             <div className="max-w-2xl">
                 <p className="text-muted">{t('pay/lead')}</p>
-                {practice && <p className="mt-4 rounded-box bg-warn-soft px-3.5 py-3">{t('pay/practice')}</p>}
-                <section className="mt-5 border-y border-line py-4">
-                    <h2 className="flex flex-wrap items-center gap-x-3 text-h3 font-semibold">bKash <Badge tone={!account ? 'quiet' : account.ready ? 'good' : 'bad'}>{t(!account ? 'pay/off' : account.ready ? 'pay/on' : 'pay/stopped')}</Badge></h2>
+                <section className="mt-6">
+                    <h2 className="text-h3 font-semibold">{t('pay/number/title')}</h2>
+                    <p className="text-small text-muted">{t('pay/number/lead')}</p>
+                    <ul className="mt-3 border-t border-line">
+                        {ways.map((how) => {
+                            const one = numbers[how];
+
+                            return (
+                                <li key={how} className="flex min-h-14 items-center justify-between gap-4 border-b border-line py-2">
+                                    <span className="min-w-0">
+                                        <b className="font-semibold">{t(`order/ways/${how}`)}</b>
+                                        {one && <span className="block text-small text-muted wrap-anywhere">{[one.bank, one.number, one.charge && t('pay/number/charge_is', { percent: one.charge }), !one.is_on && t('pay/number/off')].filter(Boolean).join(', ')}</span>}
+                                    </span>
+                                    <Link href={`/s/${shop?.slug}/pay/numbers/${how}`} className={`${quiet} min-w-11 shrink-0 justify-end`}>{t(one ? 'pay/number/change' : 'pay/number/set')}</Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </section>
+                <section className="mt-8 border-y border-line py-4">
+                    <h2 className="flex flex-wrap items-center gap-x-3 text-h3 font-semibold">{t('pay/bkash_title')} <Badge tone={!account ? 'quiet' : account.ready ? 'good' : 'bad'}>{t(!account ? 'pay/off' : account.ready ? 'pay/on' : 'pay/stopped')}</Badge></h2>
                     {account
                         ? <p className="text-small text-muted">{t('pay/end', { end: account.end })}{!account.ready && <span className="block text-bad">{t('pay/stopped_hint')}</span>}</p>
                         : <p className="mt-1">{t(offered ? 'pay/need' : 'pay/not_yet')}</p>}
+                    {practice && <p className="mt-3 rounded-box bg-warn-soft px-3.5 py-3">{t('pay/practice')}</p>}
                     {offered && (account
                         ? <p className="mt-1 flex flex-wrap gap-x-5"><Link href={keys} className={quiet}>{t('pay/change')}</Link><button type="button" onClick={() => remove.current?.showModal()} className={quiet}>{t('pay/remove')}</button></p>
                         : <Link href={keys} className={`${buttonClass()} mt-4`}>{t('pay/add')}</Link>)}

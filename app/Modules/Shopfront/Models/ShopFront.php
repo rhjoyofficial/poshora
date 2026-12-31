@@ -37,6 +37,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $advance_under
  * @property int $advance_after
  * @property string|null $bill_foot
+ * @property 'nothing'|'delivery'|'sum'|'percent'|'all' $ahead what every buyer is asked for before the parcel leaves
+ * @property int|null $ahead_amount poisha for "sum", a whole percent for "percent"
  * @property int $return_days how long after delivery a buyer may ask to give something back; 0 is not at all
  * @property 'placed'|'confirmed' $ads_count_on when an order counts for the ads
  * @property bool $ads_match
@@ -51,6 +53,8 @@ class ShopFront extends Model
 
     public const LOOKS = ['loom', 'orchard', 'reading'];
 
+    public const AHEAD = ['nothing', 'delivery', 'sum', 'percent', 'all'];
+
     public const CONTACTS = ['phone', 'email', 'address', 'hours', 'licence'];
 
     protected $primaryKey = 'shop_id';
@@ -62,14 +66,14 @@ class ShopFront extends Model
         'phone', 'email', 'address', 'hours', 'licence',
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
-        'advance_on', 'advance_under', 'advance_after', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match', 'colour', 'sections', 'marks', 'ask_phone2',
+        'advance_on', 'advance_under', 'advance_after', 'ahead', 'ahead_amount', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match', 'colour', 'sections', 'marks', 'ask_phone2',
     ];
 
     protected $casts = [
         'show_phone' => 'boolean', 'show_email' => 'boolean', 'show_address' => 'boolean',
         'show_hours' => 'boolean', 'show_licence' => 'boolean', 'keep_unfinished' => 'boolean',
         'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
-        'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer', 'return_days' => 'integer',
+        'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer', 'ahead_amount' => 'integer', 'return_days' => 'integer',
         'ads_match' => 'boolean', 'sections' => 'array',
         'marks' => 'array', 'ask_phone2' => 'boolean',
     ];

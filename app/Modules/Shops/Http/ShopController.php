@@ -12,6 +12,7 @@ use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Returns\Waiting;
 use App\Modules\Shopfront\Actions\SwitchShop;
@@ -147,7 +148,7 @@ final class ShopController extends Controller
             ...($books ? ['look' => Parcel::query()->forAPerson()->count()] : []),
             ...($member->may(Permission::Packing) ? ['back' => Waiting::toOpen()->count()] : []),
             ...($all ? [
-                'money' => PayTry::forAPerson()->count(),
+                'money' => PayTry::forAPerson()->count() + PayClaim::waiting()->count(),
                 'asked' => Waiting::toAnswer()->count(), 'asked_since' => $moment(Waiting::toAnswer()->toBase()->min('created_at')),
                 'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
                 'unfinished' => UnfinishedOrder::query()->count(),

@@ -19,6 +19,7 @@ use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\Twins;
+use App\Modules\Payments\Http\ClaimBox;
 use App\Modules\Payments\Http\PayBox;
 use App\Modules\Profit\Http\Earned;
 use App\Modules\Returns\Models\ReturnCheck;
@@ -179,7 +180,7 @@ final class OrderView
             'payments' => $order->payments->whereNull('try_id')->whereNull('back_id')->values()->map(fn (OrderPayment $pay) => [
                 'id' => $pay->id, 'amount' => $pay->amount, 'how' => $pay->how, 'reference' => $pay->reference, 'by' => $pay->by_name, 'at' => $pay->created_at->toIso8601String(),
             ])->all(),
-            'tries' => PayBox::of($order, $this->member),
+            'tries' => PayBox::of($order, $this->member), 'claims' => ClaimBox::of($order),
             'events' => $order->events->reverse()->values()->map(fn (OrderEvent $event) => [
                 'id' => $event->id, 'kind' => $event->kind, 'by' => $event->by_name, 'note' => $event->note, 'at' => $event->created_at->toIso8601String(),
             ])->all(),

@@ -4,7 +4,7 @@ return [
     'taken' => 'Order :number is saved.',
     'changed' => 'Order :number is changed.',
     'payment_saved' => 'The payment is written down.',
-    'ask_sms' => ':shop: please pay the delivery charge of BDT :amount before we send order :number. Call this number to know how.',
+    'ask_sms' => ':shop: please pay BDT :amount ahead before we send order :number. Call this number to know how.',
     'moved' => [
         'new' => 'Order :number is new again.',
         'confirmed' => 'Order :number is confirmed. Its goods are kept aside.',
@@ -26,7 +26,7 @@ return [
         'old_page' => 'The order changed after this page was opened, so nothing was done. Look at it as it is now and try again.',
         'step' => 'The order is no longer at this step.',
         'short' => 'Only :free of :what left. Lower the number, or correct the stock.',
-        'advance' => 'Your rule asks this buyer for the delivery charge first.',
+        'advance' => 'Your rule asks this buyer for money first.',
         'coupon' => 'The coupon is used up, so the order cannot come back at its old price. Write a new order.',
         'basket' => 'Something in the list is no longer sold. Please check it.',
         'changed' => 'A price has changed. Check the new total and save again.',
