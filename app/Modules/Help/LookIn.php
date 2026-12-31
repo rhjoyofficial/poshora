@@ -38,8 +38,11 @@ final class LookIn
     /** So long an address may be. The shop reads all of it, so nothing can stand behind the end of what is kept. */
     private const LONGEST = 2000;
 
-    /** What people write between the digits of a number, also as it stands in a link. */
-    private const GAP = '(?:%[0-9A-Fa-f]{2}|[^\p{L}\p{N}]){0,3}';
+    /**
+     * What people write between the digits of a number: any run of signs, also as it stands in a link.
+     * In "%20" the two digits may belong to the sign or to the number, so both are tried, and a few signs of both kinds mixed.
+     */
+    private const GAPS = ['(?:%[0-9A-Fa-f]{2}|[^\p{L}\p{N}])*+', '[^\p{L}\p{N}]*+', '(?:%[0-9A-Fa-f]{2}|[^\p{L}\p{N}]){0,3}'];
 
     private const DAYS = '(?<!\d)(?:(?:19|20)\d\d-[01]\d-[0-3]\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?: ?(?:[+-]\d\d(?::?\d\d)?|Z))?)?|\d{1,2}[\/.-]\d{1,2}[\/.-](?:19|20)\d\d)(?!\d)';
 
@@ -191,13 +194,14 @@ final class LookIn
     /** Days are left alone. After them: our mobile numbers, longer ones that begin like it, numbers from abroad, and lines on a desk. */
     private static function numbers(): string
     {
-        [$gap, $line] = [self::GAP, '[\s.()\/-]{0,2}'];
+        $line = '[\s.()\/-]{0,2}';
+        $each = fn (string $form): string => implode('', array_map(fn (string $gap) => '|'.str_replace('GAP', $gap, $form), self::GAPS));
 
         return '~'.self::DAYS.'(*SKIP)(*FAIL)'
-            ."|(?<!\\d)(?:(?:(?:\\+|00)$gap)?88$gap)?(?:0$gap)?1{$gap}[3-9](?:$gap\\d){8}(?!\\d)"
+            .$each('(?<!\d)(?:(?:(?:\+|00)GAP)?88GAP)?(?:0GAP)?1GAP[3-9](?:GAP\d){8}(?!\d)')
             .'|(?<!\d)(?:88)?01[3-9]\d{8,}'
-            ."|(?:\\+|(?<!\\d)00){$gap}[1-9](?:$gap\\d){7,13}(?!\\d)"
-            ."|(?<!\\d)(?:971{$gap}5(?:$gap\\d){8}|91{$gap}[6-9](?:$gap\\d){9})(?!\\d)"
+            .$each('(?:\+|(?<!\d)00)GAP[1-9](?:GAP\d){7,13}(?!\d)')
+            .$each('(?<!\d)(?:971GAP5(?:GAP\d){8}|91GAP[6-9](?:GAP\d){9})(?!\d)')
             ."|(?<!\\d)0{$line}[2-9](?:$line\\d){6,9}(?!\\d)~u";
     }
 }

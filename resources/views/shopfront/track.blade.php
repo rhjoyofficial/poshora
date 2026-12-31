@@ -21,7 +21,8 @@
                 <span><span class="block font-semibold">{{ __("shopfront.event.$step") }}</span><span class="block text-small text-muted">{{ App\Modules\Shopfront\Clock::show($moment) }}</span></span>
             </li>
         @endforeach
-        @if (Lang::has("shopfront.track.after.{$order->state->value}"))
+        {{-- A closed shop confirms and packs nothing more. What is with the courier still comes. --}}
+        @if (Lang::has("shopfront.track.after.{$order->state->value}") && ($shop->status !== 'closed' || $parcel))
             <li class="flex gap-3.5">
                 <span class="mt-1.5 size-7 shrink-0 rounded-box bg-tint"></span>
                 <span><span class="block text-muted">{{ __("shopfront.track.after.{$order->state->value}.0") }}</span><span class="block text-small text-muted">{{ __("shopfront.track.after.{$order->state->value}.1") }}</span></span>

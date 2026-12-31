@@ -251,6 +251,7 @@ final class LeavingTest extends TestCase
         $this->assertStringNotContainsString('/sms"', (string) $page->getContent());
         $this->assertStringNotContainsString("/o/$order->token/", (string) $page->getContent());
         $this->assertStringContainsString('noindex', (string) $page->getContent());
+        DB::table('parcels')->where('order_id', $order->id)->exists() ?: $page->assertDontSee(__("shopfront.track.after.{$order->state->value}.0", locale: 'bn'));
         $this->assertStringContainsString((string) now()->addDays(20)->subMinute()->setTimezone('Asia/Dhaka')->day, $last);
 
         foreach (['/', '/products', '/basket', '/checkout', "/o/$order->token/return", '/preview', '/robots.txt', '/thanks'] as $gone) {

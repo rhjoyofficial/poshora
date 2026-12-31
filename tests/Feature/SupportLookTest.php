@@ -372,6 +372,16 @@ final class SupportLookTest extends TestCase
         SupportLook::query()->create(['hours' => 1]);
     }
 
+    public function test_a_long_text_of_signs_is_read_in_no_time(): void
+    {
+        $start = hrtime(true);
+        foreach (['13%20', '1 3 - ', '+1%2', '017%', '%13%14'] as $piece) {
+            LookIn::text(str_repeat($piece, 5000));
+            LookIn::text('1'.str_repeat(' ', 20000).'3'.str_repeat($piece, 2000).'x');
+        }
+        $this->assertLessThan(2000, (hrtime(true) - $start) / 1e6);
+    }
+
     public function test_numbers_are_hidden_however_they_are_written(): void
     {
         foreach (['+8801712345678', '01712345678', '8801712345678', '1712345678', '01712-345678', '0171 234 5678', '+880 1712-345678', '০১৭১২৩৪৫৬৭৮', '+৮৮০১৭১২ ৩৪৫৬৭৮'] as $number) {
@@ -384,6 +394,9 @@ final class SupportLookTest extends TestCase
         foreach ([
             '01712/345678', '01712,345678', '01712_345678', '01712*345678', '01712+345678', '01712·345678', '017:12345678', '[017]12345678', "01712\u{2013}345678", "01712\u{2011}345678",
             "01712\u{200B}345678", "01712\u{200D}345678", '01712 - 345678', '01712%20345678', '0171234567801812345678', '０１７１２３４５６７８', '٠١٧١٢٣٤٥٦٧٨', '०१७१२३४५६७८',
+            // However many signs there are.
+            '01712    345678', '01712-----345678', '0 - - - 1 - - - 7 - - - 1 - - - 2 - - - 3 - - - 4 - - - 5 - - - 6 - - - 7 - - - 8', "01712\n\n\n\n\n345678", '01712'.str_repeat(' ', 500).'345678', '01712'.str_repeat('%20', 60).'345678',
+            '01712%345678', '01712%20345%678', '+44     20     7946     0958', '+971      50 123 4567',
             '+971 50 123 4567', '00971501234567', '971501234567', '+91 98765 43210', '919876543210', '+44 20 7946 0958', '02-9876543', '031 2345678',
         ] as $number) {
             $hidden = LookIn::text("Call $number now 5");
