@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Modules\Reviews\Http;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Returns\PrivatePhotos;
+use App\Modules\Returns\ReturnRefused;
+use App\Modules\Reviews\Review;
+use App\Modules\Reviews\WriteReview;
+use App\Modules\Shopfront\ShopPage;
+use App\Support\Counter;
+use App\Support\Phone;
+use App\Support\Typed;
+use App\Support\Words;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+/** Where a buyer says how it was. Only the link of the order leads here. */
+final class WriteController extends Controller
+{
+    private const TRIES_AN_HOUR = 20;
+
+    /** Words before a name that are no name yet. */
+    private const TITLES = ['md', 'md.', 'mohammad', 'mohammed', 'mst', 'mst.', 'most.', 'mrs', 'mrs.', 'mr', 'mr.', 'মোঃ', 'মো:', 'মো.', 'মোহাম্মদ', 'মোছাঃ', 'মোছা:', 'মোছাম্মৎ', 'মিসেস', 'মিস'];
+
+    public function show(ShopPage $page, string $token, string $product): Response|RedirectResponse
+    {
+        [$order, $about] = $this->what($token, (int) $product);
+
+        return $about === null ? redirect("/o/$token#review") : $this->form($page, $order, $about);
+    }
+
+    public function send(Request $request, ShopPage $page, string $token, string $product, WriteReview $write, PrivatePhotos $photos): Response|RedirectResponse
+    {
+        [$order, $about] = $this->what($token, (int) $product);
+        $away = redirect("/o/$token#review", 303);
+        if ($about === null) {
+            return $away;
+        }
+        abort_if(Counter::hit("review:$order->id", 3600) > self::TRIES_AN_HOUR, 429);
+
+        $typed = [
+            'stars' => preg_match('/^[1-5]$/D', Typed::text($request, 'stars')) === 1 ? (int) Typed::text($request, 'stars') : 0,
+            'name' => Words::cut(Typed::text($request, 'name'), 40), 'body' => Str::limit(Typed::text($request, 'body'), Review::LONGEST, ''),
+        ];
+        $files = array_values(array_filter(Arr::flatten(Arr::wrap($request->file('photos'))), fn (mixed $file) => $file instanceof UploadedFile));
+        $problems = array_filter([
+            'stars' => $typed['stars'] === 0 ? __('shopfront.review.pick') : '',
+            // A phone number in a name or a text would stand on an open page.
+            'name' => match (true) {
+                $typed['name'] === '' => __('shopfront.review.no_name'),
+                self::tellsNumber($typed['name']) => __('shopfront.review.number'),
+                default => '',
+            },
+            'body' => self::tellsNumber($typed['body']) ? __('shopfront.review.number') : '',
+            'photos' => count($files) > PrivatePhotos::MOST ? __('returns.ask.too_many', ['most' => PrivatePhotos::MOST]) : '',
+        ]);
+        if ($problems !== []) {
+            return $this->form($page, $order, $about, $typed, $problems, $files !== []);
+        }
+
+        // Opening photos takes memory, so for one order that happens one at a time.
+        $lock = Cache::lock("review:$order->id:now", 60);
+        abort_unless((bool) $lock->get(), 429);
+        try {
+            $photos->keep($files, function (array $names) use ($write, $order, $about, $typed): void {
+                // Sent twice: the photos of the second one go again.
+                $write($order, $about, $typed['stars'], $typed['name'], $typed['body'] ?: null, $names) ?? throw new ReturnRefused('done');
+            });
+        } catch (ReturnRefused $e) {
+            return $e->reason === 'photo' ? $this->form($page, $order, $about, $typed, ['photos' => __('returns.ask.photo')], true) : $away;
+        } finally {
+            $lock->release();
+        }
+
+        return $away;
+    }
+
+    /** A picture that a buyer put in a review everybody can read. */
+    public function photo(PrivatePhotos $photos, string $review, string $which): Response
+    {
+        $name = Review::query()->where('state', 'shown')->findOrFail((int) $review)->photos[(int) $which] ?? abort(404);
+
+        return response($photos->read($name) ?? abort(404), 200, ['Content-Type' => 'image/webp', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'public, max-age=3600']);
+    }
+
+    /** @return array{Order, Product|null} */
+    private function what(string $token, int $product): array
+    {
+        $order = Order::query()->with('lines')->where('token', $token)->first() ?? abort(404);
+
+        return [$order, WriteReview::open($order)->get($product)];
+    }
+
+    /**
+     * @param  array{stars: int, name: string, body: string}|null  $typed
+     * @param  array<string, string>  $problems
+     */
+    private function form(ShopPage $page, Order $order, Product $about, ?array $typed = null, array $problems = [], bool $again = false): Response
+    {
+        $typed ??= ['stars' => 0, 'name' => self::firstName($order->name), 'body' => ''];
+
+        return $page->show('review', ['order' => $order, 'about' => $about, 'typed' => $typed, 'problems' => $problems, 'again' => $again, 'hidden' => true], $problems === [] ? 200 : 422);
+    }
+
+    private static function firstName(string $name): string
+    {
+        $words = preg_split('/\s+/u', trim($name)) ?: [];
+        $rest = array_values(array_filter($words, fn (string $word) => ! in_array(mb_strtolower($word), self::TITLES, true)));
+
+        return Words::cut(($rest[0] ?? $words[0] ?? ''), 40);
+    }
+
+    private static function tellsNumber(string $text): bool
+    {
+        return preg_match('/(?:\d[\s.\-()]*){9,}/', Phone::latinDigits($text)) === 1;
+    }
+}

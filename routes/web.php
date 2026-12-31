@@ -31,6 +31,7 @@ use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
+use App\Modules\Reviews\Http\ReviewController;
 use App\Modules\Shopfront\Http\ChatController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
@@ -332,6 +333,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/products/{product}', [ProductController::class, 'edit'])->name('products.edit');
             Route::get('/stock', [StockController::class, 'index'])->name('stock');
             Route::get('/stock/count', [StockController::class, 'count'])->name('stock.count');
+            Route::pattern('review', '[0-9]{1,18}');
+            Route::get('/reviews', [ReviewController::class, 'index'])->name('reviews');
+            Route::get('/reviews/{review}/photo/{which}', [ReviewController::class, 'photo'])->where('which', '[0-2]')->name('reviews.photo');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/reviews/{review}/answer', [ReviewController::class, 'answer'])->name('reviews.answer');
+                Route::post('/reviews/{review}/show', [ReviewController::class, 'show'])->name('reviews.show');
+                Route::post('/reviews/{review}/hide', [ReviewController::class, 'hide'])->name('reviews.hide');
+            });
             Route::pattern('sheet', '[0-9]{1,18}');
             Route::get('/stock/sheets', [SheetController::class, 'index'])->name('sheets');
             Route::get('/stock/sheets/{sheet}', [SheetController::class, 'show'])->name('sheets.show');

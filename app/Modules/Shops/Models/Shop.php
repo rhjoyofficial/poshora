@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 class Shop extends Model
 {
     /** What can be taken out of the menu. Today, orders and settings always stay. */
-    public const MENUS = ['products', 'stock', 'customers', 'couriers', 'returns', 'payouts', 'purchases', 'accounts', 'offers', 'look', 'staff'];
+    public const MENUS = ['products', 'stock', 'reviews', 'customers', 'couriers', 'returns', 'payouts', 'purchases', 'accounts', 'offers', 'look', 'staff'];
 
     protected $fillable = ['name', 'slug', 'status', 'menus_off'];
 
