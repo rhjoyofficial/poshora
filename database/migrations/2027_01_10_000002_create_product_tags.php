@@ -38,7 +38,7 @@ return new class extends Migration
             CREATE INDEX variants_on_offer ON variants (shop_id, product_id) WHERE active AND offer_price IS NOT NULL;
 
             -- The day a product came into the shop is written once. Hiding and showing it again does not make it new.
-            CREATE FUNCTION first_live() RETURNS trigger
+            CREATE OR REPLACE FUNCTION first_live() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     IF TG_OP = 'UPDATE' AND OLD.first_live_at IS NOT NULL AND NEW.first_live_at IS NULL THEN

@@ -2,6 +2,7 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeftIcon, CaretDownIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
+import { ToBin } from '@/kit/bin';
 import { Badge, Thumb } from '@/kit/lists';
 import { Area, Button, Choice, Field, buttonClass } from '@/kit/parts';
 import { day, useShared, useText, when } from '@/kit/shared';
@@ -76,6 +77,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                 {sms && <NewsLine box={sms} order={order.id} base={`/s/${shop?.slug}`} />}
                 {all && <Story order={order} />}
                 {order.open && <Link href={`${here}/change`} className={`${quiet} justify-self-start lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
+                {order.may_bin && <ToBin key={order.version} kind="orders" id={order.id} seen={order.version} />}
             </div>
             <Steps order={order} here={here} keep={keep} />
         </article>

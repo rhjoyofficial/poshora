@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { CaretRightIcon, CheckIcon, CopyIcon, EyeIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { BinLink } from '@/kit/bin';
 import { Badge, Nothing, Pages } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
 import { day, useShared, useText } from '@/kit/shared';
@@ -87,6 +88,7 @@ export default function Offers({ coupons, pages, more }: { coupons: Coupon[]; pa
                     </ul>
                 )}
                 <Pages before={more.pages[0]} after={more.pages[1]} />
+                <BinLink kind="pages" />
             </section>
         </Shell>
     );

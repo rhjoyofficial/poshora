@@ -14,7 +14,7 @@ export type Line = { id: number; name: string; label: string; quantity: number; 
 /** Everything after "steps" is missing for somebody who only packs. */
 export type Order = {
     id: number; number: number; state: State; version: number; name: string; phone: string; phone2: string | null; mark: Mark | null; address: string; area: 'dhaka' | 'outside'; note: string | null; at: string; collect: number; steps: State[]; lines: Line[];
-    source?: string; subtotal?: number; discount?: number; coupon?: string | null; lowered?: number; delivery?: number; total?: number; paid?: number; open?: boolean; may_pay?: boolean;
+    source?: string; subtotal?: number; discount?: number; coupon?: string | null; lowered?: number; delivery?: number; total?: number; paid?: number; may_bin?: boolean; open?: boolean; may_pay?: boolean;
     payments?: { id: number; amount: number; how: string; reference: string | null; by: string | null; at: string }[];
     events?: { id: number; kind: string; by: string | null; note: string | null; at: string }[];
     twins?: { id: number; number: number }[]; track?: string; ask?: number; ask_text?: string | null; customer_id?: number; around?: { id: number; number: number; name: string; state: State; at: string; total: number; why: 'phone' | 'address' }[]; marks?: Mark[]; tags?: string[]; later?: { day: string; note: string | null; by: string | null } | null; history?: Said | null;

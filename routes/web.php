@@ -5,6 +5,7 @@ use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Beginning\Http\BeginController;
+use App\Modules\Bin\Http\BinController;
 use App\Modules\Buying\Http\PurchaseController;
 use App\Modules\Buying\Http\SupplierController;
 use App\Modules\Catalogue\Http\ProductController;
@@ -266,6 +267,16 @@ Route::middleware('auth')->group(function () {
             Route::post('/pause', [SettingsController::class, 'pause'])->name('shop.pause');
         });
 
+        // Which of the two a thing needs depends on what it is.
+        Route::middleware('allow:orders,products')->group(function () {
+            Route::get('/bin', [BinController::class, 'index'])->name('bin');
+            Route::middleware('throttle:writes')->where(['id' => '[0-9]{1,18}'])->group(function () {
+                Route::post('/bin/{kind}/{id}', [BinController::class, 'put'])->name('bin.put');
+                Route::post('/bin/{kind}/{id}/back', [BinController::class, 'back'])->name('bin.back');
+                Route::delete('/bin/{kind}/{id}', [BinController::class, 'drop'])->name('bin.drop');
+            });
+        });
+
         Route::middleware('allow:products')->group(function () {
             Route::pattern('coupon', '[0-9]{1,18}');
             Route::pattern('landing', '[0-9]{1,18}');
@@ -279,7 +290,6 @@ Route::middleware('auth')->group(function () {
                 Route::post('/offers/coupon/{coupon}', [CouponController::class, 'update'])->name('coupons.update');
                 Route::post('/offers/page', [LandingController::class, 'store'])->name('landing.store');
                 Route::post('/offers/page/{landing}', [LandingController::class, 'update'])->name('landing.update');
-                Route::delete('/offers/page/{landing}', [LandingController::class, 'remove'])->name('landing.remove');
             });
         });
 

@@ -105,6 +105,7 @@ final class OrderView
             ...$seen,
             'source' => $order->source, 'subtotal' => $order->subtotal, 'discount' => $order->discount, 'coupon' => $order->coupon_code,
             'lowered' => $order->lowered, 'delivery' => $order->delivery, 'total' => $order->total, 'paid' => $order->paid,
+            'may_bin' => in_array($order->state, [OrderState::New, OrderState::Cancelled], true) && $order->payments->isEmpty(),
             'open' => $order->state->isOpen(), 'may_pay' => $waits && $order->toCollect() > 0,
             'lines' => $order->lines->map(fn (OrderLine $line) => [
                 ...$this->line($line), 'price' => $line->price,

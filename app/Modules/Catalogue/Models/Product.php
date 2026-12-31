@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue\Models;
 
+use App\Modules\Bin\GoesToBin;
 use App\Modules\Catalogue\Claims;
 use App\Modules\Orders\Models\Tag;
 use App\Support\Tenancy\BelongsToShop;
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int $version
  * @property Carbon|null $first_live_at
  * @property list<string> $papers
+ * @property Carbon|null $binned_at
  * @property-read Collection<int, Variant> $variants
  * @property-read Collection<int, Photo> $photos
  * @property-read Category|null $category
@@ -31,7 +33,7 @@ use Illuminate\Support\Carbon;
  */
 class Product extends Model
 {
-    use BelongsToShop;
+    use BelongsToShop, GoesToBin;
 
     protected $fillable = ['category_id', 'name', 'description', 'status', 'option1_name', 'option2_name', 'papers'];
 

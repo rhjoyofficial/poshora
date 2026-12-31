@@ -57,7 +57,7 @@ final class ProductList
         }
 
         $row = DB::query()->fromSub($this->numbers(), 'n')->join('products', 'products.id', '=', 'n.product_id')
-            ->where('products.shop_id', $this->tenant->requireShopId())->selectRaw(implode(', ', $parts))->first();
+            ->where('products.shop_id', $this->tenant->requireShopId())->whereNull('products.binned_at')->selectRaw(implode(', ', $parts))->first();
 
         return array_map(intval(...), (array) $row);
     }

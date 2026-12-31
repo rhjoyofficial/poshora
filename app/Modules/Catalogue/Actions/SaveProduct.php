@@ -286,10 +286,10 @@ final class SaveProduct
 
         $wrong = [];
         foreach ($form->variants() as $i => $row) {
-            $taken = $row['sku'] !== null && Variant::query()->whereRaw('lower(sku) = lower(?)', [$row['sku']])
-                ->where('active', true)->when($row['id'], fn ($query, int $id) => $query->whereKeyNot($id))->exists();
-            if ($taken) {
-                $wrong["variants.$i.sku"] = __('products.code_taken');
+            $taken = $row['sku'] === null ? null : Variant::query()->whereRaw('lower(sku) = lower(?)', [$row['sku']])
+                ->where('active', true)->when($row['id'], fn ($query, int $id) => $query->whereKeyNot($id))->with('product')->first();
+            if ($taken instanceof Variant) {
+                $wrong["variants.$i.sku"] = __($taken->product->binned_at === null ? 'products.code_taken' : 'products.code_in_bin');
             }
         }
 

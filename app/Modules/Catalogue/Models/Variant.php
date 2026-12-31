@@ -65,9 +65,9 @@ class Variant extends Model
         return $this->hasOne(Level::class);
     }
 
-    /** @return BelongsTo<Product, $this> */
+    /** @return BelongsTo<Product, $this> also one in the bin: old orders and costs still name it */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withoutGlobalScope('bin');
     }
 }

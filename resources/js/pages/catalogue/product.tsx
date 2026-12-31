@@ -1,6 +1,7 @@
 import { Head, Link, useForm, useHttp } from '@inertiajs/react';
 import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { ToBin } from '@/kit/bin';
 import { Button, Field, Switch } from '@/kit/parts';
 import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
 import { TagPick, useTags } from '@/kit/tags';
@@ -256,6 +257,7 @@ export default function ProductPage({ product, categories, tags: allTags, isOwne
                             <Switch on={data.sell_without_stock} label={t('free_sell')} onChange={(on) => setData('sell_without_stock', on)} />
                         </div>
                     )}
+                    {product && <ToBin kind="products" id={product.id} seen={product.version} />}
                 </div>
             </main>
 

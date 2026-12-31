@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Ads\Jobs\SendAdEvent;
+use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
 use Illuminate\Support\Facades\Artisan;
@@ -19,6 +20,13 @@ Schedule::call(fn () => DB::select('select forget_courier_messages()'))->name('f
 Schedule::call(fn () => DB::select('select give_up_messages()'))->name('give-up-messages')->everyFiveMinutes()->onOneServer();
 
 Schedule::call(fn () => DB::select('select forget_messages()'))->name('forget-messages')->dailyAt('03:50')->onOneServer();
+
+// What has been in a bin for thirty days. The rows go first: a photo without a row harms nobody, a row without its photo does.
+Schedule::call(function (PhotoStore $photos): void {
+    foreach (DB::select('select path from forget_binned(200) as path') as $row) {
+        $photos->drop($row->path);
+    }
+})->name('empty-bins')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
 Schedule::call(function (): void {
     foreach (DB::select('select * from parcels_due(200)') as $row) {

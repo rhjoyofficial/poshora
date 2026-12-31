@@ -108,7 +108,7 @@ final class AroundController extends Controller
 
     public function index(): Response
     {
-        $page = FollowUp::query()->with('order')->orderBy('due_on')->orderBy('order_id')->simplePaginate(OrderList::PER_PAGE);
+        $page = FollowUp::query()->whereHas('order')->with('order')->orderBy('due_on')->orderBy('order_id')->simplePaginate(OrderList::PER_PAGE);
 
         return Inertia::render('orders/later', [
             'rows' => array_map(fn (FollowUp $one) => [

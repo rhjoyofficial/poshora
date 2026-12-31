@@ -36,7 +36,7 @@ final class WriteOrder
         return DB::transaction(function () use ($typed, $source, $onceKey): Order {
             PlaceOrder::alone($onceKey);
 
-            $before = Order::query()->where('once_key', $onceKey)->first();
+            $before = Order::withBinned()->where('once_key', $onceKey)->first();
             if ($before !== null) {
                 return $this->isThis($before, $typed) ? $before : throw new OrderRefused('twice', number: $before->number);
             }

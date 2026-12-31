@@ -142,7 +142,7 @@ final class StockController extends Controller
     /** @return Builder<Variant> */
     private function variants(): Builder
     {
-        return Variant::query()->with(['level', 'product.photos'])->where('active', true);
+        return Variant::query()->with(['level', 'product.photos'])->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'));
     }
 
     /** @return array<string, mixed> */

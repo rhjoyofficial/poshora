@@ -47,7 +47,7 @@ final class Offer extends Model
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withoutGlobalScope('bin');
     }
 
     /** @return BelongsTo<Variant, $this> */

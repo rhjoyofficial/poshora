@@ -52,7 +52,7 @@ final class CheckoutController extends Controller
         $toBag = Quote::make($basket, $page->front)->hasProblem();
 
         // The order may be made already, and the bag emptied, when the answer got lost on the way.
-        $made = Order::query()->with('lines')->where('once_key', $typed['key'])->first();
+        $made = Order::withBinned()->with('lines')->where('once_key', $typed['key'])->first();
         $away = redirect($made === null ? '/basket' : "/o/$made->token", 303);
 
         // Changing the language here keeps what was typed.
@@ -132,7 +132,7 @@ final class CheckoutController extends Controller
 
     public function track(ShopPage $page, string $token): Response
     {
-        $order = Order::query()->with('lines')->where('token', $token)->first() ?? abort(404);
+        $order = Order::withBinned()->with('lines')->where('token', $token)->first() ?? abort(404);
 
         $parcel = Parcel::query()->with('account')->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('code')->first();
 
@@ -142,7 +142,7 @@ final class CheckoutController extends Controller
     /** The buyer says no to messages from this shop, or takes that back at once. */
     public function sms(Request $request, string $token): RedirectResponse
     {
-        $phone = Order::query()->where('token', $token)->value('phone') ?? abort(404);
+        $phone = Order::withBinned()->where('token', $token)->value('phone') ?? abort(404);
 
         Typed::text($request, 'sms') === 'on' ? NoMessage::justSaid((string) $phone)->delete() : NoMessage::stop((string) $phone, 'buyer');
 
@@ -217,7 +217,7 @@ final class CheckoutController extends Controller
     {
         $token = $request->cookies->get(self::PLACED);
 
-        return is_string($token) && preg_match('/^[0-9a-f]{32}$/D', $token) === 1 ? Order::query()->where('token', $token)->first() : null;
+        return is_string($token) && preg_match('/^[0-9a-f]{32}$/D', $token) === 1 ? Order::withBinned()->where('token', $token)->first() : null;
     }
 
     /** @return array{key: string, name: string, phone: string, phone2: string, address: string, area: string, note: string, code: string} */

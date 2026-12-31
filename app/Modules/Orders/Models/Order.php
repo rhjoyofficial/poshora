@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders\Models;
 
+use App\Modules\Bin\GoesToBin;
 use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Enums\OrderState;
 use App\Support\Tenancy\BelongsToShop;
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property OrderState $state
  * @property Mark|null $mark
  * @property string|null $phone2
+ * @property Carbon|null $binned_at
  * @property-read string|null $address_key
  * @property string $source
  * @property int|null $landing_page_id
@@ -54,7 +56,7 @@ use Illuminate\Support\Carbon;
  */
 class Order extends Model
 {
-    use BelongsToShop;
+    use BelongsToShop, GoesToBin;
 
     protected $fillable = [
         'token', 'once_key', 'customer_id', 'name', 'phone', 'address', 'area', 'note',

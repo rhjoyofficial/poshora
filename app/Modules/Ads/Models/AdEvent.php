@@ -35,7 +35,7 @@ class AdEvent extends Model
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {
-        return $this->belongsTo(Order::class);
+        return $this->belongsTo(Order::class)->withoutGlobalScope('bin');
     }
 
     public function done(string $state): void

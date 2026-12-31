@@ -15,7 +15,7 @@ final class KeepUnfinished
         DB::transaction(function () use ($onceKey, $phone, $name, $address, $basket): void {
             PlaceOrder::alone($onceKey);
 
-            if (Order::query()->where('once_key', $onceKey)->doesntExist()) {
+            if (Order::withBinned()->where('once_key', $onceKey)->doesntExist()) {
                 UnfinishedOrder::query()->updateOrCreate(['once_key' => $onceKey], [
                     'phone' => $phone, 'name' => $name, 'address' => $address, 'basket' => $basket->lines,
                 ]);

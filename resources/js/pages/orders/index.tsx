@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { ChatTextIcon, PrinterIcon } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
+import { BinLink } from '@/kit/bin';
 import { Badge, Nothing, Pages, Search } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
 import { shortly, useShared, useText } from '@/kit/shared';
@@ -55,6 +56,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
                     </ul>
                     <div className="lg:pr-4">
                         <Pages before={before} after={after} />
+                        {writes && !search && (tab === 'new' || tab === 'cancelled') && <BinLink kind="orders" />}
                         {prints && <a href={`${base}/print?paper=label&ids=${rows.map((row) => row.id).join(',')}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><PrinterIcon size={20} aria-hidden />{t('order/print_page')}</a>}
                         {tells && <Link href={`/s/${shop?.slug}/sms?news=${newsOf[tab]}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><ChatTextIcon size={20} aria-hidden />{t('sms/page')}</Link>}
                     </div>

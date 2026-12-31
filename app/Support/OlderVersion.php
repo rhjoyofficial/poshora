@@ -47,6 +47,16 @@ final class OlderVersion
         }
     }
 
+    /** Older code would show what lies in a bin as hidden, off or cancelled, and never empty it. */
+    public static function refuseIfBinned(): void
+    {
+        foreach (['products', 'landing_pages', 'orders'] as $table) {
+            if (Schema::hasColumn($table, 'binned_at') && DB::table($table)->whereNotNull('binned_at')->exists()) {
+                throw new RuntimeException('Shops have things in their bin. Go back with the code only and leave the columns.');
+            }
+        }
+    }
+
     /** Purchases, costs and what goods were worth came together. */
     public static function refuseIfProfit(): void
     {

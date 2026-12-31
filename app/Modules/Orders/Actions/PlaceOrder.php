@@ -117,7 +117,7 @@ final class PlaceOrder
 
     private function madeBefore(string $onceKey): ?Order
     {
-        return Order::query()->where('once_key', $onceKey)->first();
+        return Order::withBinned()->where('once_key', $onceKey)->first();
     }
 
     private function notTooMany(string $phone): void

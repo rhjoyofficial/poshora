@@ -81,7 +81,7 @@ final class Answers
         if ($rows === []) {
             return [['say' => 'ask.nothing_sold', 'with' => ['when' => $when]]];
         }
-        $names = Product::query()->whereKey(array_keys($rows))->pluck('name', 'id');
+        $names = Product::withBinned()->whereKey(array_keys($rows))->pluck('name', 'id');
 
         return [['say' => 'ask.best', 'with' => ['when' => $when]], ...array_map(fn (int $id) => ['say' => 'ask.best_row', 'with' => [
             'name' => (string) $names->get($id), 'pieces' => $rows[$id]['pieces'], 'money' => Money::show($rows[$id]['sales']),

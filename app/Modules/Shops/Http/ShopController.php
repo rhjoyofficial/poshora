@@ -149,7 +149,7 @@ final class ShopController extends Controller
                 'asked' => Waiting::toAnswer()->count(), 'asked_since' => $moment(Waiting::toAnswer()->toBase()->min('created_at')),
                 'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
                 'unfinished' => UnfinishedOrder::query()->count(),
-                'later' => FollowUp::query()->where('due_on', '<=', AroundController::today())->count(),
+                'later' => FollowUp::query()->where('due_on', '<=', AroundController::today())->whereHas('order')->count(),
             ] : []),
         ];
     }

@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { CaretRightIcon } from '@phosphor-icons/react';
+import { BinLink } from '@/kit/bin';
 import { Badge, Nothing, Pages, Search, Thumb } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
@@ -34,7 +35,7 @@ export default function Products({ tab, search, counts, products, before, after 
     const bring = <Link href={`${base}/import`} className={buttonClass('plain')}>{t('import/short')}</Link>;
 
     if (all === 0) {
-        return <Shell title={t('products')} action={add}><Nothing title={t('products_none')} hint={t('products_none_hint')} action={bring} /></Shell>;
+        return <Shell title={t('products')} action={add}><Nothing title={t('products_none')} hint={t('products_none_hint')} action={bring} /><BinLink kind="products" /></Shell>;
     }
 
     return (
@@ -112,6 +113,7 @@ export default function Products({ tab, search, counts, products, before, after 
                 </section>
             )}
             <Pages before={before} after={after} />
+            <BinLink kind="products" />
         </Shell>
     );
 }
