@@ -29,7 +29,7 @@ export default function Bin({ kind, kinds, rows, may_empty: mayEmpty, may_look: 
                     {kinds.map((one) => (
                         <Link
                             key={one} href={`${base}?kind=${one}`} aria-current={one === kind ? 'page' : undefined}
-                            className="flex min-h-12 items-center border-b-3 border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+                            className="flex min-h-12 min-w-11 items-center justify-center border-b-3 border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
                         >
                             {t(`bin/kind/${one}`)}
                         </Link>

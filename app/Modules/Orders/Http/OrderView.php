@@ -118,7 +118,9 @@ final class OrderView
     public function one(Order $order, Shop $shop): array
     {
         $order->load(['lines', ...($this->all() ? ['events', 'payments', 'tags', 'followUp'] : [])]);
-        $steps = array_map(fn (OrderState $to) => $to->value, $this->steps($order->state));
+        // What the buyer kept of a part stays sold, so such an order cannot come back as a whole.
+        $next = array_filter($this->steps($order->state), fn (OrderState $to) => $order->came_back === null || $to !== OrderState::Returned);
+        $steps = array_values(array_map(fn (OrderState $to) => $to->value, $next));
 
         $seen = [
             'id' => $order->id, 'number' => $order->number, 'state' => $order->state->value, 'version' => $order->version,

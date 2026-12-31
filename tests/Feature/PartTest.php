@@ -350,6 +350,7 @@ final class PartTest extends TestCase
         $seen = $props();
         $this->assertSame([370000, 232000, ['may' => false, 'told' => false, 'pieces' => 2, 'waits' => true, 'opens' => true]], [$seen['untaken'], $seen['total'], $seen['part']]);
         $this->assertNotContains('part', $seen['marks']);
+        $this->assertSame(['sent'], $seen['steps']);
         $list = $this->actingAs($this->owner)->get('/s/rongdhonu/orders?tab=delivered&mark=part')->assertOk();
         $this->assertSame([[$order->id, 'part']], array_map(fn (array $row) => [$row['id'], $row['mark']], $list->inertiaProps('rows')));
         $this->assertContains('part', $list->inertiaProps('marks'));
