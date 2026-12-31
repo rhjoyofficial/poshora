@@ -2,7 +2,6 @@
 
 namespace App\Modules\Profit;
 
-use App\Modules\Profit\Models\CostEntry;
 use App\Support\Shares;
 
 /** Which product brings money and which one eats it. All products together, less the ads that found none, are the orders of the month. */
@@ -43,19 +42,17 @@ final class ByProduct
         }
 
         $nobody = 0;
-        $ads = CostEntry::query()->toBase()->where('kind', 'ads')->whereBetween('day', [$in->first, $in->last])
-            ->groupBy('day', 'product_id')->havingRaw('sum(amount) <> 0')->selectRaw('day, product_id, sum(amount) as amount')->orderBy('day')->get();
-        foreach ($ads as $ad) {
-            if ($ad->product_id !== null) {
-                $products[(int) $ad->product_id] ??= self::EMPTY;
-                $products[(int) $ad->product_id]['ads'] += (int) $ad->amount;
+        foreach (AdCosts::days($in) as $ad) {
+            if ($ad['product'] !== null) {
+                $products[$ad['product']] ??= self::EMPTY;
+                $products[$ad['product']]['ads'] += $ad['amount'];
 
                 continue;
             }
-            $sold = $perDay[$ad->day] ?? [];
+            $sold = $perDay[$ad['day']] ?? [];
             ksort($sold);
-            $nobody += $sold === [] ? (int) $ad->amount : 0;
-            foreach (Shares::of((int) $ad->amount, $sold) as $id => $part) {
+            $nobody += $sold === [] ? $ad['amount'] : 0;
+            foreach (Shares::of($ad['amount'], $sold) as $id => $part) {
                 $products[$id] ??= self::EMPTY;
                 $products[$id]['ads'] += $part;
             }

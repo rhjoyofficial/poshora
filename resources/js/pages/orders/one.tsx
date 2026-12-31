@@ -13,6 +13,7 @@ import { type NewsBox, NewsLine } from '../messages/box';
 import { type Earned, EarnedBox } from '../profit/earned';
 import { type Asked, AskedBox } from '../returns/asked';
 import { Around, Reach } from './around';
+import { CameFrom } from './from';
 import { CameBack, TakePart } from './part';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
@@ -77,6 +78,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                 {courier && <CourierBox box={courier} order={order} base={`/s/${shop?.slug}`} />}
                 {earned && <EarnedBox earned={earned} order={order.id} base={`/s/${shop?.slug}`} />}
                 {sms && <NewsLine box={sms} order={order.id} base={`/s/${shop?.slug}`} />}
+                {all && <CameFrom order={order} here={here} keep={keep} base={base} />}
                 {all && <Story order={order} />}
                 {order.open && <Link href={`${here}/change`} className={`${quiet} justify-self-start lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
                 {order.may_bin && <ToBin key={order.version} kind="orders" id={order.id} seen={order.version} />}

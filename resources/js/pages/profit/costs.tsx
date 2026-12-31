@@ -8,14 +8,14 @@ import { taka } from '@/kit/shop';
 import { Accounts, type Frame } from './frame';
 
 type Row = { id: number; day: string; kind: string; amount: number; note: string | null; product: string | null; by: string | null; undone: { why: string | null; by: string | null } | null };
-type Props = Frame & { today: string; sum: number; products: { id: number; name: string }[]; rows: Row[]; before: string | null; after: string | null };
+type Props = Frame & { today: string; sum: number; campaigns: number; products: { id: number; name: string }[]; rows: Row[]; before: string | null; after: string | null };
 
 const kinds = ['ads', 'packing', 'staff', 'rent', 'other'];
 
-export default function Costs({ today, sum, products, rows, before, after, ...frame }: Props) {
+export default function Costs({ today, sum, campaigns, products, rows, before, after, ...frame }: Props) {
     const { locale, shop } = useShared();
     const t = useText();
-    const empty = rows.length === 0 && !before;
+    const empty = rows.length === 0 && !before && campaigns === 0;
     const add = <NewCost today={today} month={frame.month} products={products} />;
 
     return (
@@ -24,6 +24,7 @@ export default function Costs({ today, sum, products, rows, before, after, ...fr
             {!empty && (
                 <div className="max-w-3xl">
                     <p className="mb-3 flex items-baseline justify-between gap-4"><span>{t('profit/cost_sum')}</span><b className="text-h3 font-semibold tabular-nums">৳ {taka(sum)}</b></p>
+                    {campaigns > 0 && <p className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line"><Link href={`/s/${shop?.slug}/accounts/ads?month=${frame.month}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{t('ads_by/in_costs')}</Link><span className="font-semibold tabular-nums">{taka(campaigns)}</span></p>}
                     <ul className="border-t border-ink">
                         {rows.map((row) => (
                             <li key={row.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 border-b border-line py-2.5">

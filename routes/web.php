@@ -4,6 +4,7 @@ use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
+use App\Modules\Ads\Http\CampaignController;
 use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Bin\Http\BinController;
 use App\Modules\Buying\Http\PurchaseController;
@@ -141,6 +142,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
+            Route::get('/orders/campaigns', [CampaignController::class, 'names'])->middleware('throttle:typing')->name('orders.campaigns');
             Route::get('/find', FindController::class)->middleware('throttle:typing')->name('find');
             Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
@@ -157,6 +159,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/{order}/later', [AroundController::class, 'later'])->name('orders.later.set');
                 Route::delete('/orders/{order}/later', [AroundController::class, 'done'])->name('orders.later.done');
                 Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
+                Route::post('/orders/{order}/campaign', [CampaignController::class, 'order'])->name('orders.campaign');
                 Route::post('/orders/{order}/part', PartController::class)->name('orders.part');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
@@ -202,9 +205,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/accounts', [AccountsController::class, 'month'])->name('accounts');
             Route::get('/accounts/products', [AccountsController::class, 'products'])->name('accounts.products');
             Route::get('/accounts/costs', [AccountsController::class, 'costs'])->name('accounts.costs');
+            Route::get('/accounts/ads', [CampaignController::class, 'show'])->name('accounts.ads');
             Route::get('/accounts/missing', [AccountsController::class, 'missing'])->name('accounts.missing');
             Route::get('/accounts/file', [AccountsController::class, 'file'])->middleware(['allow:reports', 'throttle:looks'])->name('accounts.file');
             Route::middleware('throttle:writes')->group(function () {
+                Route::post('/accounts/ads', [CampaignController::class, 'spend'])->name('accounts.ads.spend');
+                Route::post('/accounts/ads/account', [CampaignController::class, 'connect'])->name('accounts.ads.connect');
+                Route::delete('/accounts/ads/account', [CampaignController::class, 'disconnect'])->name('accounts.ads.disconnect');
                 Route::post('/accounts/costs', [AccountsController::class, 'addCost'])->name('accounts.costs.add');
                 Route::post('/accounts/costs/{cost}/undo', [AccountsController::class, 'undoCost'])->name('accounts.costs.undo');
                 Route::post('/accounts/missing/{variant}', [AccountsController::class, 'sizeCost'])->name('accounts.size-cost');

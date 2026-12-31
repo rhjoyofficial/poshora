@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $phone2
  * @property Carbon|null $binned_at
  * @property array<int, int>|null $came_back variant id => pieces that the buyer gave back at the door
+ * @property int|null $campaign_id
  * @property int|null $took what the rider took, when only a part stayed
  * @property int $untaken
  * @property-read string|null $address_key
@@ -64,7 +65,7 @@ class Order extends Model
     protected $fillable = [
         'token', 'once_key', 'customer_id', 'name', 'phone', 'address', 'area', 'note',
         'subtotal', 'discount', 'delivery', 'total', 'coupon_id', 'coupon_code', 'source', 'landing_page_id',
-        'lowered', 'asked_advance', 'state', 'mark', 'phone2', 'came_back', 'took',
+        'lowered', 'asked_advance', 'state', 'mark', 'phone2', 'came_back', 'took', 'campaign_id',
     ];
 
     protected $casts = [

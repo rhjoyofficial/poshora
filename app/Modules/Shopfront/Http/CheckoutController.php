@@ -4,6 +4,7 @@ namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Ads\Actions\KeepVisit;
+use App\Modules\Ads\FromAd;
 use App\Modules\Ads\Sale;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Messages\Models\NoMessage;
@@ -112,6 +113,7 @@ final class CheckoutController extends Controller
         if ($page->ads() !== null) {
             rescue(fn () => $keepVisit($order, $page->front, $request));
         }
+        rescue(fn () => FromAd::inCookie($request)?->keep($order));
 
         return $this->thanks($page, $order);
     }

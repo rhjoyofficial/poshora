@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Modules\Ads\Models\AdAccount;
+use App\Modules\Ads\Models\AdDay;
 use App\Modules\Ads\Models\AdEvent;
+use App\Modules\Ads\Models\Campaign;
+use App\Modules\Ads\Models\SpendAccount;
 use App\Modules\Buying\Actions\Buy;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Catalogue\Models\Category;
@@ -186,6 +189,9 @@ final class ShopSeparationTest extends TestCase
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
             $sheet = Sheet::query()->create(['by_name' => 'Karim']);
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
+            $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);
+            AdDay::query()->create(['campaign_id' => $campaign->id, 'day' => now()->format('Y-m-d'), 'spend' => '1', 'currency' => 'BDT', 'rate' => '1', 'amount' => 0, 'how' => 'typed']);
+            SpendAccount::query()->create(['place' => 'meta', 'code' => '12345', 'secret' => 'x', 'key_end' => 'x', 'rate' => '1']);
             DB::table('credit_moves')->insert(['shop_id' => $turn->shop_id, 'kind' => 'start', 'amount' => 10]);
         });
 

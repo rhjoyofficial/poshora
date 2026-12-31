@@ -2,6 +2,7 @@
 
 namespace App\Modules\Profit;
 
+use App\Modules\Ads\Models\AdDay;
 use App\Modules\Buying\Models\Purchase;
 use App\Modules\Buying\SentBack;
 use App\Modules\Catalogue\Models\Product;
@@ -116,6 +117,9 @@ final class MonthFile
         $this->head('day', 'kind', 'amount', 'product', 'note', 'by');
         foreach (CostEntry::query()->with('product')->whereBetween('day', [$in->first, $in->last])->orderBy('day')->orderBy('id')->lazy(500) as $row) {
             $this->line($row->day, __("ui.profit.kind.$row->kind"), $row->amount / 100.0, $row->product?->name, $row->note, $row->by_name);
+        }
+        foreach (AdDay::query()->join('campaigns', 'campaigns.id', '=', 'ad_days.campaign_id')->whereBetween('day', [$in->first, $in->last])->orderBy('day')->orderBy('ad_days.id')->toBase()->select('day', 'amount', 'name', 'by_name')->get() as $row) {
+            $this->line($row->day, __('ui.profit.kind.ads'), $row->amount / 100.0, null, $row->name, $row->by_name);
         }
     }
 

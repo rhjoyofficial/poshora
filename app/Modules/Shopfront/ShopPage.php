@@ -4,6 +4,7 @@ namespace App\Modules\Shopfront;
 
 use App\Modules\Ads\AdsOnPage;
 use App\Modules\Ads\Enums\AdPlace;
+use App\Modules\Ads\FromAd;
 use App\Modules\Design\Colour;
 use App\Modules\Design\Design;
 use App\Modules\Design\LiveDesign;
@@ -135,6 +136,10 @@ final class ShopPage
         $click = $this->request->query(AdsOnPage::CLICK);
         if ($counted?->has(AdPlace::Tiktok) && is_string($click) && preg_match(AdsOnPage::CLICK_SHAPE, $click) === 1) {
             $answer->withCookie(self::cookie(AdsOnPage::CLICK, $click, 60 * 24 * 28));
+        }
+
+        if (! $this->preview && ($from = FromAd::inAddress($this->request)) !== null) {
+            $answer->withCookie(self::cookie(FromAd::COOKIE, $from->write(), 60 * 24 * FromAd::DAYS));
         }
 
         return $answer;

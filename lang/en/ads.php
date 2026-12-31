@@ -10,4 +10,15 @@ return [
         'google' => 'The number starts with GTM-, like GTM-AB12CD3.',
         'key' => 'The key is not complete. Copy and paste it again.',
     ],
+    'spend' => [
+        'days' => 'The last day comes after the first one, and at most :most days together.',
+        'name' => 'Choose a campaign or write a name.',
+        'read_already' => 'Your ad account tells these days by itself. Choose other days.',
+        'saved' => 'Written down.',
+        'key' => 'Paste the key.',
+        'code' => 'The number of the ad account has only digits. It stands in Ads Manager, beside its name.',
+        'rate' => 'Write what one dollar costs you in taka, from 50 to 500.',
+        'connected' => 'Saved. The numbers come in a few minutes.',
+        'gone' => 'The ad account is taken off. What was read stays.',
+    ],
 ];

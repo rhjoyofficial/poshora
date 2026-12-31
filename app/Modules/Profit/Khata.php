@@ -43,6 +43,7 @@ final class Khata
         foreach (CostEntry::KINDS as $kind) {
             $costs[$kind] = (int) ($spent[$kind] ?? 0);
         }
+        $costs['ads'] += AdCosts::ofCampaigns($in);
         $damaged = (int) ($goods->gone ?? 0);
 
         return [

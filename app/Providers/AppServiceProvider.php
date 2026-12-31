@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use App\Modules\Ads\AdDesk;
+use App\Modules\Ads\Contracts\SpendReader;
+use App\Modules\Ads\Outside\MetaSpend;
+use App\Modules\Ads\Outside\PracticeSpend;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Domains\Contracts\Dns;
 use App\Modules\Domains\Contracts\DomainHost;
@@ -52,6 +55,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AdDesk::class, fn () => match (true) {
             config('poshora.ads.driver') === 'practice' && ! $this->app->isProduction() => new AdDesk(practice: true),
             config('poshora.ads.driver') === 'real' => new AdDesk,
+            default => throw new RuntimeException('No ad accounts are set up.'),
+        });
+
+        $this->app->bind(SpendReader::class, fn () => match (true) {
+            config('poshora.ads.driver') === 'practice' && ! $this->app->isProduction() => new PracticeSpend,
+            config('poshora.ads.driver') === 'real' => new MetaSpend,
             default => throw new RuntimeException('No ad accounts are set up.'),
         });
 

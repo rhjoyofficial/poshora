@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Ads\Jobs\ReadSpend;
 use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
@@ -40,6 +41,12 @@ Schedule::call(function (): void {
         SendAdEvent::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('tell-ad-accounts')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from spend_due(200)') as $row) {
+        ReadSpend::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('read-ad-spend')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
 
 Schedule::call(fn () => DB::select('select forget_ad_events()'))->name('forget-ad-events')->hourlyAt(20)->onOneServer();
 

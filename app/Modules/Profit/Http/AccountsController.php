@@ -8,6 +8,7 @@ use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Profit\Actions\TypeCharge;
+use App\Modules\Profit\AdCosts;
 use App\Modules\Profit\ByProduct;
 use App\Modules\Profit\Khata;
 use App\Modules\Profit\Missing;
@@ -72,7 +73,7 @@ final class AccountsController extends Controller
 
         return Inertia::render('profit/costs', [
             ...self::frame($in), 'today' => BuyingInput::today(),
-            'sum' => (int) CostEntry::query()->whereBetween('day', [$in->first, $in->last])->sum('amount'),
+            'sum' => (int) CostEntry::query()->whereBetween('day', [$in->first, $in->last])->sum('amount') + ($campaigns = AdCosts::ofCampaigns($in)), 'campaigns' => $campaigns,
             'products' => Product::query()->where('status', 'live')->orderBy('name')->limit(500)->get(['id', 'name'])->map->only(['id', 'name']),
             'rows' => array_map(fn (CostEntry $row) => [
                 ...$row->only(['id', 'day', 'kind', 'amount', 'note']), 'product' => $row->product?->name, 'by' => $row->by_name,
@@ -173,7 +174,7 @@ final class AccountsController extends Controller
     }
 
     /** @return array{month: string, months: list<string>} the month that is shown and the last thirteen to choose from */
-    private static function frame(Period $in): array
+    public static function frame(Period $in): array
     {
         $first = now('Asia/Dhaka')->startOfMonth();
         $months = array_map(fn (int $back) => $first->copy()->subMonths($back)->format('Y-m'), range(0, 12));
