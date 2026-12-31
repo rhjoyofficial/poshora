@@ -2,6 +2,7 @@
 
 namespace App\Modules\Leaving;
 
+use App\Modules\Help\SupportLook;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Models\PayTry;
@@ -26,6 +27,8 @@ final class CloseShop
             $before = $now->status;
             $now->update(['status' => 'closed']);
             $this->audit->write('shop.closed', $now, ['status' => $before], ['status' => 'closed']);
+            // If it comes back, the owner is asked again.
+            SupportLook::query()->whereNull('ended_at')->get()->each(fn (SupportLook $look) => $look->update(['ended_at' => now()]));
             TellOwner::dispatch($shop->id, 'shop_closed');
         });
     }

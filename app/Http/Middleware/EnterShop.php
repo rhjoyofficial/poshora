@@ -30,7 +30,7 @@ final class EnterShop
             ->first();
 
         $user = $request->user();
-        if ($member === null && $user instanceof User && ($look = $this->lookIn->allowed($user)) !== null) {
+        if ($member === null && $user instanceof User && ($look = $this->lookIn->allowed($user, $shop)) !== null) {
             return $this->lookIn->pass($request, $shop, $user, $look, $next);
         }
 

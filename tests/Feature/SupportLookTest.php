@@ -6,6 +6,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Help\LookIn;
 use App\Modules\Help\SupportLook;
+use App\Modules\Leaving\CloseShop;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
@@ -194,6 +195,81 @@ final class SupportLookTest extends TestCase
         $seen = DB::table('audit_entries')->where('action', 'support.looked')->pluck('after')->map(fn (string $after) => json_decode($after, true)['name'])->all();
         $this->assertEqualsCanonicalizing(LookIn::PAGES, $seen);
         $this->assertSame([$this->us->id], DB::table('audit_entries')->where('action', 'support.looked')->distinct()->pluck('user_id')->all());
+    }
+
+    public function test_a_hidden_number_cannot_be_searched_for(): void
+    {
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        $this->fillEveryTable($this->shop);
+        app(Tenant::class)->enter($this->shop);
+        $order = DB::table('orders')->orderBy('id')->first(['number', 'phone', 'name']) ?? $this->fail('No order.');
+        DB::table('suppliers')->update(['phone' => '+8801899777666']);
+        $this->letIn();
+        $rows = fn (string $path): int => count($this->get($path, $this->asInertia())->assertOk()->json('props.rows'));
+
+        foreach (['/orders?all=1&q=' => $order->phone, '/customers?q=' => DB::table('customers')->value('phone'), '/purchases/suppliers?q=' => '+8801899777666'] as $path => $phone) {
+            foreach ([substr($phone, -10), '0'.substr($phone, -10), $phone, substr($phone, 5, 6)] as $part) {
+                $this->actingAs($this->us);
+                $this->assertSame(0, $rows("/s/rongdhonu$path".rawurlencode($part)), "$path $part");
+            }
+            $this->actingAs($this->owner);
+            $this->assertGreaterThan(0, $rows("/s/rongdhonu$path".substr($phone, 5, 6)), $path);
+        }
+        $this->actingAs($this->us);
+        $this->assertSame(1, $rows("/s/rongdhonu/orders?all=1&q=$order->number"));
+        $this->assertGreaterThan(0, $rows('/s/rongdhonu/orders?all=1&q='.rawurlencode($order->name)));
+    }
+
+    public function test_the_shop_sees_what_was_opened_however_it_was_typed(): void
+    {
+        $this->letIn();
+        $this->actingAs($this->us);
+        $long = str_repeat('a', 300);
+        foreach (['/s/rongdhonu/orders?all=1&q=x', '/s/rongdhonu/%6Frders?q=x&all=1', '/s/rongdhonu/orders?q=x&all=1#top', "/s/rongdhonu/customers?q={$long}1", "/s/rongdhonu/customers?q={$long}2", '/s/rongdhonu/settings?/orders'] as $path) {
+            $this->get($path)->assertOk();
+        }
+        app(Tenant::class)->enter($this->shop);
+        $pages = DB::table('audit_entries')->where('action', 'support.looked')->orderBy('id')->pluck('after')->map(fn (string $after) => json_decode($after, true)['page'])->all();
+        $this->assertCount(4, $pages);
+        $this->assertSame('/orders?all=1&q=x', $pages[0]);
+        $this->assertSame($pages[1], $pages[2]);
+        $this->assertStringStartsWith('/settings?', $pages[3]);
+    }
+
+    public function test_a_pass_for_the_shop_page_ends_with_the_look(): void
+    {
+        $this->letIn();
+        $this->actingAs($this->us);
+        $frame = (string) $this->get('/s/rongdhonu/look/frame/live')->headers->get('Location');
+        $visit = (string) $this->get('/s/rongdhonu/preview')->headers->get('Location');
+        $of = fn (User $who): string => (string) $this->actingAs($who)->get('/s/rongdhonu/look/frame/live')->headers->get('Location');
+        $owners = $of($this->owner);
+        $open = fn (string $address): int => $this->get($address)->getStatusCode();
+        $this->assertSame([200, 302, 200], [$open($frame), $open($visit), $open($owners)]);
+
+        app('url')->setRequest(Request::create((string) config('app.url')));
+        $this->actingAs($this->owner)->delete(route('help.look.end', 'rongdhonu'))->assertRedirect();
+        $this->assertSame([404, 404, 200], [$open($frame), $open($visit), $open($owners)]);
+        // The number of another look in its place is not signed.
+        $this->assertSame(404, $open((string) preg_replace('~(/draft/live\.\d+\.)\d+\.~', '$1', $frame)));
+    }
+
+    public function test_a_closed_shop_lets_nobody_of_us_in(): void
+    {
+        $this->letIn(24);
+        $this->actingAs($this->us)->get('/s/rongdhonu')->assertOk();
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        app(CloseShop::class)->close($this->shop);
+        $this->get('/s/rongdhonu')->assertNotFound();
+        app(Tenant::class)->enter($this->shop);
+        app(CloseShop::class)->reopen($this->shop);
+        $this->get('/s/rongdhonu')->assertNotFound();
+        // Also when it was closed by another way than the button.
+        $this->letIn(24);
+        DB::table('shops')->where('id', $this->shop->id)->update(['status' => 'closed']);
+        $this->actingAs($this->us)->get('/s/rongdhonu')->assertNotFound();
     }
 
     public function test_nothing_can_be_changed(): void

@@ -3,6 +3,7 @@
 namespace App\Modules\Orders;
 
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Help\LookIn;
 use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
@@ -86,17 +87,31 @@ final class OrderList
     public static function search(Builder $query, string $search, bool $numbers = true): Builder
     {
         $phone = Phone::normalise($search);
+        $digits = preg_replace('/[\s-]/', '', Phone::latinDigits($search)) ?? '';
+        if (LookIn::runs()) {
+            return $numbers && preg_match('/^\d{1,9}$/D', $digits) === 1 ? $query->where('number', (int) $digits) : self::named($query, $search);
+        }
         if ($phone !== null) {
             return $query->where(fn (Builder $either) => $either->where('phone', $phone)->when($numbers, fn (Builder $or) => $or->orWhere('phone2', $phone)));
         }
 
-        $digits = preg_replace('/[\s-]/', '', Phone::latinDigits($search)) ?? '';
         if (preg_match('/^\d{1,11}$/D', $digits) === 1) {
             return $query->where(fn (Builder $either) => $either->where('phone', 'like', "%$digits%")
                 ->when($numbers, fn (Builder $or) => $or->orWhere('phone2', 'like', "%$digits%"))
                 ->when($numbers && strlen($digits) <= 9, fn (Builder $or) => $or->orWhere('number', (int) $digits)));
         }
 
+        return self::named($query, $search);
+    }
+
+    /**
+     * @template T of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<T>  $query
+     * @return Builder<T>
+     */
+    private static function named(Builder $query, string $search): Builder
+    {
         return $query->where('name', 'ilike', '%'.addcslashes($search, '%_\\').'%');
     }
 }

@@ -38,10 +38,16 @@ final class LookIn
 
     public function __construct(private readonly SecondStep $second, private readonly AuditLog $audit) {}
 
-    /** Null for everybody who is not one of us, and for us while the owner has not said yes. */
-    public function allowed(mixed $user): ?SupportLook
+    /** Whether the page that is being made now is for one of us. Then nothing may be found by a mobile number: digit by digit it would come out. */
+    public static function runs(): bool
     {
-        return $user instanceof User && DB::scalar('select is_support()') === true && $this->second->isOn($user) ? SupportLook::current() : null;
+        return request()->attributes->has('look');
+    }
+
+    /** Null for everybody who is not one of us, for us while the owner has not said yes, and in a closed shop. */
+    public function allowed(mixed $user, Shop $shop): ?SupportLook
+    {
+        return $shop->status !== 'closed' && $user instanceof User && DB::scalar('select is_support()') === true && $this->second->isOn($user) ? SupportLook::current() : null;
     }
 
     public function pass(Request $request, Shop $shop, User $user, SupportLook $look, Closure $next): Response
@@ -76,13 +82,18 @@ final class LookIn
     /** A page that asks again by itself is one line for each minute. */
     private function note(Request $request, SupportLook $look, string $name): void
     {
-        $page = Str::limit(Str::after($request->getRequestUri(), '/s/'.$request->route()?->originalParameter('shop')), 200, '');
+        // Put together from the page that really opens. What was typed as the address can be written in many ways.
+        $where = $request->route()?->originalParameters() ?? [];
+        $asked = $request->query->all();
+        ksort($asked);
+        $full = Str::after(route($name, $where, false), '/s/'.($where['shop'] ?? '')).($asked === [] ? '' : '?'.http_build_query($asked));
+        $sign = hash('sha256', "$name $full");
         $last = DB::table('audit_entries')->where('action', 'support.looked')->orderByDesc('id')->first(['subject_id', 'after', 'created_at']);
         $was = $last === null ? null : json_decode((string) $last->after, true);
-        if ($last !== null && $last->subject_id === $look->id && is_array($was) && ($was['page'] ?? null) === $page && now()->subMinute()->lt($last->created_at)) {
+        if ($last !== null && $last->subject_id === $look->id && is_array($was) && ($was['sign'] ?? null) === $sign && now()->subMinute()->lt($last->created_at)) {
             return;
         }
-        $this->audit->write('support.looked', $look, null, ['page' => $page, 'name' => $name]);
+        $this->audit->write('support.looked', $look, null, ['page' => Str::limit($full, 200, ''), 'name' => $name, 'sign' => $sign]);
     }
 
     /** What we cannot read we do not show. */

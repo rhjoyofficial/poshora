@@ -30,4 +30,9 @@ final class SupportLook extends Model
     {
         return self::query()->whereNull('ended_at')->where('until', '>', now())->first();
     }
+
+    public static function isOpen(int $id): bool
+    {
+        return self::current()?->id === $id;
+    }
 }
