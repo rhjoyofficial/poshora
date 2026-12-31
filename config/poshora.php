@@ -91,7 +91,7 @@ return [
     // people behind one address. "all" protects the SMS balance, and is twenty times
     // as high so that a few addresses cannot stop everybody else. "shop" is what one
     // shop may send its buyers in a day, counted in parts.
-    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 60), 'all' => (int) env('SMS_PER_HOUR', 1200), 'shop' => (int) env('SMS_PER_SHOP', 200)],
+    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 60), 'all' => (int) env('SMS_PER_HOUR', 1200), 'shop' => (int) env('SMS_PER_SHOP', 200), 'asks' => (int) env('SMS_ASKS_PER_SHOP', 50)],
 
     // log = write messages to storage/logs/sms.log (local work only)
     'sms' => env('SMS_DRIVER', 'log'),

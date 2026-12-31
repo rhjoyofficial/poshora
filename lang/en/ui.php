@@ -330,6 +330,7 @@ return [
             'parcel_off' => 'Courier booking cancelled',
             'parcel_over' => 'No longer followed at the courier',
             'sms_not_money' => 'SMS did not go: no money in the balance',
+            'sms_not_again' => 'SMS did not go: this number was asked today already. You can send it by hand.',
             'sms_not_limit' => 'SMS did not go: the limit of the day was reached',
             'sms_confirmed' => 'SMS sent: order confirmed',
             'sms_sent' => 'SMS sent: on its way',

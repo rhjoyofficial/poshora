@@ -18,11 +18,12 @@ final class SendNews
 {
     /**
      * @param  list<int>  $orderIds
+     * @param  bool  $byItself  nobody looked at the orders, and anybody can order with the number of somebody else
      * @return array{started: int, parts: int, not: array<int, string>} not: order id => why
      */
-    public function __invoke(Shop $shop, array $orderIds, News $news): array
+    public function __invoke(Shop $shop, array $orderIds, News $news, bool $byItself = false): array
     {
-        [$told, $jobs] = DB::transaction(function () use ($shop, $orderIds, $news): array {
+        [$told, $jobs] = DB::transaction(function () use ($shop, $orderIds, $news, $byItself): array {
             // One at a time in a shop, so the limit of the day is counted right.
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["messages $shop->id"]);
 
@@ -30,11 +31,18 @@ final class SendNews
             $left = self::left();
             // Of two that send at once the second waits above. The chat may take money meanwhile; then the database says no.
             $money = Wallet::enoughFor('sms') ?? $left;
+            $guard = $byItself && $news === News::Ask;
+            // Two shops may be about to ask the same number.
+            $guard && DB::select("select pg_advisory_xact_lock(hashtextextended('asks', 0))");
+            $asked = $guard ? self::askedToday($orders->pluck('phone')->all()) : [];
+            $asks = $guard ? (int) config('poshora.sms_limits.asks') - SentMessage::query()->where('news', News::Ask)->whereRaw("created_at > now() - interval '1 day'")->count() : 0;
             $told = ['started' => 0, 'parts' => 0, 'not' => array_fill_keys(array_diff($orderIds, $orders->pluck('id')->all()), 'step')];
             $jobs = [];
 
             foreach (Letters::for($orders, $news, $shop) as $letter) {
                 $why = $letter->why ?? match (true) {
+                    isset($asked[$letter->order->phone]) => 'again',
+                    $guard && $asks < 1 => 'limit',
                     $letter->size->parts > $left => 'limit',
                     $letter->size->parts > $money => 'money',
                     default => null,
@@ -49,6 +57,10 @@ final class SendNews
                 if ($news === News::Ask) {
                     $letter->order->update(['asked_advance' => $letter->due]);
                     History::add($letter->order, 'asked');
+                }
+                if ($guard) {
+                    $asked[$letter->order->phone] = true;
+                    $asks--;
                 }
                 $left -= $letter->size->parts;
                 $money -= $letter->size->parts;
@@ -65,6 +77,19 @@ final class SendNews
         }
 
         return $told;
+    }
+
+    /**
+     * Whom any shop has asked for money in the last day.
+     *
+     * @param  array<int, string>  $phones
+     * @return array<string, true>
+     */
+    private static function askedToday(array $phones): array
+    {
+        $rows = DB::select('select asked_today(?) as phone', ['{'.implode(',', array_map(fn (string $phone) => '"'.addcslashes($phone, '"\\\\').'"', $phones)).'}']);
+
+        return array_fill_keys(array_map(fn (object $row) => (string) ((array) $row)['phone'], $rows), true);
     }
 
     /** How many SMS this shop may still send today. */

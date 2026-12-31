@@ -168,6 +168,39 @@ final class AutoNewsTest extends PlanCase
         $this->assertSame(2, DB::table('order_events')->where('kind', 'sms_not_money')->count());
     }
 
+    public function test_a_number_is_asked_once_a_day_and_a_shop_asks_only_so_many(): void
+    {
+        config(['poshora.sms_limits.asks' => 2]);
+        ShopFront::mine()->update(['phone' => '+8801712000001', 'show_phone' => true, 'delivery_dhaka' => 7000, 'delivery_outside' => 7000, 'advance_on' => true, 'advance_under' => 100, 'advance_after' => 1]);
+        $this->on(News::Ask);
+        $phone = fn (int $n) => tap($this->written(), fn (Order $order) => $order->update(['phone' => "+88017120009$n"]));
+        // Each of them has sent something back before, so the shop wants money first.
+        foreach ([10, 11, 12] as $n) {
+            $old = $phone($n);
+            foreach ([OrderState::Confirmed, OrderState::Packed, OrderState::Sent, OrderState::Returned] as $to) {
+                $this->step($old, $to);
+            }
+        }
+        DB::table('news_due')->delete();
+        [$first, $same] = [$phone(10), $phone(10)];
+        $this->clock();
+        $this->assertSame(["$first->id ask"], $this->told());
+        $later = $phone(10);
+        $this->clock();
+        $this->assertCount(1, $this->told());
+        $why = fn (Order $order) => DB::table('order_events')->where('order_id', $order->id)->where('kind', 'like', 'sms_not_%')->pluck('kind')->all();
+        $this->assertSame([['sms_not_again'], ['sms_not_again'], []], [$why($same), $why($later), $why($first)]);
+
+        [$second, $third] = [$phone(11), $phone(12)];
+        $this->clock();
+        $this->assertSame(["$first->id ask", "$second->id ask"], $this->told());
+        $this->assertSame(['sms_not_limit'], $why($third));
+        // By hand it still goes: then a person has looked at it.
+        app(SendNews::class)($this->shop, [$third->id], News::Ask);
+        $this->assertCount(3, $this->told());
+        $this->assertSame(0, DB::table('news_due')->count());
+    }
+
     public function test_what_changed_meanwhile_counts(): void
     {
         $this->on(News::Confirmed, News::Ask);

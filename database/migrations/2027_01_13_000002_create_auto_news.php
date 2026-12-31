@@ -69,8 +69,15 @@ return new class extends Migration
                        WHERE (w.balance < public.use_price('sms') AND w.told IS DISTINCT FROM 'empty')
                           OR (w.balance < 2000 AND w.told IS NULL AND EXISTS (SELECT FROM public.wallet_moves m WHERE m.shop_id = w.shop_id AND m.kind = 'paid_in')) $$;
 
-            REVOKE ALL ON FUNCTION note_news(), news_to_tell(integer, timestamptz), wallets_to_tell() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION news_to_tell(integer, timestamptz), wallets_to_tell() TO poshora_app;
+            -- Anybody can order with the number of somebody else. So no number is asked for money by itself more than
+            -- once a day, whatever shop it is, and a shop asks only so many. The seller can still ask by hand.
+            CREATE INDEX sent_by_phone ON sent_messages (phone, created_at);
+            CREATE OR REPLACE FUNCTION asked_today(phones text[]) RETURNS SETOF text
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT DISTINCT m.phone::text FROM public.sent_messages m WHERE m.phone = ANY (phones) AND m.news = 'ask' AND m.created_at > now() - interval '1 day' $$;
+
+            REVOKE ALL ON FUNCTION note_news(), news_to_tell(integer, timestamptz), wallets_to_tell(), asked_today(text[]) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION news_to_tell(integer, timestamptz), wallets_to_tell(), asked_today(text[]) TO poshora_app;
             GRANT SELECT, INSERT, DELETE ON auto_news TO poshora_app;
             GRANT SELECT, DELETE ON news_due TO poshora_app;
         SQL);
@@ -88,7 +95,8 @@ return new class extends Migration
         DB::unprepared('
             DROP TRIGGER news_new ON orders;
             DROP TRIGGER news_step ON orders;
-            DROP FUNCTION note_news(), news_to_tell(integer, timestamptz), wallets_to_tell();
+            DROP FUNCTION note_news(), news_to_tell(integer, timestamptz), wallets_to_tell(), asked_today(text[]);
+            DROP INDEX sent_by_phone;
             DROP TABLE news_due, auto_news;
         ');
     }

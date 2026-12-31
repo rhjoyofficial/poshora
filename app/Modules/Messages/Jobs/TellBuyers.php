@@ -35,12 +35,12 @@ final class TellBuyers implements ShouldQueue
         }
         $tenant->run($shop, function () use ($shop, $send): void {
             // Switched off or closed meanwhile.
-            $not = $shop->status === 'closed' || ! AutoNews::all()[$this->news->value] ? [] : $send($shop, $this->orderIds, $this->news)['not'];
+            $not = $shop->status === 'closed' || ! AutoNews::all()[$this->news->value] ? [] : $send($shop, $this->orderIds, $this->news, true)['not'];
             // A typed code comes a little after the parcel. The others have been told, or never will be by us.
             $wait = array_keys($not, 'no_code', true);
             DB::table('news_due')->where('shop_id', $shop->id)->where('news', $this->news->value)->whereIn('order_id', array_diff($this->orderIds, $wait))->delete();
             // The order goes on without its SMS, and says so.
-            $short = array_keys(array_filter($not, fn (string $why) => $why === 'money' || $why === 'limit'));
+            $short = array_keys(array_filter($not, fn (string $why) => in_array($why, ['money', 'limit', 'again'], true)));
             foreach (Order::query()->whereKey($short)->get() as $order) {
                 History::add($order, 'sms_not_'.$not[$order->id]);
             }
