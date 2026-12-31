@@ -31,7 +31,9 @@ use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -243,10 +245,11 @@ final class LeavingTest extends TestCase
     {
         $host = 'http://karim-store.poshora.test';
         $order = Order::query()->orderBy('id')->firstOrFail();
-        ShopFront::mine()->update(['return_days' => 7, 'phone' => '+8801712000002']);
+        ShopFront::mine()->update(['return_days' => 7, 'phone' => '+8801712000002', 'show_phone' => true]);
         $this->closedFor(10);
         $last = Clock::day(now()->addDays(20)->subMinute());
         $page = $this->get("$host/o/$order->token", ['Cookie' => 'lang=en'])->assertOk()->assertSee('id="closed"', false)->assertSee(__('shopfront.track.closed', locale: 'bn')[0]);
+        $page->assertSee(__('shopfront.track.closed', locale: 'bn')[2])->assertDontSee(__('shopfront.track.pay', locale: 'bn'));
         $this->assertStringNotContainsString('href="/', (string) $page->getContent());
         $this->assertStringNotContainsString('/sms"', (string) $page->getContent());
         $this->assertStringNotContainsString("/o/$order->token/", (string) $page->getContent());
@@ -262,6 +265,34 @@ final class LeavingTest extends TestCase
         }
         $this->post("$host/language", ['language' => 'en', 'back' => "/o/$order->token"])->assertRedirect("$host/o/$order->token");
         $this->get("$host/o/".str_repeat('0', 32))->assertNotFound();
+    }
+
+    public function test_the_sheets_of_a_killed_worker_do_not_stay(): void
+    {
+        $disk = Storage::fake('exports');
+        $disk->put('old.zip.work/orders.csv', 'x');
+        $disk->put('new.zip.work/orders.csv', 'x');
+        touch($disk->path('old.zip.work'), now()->subMinutes(31)->getTimestamp());
+        touch($disk->path('new.zip.work'), now()->subMinutes(5)->getTimestamp());
+        Artisan::call('schedule:test', ['--name' => 'forget-exports']);
+        $this->assertSame(['new.zip.work'], $disk->directories());
+    }
+
+    public function test_a_shop_that_is_being_deleted_packs_nothing(): void
+    {
+        $this->withKey($this->owner);
+        Export::query()->delete();
+        $gone = false;
+        // After the door has let the owner in, and before the wish is written down.
+        DB::listen(function (QueryExecuted $query) use (&$gone): void {
+            if (! $gone && str_contains($query->sql, 'from "shop_members"')) {
+                $gone = true;
+                DB::table('shops')->where('id', $this->shop->id)->update(['status' => 'closed']);
+                DB::table('shops')->where('id', $this->shop->id)->update(['forgotten_at' => now()]);
+            }
+        });
+        $this->actingAs($this->owner)->withSession(['proved_at' => now()->getTimestamp()])->post('/s/karim-store/data')->assertNotFound();
+        $this->assertSame([true, 0], [$gone, DB::table('exports')->count()]);
     }
 
     public function test_a_buyer_who_comes_back_from_paying_loses_no_money_to_a_closed_shop(): void

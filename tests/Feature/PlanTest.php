@@ -149,6 +149,39 @@ final class PlanTest extends PlanCase
         $this->assertSame('stopped', Room::now()->state());
     }
 
+    public function test_whoever_is_over_only_while_nobody_looks_is_seen(): void
+    {
+        // With the clock of the database, because it writes the moment down itself.
+        Carbon::setTestNow();
+        $all = array_map(fn () => $this->written(), range(1, 4));
+        $this->assertSame(0, DB::table('plan_warnings')->count());
+        $turn = function (OrderState $to) use ($all): void {
+            app(MoveOrder::class)($all[0]->id, $to, $all[0]->refresh()->version);
+        };
+        $turn(OrderState::Cancelled);
+        $turn(OrderState::New);
+        $month = now('Asia/Dhaka')->format('Y-m').' start';
+        $this->assertSame([['crossed', $month]], DB::table('plan_warnings')->get()->map(fn (object $row) => [$row->kind, $row->about])->all());
+
+        // Six days of the same trick: under the number whenever we look, over it for the rest of the day.
+        DB::table('plan_warnings')->update(['created_at' => now()->subDays(6)]);
+        $turn(OrderState::Cancelled);
+        $turn(OrderState::New);
+        $this->assertSame(1, (int) round(now()->diffInDays(Room::now()->stopsAt())));
+        // When we look it is under, and gets its one more week. The next time over is written down again.
+        $turn(OrderState::Cancelled);
+        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+        $this->enter();
+        $turn(OrderState::New);
+        $this->assertSame(['crossed', 'crossed', 'under'], DB::table('plan_warnings')->orderBy('kind')->pluck('kind')->all());
+        $this->assertTrue(DB::table('plan_warnings')->where('about', "$month 2")->exists());
+        DB::table('plan_warnings')->where('about', "$month 2")->update(['created_at' => now()->subDays(8)]);
+        $turn(OrderState::Cancelled);
+        $this->assertSame([], $this->sms->sent);
+        $turn(OrderState::New);
+        $this->assertSame(['stopped', 'plan'], [Room::now()->state(), $this->refusal(fn () => $this->written())]);
+    }
+
     public function test_an_order_of_last_month_that_is_opened_again_takes_a_place(): void
     {
         $this->orders(2, '2027-02-20');

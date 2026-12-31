@@ -124,7 +124,7 @@ return [
         'cancelled' => 'The order was cancelled',
     ],
     'track' => [
-        'closed' => ['This shop has closed', 'You can see your order here until :day. For questions, call the shop.'],
+        'closed' => ['This shop has closed', 'You can see your order here until :day.', 'For questions, call the shop.'],
         'titles' => [
             'new' => 'Your order has reached the shop',
             'confirmed' => 'Your order is confirmed',

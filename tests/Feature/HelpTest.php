@@ -77,6 +77,8 @@ final class HelpTest extends TestCase
     public function test_thank_you_needs_no_answer(): void
     {
         $this->post(self::AT, ['body' => 'Thank you'])->assertSessionHasNoErrors();
+        // Times are kept in whole seconds, and the one who waits longest stands first.
+        DB::select('select pg_sleep(1.01)');
         $other = $this->person('+8801712000051', 'Karim');
         $this->shop($other, 'karim-store');
         $this->actingAs($other)->post('/s/karim-store/help', ['body' => 'My parcel']);

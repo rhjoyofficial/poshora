@@ -11,7 +11,7 @@
     @if ($shop->status === 'closed')
         <div id="closed" class="mt-5 rounded-box bg-tint px-4 py-4">
             <p class="font-semibold">{{ __('shopfront.track.closed.0') }}</p>
-            <p class="mt-1">{{ __('shopfront.track.closed.1', ['day' => App\Modules\Shopfront\Clock::day($shop->lastDay())]) }}</p>
+            <p class="mt-1">{{ __('shopfront.track.closed.1', ['day' => App\Modules\Shopfront\Clock::day($shop->lastDay())]) }}@if ($front->shown('phone')) {{ __('shopfront.track.closed.2') }}@endif</p>
         </div>
     @endif
     <ol class="mt-6 grid gap-5">
@@ -63,7 +63,7 @@
         </div>
     @endif
     @if ($pay)@include('shopfront.parts.pay')@endif
-    @if ($order->state->isUnderWay() && ($pay['rider'] ?? true))
+    @if ($order->state->isUnderWay() && ($pay['rider'] ?? true) && ($shop->status !== 'closed' || $parcel))
         <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
     @endif
     <ul class="mt-4">

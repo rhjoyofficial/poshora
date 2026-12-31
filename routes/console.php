@@ -19,6 +19,7 @@ use App\Support\Phone;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 
@@ -94,6 +95,11 @@ Schedule::call(function (): void {
     DB::select('select forget_exports()');
     foreach (Storage::disk('exports')->allFiles() as $file) {
         Storage::disk('exports')->lastModified($file) > now()->subHours(25)->getTimestamp() || Storage::disk('exports')->delete($file);
+    }
+    // Sheets of a worker that was killed. The work itself has an end after 1000 seconds.
+    foreach (Storage::disk('exports')->directories() as $folder) {
+        $path = Storage::disk('exports')->path($folder);
+        filemtime($path) > now()->subMinutes(30)->getTimestamp() || File::deleteDirectory($path);
     }
 })->name('forget-exports')->hourlyAt(35)->onOneServer();
 

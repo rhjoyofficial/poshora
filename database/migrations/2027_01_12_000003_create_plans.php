@@ -98,7 +98,7 @@ return new class extends Migration
             CREATE INDEX tries_of_bill ON pay_tries (shop_id, bill_id) WHERE bill_id IS NOT NULL;
             ALTER TABLE bills ADD CONSTRAINT bills_paid CHECK (state IN ('open','paid') AND (state = 'paid') = (num_nonnulls(number, to_name, from_day, until_day, try_id, paid_at) = 6));
             ALTER TABLE bills ADD CONSTRAINT bills_sums CHECK (months IN (1, 3, 6, 12) AND amount = price * months AND price > 0 AND vat >= 0 AND carried >= 0 AND until_day >= from_day);
-            ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','under','stopped'));
+            ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','crossed','under','stopped'));
             CREATE INDEX orders_opened_again ON orders (shop_id, counts_from) WHERE counts_from IS NOT NULL;
             CREATE INDEX orders_of_month ON orders (shop_id, created_at, id) INCLUDE (state, binned_at, counts_from);
 
@@ -117,6 +117,8 @@ return new class extends Migration
                     SELECT p.price INTO STRICT NEW.price FROM public.plans p WHERE p.code = NEW.plan;
                     NEW.amount := NEW.price * NEW.months;
                     NEW.vat := 0; NEW.carried := 0; NEW.state := 'open'; NEW.ended_on := NULL;
+                    -- Only a payment gives these. A number that somebody took beforehand would stop the next shop that pays.
+                    NEW.number := NULL; NEW.to_name := NULL; NEW.from_day := NULL; NEW.until_day := NULL; NEW.try_id := NULL; NEW.paid_at := NULL;
                     NEW.user_id := public.current_person();
                     NEW.created_at := clock_timestamp();
                     RETURN NEW;
@@ -189,7 +191,7 @@ return new class extends Migration
                              (SELECT greatest(
                                   -- Told once is told: the week does not begin again when orders are cancelled and opened anew.
                                   -- Who was really back under the number when we looked gets one more week, once in a month, from the second time we told.
-                                  least(n.began, (SELECT w.created_at FROM public.plan_warnings w WHERE w.shop_id = public.current_shop() AND w.kind = 'over'
+                                  least(n.began, (SELECT min(w.created_at) FROM public.plan_warnings w WHERE w.shop_id = public.current_shop() AND w.kind IN ('over','crossed')
                                       AND w.about = to_char(at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || p.code || CASE WHEN EXISTS (
                                           SELECT FROM public.plan_warnings u WHERE u.shop_id = w.shop_id AND u.kind = 'under' AND u.about = to_char(at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || p.code) THEN ' 2' ELSE '' END)),
                                   (SELECT CASE WHEN s.runs THEN s.since ELSE (s.until_day + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' END FROM s))
@@ -209,9 +211,26 @@ return new class extends Migration
                        GROUP BY o.shop_id HAVING count(*) > (SELECT min(l.orders) FROM public.plans l)
                       UNION
                       -- Told in this month. Perhaps it is under its number again.
-                      SELECT w.shop_id FROM public.plan_warnings w WHERE w.kind = 'over' AND w.about LIKE to_char(now() AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || '%' $$;
+                      SELECT w.shop_id FROM public.plan_warnings w WHERE w.kind IN ('over','crossed') AND w.about LIKE to_char(now() AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || '%' $$;
 
-            REVOKE ALL ON FUNCTION start_bill(), count_order_again(), plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() FROM PUBLIC;
+            -- We look once a day. Who cancels before that and opens again after it would never be seen over the number,
+            -- so this moment is written down when it happens. New orders need nothing: each keeps its own time.
+            CREATE OR REPLACE FUNCTION note_crossing() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
+                AS $$ DECLARE u record; month text;
+                BEGIN
+                    SELECT * INTO u FROM public.plan_use(clock_timestamp());
+                    IF u.over_at IS NOT NULL THEN
+                        month := to_char(clock_timestamp() AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || u.plan;
+                        INSERT INTO public.plan_warnings (shop_id, kind, about, created_at)
+                            SELECT NEW.shop_id, 'crossed', month || CASE WHEN EXISTS (SELECT FROM public.plan_warnings w WHERE w.shop_id = NEW.shop_id AND w.kind = 'under' AND w.about = month) THEN ' 2' ELSE '' END, clock_timestamp()
+                            ON CONFLICT DO NOTHING;
+                    END IF;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER crossing AFTER UPDATE ON orders FOR EACH ROW WHEN (OLD.state = 'cancelled' AND NEW.state <> 'cancelled') EXECUTE FUNCTION note_crossing();
+
+            REVOKE ALL ON FUNCTION start_bill(), count_order_again(), note_crossing(), plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() TO poshora_app;
             GRANT SELECT ON plans, shop_plans, bills TO poshora_app;
             GRANT INSERT ON bills TO poshora_app;
@@ -234,8 +253,9 @@ return new class extends Migration
         }
 
         DB::unprepared('
+            DROP TRIGGER crossing ON orders;
             DROP TRIGGER counts_again ON orders;
-            DROP FUNCTION count_order_again();
+            DROP FUNCTION count_order_again(), note_crossing();
             DROP INDEX orders_of_month;
             DROP INDEX tries_one_open_bill;
             DROP INDEX tries_of_bill;

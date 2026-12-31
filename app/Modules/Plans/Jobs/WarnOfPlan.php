@@ -54,8 +54,8 @@ final class WarnOfPlan implements ShouldQueue
         $state = $room->state();
         $month = now('Asia/Dhaka')->format('Y-m ').$room->plan;
         $said = fn (string $kind): bool => DB::table('plan_warnings')->where('shop_id', $this->shopId)->where('kind', $kind)->where('about', $month)->exists();
-        if ($room->overAt === null && $said('over')) {
-            // Put right after we told. If it happens again in this month there is one more word and one more week, and no third.
+        if ($room->overAt === null && ($said('over') || $said('crossed'))) {
+            // Put right. If it happens again in this month there is one more word and one more week, and no third.
             $this->first('under', $month);
         }
         if (! in_array($state, ['ending', 'over', 'stopped'], true)) {

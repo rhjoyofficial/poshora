@@ -53,7 +53,7 @@ return new class extends Migration
             GRANT USAGE ON SEQUENCE exports_id_seq TO poshora_app;
 
             ALTER TABLE plan_warnings DROP CONSTRAINT warnings_kind;
-            ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','under','stopped','closing'));
+            ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','crossed','under','stopped','closing'));
 
             -- The clock of the thirty days is set here and nowhere else.
             CREATE OR REPLACE FUNCTION close_shop() RETURNS trigger
@@ -184,7 +184,7 @@ return new class extends Migration
             DROP FUNCTION close_shop(), forget_exports(), shops_to_forget(), shops_to_remind(), forget_shop(bigint);
             DELETE FROM plan_warnings WHERE kind = 'closing';
             ALTER TABLE plan_warnings DROP CONSTRAINT warnings_kind;
-            ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','under','stopped'));
+            ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','crossed','under','stopped'));
         ");
         Schema::drop('exports');
         Schema::table('orders', fn (Blueprint $table) => $table->dropIndex('orders_customer'));

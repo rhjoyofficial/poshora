@@ -34,7 +34,8 @@ final class LeavingController extends Controller
     public function ask(Request $request, Shop $shop, AuditLog $audit): RedirectResponse
     {
         DB::transaction(function () use ($request, $shop, $audit): void {
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["export $shop->id"]);
+            // One at a time. And in the same moment the shop may have been deleted.
+            Shop::query()->whereKey($shop->id)->whereNull('forgotten_at')->lockForUpdate()->first() ?? abort(404);
             if (Export::nextAt() !== null) {
                 throw ValidationException::withMessages(['file' => __('leaving.once_a_day')]);
             }

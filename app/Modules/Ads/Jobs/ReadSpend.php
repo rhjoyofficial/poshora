@@ -30,7 +30,7 @@ final class ReadSpend implements ShouldQueue
     {
         $shop = Shop::query()->find($this->shopId);
 
-        if ($shop !== null) {
+        if ($shop !== null && $shop->status !== 'closed') {
             $tenant->run($shop, fn () => $this->read($keep));
         }
     }
