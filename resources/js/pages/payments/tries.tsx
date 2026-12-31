@@ -7,10 +7,10 @@ import { useShared, useText, when } from '@/kit/shared';
 import { taka } from '@/kit/shop';
 
 type Back = { id: number; amount: number; state: 'asking' | 'unsure' | 'done' | 'failed'; trx: string | null; by: string | null; at: string; asks: boolean };
-export type Try = { id: number; amount: number; state: 'paying' | 'unsure' | 'no_place' | 'paid' | 'failed'; why: string | null; trx: string | null; at: string; asks: boolean; may_back: number; backs: Back[] };
+export type Try = { id: number; amount: number; state: 'paying' | 'unsure' | 'no_place' | 'settled' | 'paid' | 'failed'; why: string | null; trx: string | null; at: string; asks: boolean; may_back: number; backs: Back[] };
 
 const quiet = 'inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4';
-const tones = { paying: 'warn', unsure: 'warn', no_place: 'bad', paid: 'good', failed: 'quiet' } as const;
+const tones = { paying: 'warn', unsure: 'warn', no_place: 'bad', settled: 'quiet', paid: 'good', failed: 'quiet' } as const;
 const known = ['left', 'refused', 'person', 'late'];
 
 /** What was paid through bKash for this order, and what a person has to do about it. */
@@ -25,6 +25,7 @@ function One({ one, at }: { one: Try; at: string }) {
     const t = useText();
     const back = useRef<HTMLDialogElement>(null);
     const never = useRef<HTMLDialogElement>(null);
+    const outside = useRef<HTMLDialogElement>(null);
     const [which, setWhich] = useState<Back | null>(null);
     const [busy, setBusy] = useState(false);
     const [wrong, setWrong] = useState<string | undefined>();
@@ -32,11 +33,12 @@ function One({ one, at }: { one: Try; at: string }) {
     const owner = seat?.may.includes('billing') ?? false;
     const gone = one.backs.filter((some) => some.state !== 'failed').reduce((sum, some) => sum + some.amount, 0);
     const settled = gone >= one.amount;
-    const why = one.state === 'paid' || (one.state === 'no_place' && settled) ? null
-        : one.state === 'no_place' ? (gone > 0 ? 'part' : 'no_place')
+    const open = one.backs.some((some) => some.state === 'asking' || some.state === 'unsure');
+    const why = one.state === 'paid' || one.state === 'settled' || (one.state === 'no_place' && settled) ? null
+        : one.state === 'no_place' ? (gone === 0 ? 'no_place' : one.may_back >= 100 || !owner || open ? 'part' : 'rest')
             : one.state === 'failed' ? (known.includes(one.why ?? '') ? one.why : ['away', 'busy', 'keys'].includes(one.why ?? '') ? 'away' : 'changed')
                 : one.asks ? 'asks' : one.why === 'differs' ? 'differs' : 'silent';
-    const go = (to: string) => router.post(to, {}, { preserveScroll: true, onStart: () => { setBusy(true); setWrong(undefined); }, onError: (errors) => setWrong(errors.payment), onFinish: () => { setBusy(false); never.current?.close(); } });
+    const go = (to: string) => router.post(to, {}, { preserveScroll: true, onStart: () => { setBusy(true); setWrong(undefined); }, onError: (errors) => setWrong(errors.payment), onFinish: () => { setBusy(false); never.current?.close(); outside.current?.close(); } });
     const ask = (some: Back | null) => { setWhich(some); never.current?.showModal(); };
 
     return (
@@ -54,6 +56,7 @@ function One({ one, at }: { one: Try; at: string }) {
             <p className="flex flex-wrap gap-x-5">
                 {one.state === 'no_place' && gone === 0 && <button type="button" disabled={busy} onClick={() => go(`${at}/place`)} className={quiet}>{t('pay/place')}</button>}
                 {one.may_back >= 100 && <button type="button" onClick={() => { form.setData({ amount: taka(one.may_back), key: crypto.randomUUID() }); form.clearErrors(); back.current?.showModal(); }} className={quiet}>{t('pay/back')}</button>}
+                {one.state === 'no_place' && owner && !settled && !open && <button type="button" onClick={() => outside.current?.showModal()} className={quiet}>{t('pay/outside')}</button>}
                 {one.state === 'unsure' && !one.asks && <button type="button" disabled={busy} onClick={() => go(`${at}/again`)} className={quiet}>{t('pay/again')}</button>}
                 {one.state === 'unsure' && !one.asks && owner && <button type="button" onClick={() => ask(null)} className={quiet}>{t('pay/never')}</button>}
             </p>
@@ -63,6 +66,9 @@ function One({ one, at }: { one: Try; at: string }) {
             </Ask>
             <Ask box={never} title={t(which ? 'pay/never_back_sure' : 'pay/never_sure', { amount: taka(which?.amount ?? one.amount) })} go={t(which ? 'pay/never_back' : 'pay/never')} danger busy={busy} onGo={() => go(which ? `${at}/backs/${which.id}/never` : `${at}/never`)}>
                 <p className="text-muted">{t(which ? 'pay/never_back_hint' : 'pay/never_hint')}</p>
+            </Ask>
+            <Ask box={outside} title={t('pay/outside_sure', { amount: taka(one.amount - gone) })} go={t('pay/outside_go')} danger busy={busy} onGo={() => go(`${at}/settled`)}>
+                <p className="text-muted">{t('pay/outside_hint')}</p>
             </Ask>
         </li>
     );

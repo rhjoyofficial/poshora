@@ -23,7 +23,11 @@ final class PayBox
         $away = $owner && $shown->contains(fn (PayTry $try) => $try->state === 'paid') && GiveBack::withRider($order);
 
         return array_values($shown->map(fn (PayTry $try) => [
-            'id' => $try->id, 'amount' => $try->amount, 'state' => $try->state === 'paid' && $try->placed_at === null ? 'no_place' : $try->state,
+            'id' => $try->id, 'amount' => $try->amount, 'state' => match (true) {
+                $try->settled_at !== null => 'settled',
+                $try->state === 'paid' && $try->placed_at === null => 'no_place',
+                default => $try->state,
+            },
             'why' => $try->reason, 'trx' => $try->trx_id, 'at' => ($try->paid_at ?? $try->created_at)->toIso8601String(), 'asks' => $try->next_ask_at !== null,
             'may_back' => $owner && ! ($away && $try->placed_at !== null) ? self::most($try, $order) : 0,
             'backs' => array_values($try->backs->map(fn (PayBack $back) => [
@@ -36,7 +40,7 @@ final class PayBox
     private static function most(PayTry $try, Order $order): int
     {
         $backs = $try->backs->where('state', '<>', 'failed');
-        if ($try->state !== 'paid' || $try->account?->keys === null || $try->paid_at?->lt(now()->subDays(GiveBack::DAYS)) === true || $backs->contains(fn (PayBack $back) => $back->state !== 'done')) {
+        if ($try->state !== 'paid' || $try->settled_at !== null || $try->account?->keys === null || $try->paid_at?->lt(now()->subDays(GiveBack::DAYS)) === true || $backs->contains(fn (PayBack $back) => $back->state !== 'done')) {
             return 0;
         }
         $left = ($try->may_go_back ?? $try->amount) - (int) $backs->sum('amount');

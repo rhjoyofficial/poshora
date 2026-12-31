@@ -38,7 +38,7 @@ final class BuyerPay
     {
         $sums = self::sums($order);
         $last = PayTry::query()->where('order_id', $order->id)->where(fn ($some) => $some
-            ->whereIn('state', ['paying', 'unsure'])->orWhere(fn ($one) => $one->where('state', 'paid')->whereNull('placed_at'))
+            ->whereIn('state', ['paying', 'unsure'])->orWhere(fn ($one) => $one->where('state', 'paid')->whereNull('placed_at')->whereNull('settled_at'))
             ->orWhere('created_at', '>', now()->subMinutes(self::NEWS)))
             // One that nobody is sure about is more important than a newer one.
             ->orderByRaw("state in ('paying','unsure') desc, state = 'paid' desc, id desc")->first();
@@ -48,6 +48,8 @@ final class BuyerPay
         $said = match (true) {
             $last?->state === 'paying', $last?->state === 'unsure' => $last->next_ask_at === null && $last->state === 'unsure' ? 'person' : 'asking',
             $back => 'back',
+            // The shop has settled it with the buyer. Nothing is left to say here.
+            $last?->settled_at !== null => null,
             $last?->state === 'paid' => $last->placed_at === null ? 'no_place' : 'paid',
             in_array($refused, ['changed', 'many', 'away', 'off', 'open', 'parcel', 'closed', 'amount'], true) => in_array($refused, ['away', 'many', 'off'], true) ? $refused : 'changed',
             $last?->reason === 'left' => 'left',

@@ -211,6 +211,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/{order}/payments/{payment}/again', [PayController::class, 'again'])->name('orders.payments.again');
                 Route::post('/orders/{order}/payments/{payment}/backs/{back}/again', [PayController::class, 'againBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.again-back');
                 Route::middleware(['allow:billing', 'proved:key,fresh'])->group(function () {
+                    Route::post('/orders/{order}/payments/{payment}/settled', [PayController::class, 'settled'])->name('orders.payments.settled');
                     Route::post('/orders/{order}/payments/{payment}/never', [PayController::class, 'never'])->name('orders.payments.never');
                     Route::post('/orders/{order}/payments/{payment}/backs/{back}/never', [PayController::class, 'neverBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.never-back');
                     Route::post('/orders/{order}/payments/{payment}/back', [PayController::class, 'giveBack'])->name('orders.payments.back');

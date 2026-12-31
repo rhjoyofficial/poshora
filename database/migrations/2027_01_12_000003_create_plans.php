@@ -99,6 +99,7 @@ return new class extends Migration
             ALTER TABLE bills ADD CONSTRAINT bills_paid CHECK (state IN ('open','paid') AND (state = 'paid') = (num_nonnulls(number, to_name, from_day, until_day, try_id, paid_at) = 6));
             ALTER TABLE bills ADD CONSTRAINT bills_sums CHECK (months IN (1, 3, 6, 12) AND amount = price * months AND price > 0 AND vat >= 0 AND carried >= 0 AND until_day >= from_day);
             ALTER TABLE plan_warnings ADD CONSTRAINT warnings_kind CHECK (kind IN ('ending','over','stopped'));
+            CREATE INDEX orders_opened_again ON orders (shop_id, counts_from) WHERE counts_from IS NOT NULL;
             CREATE INDEX orders_of_month ON orders (shop_id, created_at, id) INCLUDE (state, binned_at, counts_from);
 
             CREATE OR REPLACE FUNCTION count_order_again() RETURNS trigger
@@ -184,13 +185,14 @@ return new class extends Migration
                            s AS (SELECT x.*, x.until_day >= (at AT TIME ZONE 'Asia/Dhaka')::date AS runs FROM public.shop_plans x WHERE x.shop_id = public.current_shop()),
                            p AS (SELECT * FROM public.plans l WHERE l.code = coalesce((SELECT s.plan FROM s WHERE s.runs), 'start'))
                       SELECT p.code, p.orders, (SELECT s.until_day FROM s),
-                             (SELECT count(*) FROM public.orders o, m WHERE o.shop_id = public.current_shop() AND o.created_at >= m.start AND o.state <> 'cancelled' AND o.binned_at IS NULL),
+                             (SELECT count(*) FROM public.orders o, m WHERE o.shop_id = public.current_shop() AND (o.created_at >= m.start OR o.counts_from >= m.start) AND o.state <> 'cancelled' AND o.binned_at IS NULL),
                              (SELECT greatest(
                                   -- Told once is told: the week does not begin again when orders are cancelled and opened anew.
-                                  least(n.began, (SELECT w.created_at FROM public.plan_warnings w WHERE w.shop_id = public.current_shop() AND w.kind = 'over' AND w.about = to_char(at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || p.code)),
+                                  -- But who was back under the number has two days at least after a new order that is too many again.
+                                  greatest(n.made - interval '5 days', least(n.began, (SELECT w.created_at FROM public.plan_warnings w WHERE w.shop_id = public.current_shop() AND w.kind = 'over' AND w.about = to_char(at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || p.code))),
                                   (SELECT CASE WHEN s.runs THEN s.since ELSE (s.until_day + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' END FROM s))
-                                FROM (SELECT coalesce(o.counts_from, o.created_at) AS began FROM public.orders o, m
-                                       WHERE p.orders IS NOT NULL AND o.shop_id = public.current_shop() AND o.created_at >= m.start AND o.state <> 'cancelled' AND o.binned_at IS NULL
+                                FROM (SELECT coalesce(o.counts_from, o.created_at) AS began, o.created_at AS made FROM public.orders o, m
+                                       WHERE p.orders IS NOT NULL AND o.shop_id = public.current_shop() AND (o.created_at >= m.start OR o.counts_from >= m.start) AND o.state <> 'cancelled' AND o.binned_at IS NULL
                                        ORDER BY 1, o.id OFFSET coalesce(p.orders, 0) LIMIT 1) n)
                         FROM p $$;
 
@@ -200,7 +202,8 @@ return new class extends Migration
                 AS $$ SELECT p.shop_id FROM public.shop_plans p WHERE p.until_day BETWEEN (now() AT TIME ZONE 'Asia/Dhaka')::date AND (now() AT TIME ZONE 'Asia/Dhaka')::date + 5
                       UNION
                       SELECT o.shop_id FROM public.orders o
-                       WHERE o.created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka' AND o.state <> 'cancelled' AND o.binned_at IS NULL
+                       WHERE (o.created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka'
+                              OR o.counts_from >= date_trunc('month', now() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka') AND o.state <> 'cancelled' AND o.binned_at IS NULL
                        GROUP BY o.shop_id HAVING count(*) > (SELECT min(l.orders) FROM public.plans l) $$;
 
             REVOKE ALL ON FUNCTION start_bill(), count_order_again(), plan_terms(text, integer), settle_bill(bigint), plan_use(timestamptz), shops_to_warn() FROM PUBLIC;

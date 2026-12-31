@@ -76,7 +76,7 @@ final class GiveBack
                 }
                 $backs = $try->backs()->where('state', '<>', 'failed')->get();
                 $why = match (true) {
-                    $try->state !== 'paid', $amount < 100, $amount > ($try->may_go_back ?? $try->amount) - $backs->sum('amount') => 'more',
+                    $try->state !== 'paid', $try->settled_at !== null, $amount < 100, $amount > ($try->may_go_back ?? $try->amount) - $backs->sum('amount') => 'more',
                     $try->words() === null => 'off',
                     $try->paid_at?->lt(now()->subDays(self::DAYS)) === true => 'late',
                     $backs->contains(fn (PayBack $one) => in_array($one->state, ['asking', 'unsure'], true)) => 'open',

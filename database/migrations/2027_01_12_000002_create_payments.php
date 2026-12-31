@@ -58,6 +58,8 @@ return new class extends Migration
             $table->timestampTz('paid_at')->nullable();
             // When it was written on the order. Paid and not placed: a person has to decide.
             $table->timestampTz('placed_at')->nullable();
+            // Or the owner has settled the rest with the buyer outside, and nobody waits for it.
+            $table->timestampTz('settled_at')->nullable();
             $table->timestampTz('next_ask_at')->nullable();
             $table->smallInteger('asked')->default(0);
             $table->timestampTz('created_at')->useCurrent();
@@ -102,12 +104,12 @@ return new class extends Migration
             CREATE UNIQUE INDEX pay_accounts_one_now ON pay_accounts (shop_id, how) WHERE old_at IS NULL;
             ALTER TABLE pay_tries ADD CONSTRAINT tries_state CHECK (state IN ('made','paying','paid','failed','unsure'));
             ALTER TABLE pay_tries ADD CONSTRAINT tries_numbers CHECK (amount > 0 AND coalesce(credited, 0) >= 0 AND coalesce(fee, 0) >= 0 AND coalesce(may_go_back, 0) BETWEEN 0 AND amount);
-            ALTER TABLE pay_tries ADD CONSTRAINT tries_paid CHECK ((state = 'paid') = (paid_at IS NOT NULL) AND (state = 'paid') = (trx_id IS NOT NULL) AND (placed_at IS NULL OR state = 'paid'));
+            ALTER TABLE pay_tries ADD CONSTRAINT tries_paid CHECK ((state = 'paid') = (paid_at IS NOT NULL) AND (state = 'paid') = (trx_id IS NOT NULL) AND (placed_at IS NULL OR state = 'paid') AND (settled_at IS NULL OR state = 'paid' AND placed_at IS NULL));
             ALTER TABLE pay_tries ADD CONSTRAINT tries_sent CHECK (state IN ('made','failed') OR payment_id IS NOT NULL AND tried_at IS NOT NULL);
             -- While one is being paid, or nobody knows, no second one can take money for the same order.
             CREATE UNIQUE INDEX tries_one_open ON pay_tries (order_id) WHERE state IN ('paying','unsure');
             CREATE INDEX tries_due ON pay_tries (next_ask_at) WHERE next_ask_at IS NOT NULL;
-            CREATE INDEX tries_for_a_person ON pay_tries (shop_id) WHERE state = 'paid' AND placed_at IS NULL OR state = 'unsure' AND next_ask_at IS NULL;
+            CREATE INDEX tries_for_a_person ON pay_tries (shop_id) WHERE state = 'paid' AND placed_at IS NULL AND settled_at IS NULL OR state = 'unsure' AND next_ask_at IS NULL;
             ALTER TABLE pay_backs ADD CONSTRAINT backs_state CHECK (state IN ('asking','unsure','done','failed') AND (state = 'done') = (done_at IS NOT NULL) AND (state = 'done') = (trx_id IS NOT NULL));
             ALTER TABLE pay_backs ADD CONSTRAINT backs_amount CHECK (amount > 0);
             CREATE UNIQUE INDEX backs_one_open ON pay_backs (try_id) WHERE state IN ('asking','unsure');
@@ -123,7 +125,8 @@ return new class extends Migration
                     END IF;
                     IF (OLD.payment_id IS NOT NULL AND NEW.payment_id IS DISTINCT FROM OLD.payment_id)
                        OR (OLD.trx_id IS NOT NULL AND NEW.trx_id IS DISTINCT FROM OLD.trx_id)
-                       OR (OLD.placed_at IS NOT NULL AND NEW.placed_at IS DISTINCT FROM OLD.placed_at) THEN
+                       OR (OLD.placed_at IS NOT NULL AND NEW.placed_at IS DISTINCT FROM OLD.placed_at)
+                       OR (OLD.settled_at IS NOT NULL AND NEW.settled_at IS DISTINCT FROM OLD.settled_at) THEN
                         RAISE EXCEPTION 'What was paid stands still' USING ERRCODE = 'PS006';
                     END IF;
                     RETURN NEW;
@@ -134,7 +137,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION start_try() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF NEW.state <> 'made' OR num_nonnulls(NEW.payment_id, NEW.trx_id, NEW.credited, NEW.fee, NEW.may_go_back, NEW.tried_at, NEW.paid_at, NEW.placed_at) > 0 THEN
+                    IF NEW.state <> 'made' OR num_nonnulls(NEW.payment_id, NEW.trx_id, NEW.credited, NEW.fee, NEW.may_go_back, NEW.tried_at, NEW.paid_at, NEW.placed_at, NEW.settled_at) > 0 THEN
                         RAISE EXCEPTION 'A payment begins with an open page' USING ERRCODE = 'PS006';
                     END IF;
                     RETURN NEW;
@@ -151,7 +154,7 @@ return new class extends Migration
                         RAISE EXCEPTION 'No such payment in this shop' USING ERRCODE = 'PS404';
                     END IF;
                     SELECT coalesce(sum(b.amount), 0) INTO gone FROM public.pay_backs b WHERE b.try_id = t.id AND b.state <> 'failed';
-                    IF t.state <> 'paid' OR NEW.state <> 'asking' OR gone + NEW.amount > coalesce(t.may_go_back, t.amount) THEN
+                    IF t.state <> 'paid' OR t.settled_at IS NOT NULL OR NEW.state <> 'asking' OR gone + NEW.amount > coalesce(t.may_go_back, t.amount) THEN
                         RAISE EXCEPTION 'More than can go back' USING ERRCODE = 'PS009';
                     END IF;
                     NEW.user_id := public.current_person();
@@ -175,7 +178,7 @@ return new class extends Migration
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     IF NEW.try_id IS NOT NULL AND NOT EXISTS (
-                        SELECT 1 FROM public.pay_tries t WHERE t.id = NEW.try_id AND t.shop_id = NEW.shop_id AND t.order_id = NEW.order_id AND t.state = 'paid' AND t.amount = NEW.amount
+                        SELECT 1 FROM public.pay_tries t WHERE t.id = NEW.try_id AND t.shop_id = NEW.shop_id AND t.order_id = NEW.order_id AND t.state = 'paid' AND t.settled_at IS NULL AND t.amount = NEW.amount
                            AND NOT EXISTS (SELECT 1 FROM public.pay_backs b WHERE b.try_id = t.id AND b.state <> 'failed'))
                     OR NEW.back_id IS NOT NULL AND NOT EXISTS (
                         SELECT 1 FROM public.pay_backs b JOIN public.pay_tries t ON t.id = b.try_id
@@ -196,7 +199,7 @@ return new class extends Migration
                            AND NOT EXISTS (SELECT 1 FROM public.order_payments p WHERE p.back_id = b.id))
                        OR EXISTS (
                         SELECT 1 FROM public.pay_tries t
-                         WHERE t.order_id = NEW.order_id AND (t.state IN ('paying','unsure') OR t.state = 'paid' AND t.placed_at IS NULL
+                         WHERE t.order_id = NEW.order_id AND (t.state IN ('paying','unsure') OR t.state = 'paid' AND t.placed_at IS NULL AND t.settled_at IS NULL
                            AND t.amount > (SELECT coalesce(sum(b.amount), 0) FROM public.pay_backs b WHERE b.try_id = t.id AND b.state <> 'failed')))) THEN
                         RAISE EXCEPTION 'Money of the buyer is on its way' USING ERRCODE = 'PS008';
                     END IF;
@@ -237,7 +240,7 @@ return new class extends Migration
 
             GRANT SELECT, INSERT ON pay_accounts, pay_tries, pay_backs TO poshora_app;
             GRANT UPDATE (keys, key_end, state, old_at, updated_at) ON pay_accounts TO poshora_app;
-            GRANT UPDATE (state, payment_id, link, trx_id, credited, fee, may_go_back, reason, tried_at, paid_at, placed_at, next_ask_at, asked) ON pay_tries TO poshora_app;
+            GRANT UPDATE (state, payment_id, link, trx_id, credited, fee, may_go_back, reason, tried_at, paid_at, placed_at, settled_at, next_ask_at, asked) ON pay_tries TO poshora_app;
             GRANT UPDATE (state, trx_id, reason, done_at, next_ask_at, asked) ON pay_backs TO poshora_app;
             GRANT SELECT, INSERT, UPDATE ON pay_passes TO poshora_app;
             GRANT USAGE ON SEQUENCE pay_accounts_id_seq, pay_tries_id_seq, pay_backs_id_seq TO poshora_app;

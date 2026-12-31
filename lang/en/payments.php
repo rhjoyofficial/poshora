@@ -8,6 +8,7 @@ return [
     'part_went_back' => 'Some of this money went back already, so it can no longer stand on the order. Give back the rest too.',
     'answered' => 'bKash has answered. See what it says.',
     'no_answer' => 'bKash still gives no clear answer.',
+    'settled' => 'Written down as settled with the buyer.',
     'never' => 'Written down as not paid.',
     'never_back' => 'Written down as not given back.',
     'moved_on' => 'Something has changed in the meantime. Look at it again.',

@@ -65,11 +65,12 @@ final class Facts
               from order_costs c where c.shop_id = :shop4 and c.order_id in (select id from picked) group by c.order_id
         ), fees as (
             select t.order_id, sum(t.amount - coalesce(t.credited, t.amount) + coalesce(t.fee, 0)) as pay
-              from pay_tries t where t.shop_id = :shop7 and t.placed_at is not null and t.order_id in (select id from picked) group by t.order_id
+              from pay_tries t where t.shop_id = :shop7 and t.state = 'paid' and t.order_id in (select id from picked) group by t.order_id
         ), given as (
             -- Of a part the total goes down by itself, and an order that came back is turned round as a whole.
+            -- A wrong tap that was put right moves the day of delivery, so the first time it was said counts.
             select y.order_id, -sum(y.amount) as given from order_payments y join picked p on p.id = y.order_id
-             where y.shop_id = :shop8 and y.amount < 0 and y.created_at >= p.delivered_at and p.state = 'delivered' and p.came_back is null group by y.order_id
+             where y.shop_id = :shop8 and y.amount < 0 and y.created_at >= least(p.delivered_at, (select min(e.created_at) from order_events e where e.order_id = p.id and e.kind = 'delivered')) and p.state = 'delivered' and p.came_back is null group by y.order_id
         ), known as (
             select p.id, p.number, p.total - coalesce(g.given, 0) as total, p.paid, p.state, p.delivered_at, p.ended_at, p.came_back, p.campaign_id, p.sold, p.back, p.refused, k.cost, k.back_cost, coalesce(c.payout, c.person, w.charge) as charge, coalesce(t.pay, 0) as pay,
                    case when c.payout is not null then 'payout' when c.person is not null then 'person' when w.charge is not null then 'courier' end as source,

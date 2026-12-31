@@ -116,6 +116,15 @@ final class PayController extends Controller
         return back()->with('note', __($found->refresh()->state === 'unsure' ? 'payments.no_answer' : 'payments.answered'));
     }
 
+    public function settled(Shop $shop, int $order, int $payment, SettleTry $settle): RedirectResponse
+    {
+        if (! $settle->settled($this->find($order, $payment)->id)) {
+            throw ValidationException::withMessages(['payment' => __('payments.moved_on')]);
+        }
+
+        return back()->with('note', __('payments.settled'));
+    }
+
     public function never(Shop $shop, int $order, int $payment, SettleTry $settle): RedirectResponse
     {
         if (! $settle->never($this->find($order, $payment)->id)) {

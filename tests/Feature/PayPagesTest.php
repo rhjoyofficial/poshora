@@ -20,6 +20,7 @@ use App\Modules\Payments\Actions\GiveBack;
 use App\Modules\Payments\Actions\SavePayAccount;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Contracts\PayDoor;
+use App\Modules\Payments\Http\PayBox;
 use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayBack;
@@ -31,10 +32,12 @@ use App\Modules\Profit\Khata;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Profit\Period;
 use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Day;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -305,6 +308,50 @@ final class PayPagesTest extends TestCase
         $this->press($this->owner, "$at/back", ['amount' => '1070', 'key' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $this->look($order)->assertSee(__('shopfront.bkash.said.back', ['amount' => '1,070'], 'bn')[0]);
         $this->press($this->owner, "$at/backs/".PayBack::query()->sole()->id.'/again')->assertSessionHasErrors('payment');
+    }
+
+    public function test_what_bkash_cannot_give_back_is_settled_by_the_owner(): void
+    {
+        $this->withKey($this->owner);
+        $order = $this->order();
+        $try = $this->pay($order, 'late') ?? $this->fail();
+        app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->refresh()->version);
+        $try->update(['state' => 'paid', 'trx_id' => 'LESS1', 'paid_at' => now(), 'next_ask_at' => null, 'may_go_back' => 97000, 'reason' => 'no_place']);
+        $at = "/orders/$order->id/payments/$try->id";
+        $this->press($this->owner, "$at/back", ['amount' => '970', 'key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        app(MoveOrder::class)($order->id, OrderState::New, $order->refresh()->version);
+        app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->refresh()->version);
+        $send = fn () => app(StartParcel::class)->byHand($order->id, $order->refresh()->version, 'RedX', 'C1');
+        try {
+            $send();
+            $this->fail('A parcel left while money was open.');
+        } catch (ParcelRefused $e) {
+            $this->assertSame('paying', $e->reason);
+        }
+        $this->assertSame(1, PayTry::forAPerson()->count());
+
+        $this->seat($this->shop, $manager = $this->person('+8801712000098', 'Manager'), Role::Manager);
+        $this->press($manager, "$at/settled")->assertForbidden();
+        $this->press($this->owner, "$at/settled")->assertSessionHasNoErrors()->assertSessionHas('note', __('payments.settled'));
+        $this->assertSame([0, 0, 'settled'], [PayTry::forAPerson()->count(), $order->refresh()->paid, PayBox::of($order, Member::query()->where('role', 'owner')->sole())[0]['state']]);
+        $this->assertEquals(['amount' => 10000, 'trx' => 'LESS1'], json_decode((string) DB::table('audit_entries')->where('action', 'pay.settled')->value('after'), true));
+        // It is over: not twice, not onto the order, not back through them, and the parcel may leave.
+        $this->press($this->owner, "$at/settled")->assertSessionHasErrors('payment');
+        $this->press($this->owner, "$at/place")->assertSessionHasErrors('payment');
+        $this->press($this->owner, "$at/back", ['amount' => '1', 'key' => (string) Str::uuid()])->assertSessionHasErrors('amount');
+        $this->assertSame('booked', $send()->state);
+        $this->look($order)->assertDontSee(__('shopfront.bkash.said.no_place', ['amount' => '100'], 'bn')[0]);
+    }
+
+    public function test_only_money_without_a_place_is_settled(): void
+    {
+        $this->withKey($this->owner);
+        foreach (['paid', 'lost', 'left'] as $end) {
+            $order = $this->order();
+            $try = $this->pay($order, $end) ?? PayTry::query()->latest('id')->firstOrFail();
+            $this->press($this->owner, "/orders/$order->id/payments/$try->id/settled")->assertSessionHasErrors('payment');
+            $this->assertNull($try->refresh()->settled_at);
+        }
     }
 
     public function test_money_that_went_back_later_is_no_sale(): void

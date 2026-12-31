@@ -103,6 +103,35 @@ final class PlanTest extends PlanCase
         $this->assertSame(OrderState::Cancelled, $one->refresh()->state);
     }
 
+    public function test_who_was_back_under_the_number_is_not_stopped_the_same_day(): void
+    {
+        $this->orders(4, '2027-03-03');
+        Carbon::setTestNow('2027-03-04 04:00:00');
+        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+        $this->enter();
+        foreach (Order::query()->orderBy('id')->limit(2)->get() as $order) {
+            app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version);
+        }
+        $this->orders(2, '2027-03-25');
+        Carbon::setTestNow('2027-03-25 08:00:00');
+        $this->assertSame(['over', '2027-03-27'], [Room::now()->state(), Room::now()->stopsAt()?->setTimezone('Asia/Dhaka')->format('Y-m-d')]);
+        Carbon::setTestNow('2027-03-28 08:00:00');
+        $this->assertSame('stopped', Room::now()->state());
+    }
+
+    public function test_an_order_of_last_month_that_is_opened_again_takes_a_place(): void
+    {
+        $this->orders(2, '2027-02-20');
+        Order::query()->get()->each(fn (Order $order) => app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version));
+        $this->orders(2, now()->format('Y-m-d'));
+        $this->assertSame(2, Room::now()->used);
+        foreach (Order::query()->where('state', 'cancelled')->get() as $order) {
+            app(MoveOrder::class)($order->id, OrderState::New, $order->version);
+            $this->stamp($order, now()->toIso8601String());
+        }
+        $this->assertSame(4, Room::now()->used);
+    }
+
     public function test_paid_month_by_month_is_as_long_as_a_year(): void
     {
         $next = fn (int $months): string => (string) DB::selectOne("select until_day from plan_terms('khata', $months)")->until_day;

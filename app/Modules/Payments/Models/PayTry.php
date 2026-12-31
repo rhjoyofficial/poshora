@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Log;
  * @property Carbon|null $tried_at
  * @property Carbon|null $paid_at
  * @property Carbon|null $placed_at
+ * @property Carbon|null $settled_at
  * @property Carbon|null $next_ask_at
  * @property int $asked
  * @property Carbon $created_at
@@ -55,14 +56,14 @@ class PayTry extends Model
 
     protected $fillable = [
         'order_id', 'bill_id', 'account_id', 'invoice', 'once_key', 'amount', 'state', 'payment_id', 'link', 'trx_id', 'credited', 'fee', 'may_go_back',
-        'reason', 'tried_at', 'paid_at', 'placed_at', 'next_ask_at', 'asked',
+        'reason', 'tried_at', 'paid_at', 'placed_at', 'settled_at', 'next_ask_at', 'asked',
     ];
 
     protected $attributes = ['state' => 'made', 'asked' => 0];
 
     protected $casts = [
         'amount' => 'integer', 'credited' => 'integer', 'fee' => 'integer', 'may_go_back' => 'integer', 'asked' => 'integer',
-        'tried_at' => 'datetime', 'paid_at' => 'datetime', 'placed_at' => 'datetime', 'next_ask_at' => 'datetime',
+        'tried_at' => 'datetime', 'paid_at' => 'datetime', 'placed_at' => 'datetime', 'settled_at' => 'datetime', 'next_ask_at' => 'datetime',
     ];
 
     /**
@@ -79,13 +80,13 @@ class PayTry extends Model
     }
 
     /**
-     * The money came, stands on no order and has not gone back.
+     * The money came, stands on no order, has not gone back and nobody has settled it.
      *
      * @return Builder<self>
      */
     public static function withoutPlace(): Builder
     {
-        return self::query()->where('state', 'paid')->whereNull('placed_at')
+        return self::query()->where('state', 'paid')->whereNull('placed_at')->whereNull('settled_at')
             ->whereRaw("amount > (select coalesce(sum(b.amount), 0) from pay_backs b where b.try_id = pay_tries.id and b.state <> 'failed')");
     }
 

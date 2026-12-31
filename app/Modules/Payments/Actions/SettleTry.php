@@ -8,6 +8,7 @@ use App\Modules\Orders\OrderRefused;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
 use App\Modules\Payments\Told;
+use App\Support\Audit\AuditLog;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -23,7 +24,7 @@ final class SettleTry
     /** So long "not yet" may only mean that they are still at it. */
     private const SURE_AFTER = 2;
 
-    public function __construct(private readonly TakePayment $take) {}
+    public function __construct(private readonly TakePayment $take, private readonly AuditLog $audit) {}
 
     public function said(int $tryId, ?Told $told): void
     {
@@ -76,7 +77,7 @@ final class SettleTry
             }
             Order::withBinned()->lockForUpdate()->find($orderId);
             $try = PayTry::query()->lockForUpdate()->findOrFail($tryId);
-            if ($try->state !== 'paid' || $try->placed_at !== null) {
+            if ($try->state !== 'paid' || $try->placed_at !== null || $try->settled_at !== null) {
                 return;
             }
             // All of it or nothing: with a part gone the order would show money that nobody has.
@@ -117,6 +118,24 @@ final class SettleTry
 
             return true;
         }) === true;
+    }
+
+    /**
+     * The owner has given it back in another way, or agreed something else. bKash has its limits: 60 days,
+     * and not always all of it. Without this such money would keep every parcel of the order waiting.
+     */
+    public function settled(int $tryId): bool
+    {
+        return DB::transaction(function () use ($tryId): bool {
+            $try = PayTry::query()->lockForUpdate()->findOrFail($tryId);
+            if ($try->order_id === null || PayTry::withoutPlace()->whereKey($try->id)->doesntExist() || $try->backs()->whereIn('state', ['asking', 'unsure'])->exists()) {
+                return false;
+            }
+            $try->update(['settled_at' => now(), 'reason' => 'outside']);
+            $this->audit->write('pay.settled', $try->order()->withoutGlobalScope('bin')->first(), null, ['amount' => $try->amount - (int) $try->backs()->where('state', 'done')->sum('amount'), 'trx' => $try->trx_id]);
+
+            return true;
+        });
     }
 
     /** Written down as not paid, and now they say that it was. The money is there, so it cannot stay a "no". */
