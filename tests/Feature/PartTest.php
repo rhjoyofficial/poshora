@@ -6,11 +6,14 @@ use App\Modules\Accounts\Models\User;
 use App\Modules\Buying\Actions\Buy;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Actions\KeepAnswer;
 use App\Modules\Couriers\Actions\StartParcel;
 use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Couriers\Said;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePart;
+use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Actions\WriteOrder;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
@@ -31,7 +34,9 @@ use App\Modules\Returns\ReturnRefused;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Level;
+use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -237,18 +242,19 @@ final class PartTest extends TestCase
         $order = $this->sent();
         $tries = [
             // Money taken off without goods, goods without a delivery, too many, all, half a piece, words, a stranger.
-            ['total' => 1, 'untaken' => 601999], ['came_back' => json_encode([$this->saree => 1])],
-            ...array_map(fn (array $back) => ['state' => 'delivered', 'came_back' => json_encode($back)], [
+            ['total' => 1, 'untaken' => 601999], ['came_back' => json_encode([$this->saree => 1]), 'took' => 1], ['state' => 'delivered', 'came_back' => json_encode([$this->saree => 1])], ['took' => 5],
+            ['state' => 'delivered', 'came_back' => '{"'.$this->saree.'": 2.0}', 'took' => 1], ['state' => 'delivered', 'came_back' => json_encode([$this->saree => 1]), 'took' => 602001],
+            ...array_map(fn (array $back) => ['state' => 'delivered', 'came_back' => json_encode($back), 'took' => 1], [
                 [$this->saree => 4], [$this->saree => 3, $this->mug => 1], [$this->saree => 1.5], [$this->saree => 'x'], [999999 => 1], [], [$this->saree => 0],
             ]),
-            ['state' => 'delivered', 'came_back' => json_encode([$this->saree => 1]), 'untaken' => 5],
+            ['state' => 'delivered', 'came_back' => json_encode([$this->saree => 1]), 'took' => 1, 'untaken' => 5],
         ];
         foreach ($tries as $i => $row) {
             $this->assertTrue($this->breaks(fn () => DB::table('orders')->where('id', $order->id)->update($row)), "Try $i went through");
         }
 
         $order = $this->part($order, [$this->saree => 2], 232000);
-        foreach ([['untaken' => 0, 'total' => 602000], ['came_back' => null, 'untaken' => 0, 'total' => 602000], ['came_back' => json_encode([$this->saree => 1])], ['state' => 'returned']] as $i => $row) {
+        foreach ([['untaken' => 0, 'total' => 602000], ['took' => 1], ['total' => 1], ['came_back' => null, 'untaken' => 0, 'total' => 602000], ['came_back' => json_encode([$this->saree => 1])], ['state' => 'returned']] as $i => $row) {
             $this->assertTrue($this->breaks(fn () => DB::table('orders')->where('id', $order->id)->update($row)), "Change $i went through");
         }
         // Three pieces of two that came back, and a mug that never did.
@@ -335,7 +341,7 @@ final class PartTest extends TestCase
     {
         $order = $this->sent();
         $props = fn (): array => $this->actingAs($this->owner)->get("/s/rongdhonu/orders/$order->id")->assertOk()->inertiaProps('order');
-        $this->assertSame(['may' => true, 'told' => false, 'pieces' => 0, 'waits' => false, 'opens' => true], $props()['part']);
+        $this->assertSame(['may' => true, 'told' => false, 'pieces' => 0, 'asked' => 602000, 'over' => 0, 'waits' => false, 'opens' => true], $props()['part']);
         $this->enter();
         $saree = $this->line($order, $this->saree);
 
@@ -348,7 +354,7 @@ final class PartTest extends TestCase
         $this->press($order, ['back' => [$saree => '2']])->assertSessionHasErrors('seen');
 
         $seen = $props();
-        $this->assertSame([370000, 232000, ['may' => false, 'told' => false, 'pieces' => 2, 'waits' => true, 'opens' => true]], [$seen['untaken'], $seen['total'], $seen['part']]);
+        $this->assertSame([370000, 232000, ['may' => false, 'told' => false, 'pieces' => 2, 'asked' => 0, 'over' => 0, 'waits' => true, 'opens' => true]], [$seen['untaken'], $seen['total'], $seen['part']]);
         $this->assertNotContains('part', $seen['marks']);
         $this->assertSame(['sent'], $seen['steps']);
         $list = $this->actingAs($this->owner)->get('/s/rongdhonu/orders?tab=delivered&mark=part')->assertOk();
@@ -414,5 +420,118 @@ final class PartTest extends TestCase
             $this->assertSame('pieces', $e->reason);
         }
         $this->assertSame('open', app(AskReturn::class)($order->id, 'return', 'damaged', null, [$this->saree => 1])->refresh()->state);
+    }
+
+    private function paid(Order $order, int $amount): Order
+    {
+        return app(TakePayment::class)($order->id, $amount, 'bkash', null, (string) Str::uuid());
+    }
+
+    /** @return array{int, int, int} sale, what is left, what the courier owes */
+    private function money(): array
+    {
+        $khata = $this->khata();
+
+        return [$khata['sales'], $khata['left'], array_sum(array_column(app(Dues::class)->all(), 'owed'))];
+    }
+
+    public function test_an_advance_that_is_given_back_was_never_earned_whatever_comes_first(): void
+    {
+        // 2,000 ahead, the mug for 400 and the delivery of 70 stay, the rider takes nothing, 1,530 goes back.
+        $back = [$this->saree => 3];
+        foreach (['part first', 'refund first', 'part, corrected, part again'] as $way) {
+            DB::beginTransaction();
+            $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+880'.$this->phone++, 'House 14', 'dhaka'), Basket::of([$this->saree => 3, $this->mug => 1]), 7000, 0, 602000), 'hand', (string) Str::uuid());
+            $order = $this->go($this->paid($order, 200000), OrderState::Confirmed, OrderState::Packed);
+            app(StartParcel::class)->byHand($order->id, $order->version, 'Pathao', 'A7');
+            $order->refresh();
+            $order = $order->state === OrderState::Sent ? $order : $this->go($order, OrderState::Sent);
+            $this->charge($order, 13000);
+
+            if ($way === 'refund first') {
+                $order = $this->part($this->paid($this->go($order, OrderState::Delivered), -153000), $back, 0);
+            } else {
+                $order = $this->part($order, $back, 0);
+                $seen = $this->actingAs($this->owner)->get("/s/rongdhonu/orders/$order->id")->assertOk()->inertiaProps('order.part');
+                $this->enter();
+                $this->assertSame(153000, $seen['over']);
+                $order = $this->paid($order, -153000);
+            }
+            if ($way === 'part, corrected, part again') {
+                $order = $this->part($this->go($order, OrderState::Sent), $back, 0);
+            }
+            $this->assertSame([47000, 47000 - 20000 - 13000, -13000], $this->money(), $way);
+            $this->assertSame([47000, 47000, 0, 0], [$order->total, $order->paid, $order->toCollect(), $order->took], $way);
+            DB::rollBack();
+            $this->enter();
+        }
+    }
+
+    public function test_the_rider_cannot_have_taken_more_than_he_was_sent_for(): void
+    {
+        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+880'.$this->phone++, 'House 14', 'dhaka'), Basket::of([$this->saree => 3, $this->mug => 1]), 7000, 0, 602000), 'hand', (string) Str::uuid());
+        $order = $this->go($this->paid($order, 200000), OrderState::Confirmed, OrderState::Packed);
+        app(StartParcel::class)->byHand($order->id, $order->version, 'Pathao', 'A7');
+        $order = $this->paid($this->go($order->refresh(), OrderState::Sent, OrderState::Delivered), -100000);
+        $this->assertSame('part_money', $this->refused(fn () => $this->part($order, [$this->mug => 1], 402001)));
+        $this->assertSame(402000, $this->part($order, [$this->mug => 1], 402000)->took);
+    }
+
+    public function test_a_piece_that_was_sold_before_it_was_there_and_came_back_takes_no_money_along(): void
+    {
+        $shawl = $this->thing('Shawl', 100000);
+        Variant::query()->whereKey($shawl)->update(['sell_without_stock' => true]);
+        $this->bought($shawl, 1, 10000);
+        app(StockBook::class)->move($shawl, Kind::Lost, -1);
+        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+880'.$this->phone++, 'House 14', 'dhaka'), Basket::of([$shawl => 3]), 7000, 0, 307000), 'hand', (string) Str::uuid());
+        $order = $this->part($this->go($order, OrderState::Confirmed, OrderState::Packed, OrderState::Sent), [$shawl => 2], 107000);
+        $this->charge($order, 0);
+        app(CheckReturn::class)($order->id, [$shawl => $this->said(good: 2)], null);
+        $this->bought($shawl, 3, 120000);
+        // 1,300 came in: 100 lost, 2 of the 400s are on the shelf, and the one that stayed cost 400.
+        $khata = $this->khata();
+        $this->assertSame([40000, 10000], [$khata['goods'], $khata['damaged']]);
+        $this->assertSame(1400000.0 + 80000, $this->shelf());
+    }
+
+    public function test_a_kept_piece_counts_also_when_nobody_knows_what_the_other_one_cost(): void
+    {
+        $gift = $this->thing('Gift', 50000);
+        app(StockBook::class)->move($gift, Kind::Opening, 5);
+        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+880'.$this->phone++, 'House 14', 'dhaka'), Basket::of([$this->mug => 1, $gift => 1]), 7000, 0, 97000), 'hand', (string) Str::uuid());
+        $order = $this->part($this->go($order, OrderState::Confirmed, OrderState::Packed, OrderState::Sent), [$gift => 1], 47000);
+        $this->charge($order, 13000);
+        $khata = $this->khata();
+        $this->assertSame([47000, 20000, 0], [$khata['sales'], $khata['goods'], $khata['missing']['cost']]);
+    }
+
+    public function test_what_stays_is_paid_for_with_its_share_of_the_discount(): void
+    {
+        $order = $this->sent(2, 0, lowered: 100000);
+        // 3,700 less 1,000, half of it stays: 1,350 and the delivery.
+        $this->assertSame([135000 + 7000, 270000 + 7000], [$order->dueWithout([$this->saree => 1]), $order->dueWithout([])]);
+    }
+
+    public function test_the_word_returned_after_partly_is_about_the_rest(): void
+    {
+        $order = $this->sent(parcel: 'A8');
+        $parcel = Parcel::query()->where('order_id', $order->id)->sole();
+        foreach ([['partial', Phase::Part], ['returned', Phase::Back], ['delivered', Phase::Delivered]] as [$word, $phase]) {
+            app(KeepAnswer::class)->said($parcel->id, new Said($word, $phase), now()->addSecond());
+            $this->assertSame([Phase::Part, OrderState::Sent, $word], [$parcel->refresh()->phase, $order->refresh()->state, $parcel->said]);
+        }
+        $order = $this->part($order, [$this->saree => 2], 232000);
+        app(KeepAnswer::class)->said($parcel->id, new Said('returned', Phase::Back), now()->addMinute());
+        $this->assertSame([null, OrderState::Delivered], [$parcel->refresh()->reason, $order->refresh()->state]);
+    }
+
+    public function test_the_buyers_page_offers_only_what_stayed(): void
+    {
+        ShopFront::mine()->update(['return_days' => 7]);
+        $order = $this->part($this->sent(), [$this->saree => 2, $this->mug => 1], 192000);
+        $page = $this->get('http://rongdhonu.poshora.test/o/'.$order->token.'/return')->assertOk();
+        $page->assertDontSee(__('shopfront.ask.bought', ['count' => 3]))->assertDontSee('pieces['.$this->mug.']', false)->assertSee('pieces['.$this->saree.']', false);
+        $this->enter();
+        $this->assertTrue($this->breaks(fn () => DB::table('return_requests')->insert(['shop_id' => $this->shop->id, 'order_id' => $order->id, 'kind' => 'return', 'reason' => 'damaged', 'pieces' => json_encode([$this->saree => 2])])));
     }
 }

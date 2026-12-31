@@ -27,8 +27,9 @@ final class DailyController extends Controller
     public function show(Shop $shop): Response
     {
         $front = ShopFront::mine();
-        $used = fn (string $table) => DB::table($table)->where('shop_id', $shop->id)->groupBy('tag_id')->selectRaw('tag_id, count(*) as used')->pluck('used', 'tag_id');
-        $counts = ['order' => $used('order_tags'), 'product' => $used('product_tags')];
+        // What lies in the bin is on no list, so it is not counted here either.
+        $used = fn (string $table, string $of) => DB::table($table.' as t')->join($of.'s as o', 'o.id', '=', "t.{$of}_id")->whereNull('o.binned_at')->where('t.shop_id', $shop->id)->groupBy('tag_id')->selectRaw('tag_id, count(*) as used')->pluck('used', 'tag_id');
+        $counts = ['order' => $used('order_tags', 'order'), 'product' => $used('product_tags', 'product')];
         $tags = Tag::query()->orderByRaw('lower(name)')->get()->groupBy('kind')
             ->map(fn ($some, $kind) => $some->map(fn (Tag $tag) => ['id' => $tag->id, 'name' => $tag->name, 'shown' => $tag->shown, 'used' => (int) ($counts[$kind][$tag->id] ?? 0)])->values()->all());
 
@@ -95,7 +96,7 @@ final class DailyController extends Controller
                 throw ValidationException::withMessages(['name' => __('orders.tag_twice')]);
             }
             // What buyers read may not promise what the shop cannot prove. A tag has no place for papers.
-            if ($shown && ($claims = Claims::flat(Claims::in($name))) !== []) {
+            if ($shown && ($claims = Claims::inTag($name)) !== []) {
                 throw ValidationException::withMessages(['name' => __('orders.tag_claim', ['words' => implode(', ', $claims)])]);
             }
             $found->update(['name' => $name, 'shown' => $shown]);

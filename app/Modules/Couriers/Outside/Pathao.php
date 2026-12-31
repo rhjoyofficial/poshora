@@ -19,7 +19,7 @@ final class Pathao implements Courier
 {
     private const FIELDS = [
         'recipient_name' => 'name', 'recipient_phone' => 'phone', 'recipient_address' => 'address', 'amount_to_collect' => 'collect',
-        'item_weight' => 'weight', 'special_instruction' => 'note', 'store_id' => 'place',
+        'item_weight' => 'weight', 'special_instruction' => 'note', 'store_id' => 'place', 'recipient_secondary_phone' => 'phone2',
     ];
 
     public function check(CourierAccount $account): array

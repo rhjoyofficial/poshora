@@ -515,6 +515,14 @@ final class ShopPagesTest extends TestCase
         $this->look('/products?only=offer')->assertSee('Red shawl')->assertDontSee('Blue sari')->assertDontSee('Hidden thing')->assertSee('/products?only=offer">', false);
         $this->look('/products?only=new')->assertSee('Red shawl')->assertDontSee('Blue sari');
         $this->look("/products?only={$tags['Eid']}")->assertSee('Blue sari')->assertDontSee('Red shawl');
+        // What was chosen and typed goes along to the next choice.
+        $this->look('/products?only=offer&q=shawl')->assertSee("only={$tags['Eid']}&amp;q=shawl", false)->assertSee('/products?q=shawl"', false);
+        $this->inShop(function (): void {
+            foreach (range(10, 45) as $i) {
+                $this->sari->product->tags()->attach(Tag::query()->create(['kind' => 'product', 'name' => "A$i", 'shown' => true])->id);
+            }
+        });
+        $this->look("/products?only={$tags['Eid']}")->assertSee('Blue sari')->assertDontSee('Red shawl');
         // One that is not shown is as unknown as any other word.
         foreach ([$tags['Secret'], 'x', '0', '99999999999999999999'] as $odd) {
             $this->look("/products?only=$odd")->assertOk()->assertSee('Blue sari')->assertSee('Red shawl');

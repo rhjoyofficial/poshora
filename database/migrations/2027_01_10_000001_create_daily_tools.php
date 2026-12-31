@@ -154,7 +154,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        OlderVersion::refuseIfDaily();
+        OlderVersion::refuseIfDailyTools();
 
         DB::unprepared(<<<'SQL'
             CREATE OR REPLACE FUNCTION move_order() RETURNS trigger

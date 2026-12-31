@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders\Actions;
 
+use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
@@ -44,12 +45,12 @@ final class TakePart
             if ($back === [] || array_sum($back) >= array_sum($sent)) {
                 throw new OrderRefused('part_pieces');
             }
-            if ($took < 0 || $took > $order->toCollect()) {
+            if ($took < 0 || $took > self::asked($order)) {
                 throw new OrderRefused('part_money');
             }
 
-            $untaken = $order->toCollect() - $took;
-            $order->update(['state' => OrderState::Delivered, 'came_back' => $back, 'untaken' => $untaken, 'total' => $order->total - $untaken]);
+            // The database makes the total out of it: what was paid before and what the rider took.
+            $order->update(['state' => OrderState::Delivered, 'came_back' => $back, 'took' => $took]);
             if ($from === OrderState::Sent) {
                 History::add($order, OrderState::Delivered->value);
             }
@@ -57,5 +58,13 @@ final class TakePart
 
             return $order->refresh();
         }, 3);
+    }
+
+    /** What the rider was sent for. The parcel knows it, also when an advance was given back since. */
+    public static function asked(Order $order): int
+    {
+        $told = Parcel::query()->alive()->where('order_id', $order->id)->where('state', 'booked')->latest('id')->value('collect');
+
+        return $told === null ? $order->toCollect() : min((int) $told, $order->toCollect());
     }
 }

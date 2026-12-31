@@ -15,7 +15,8 @@ final class Weight
 
     /**
      * @param  list<int>  $orders
-     * @return array<int, array{grams: int, missing: list<string>}> by order. Missing only when some sizes have a weight and others not.
+     * @return array<int, array{grams: int, missing: list<string>, over: int|null}> by order. Missing only when some sizes have a weight and others not;
+     *                                                                              over: what it really weighs, when that is more than one parcel takes
      */
     public static function of(array $orders): array
     {
@@ -29,6 +30,7 @@ final class Weight
             $sum = (int) $mine->sum(fn (OrderLine $line) => $line->quantity * (int) ($grams[$line->variant_id] ?? 0));
             $all[$order] = [
                 'grams' => $missing->isEmpty() && $sum > 0 ? min($sum, self::MOST) : self::USUAL,
+                'over' => $missing->isEmpty() && $sum > self::MOST ? $sum : null,
                 'missing' => $missing->count() === $mine->count() ? [] : array_values(array_unique($missing->map(fn (OrderLine $line) => trim("$line->name $line->label"))->all())),
             ];
         }

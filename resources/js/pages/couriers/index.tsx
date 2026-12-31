@@ -8,7 +8,7 @@ import { Shell } from '@/kit/shell';
 import { count, grams, kilos, taka } from '@/kit/shop';
 import { type Account, AreaPick, NoPlace, type Parcel, ParcelLines, type Spot, quiet } from './parcel';
 
-type Row = { id: number; number: number; seen: number; name: string; address: string; collect: number; packed: boolean; weight: number; no_weight: string[]; why: string | null };
+type Row = { id: number; number: number; seen: number; name: string; address: string; collect: number; packed: boolean; weight: number; no_weight: string[]; heavy: number | null; why: string | null };
 type Known = Parcel & { order: { id: number; number: number; name: string; address: string } };
 type Tab = 'book' | 'look' | 'away';
 type Props = {
@@ -158,6 +158,7 @@ function ToBook({ orders, accounts, base, settings, opens }: { orders: Row[]; ac
                             <div className="min-w-0 lg:flex-1">
                                 <p className="wrap-anywhere"><OrderName order={row} base={base} opens={opens} /></p>
                                 <p className="text-small text-muted wrap-anywhere lg:truncate">{row.address}</p>
+                                {row.heavy !== null && <p className="text-small text-warn">{t('parcel/too_heavy', { sum: kilos(row.heavy) })}</p>}
                                 {row.no_weight.length > 0 && <p className="text-small text-muted wrap-anywhere">{t('parcel/no_weight', { names: row.no_weight.join(', ') })}</p>}
                                 {(problem ?? row.why) && <p role={problem ? 'alert' : undefined} className="text-small text-bad">{problem ?? row.why}</p>}
                             </div>

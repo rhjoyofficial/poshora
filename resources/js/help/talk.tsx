@@ -1,4 +1,4 @@
-import { Link, useForm, usePoll } from '@inertiajs/react';
+import { Link, router, useForm, usePoll } from '@inertiajs/react';
 import { CameraIcon, PaperPlaneRightIcon } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
 import { Area, Button } from '@/kit/parts';
@@ -14,8 +14,16 @@ export function Talk({ at, label, asUs = false, messages, older, newest }: Omit<
     const form = useForm<{ body: string; photo: File | null }>({ body: '', photo: null });
     const end = useRef<HTMLDivElement>(null);
     const last = messages.at(-1)?.id;
-    const { stop } = usePoll(15000, { only: ['messages', 'waiting'] }, { autoStart: newest });
-    useEffect(() => { if (!newest) stop(); }, [newest, stop]);
+    const { start, stop } = usePoll(15000, { only: ['messages', 'waiting'] }, { autoStart: false });
+    // Asking counts as reading. A page that nobody looks at does not ask, so an answer stays new.
+    useEffect(() => {
+        if (!newest) return;
+        const look = () => { stop(); if (!document.hidden) { start(); router.reload({ only: ['messages', 'waiting'] }); } };
+        if (!document.hidden) start();
+        document.addEventListener('visibilitychange', look);
+
+        return () => { document.removeEventListener('visibilitychange', look); stop(); };
+    }, [newest, start, stop]);
     // A new message should not need a search for it. Older ones are read from their top.
     useEffect(() => { if (newest && last !== undefined) end.current?.scrollIntoView({ block: 'nearest' }); }, [newest, last]);
 

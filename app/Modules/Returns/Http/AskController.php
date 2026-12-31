@@ -103,7 +103,7 @@ final class AskController extends Controller
      */
     private function form(ShopPage $page, Order $order, ?array $typed = null, array $problems = [], bool $again = false): Response
     {
-        $sold = $order->pieces();
+        $sold = array_filter($order->kept());
         // With one piece there is nothing to choose.
         $typed ??= ['kind' => '', 'reason' => '', 'body' => '', 'pieces' => array_map(fn (int $count) => array_sum($sold) === 1 ? $count : 0, $sold)];
 

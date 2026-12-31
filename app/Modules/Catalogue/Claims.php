@@ -106,6 +106,23 @@ final class Claims
         return array_values(array_unique(array_merge(...array_values($found))));
     }
 
+    /**
+     * A tag is so short that naming an illness is the promise: "for diabetes". What measures it is only a thing.
+     *
+     * @return list<string>
+     */
+    public static function inTag(string $name): array
+    {
+        $found = self::flat(self::in($name));
+        $illness = '/'.self::START.'(?:'.Words::clean(self::ILL.'|ইমিউনিটি|রোগ|immunity|disease|illness').')'.self::END.Words::clean(self::TOOL).'/u';
+        foreach ($found === [] ? self::sentences($name) : [] as $sentence) {
+            preg_match_all($illness, $sentence, $all);
+            array_push($found, ...array_map(trim(...), $all[0]));
+        }
+
+        return array_values(array_unique($found));
+    }
+
     /** @return list<string> */
     private static function sentences(string $text): array
     {

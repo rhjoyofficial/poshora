@@ -65,6 +65,15 @@ final class OlderVersion
         }
     }
 
+    /** Everything of the daily tools came in one version, so each step back asks for all of it. */
+    public static function refuseIfDailyTools(): void
+    {
+        self::refuseIfPart();
+        self::refuseIfUsed(['help_messages', 'support_people', 'product_tags']);
+        self::refuseIfBinned();
+        self::refuseIfDaily();
+    }
+
     /** Purchases, costs and what goods were worth came together. */
     public static function refuseIfProfit(): void
     {
