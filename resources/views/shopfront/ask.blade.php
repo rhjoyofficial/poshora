@@ -17,7 +17,7 @@
         <fieldset {!! $said('pieces') !!}>
             <legend class="mb-1.5 text-small font-semibold">{{ __('shopfront.ask.which') }}</legend>
             <ul class="grid gap-2">
-                @foreach ($order->lines as $line)
+                @foreach ($order->lines->filter(fn ($line) => $order->kept()[$line->variant_id] > 0) as $line)
                     @php($most = $sold[$line->variant_id])
                     <li>
                         <label class="choice">

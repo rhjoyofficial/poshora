@@ -31,8 +31,8 @@ final class Khata
                    count(*) filter (where not refused and cost is null) as no_cost,
                    count(*) filter (where charge is null and (refused or cost is not null)) as no_charge,
                    count(*) filter (where unchecked) as unchecked_orders,
-                   coalesce(sum(cost) filter (where unchecked), 0) as unchecked_worth
-              from (select known.*, (back or refused) and not exists (select 1 from return_checks r where r.order_id = known.id) as unchecked from known) known
+                   coalesce(sum(case when came_back is null then cost else back_cost end) filter (where unchecked), 0) as unchecked_worth
+              from (select known.*, (back or refused or came_back is not null) and not exists (select 1 from return_checks r where r.order_id = known.id) as unchecked from known) known
             SQL)[0];
         $goods = Move::query()->toBase()->whereIn('kind', ['damaged', 'lost'])->where('created_at', '>=', $in->from)->where('created_at', '<', $in->to)
             ->selectRaw('coalesce(sum(round(-change * worth)), 0) as gone, count(distinct variant_id) filter (where worth is null) as unknown')->first();

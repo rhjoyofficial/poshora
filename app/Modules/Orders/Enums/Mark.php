@@ -10,6 +10,8 @@ enum Mark: string
     case Hold = 'hold';
     case ComingBack = 'coming_back';
     case Missing = 'missing';
+    /** Not set by hand: it stands on an order whose buyer kept only some of the pieces. */
+    case Part = 'part';
 
     /** The database has the same rule and is the lock. */
     public function fits(OrderState $state): bool
@@ -17,6 +19,7 @@ enum Mark: string
         return match ($this) {
             self::NoAnswer, self::Busy, self::Hold => $state->isOpen(),
             self::ComingBack, self::Missing => $state === OrderState::Sent,
+            self::Part => $state === OrderState::Delivered,
         };
     }
 

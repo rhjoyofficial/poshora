@@ -53,7 +53,7 @@ final class AroundController extends Controller
         if ($order->mark === $mark) {
             return;
         }
-        if ($mark !== null && (! $mark->fits($order->state) || ! in_array($mark->value, ShopFront::mine()->marks, true))) {
+        if ($mark !== null && ($mark === Mark::Part || ! $mark->fits($order->state) || ! in_array($mark->value, ShopFront::mine()->marks, true))) {
             throw ValidationException::withMessages(['seen' => __('orders.mark_off')]);
         }
         $order->update(['mark' => $mark]);

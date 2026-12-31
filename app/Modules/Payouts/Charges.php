@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 final class Charges
 {
     /** What can happen to an order that changes what its courier may take. */
-    private const TURNS = ['delivered', 'returned', 'corrected', 'charge', 'booked', 'parcel_off', 'parcel_over'];
+    private const TURNS = ['delivered', 'returned', 'corrected', 'part', 'charge', 'booked', 'parcel_off', 'parcel_over'];
 
     public function __construct(private readonly Tenant $tenant, private readonly Books $books) {}
 

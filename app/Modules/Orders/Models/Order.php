@@ -36,6 +36,8 @@ use Illuminate\Support\Carbon;
  * @property Mark|null $mark
  * @property string|null $phone2
  * @property Carbon|null $binned_at
+ * @property array<int, int>|null $came_back variant id => pieces that the buyer gave back at the door
+ * @property int $untaken
  * @property-read string|null $address_key
  * @property string $source
  * @property int|null $landing_page_id
@@ -61,13 +63,14 @@ class Order extends Model
     protected $fillable = [
         'token', 'once_key', 'customer_id', 'name', 'phone', 'address', 'area', 'note',
         'subtotal', 'discount', 'delivery', 'total', 'coupon_id', 'coupon_code', 'source', 'landing_page_id',
-        'lowered', 'asked_advance', 'state', 'mark', 'phone2',
+        'lowered', 'asked_advance', 'state', 'mark', 'phone2', 'came_back', 'untaken',
     ];
 
     protected $casts = [
         'number' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer',
         'delivery' => 'integer', 'total' => 'integer', 'lowered' => 'integer', 'asked_advance' => 'integer',
         'paid' => 'integer', 'version' => 'integer', 'state' => OrderState::class, 'mark' => Mark::class,
+        'came_back' => 'array', 'untaken' => 'integer',
         'confirmed_at' => 'datetime', 'sent_at' => 'datetime', 'delivered_at' => 'datetime', 'ended_at' => 'datetime',
     ];
 
@@ -105,6 +108,23 @@ class Order extends Model
     public function pieces(): array
     {
         return $this->lines->pluck('quantity', 'variant_id')->map(fn ($pieces) => (int) $pieces)->all();
+    }
+
+    /** @return array<int, int> variant id => pieces that are with the buyer, or were */
+    public function kept(): array
+    {
+        $kept = [];
+        foreach ($this->pieces() as $id => $pieces) {
+            $kept[$id] = $pieces - ($this->came_back[$id] ?? 0);
+        }
+
+        return $kept;
+    }
+
+    /** @return array<int, int> variant id => pieces that somebody of the shop has to look at */
+    public function returned(): array
+    {
+        return $this->state === OrderState::Returned ? $this->pieces() : $this->came_back ?? [];
     }
 
     /** What is still to be taken at the door. */

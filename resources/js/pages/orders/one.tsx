@@ -13,6 +13,7 @@ import { type NewsBox, NewsLine } from '../messages/box';
 import { type Earned, EarnedBox } from '../profit/earned';
 import { type Asked, AskedBox } from '../returns/asked';
 import { Around, Reach } from './around';
+import { CameBack, TakePart } from './part';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
 const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
@@ -64,6 +65,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
 
                 {(order.around?.length ?? 0) > 0 && <Others order={order} base={base} />}
                 <AskedBox asked={asked} order={order.id} base={`/s/${shop?.slug}`} />
+                <CameBack order={order} base={`/s/${shop?.slug}`} />
                 <Goods lines={order.lines} />
                 <div className="grid gap-5 lg:grid-cols-2 lg:gap-12">
                     <div className="grid content-start gap-4 lg:order-none">
@@ -156,6 +158,7 @@ function Goods({ lines }: { lines: Line[] }) {
                             <span className="min-w-0 flex-1">
                                 <b className="block font-semibold wrap-anywhere">{line.name}</b>
                                 <span className="text-small text-muted">{line.label}<span className="lg:hidden">{line.label && ', '}{t('order/pieces_of', { count: count(line.quantity) })}</span></span>
+                                {(line.back ?? 0) > 0 && <span className="block text-small text-warn">{t('order/part/back', { count: count(line.back ?? 0) })}</span>}
                                 {free !== null && <span className={`block text-small ${short ? 'font-semibold text-bad' : 'text-good lg:hidden'}`}>{t(short ? 'order/short' : 'order/free', { count: count(free) })}</span>}
                             </span>
                             {stock && <span aria-hidden className={`${figure} ${short ? 'font-semibold text-bad' : ''}`}>{free !== null && count(free)}</span>}
@@ -179,6 +182,7 @@ function Sums({ order }: { order: Order }) {
             {(order.discount ?? 0) > 0 && line(t('order/coupon', { code: order.coupon ?? '' }), order.discount ?? 0, true)}
             {(order.lowered ?? 0) > 0 && line(t('order/lowered'), order.lowered ?? 0, true)}
             {order.delivery !== undefined && line(t(`order/delivery_in/${order.area}`), order.delivery)}
+            {(order.untaken ?? 0) > 0 && line(t('order/part/untaken'), order.untaken ?? 0, true)}
             {(order.paid ?? 0) > 0 && line(t('order/paid'), order.paid ?? 0, true)}
             <div className="flex items-baseline justify-between gap-3 border-t border-ink pt-2.5 text-h3 font-semibold"><dt>{t('order/collect')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(order.collect)}</dd></div>
         </dl>
@@ -278,6 +282,7 @@ function Steps({ order, here, keep }: { order: Order; here: string; keep: string
                 {order.state === 'new' && order.total !== undefined && <Button type="button" look="plain" onClick={() => tell('no_answer')} className="flex-1 lg:flex-none">{t('order/no_answer')}</Button>}
                 {order.state === 'packed' && small('confirmed', t('order/unpack'), 'plain', () => go('confirmed'))}
                 {(order.state === 'delivered' || order.state === 'returned') && small('sent', t('order/correct'), 'plain', () => go('sent'))}
+                {order.part?.may && <TakePart order={order} here={here} keep={keep} />}
                 {small('returned', t('order/go/returned'), 'plain', () => comeBack.current?.showModal())}
                 {small('cancelled', t('order/go/cancelled'), 'danger', () => cancel.current?.showModal())}
             </div>

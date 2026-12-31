@@ -24,6 +24,7 @@ use App\Modules\Orders\Http\DailyController;
 use App\Modules\Orders\Http\FindController;
 use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Http\OrderFormController;
+use App\Modules\Orders\Http\PartController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
 use App\Modules\Payouts\Http\PayoutController;
@@ -154,6 +155,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/{order}/later', [AroundController::class, 'later'])->name('orders.later.set');
                 Route::delete('/orders/{order}/later', [AroundController::class, 'done'])->name('orders.later.done');
                 Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
+                Route::post('/orders/{order}/part', PartController::class)->name('orders.part');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
             });

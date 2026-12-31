@@ -107,6 +107,8 @@ return [
         'changed' => 'A price or the delivery charge has changed. Check the new total and send again.',
         'busy' => 'Many orders came from this number. Please try again in an hour.',
     ],
+    'went_back' => ':count went back',
+    'untaken' => 'Goods that went back',
     'lowered' => 'Taken off by the shop',
     'total' => 'Total',
     'paid' => 'Paid ahead',

@@ -30,7 +30,7 @@ final class AskReturn
             if (! self::may($order, ShopFront::mine())) {
                 throw new ReturnRefused('step');
             }
-            $sold = $order->pieces();
+            $sold = $order->kept();
             if ($pieces === [] || array_filter($pieces, fn (int $count, int $id) => $count < 1 || $count > ($sold[$id] ?? 0), ARRAY_FILTER_USE_BOTH) !== []) {
                 throw new ReturnRefused('pieces');
             }

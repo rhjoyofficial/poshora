@@ -3,7 +3,6 @@
 namespace App\Modules\Returns\Actions;
 
 use App\Modules\Orders\Actions\History;
-use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Returns\Models\ReturnCheck;
 use App\Modules\Returns\PrivatePhotos;
@@ -24,7 +23,7 @@ final class CheckReturn
     public function __construct(private readonly StockBook $stock) {}
 
     /**
-     * @param  array<int, array{good: int, damaged: int, missing: int, wrong: int}>  $found  by variant id, for every size of the order
+     * @param  array<int, array{good: int, damaged: int, missing: int, wrong: int}>  $found  by variant id, for every size that came back
      * @param  list<string>  $photos
      *
      * @throws ReturnRefused
@@ -38,21 +37,23 @@ final class CheckReturn
             if (ReturnCheck::query()->where('order_id', $order->id)->exists()) {
                 throw new ReturnRefused('done');
             }
-            if ($order->state !== OrderState::Returned) {
+            $back = $order->returned();
+            if ($back === []) {
                 throw new ReturnRefused('step');
             }
-            $sold = $order->pieces();
-            if (array_diff_key($sold, $found) !== [] || array_diff_key($found, $sold) !== []) {
+            if (array_diff_key($back, $found) !== [] || array_diff_key($found, $back) !== []) {
                 throw new ReturnRefused('pieces');
             }
 
             $worth = $this->worth($order->id);
             foreach ($found as $id => $said) {
-                if (min($said) < 0 || array_sum($said) !== $sold[$id]) {
+                if (min($said) < 0 || array_sum($said) !== $back[$id]) {
                     throw new ReturnRefused('pieces', $id);
                 }
                 ReturnCheck::query()->create(['order_id' => $order->id, 'variant_id' => $id, ...$said, 'note' => $note, 'by_name' => History::person()]);
-                $this->book($order->id, $id, $sold[$id], $said, $worth[$id] ?? null);
+                // A part of the pieces takes that part of the worth along, as the profit counts it too.
+                $all = $worth[$id] ?? null;
+                $this->book($order->id, $id, $back[$id], $said, $all === null ? null : intdiv($all * $back[$id], $order->pieces()[$id]));
             }
             PrivatePhotos::write($photos, $order->id);
             $bad = array_sum(array_map(fn (array $said) => array_sum($said) - $said['good'], $found));

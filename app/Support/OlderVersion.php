@@ -57,6 +57,14 @@ final class OlderVersion
         }
     }
 
+    /** Older code would count pieces that came back as sold. */
+    public static function refuseIfPart(): void
+    {
+        if (Schema::hasColumn('orders', 'came_back') && DB::table('orders')->whereNotNull('came_back')->exists()) {
+            throw new RuntimeException('Buyers have taken orders in part. Go back with the code only and leave the columns.');
+        }
+    }
+
     /** Purchases, costs and what goods were worth came together. */
     public static function refuseIfProfit(): void
     {

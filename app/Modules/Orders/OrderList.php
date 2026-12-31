@@ -29,7 +29,7 @@ final class OrderList
     public function page(array $states, string $search, ?Mark $mark = null, ?int $tag = null): Paginator
     {
         return Order::query()->whereIn('state', $states)
-            ->when($mark !== null, fn (Builder $query) => $query->where('mark', $mark))
+            ->when($mark !== null, fn (Builder $query) => $mark === Mark::Part ? $query->whereNotNull('came_back') : $query->where('mark', $mark))
             ->when($tag !== null, fn (Builder $query) => $query->whereIn('id', DB::table('order_tags')->where('tag_id', $tag)->select('order_id')))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $either) => self::search($either, $search)
                 // The code on a parcel in the hand finds its order too.

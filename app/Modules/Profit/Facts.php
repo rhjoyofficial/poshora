@@ -14,7 +14,8 @@ use stdClass;
  * back      it had reached the buyer and came back in these days
  * refused   it never reached the buyer and came back in these days
  * paid      what the buyer has paid ahead. For a refused parcel that is all the shop gets, unless it gives it back
- * cost      what its pieces were worth when they left; null when not all of them are known
+ * cost      what its pieces were worth when they left; null when not all of them are known. Pieces that a
+ *           buyer gave back at the door are not in it, they are in back_cost
  * charge    the courier: what the payout says, else a person, else the courier's own word
  * counts    everything needed is known. What does not count is listed, never taken as zero
  */
@@ -22,12 +23,12 @@ final class Facts
 {
     private const ORDERS = <<<'SQL'
         picked as materialized (
-            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, true as sold,
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, true as sold,
                    coalesce(o.state = 'returned' and o.ended_at >= :from2 and o.ended_at < :to2, false) as back, false as refused
               from orders o
              where o.shop_id = :shop1 and o.delivered_at >= :from1 and o.delivered_at < :to1
             union all
-            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, false, o.delivered_at is not null, o.delivered_at is null
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, false, o.delivered_at is not null, o.delivered_at is null
               from orders o
              where o.shop_id = :shop2 and o.state = 'returned' and o.ended_at >= :from3 and o.ended_at < :to3
                and (o.delivered_at is null or o.delivered_at < :from4 or o.delivered_at >= :to4)
@@ -36,25 +37,29 @@ final class Facts
 
     private const ONE = <<<'SQL'
         picked as materialized (
-            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.delivered_at is not null as sold,
+            select o.id, o.number, o.total, o.paid, o.state, o.delivered_at, o.ended_at, o.came_back, o.delivered_at is not null as sold,
                    o.state = 'returned' and o.delivered_at is not null as back, o.state = 'returned' and o.delivered_at is null as refused
               from orders o where o.shop_id = :shop1 and o.id = :order
         )
         SQL;
 
     private const KNOWN = <<<'SQL'
-        , pieces as materialized (
+        , gone as materialized (
             select m.ref_id as order_id, m.variant_id, sum(-m.change) as quantity, sum(round(-m.change * m.worth)) as cost, bool_or(m.worth is null) as unknown
               from stock_moves m
              where m.shop_id = :shop3 and m.ref_type = 'order' and m.kind = 'sold' and m.ref_id in (select id from picked)
              group by m.ref_id, m.variant_id
+        ), pieces as (
+            select g.order_id, g.variant_id, g.unknown, g.cost - b.worth as cost, b.worth as back_cost, p.came_back is not null as part
+              from gone g join picked p on p.id = g.order_id
+              cross join lateral (select trunc(g.cost * coalesce((p.came_back->>g.variant_id::text)::int, 0) / g.quantity) as worth) b
         ), costs as (
-            select order_id, case when bool_or(unknown) then null else sum(cost) end as cost from pieces group by order_id
+            select order_id, case when bool_or(unknown) then null else sum(cost) end as cost, sum(back_cost) as back_cost from pieces group by order_id
         ), charges as (
             select c.order_id, max(c.amount) filter (where c.source = 'payout') as payout, max(c.amount) filter (where c.source = 'person') as person
               from order_costs c where c.shop_id = :shop4 and c.order_id in (select id from picked) group by c.order_id
         ), known as (
-            select p.*, k.cost, coalesce(c.payout, c.person, w.charge) as charge,
+            select p.*, k.cost, k.back_cost, coalesce(c.payout, c.person, w.charge) as charge,
                    case when c.payout is not null then 'payout' when c.person is not null then 'person' when w.charge is not null then 'courier' end as source,
                    coalesce(c.payout, c.person, w.charge) is not null and (p.refused or k.cost is not null) as counts
               from picked p
@@ -67,12 +72,13 @@ final class Facts
     /** Each line of the orders that count, with its part of the money. The parts add up to the order. */
     private const LINES = <<<'SQL'
         , weighed as (
-            select k.id, k.sold, k.back, k.refused, case when k.refused then k.paid else k.total end as total, k.charge, k.delivered_at, v.product_id, l.quantity, coalesce(p.cost, 0) as cost,
-                   case when sum(l.price * l.quantity) over o = 0 then 1 else l.price * l.quantity end::numeric as weight,
-                   row_number() over (partition by k.id order by l.price * l.quantity desc, l.id) as place
+            select k.id, k.sold, k.back, k.refused, case when k.refused then k.paid else k.total end as total, k.charge, k.delivered_at, v.product_id, l.quantity - b.pieces as quantity, b.pieces as back_pieces, coalesce(p.cost, 0) as cost,
+                   case when sum(l.price * (l.quantity - b.pieces)) over o = 0 then 1 else l.price * (l.quantity - b.pieces) end::numeric as weight,
+                   row_number() over (partition by k.id order by l.price * (l.quantity - b.pieces) desc, l.id) as place
               from known k
               join order_lines l on l.shop_id = :shop6 and l.order_id = k.id
               join variants v on v.id = l.variant_id
+              cross join lateral (select coalesce((k.came_back->>l.variant_id::text)::int, 0) as pieces) b
               left join pieces p on p.order_id = k.id and p.variant_id = l.variant_id
              where k.counts
             window o as (partition by k.id)
@@ -114,14 +120,15 @@ final class Facts
     }
 
     /**
-     * What the pieces of one order were worth when they left, and what the courier took for it.
+     * What the pieces of one order were worth when they left, and what the courier took for it. If
+     * the buyer kept a part, only the pieces that came back.
      *
      * @return array{worth: array<int, int|null>, charge: int|null} worth by variant id; null when it is not known
      */
     public function goods(int $id): array
     {
         $worth = [];
-        foreach ($this->ask('with '.self::ONE.self::KNOWN.' select variant_id, case when unknown then null else cost end as cost from pieces', ['order' => $id]) as $row) {
+        foreach ($this->ask('with '.self::ONE.self::KNOWN.' select variant_id, case when unknown then null when part then back_cost else cost end as cost from pieces', ['order' => $id]) as $row) {
             $worth[(int) $row->variant_id] = $row->cost === null ? null : (int) $row->cost;
         }
         $charge = $this->order($id)?->charge;
