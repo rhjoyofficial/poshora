@@ -1,0 +1,255 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Modules\Accounts\Models\User;
+use App\Modules\Help\LookIn;
+use App\Modules\Help\SupportLook;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Tenancy\Tenant;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Page;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\EveryTable;
+use Tests\TestCase;
+
+/** One of us sees a shop only while its owner says so, changes nothing, and leaves a trace. */
+final class SupportLookTest extends TestCase
+{
+    use EveryTable;
+
+    private const US = '+8801712000050';
+
+    /** Never for us, with the reason in the name of the group. */
+    private const CLOSED_TO_US = [
+        'inbox' => ['inbox', 'inbox.lines', 'inbox.photo', 'inbox.chat'],
+        'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys'],
+        'files and papers with full numbers' => ['accounts.file', 'orders.print', 'data', 'data.take', 'imports.sheet', 'stock.labels', 'returns.photo'],
+        'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count'],
+        'for the owner' => ['staff', 'domain', 'begin', 'plan', 'plan.back', 'plan.bill', 'closed', 'help', 'help.photo'],
+    ];
+
+    private User $owner;
+
+    private User $us;
+
+    private Shop $shop;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('private_photos');
+        Storage::fake('photos');
+        $this->owner = $this->person();
+        $this->shop = $this->shop($this->owner);
+        // Made outside of what the test takes back by itself, as in HelpTest: the website may not add one of us.
+        $this->away();
+        DB::connection('owner')->table('users')->insert(['phone' => self::US, 'name' => 'Nadia', 'locale' => 'en']);
+        $this->beforeApplicationDestroyed($this->away(...));
+        $this->assertSame(0, Artisan::call('help:person', ['phone' => '01712000050']));
+        $this->us = User::query()->where('phone', self::US)->sole();
+        $this->withKey($this->us);
+    }
+
+    private function away(): void
+    {
+        $id = DB::connection('owner')->table('users')->where('phone', self::US)->value('id');
+        DB::connection('owner')->table('support_people')->where('user_id', $id)->delete();
+        DB::connection('owner')->table('users')->where('id', $id)->delete();
+    }
+
+    /** @return array<string, string> */
+    private function asInertia(): array
+    {
+        return ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())];
+    }
+
+    private function letIn(int $hours = 1): void
+    {
+        $this->actingAs($this->owner)->withSession(['proved_at' => now()->getTimestamp()])->post('/s/rongdhonu/help/look', ['hours' => $hours])->assertSessionHasNoErrors()->assertRedirect('/s/rongdhonu/help');
+    }
+
+    public function test_every_page_of_a_shop_was_decided_on(): void
+    {
+        $names = [];
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            if (str_starts_with($route->uri(), 's/{shop}') && in_array('GET', $route->methods(), true)) {
+                $names[] = (string) $route->getName();
+            }
+        }
+        $decided = [...LookIn::PAGES, ...array_merge(...array_values(self::CLOSED_TO_US))];
+        $this->assertSame([], array_values(array_diff($names, $decided)), 'Say in LookIn or here whether we may see these pages.');
+        $this->assertSame([], array_values(array_diff($decided, $names)));
+        $this->assertSame([], array_values(array_intersect(LookIn::PAGES, array_merge(...array_values(self::CLOSED_TO_US)))));
+    }
+
+    public function test_only_the_owner_lets_us_in_and_it_ends(): void
+    {
+        $this->actingAs($this->us)->get('/s/rongdhonu')->assertNotFound();
+        $manager = $this->person('+8801712000005', 'Rina');
+        $this->seat($this->shop, $manager, Role::Manager);
+        $this->actingAs($manager)->withSession(['proved_at' => now()->getTimestamp()])->post('/s/rongdhonu/help/look', ['hours' => 1])->assertForbidden();
+        $this->get('/s/rongdhonu/help')->assertInertia(fn (Page $page) => $page->where('look', null));
+        $this->actingAs($this->owner)->withSession(['proved_at' => null])->post('/s/rongdhonu/help/look', ['hours' => 1])->assertRedirect('/prove');
+        $this->withSession(['proved_at' => now()->getTimestamp()])->post('/s/rongdhonu/help/look', ['hours' => 500])->assertSessionHasErrors('hours');
+        $this->actingAs($this->us)->get('/help-desk/rongdhonu')->assertInertia(fn (Page $page) => $page->where('look', null));
+
+        $this->letIn();
+        $this->actingAs($this->us)->get('/help-desk/rongdhonu')->assertInertia(fn (Page $page) => $page->whereType('look', 'string'));
+        $this->get('/s/rongdhonu')->assertOk()->assertSee('"role":"support"', false)->assertSee('"looks_until":"2', false);
+        $this->get('/s/rongdhonu', $this->asInertia())->assertJsonPath('props.seat.role', 'support')->assertJsonPath('props.seat.name', 'Nadia');
+        // Another shop has not said yes, and a stranger is not one of us.
+        $stranger = $this->person('+8801712000009', 'Karim');
+        $this->shop($stranger, 'karim-store');
+        $this->actingAs($this->us)->get('/s/karim-store')->assertNotFound();
+        $this->actingAs($stranger)->get('/s/rongdhonu')->assertNotFound();
+
+        $this->actingAs($this->owner)->get('/s/rongdhonu/help')->assertInertia(fn (Page $page) => $page->whereType('look.until', 'string')->has('look.seen', 1)->where('look.seen.0.by', 'Nadia')->where('look.seen.0.part', 'today'));
+        $this->delete('/s/rongdhonu/help/look')->assertRedirect('/s/rongdhonu/help');
+        $this->actingAs($this->us)->get('/s/rongdhonu')->assertNotFound();
+
+        $this->letIn(24);
+        $this->letIn(1);
+        $this->actingAs($this->us)->get('/s/rongdhonu')->assertOk();
+        $this->travel(61)->minutes();
+        $this->get('/s/rongdhonu')->assertNotFound();
+        $this->travelBack();
+        app(Tenant::class)->enter($this->shop);
+        $this->assertSame(1, SupportLook::query()->whereNull('ended_at')->count());
+        $this->assertSame([3, 1], [DB::table('audit_entries')->where('action', 'support.let_in')->count(), DB::table('audit_entries')->where('action', 'support.ended')->count()]);
+    }
+
+    public function test_whoever_leaves_us_or_has_no_second_step_sees_nothing(): void
+    {
+        $this->letIn();
+        app(Tenant::class)->actAs($this->us->id);
+        $this->assertSame(1, DB::table('user_keys')->where('user_id', $this->us->id)->delete());
+        $this->actingAs($this->us)->get('/s/rongdhonu')->assertNotFound();
+        $this->withKey($this->us);
+        $this->get('/s/rongdhonu')->assertOk();
+        Artisan::call('help:person', ['phone' => '01712000050', '--off' => true]);
+        $this->get('/s/rongdhonu')->assertNotFound();
+    }
+
+    public function test_every_open_page_works_without_a_change_and_without_a_full_number(): void
+    {
+        Queue::fake();
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        $this->fillEveryTable($this->shop);
+        app(Tenant::class)->enter($this->shop);
+        $first = fn (string $table): int => (int) DB::table($table)->min('id');
+        $ids = [
+            'order' => $first('orders'), 'payout' => $first('payouts'), 'purchase' => $first('purchases'), 'supplier' => $first('suppliers'), 'customer' => $first('customers'),
+            'coupon' => $first('coupons'), 'landing' => $first('landing_pages'), 'product' => $first('products'), 'variant' => $first('variants'), 'sheet' => $first('stock_sheets'), 'review' => $first('reviews'),
+            'which' => 0, 'shows' => 'live',
+        ];
+        $rows = fn (): array => collect($this->shopTables())->reject(fn (string $table) => $table === 'audit_entries')->mapWithKeys(fn (string $table) => [$table => md5((string) json_encode(DB::table($table)->where('shop_id', $this->shop->id)->get()->sort()->values()))])->all();
+        $before = $rows();
+        $numbers = DB::table('customers')->pluck('phone')->merge(DB::table('orders')->pluck('phone'))->map(fn (string $phone) => substr($phone, -10))->unique()->all();
+        $this->assertNotSame([], $numbers);
+
+        $this->actingAs($this->us);
+        $wrong = [];
+        foreach (LookIn::PAGES as $name) {
+            $route = Route::getRoutes()->getByName($name);
+            $this->assertNotNull($route);
+            $path = route($name, ['shop' => 'rongdhonu', ...array_intersect_key($ids, array_flip($route->parameterNames())), ...($name === 'payouts.owed' ? ['courier' => 'steadfast'] : [])], false);
+            foreach ([[], $this->asInertia()] as $headers) {
+                $answer = $this->get($path, $headers);
+                // The sample has no file behind its pictures, and a return that is checked goes to its order.
+                in_array($answer->getStatusCode(), match ($name) {
+                    // The shop itself, with a pass that shows its look and nothing of its buyers.
+                    'look.frame', 'preview' => [302],
+                    'reviews.photo' => [200, 404], 'returns.show', 'payouts.show', 'imports' => [200, 302], default => [200]
+                }, true) ?: $wrong[] = "$name $path: ".$answer->getStatusCode().' '.($answer->exception?->getMessage() ?? '');
+                foreach ($name === 'look.frame' || $name === 'preview' ? [] : $numbers as $number) {
+                    $this->assertStringNotContainsString($number, (string) $answer->getContent(), $name);
+                }
+                $this->assertDoesNotMatchRegularExpression('~/o/[a-z0-9]{32}~i', str_replace('\/', '/', (string) $answer->getContent()), $name);
+            }
+        }
+        $this->assertSame([], $wrong);
+        foreach (array_merge(...array_values(self::CLOSED_TO_US)) as $name) {
+            $route = Route::getRoutes()->getByName($name);
+            $this->assertNotNull($route);
+            $path = route($name, ['shop' => 'rongdhonu', ...array_fill_keys(array_diff($route->parameterNames(), ['shop']), $name === 'plan.back' ? 'P'.str_repeat('A', 24) : 1)], false);
+            $this->get($path)->assertForbidden();
+        }
+
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        $this->assertSame($before, $rows());
+        Queue::assertNothingPushed();
+        // One line for each page, although every page was opened twice.
+        $seen = DB::table('audit_entries')->where('action', 'support.looked')->pluck('after')->map(fn (string $after) => json_decode($after, true)['name'])->all();
+        $this->assertEqualsCanonicalizing(LookIn::PAGES, $seen);
+        $this->assertSame([$this->us->id], DB::table('audit_entries')->where('action', 'support.looked')->distinct()->pluck('user_id')->all());
+    }
+
+    public function test_nothing_can_be_changed(): void
+    {
+        $this->letIn();
+        $this->actingAs($this->us)->from('/s/rongdhonu/settings')->post('/s/rongdhonu/pause')->assertForbidden();
+        $this->from('/s/rongdhonu/settings')->post('/s/rongdhonu/settings', ['name' => 'Ours now'], ['X-Inertia' => 'true'])->assertStatus(303)->assertRedirect('/s/rongdhonu/settings')->assertSessionHas('note');
+        $this->delete('/s/rongdhonu/help/look')->assertForbidden();
+        $this->assertSame(['Rongdhonu', 'draft'], [$this->shop->refresh()->name, $this->shop->status]);
+
+        // And if a page tried to, the database would say no.
+        app(Tenant::class)->actAs($this->us->id);
+        app(Tenant::class)->enter($this->shop);
+        $request = Request::create('/s/rongdhonu');
+        $request->setRouteResolver(fn () => Route::getRoutes()->getByName('today')?->bind($request));
+        $try = fn (Closure $page) => app(LookIn::class)->pass($request, $this->shop, $this->us, SupportLook::current() ?? $this->fail('It is not open.'), $page);
+        try {
+            $try(fn () => DB::table('shops')->where('id', $this->shop->id)->update(['name' => 'Ours now']));
+            $this->fail('It was written.');
+        } catch (QueryException $e) {
+            $this->assertSame('25006', $e->getCode());
+        }
+        // A page that is not understood is not shown.
+        $this->expectExceptionMessage('');
+        $this->expectException(HttpException::class);
+        $try(fn () => response('Call +8801712000099'));
+    }
+
+    public function test_the_database_says_who_and_until_when(): void
+    {
+        app(Tenant::class)->enter($this->shop);
+        app(Tenant::class)->actAs($this->owner->id);
+        $look = SupportLook::query()->create(['hours' => 24])->refresh();
+        $this->assertEqualsWithDelta(24 * 60, now()->diffInMinutes($look->until), 1);
+        foreach (['user_id', 'until', 'hours'] as $column) {
+            $this->assertFalse(DB::scalar("select has_column_privilege('poshora_app', 'support_looks', ?, 'UPDATE')", [$column]));
+        }
+        $look->update(['ended_at' => now()->addYear()]);
+        $this->assertTrue($look->refresh()->ended_at?->isBefore(now()->addMinute()));
+        app(Tenant::class)->actAs($this->us->id);
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('Only the owner lets us in');
+        SupportLook::query()->create(['hours' => 1]);
+    }
+
+    public function test_numbers_are_hidden_however_they_are_written(): void
+    {
+        foreach (['+8801712345678', '01712345678', '8801712345678', '1712345678', '01712-345678', '0171 234 5678', '+880 1712-345678', '০১৭১২৩৪৫৬৭৮', '+৮৮০১৭১২ ৩৪৫৬৭৮'] as $number) {
+            $hidden = LookIn::text("Call $number now");
+            $this->assertStringStartsWith('Call 01*******', $hidden, $number);
+            $this->assertStringEndsWith(' now', $hidden);
+            $this->assertSame(strlen('Call 01******* now') + strlen(mb_substr($number, -2)), strlen($hidden));
+        }
+        foreach (['2026-12-31T20:15:00+06:00', 'Order 1001, 1850.00', 'INV-20261231-0042', '12345678901234567890'] as $other) {
+            $this->assertSame($other, LookIn::text($other));
+        }
+        $this->assertSame('https://a.example/o/', LookIn::text('https://a.example/o/'.str_repeat('aB3', 10).'xy'));
+    }
+}

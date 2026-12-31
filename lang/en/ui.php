@@ -741,6 +741,11 @@ return [
         'write' => 'Your message', 'photo' => 'Photo', 'add' => 'Add a photo', 'change' => 'Another photo', 'without' => 'Without the photo', 'send' => 'Send', 'sending' => 'Sending',
         'us' => 'Poshora', 'seen' => 'Seen', 'older' => 'Older messages', 'newest' => 'Newest messages', 'see_photo' => 'Open the photo', 'talk' => 'Messages',
         'desk' => 'Questions from shops', 'waits' => 'Waits for an answer', 'desk_none' => 'No shop has written yet', 'only_photo' => 'A photo', 'back' => 'All questions', 'done' => 'No answer needed', 'answer' => 'Your answer',
+        'look' => ['title' => 'Let us look into your shop', 'what' => 'We see your orders, products, stock and accounts the way you do, and the names and addresses of buyers. We cannot change anything. Your inbox, your keys, your files and the full phone numbers of buyers stay hidden from us.', 'hour' => 'For 1 hour', 'day' => 'For 1 day', 'open' => 'Poshora can look into your shop until :when.', 'end' => 'End it now', 'seen' => 'What we opened', 'none' => 'Nothing yet', 'by' => ':who, Poshora', 'asked' => 'Only do this after you wrote to us about a problem.'],
+        'desk_look' => 'Look into the shop, until :when',
+        'desk_no_look' => 'To see the shop yourself, ask the owner to open it for you under Help.',
+        'looking' => 'You are looking into :shop for Poshora, until :when. You cannot change anything.',
+        'stop_looking' => 'Back to the talk',
     ],
     'bin' => [
         'title' => 'Bin', 'open' => 'See the bin', 'put' => 'Put in the bin', 'lead' => 'Everything here is gone for good after 30 days. Until then you can bring it back.',
@@ -1726,6 +1731,7 @@ return [
         'order_staff' => 'Orders',
         'packer' => 'Packing',
         'accounts' => 'Accounts',
+        'support' => 'Poshora',
     ],
     'may' => [
         'orders' => 'See and confirm orders',
@@ -1754,6 +1760,8 @@ return [
         'courier.keys_saved' => ':by entered courier keys',
         'courier.place_chosen' => ':by changed the pickup place',
         'courier.keys_removed' => ':by deleted courier keys',
+        'support.let_in' => ':by let Poshora look into the shop',
+        'support.ended' => ':by ended the look of Poshora',
     ],
 
     'problem' => [

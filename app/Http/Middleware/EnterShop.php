@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Modules\Accounts\Models\User;
+use App\Modules\Help\LookIn;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
@@ -9,10 +11,10 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Opens the shop named in the address, but only for its own people. */
+/** Opens the shop named in the address, but only for its own people, and for us while its owner lets us look. */
 final class EnterShop
 {
-    public function __construct(private readonly Tenant $tenant) {}
+    public function __construct(private readonly Tenant $tenant, private readonly LookIn $lookIn) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -26,6 +28,11 @@ final class EnterShop
             ->where('user_id', $request->user()?->getAuthIdentifier())
             ->where('status', 'active')
             ->first();
+
+        $user = $request->user();
+        if ($member === null && $user instanceof User && ($look = $this->lookIn->allowed($user)) !== null) {
+            return $this->lookIn->pass($request, $shop, $user, $look, $next);
+        }
 
         if ($member === null) {
             $this->tenant->enter(null);

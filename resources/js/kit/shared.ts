@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
-export type Role = 'owner' | 'manager' | 'order_staff' | 'packer' | 'accounts';
+export type Role = 'owner' | 'manager' | 'order_staff' | 'packer' | 'accounts' | 'support';
 
 type Texts = { [key: string]: string | string[] | Texts };
 
@@ -12,6 +12,8 @@ export type Shared = {
     person: { name: string | null; phone: string; losing: string | null } | null;
     shop: { name: string; slug: string; address: string; url: string; status: string; menus_off: string[] } | null;
     seat: { name: string | null; role: Role; may: string[]; news: boolean; chats: number } | null;
+    /** One of us looks into the shop. Nothing can be changed. */
+    looks_until: string | null;
     plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number; most: number | null; until: string | null; stops: string | null } | null;
 };
 

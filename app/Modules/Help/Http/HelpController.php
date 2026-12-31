@@ -5,6 +5,7 @@ namespace App\Modules\Help\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Help\HelpMessage;
 use App\Modules\Help\Talk;
+use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +21,12 @@ final class HelpController extends Controller
 
     public function index(Request $request, Shop $shop): Page
     {
-        return Inertia::render('help/ask', $this->talk->page($request, false, fn (HelpMessage $one) => route('help.photo', [$shop, $one->id], false)));
+        $member = $request->attributes->get('member');
+
+        return Inertia::render('help/ask', [
+            ...$this->talk->page($request, false, fn (HelpMessage $one) => route('help.photo', [$shop, $one->id], false)),
+            'look' => $member instanceof Member && $member->may(Permission::Staff) ? LetInController::state() : null,
+        ]);
     }
 
     public function say(Request $request, Shop $shop): RedirectResponse

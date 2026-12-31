@@ -4,10 +4,12 @@ namespace App\Http\Middleware;
 
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\SecondStep;
+use App\Modules\Help\SupportLook;
 use App\Modules\Help\Talk;
 use App\Modules\Inbox\Models\Chat;
 use App\Modules\Plans\Room;
 use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
@@ -30,6 +32,8 @@ final class HandleInertiaRequests extends Middleware
             // Read late: the shop is opened after this middleware has started.
             'shop' => fn () => $this->shop($request->attributes->get('shop')),
             'seat' => fn () => $this->seat($request->attributes->get('member')),
+            // One of us is looking, until then.
+            'looks_until' => fn () => ($look = $request->attributes->get('look')) instanceof SupportLook ? $look->until->toIso8601String() : null,
             'plan' => fn () => $request->attributes->get('member') instanceof Member ? Room::notice() : null,
         ];
     }
@@ -57,7 +61,7 @@ final class HandleInertiaRequests extends Middleware
     private function seat(mixed $member): ?array
     {
         return $member instanceof Member
-            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->may(Permission::Settings) && Talk::hasNews(),
+            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->role !== Role::Support && $member->may(Permission::Settings) && Talk::hasNews(),
                 'chats' => $member->may(Permission::Inbox) ? Chat::query()->where('unread', '>', 0)->count() : 0]
             : null;
     }

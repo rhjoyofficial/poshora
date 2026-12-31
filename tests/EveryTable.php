@@ -21,6 +21,7 @@ use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Help\HelpMessage;
+use App\Modules\Help\SupportLook;
 use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
 use App\Modules\Inbox\Models\Chat;
@@ -103,6 +104,7 @@ trait EveryTable
             FollowUp::query()->create(['order_id' => Order::query()->value('id'), 'due_on' => now()->format('Y-m-d')]);
             app(Tenant::class)->actAs((int) Member::query()->value('user_id'));
             HelpMessage::query()->create(['from_us' => false, 'body' => 'How do I print a bill?']);
+            SupportLook::query()->create(['hours' => 1]);
             app(Tenant::class)->actAs(null);
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
@@ -131,7 +133,7 @@ trait EveryTable
             AdAccount::query()->create(['place' => 'meta', 'code' => '123456789012345']);
             AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
             $import = Import::query()->create(['source' => 'site', 'place' => 'https://old.example/', 'state' => 'ready']);
-            ImportRow::query()->create(['import_id' => $import->id, 'key' => 'k', 'name' => 'Honey', 'about' => []]);
+            ImportRow::query()->create(['import_id' => $import->id, 'key' => 'k', 'name' => 'Honey', 'about' => ['description' => null, 'option1_name' => null, 'option2_name' => null, 'kinds' => [], 'photos' => [], 'money' => 'BDT', 'cut' => false]]);
             app(Buy::class)([
                 'day' => now()->format('Y-m-d'), 'supplier_id' => Supplier::query()->create(['name' => 'Habib'])->id, 'transport' => 0, 'paid' => 0, 'how' => null, 'bill' => null, 'note' => null,
             ], [Variant::query()->value('id') => ['quantity' => 1, 'amount' => 100]], (string) Str::uuid());

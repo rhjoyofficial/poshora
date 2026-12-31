@@ -17,6 +17,7 @@ use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
 use App\Modules\Help\Http\DeskController;
 use App\Modules\Help\Http\HelpController;
+use App\Modules\Help\Http\LetInController;
 use App\Modules\Import\Http\ImportController;
 use App\Modules\Inbox\Http\InboxController;
 use App\Modules\Inbox\Http\LineController;
@@ -138,6 +139,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/help', [HelpController::class, 'index'])->name('help');
             Route::get('/help/photo/{message}', [HelpController::class, 'photo'])->name('help.photo');
             Route::post('/help', [HelpController::class, 'say'])->middleware('throttle:help')->name('help.say');
+            Route::middleware(['allow:staff', 'throttle:writes'])->group(function () {
+                Route::post('/help/look', [LetInController::class, 'open'])->middleware('proved:fresh')->name('help.look');
+                Route::delete('/help/look', [LetInController::class, 'end'])->name('help.look.end');
+            });
         });
 
         // Money that couriers hold.
