@@ -33,6 +33,7 @@ return [
         'lowered' => 'This is more than the goods cost.',
         'delivery' => 'Write the delivery charge. It is not in the settings yet.',
         'paid' => 'The buyer has already paid more than this. Write the refund first.',
+        'used' => 'The money with this number already stands on an order.',
         'payment' => 'This does not fit. You cannot take more than is left to pay, or give back more than was paid.',
         'plan' => 'Your plan has no room for new orders this month. Choose a bigger plan and it goes on at once.',
         'closed' => 'The shop is not taking orders now.',

@@ -9,7 +9,7 @@ import { taka } from '@/kit/shop';
 const reasons = ['not_come', 'went_back', 'written'] as const;
 
 export type Claim = {
-    id: number; order: number; how: string; to: string; ours: boolean; trx: string; sender: string | null; asked: number; charge: number; came: number | null;
+    id: number; order: number; how: string; to: string; ours: boolean; trx: string; sender: string | null; asked: number; charge: number; came: number | null; phone: number | null;
     state: 'waiting' | 'yes' | 'no'; reason: (typeof reasons)[number] | null; by: string | null; itself: boolean; at: string;
 };
 
@@ -19,9 +19,10 @@ export function OneClaim({ claim, head }: { claim: Claim; head?: ReactNode }) {
     const t = useText();
     const at = `/s/${shop?.slug}/orders/${claim.order}/claims/${claim.id}`;
     const all = taka(claim.asked + claim.charge);
+    const likely = claim.phone === null ? all : taka(claim.phone);
     const yes = useRef<HTMLDialogElement>(null);
     const no = useRef<HTMLDialogElement>(null);
-    const came = useForm({ came: all });
+    const came = useForm({ came: likely });
     const gone = useForm<{ reason: string }>({ reason: 'not_come' });
     const waits = claim.state === 'waiting';
 
@@ -37,10 +38,11 @@ export function OneClaim({ claim, head }: { claim: Claim; head?: ReactNode }) {
             <p className="text-small text-muted wrap-anywhere">{[claim.sender && t('pay/claims/from', { number: claim.sender }), t('pay/claims/to', { number: claim.to })].filter(Boolean).join(' ')}</p>
             <p className="text-small text-muted wrap-anywhere">{[when(claim.at, locale), claim.by].filter(Boolean).join(', ')}</p>
             {claim.charge > 0 && <p className="text-small text-muted">{t('pay/claims/with_charge', { asked: taka(claim.asked), charge: taka(claim.charge) })}</p>}
+            {claim.phone !== null && <p className="mt-1 text-small font-semibold">{t('pay/claims/phone', { amount: taka(claim.phone) })}</p>}
             {!claim.ours && waits && <p className="mt-1 text-small text-bad">{t('pay/claims/not_ours')}</p>}
             {waits && (
                 <p className="mt-2.5 flex flex-wrap gap-2.5">
-                    <Button type="button" onClick={() => { came.setData('came', all); came.clearErrors(); yes.current?.showModal(); }}>{t('pay/claims/yes')}</Button>
+                    <Button type="button" onClick={() => { came.setData('came', likely); came.clearErrors(); yes.current?.showModal(); }}>{t('pay/claims/yes')}</Button>
                     <Button type="button" look="plain" onClick={() => { gone.clearErrors(); no.current?.showModal(); }}>{t('pay/claims/no')}</Button>
                 </p>
             )}

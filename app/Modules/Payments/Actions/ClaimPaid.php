@@ -4,8 +4,10 @@ namespace App\Modules\Payments\Actions;
 
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Jobs\MatchText;
 use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayNumber;
+use App\Modules\Payments\Models\PayPhone;
 use App\Modules\Payments\PayRefused;
 use App\Modules\Payments\Taking;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -41,6 +43,8 @@ final class ClaimPaid
                 }
                 $claim = PayClaim::query()->create(['order_id' => $orderId, 'once_key' => $onceKey, 'how' => $how, 'sent_to' => $sentTo, 'trx' => $trx, 'sender' => $sender, 'asked' => $amount, 'charge' => $charge]);
                 History::add($order, 'claimed');
+                // The message may be on the phone already.
+                PayPhone::working()->exists() && MatchText::dispatch($claim->shop_id, $how, $trx);
 
                 return $claim;
             });

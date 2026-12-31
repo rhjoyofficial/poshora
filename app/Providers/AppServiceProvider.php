@@ -130,6 +130,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));
         // One courier may have a lot to say, a stranger who guesses addresses may not.
         RateLimiter::for('hooks', fn (Request $request) => Limit::perMinute($request->is('hooks/meta') ? 6000 : 600)->by($request->path().'|'.$request->ip()));
+        // Eight signs are too many to guess at this pace, from one place or from everywhere together.
+        RateLimiter::for('codes', fn (Request $request) => [Limit::perMinute(10)->by(Network::of((string) $request->ip())), Limit::perMinute(300)->by('codes')]);
         // Small questions a form asks while somebody types.
         RateLimiter::for('typing', fn (Request $request) => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('help', fn (Request $request) => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));

@@ -5,6 +5,7 @@ namespace App\Modules\Payments\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Actions\GiveBack;
+use App\Modules\Payments\Actions\PhoneCode;
 use App\Modules\Payments\Actions\SavePayAccount;
 use App\Modules\Payments\Actions\SettleBack;
 use App\Modules\Payments\Actions\SettleTry;
@@ -13,6 +14,7 @@ use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayNumber;
+use App\Modules\Payments\Models\PayPhone;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
 use App\Modules\Payments\PayRefused;
@@ -37,8 +39,28 @@ final class PayController extends Controller
         return Inertia::render('payments/account', [
             'account' => $now === null ? null : ['end' => $now->key_end, 'ready' => $now->state === 'ready'],
             'numbers' => PayNumber::query()->get()->mapWithKeys(fn (PayNumber $one) => [$one->how => ['number' => $one->number, 'is_on' => $one->is_on, 'charge' => $one->charge === 0 ? null : NumberController::percent($one->charge), 'bank' => $one->bank]])->all(), 'ways' => PayNumber::WAYS,
+            'phones' => ! config('poshora.pay_phones.on') ? null : PayPhone::working()->orderBy('id')->get()->map(fn (PayPhone $one) => [
+                'id' => $one->id, 'name' => $one->name, 'heard' => $one->heard_at?->toIso8601String(), 'silent' => ($one->heard_at ?? $one->created_at)->lessThan(now()->subDay()),
+                'strange' => $one->strange_at !== null && $one->strange_at->greaterThan(now()->subDays(7)) ? $one->strange_how : null,
+            ])->all(),
+            'code' => session('phone_code'), 'app' => (string) config('poshora.pay_phones.app'), 'most' => (int) config('poshora.pay_phones.most'),
             'offered' => config('poshora.pay.driver') !== 'off', 'practice' => config('poshora.pay.driver') === 'practice' && ! app()->isProduction(),
         ]);
+    }
+
+    /** The code is shown once, on the page that comes next. */
+    public function addPhone(Request $request, Shop $shop, PhoneCode $phones): RedirectResponse
+    {
+        abort_unless((bool) config('poshora.pay_phones.on'), 404);
+
+        return to_route('pay', $shop)->with('phone_code', $phones->make($shop, (int) $request->user()?->getAuthIdentifier()));
+    }
+
+    public function dropPhone(Shop $shop, int $phone, PhoneCode $phones): RedirectResponse
+    {
+        $phones->off($phone);
+
+        return to_route('pay', $shop)->with('note', __('payments.phone_off'));
     }
 
     /** A page of its own: the person proves who they are before anything secret is typed. */

@@ -19,6 +19,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Payments\Actions\BeginPay;
+use App\Modules\Payments\Actions\ClaimPaid;
 use App\Modules\Payments\Actions\FinishPay;
 use App\Modules\Payments\Actions\GiveBack;
 use App\Modules\Payments\Actions\SavePayAccount;
@@ -29,6 +30,7 @@ use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayBack;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
 use App\Modules\Payments\PayKeys;
@@ -172,6 +174,14 @@ final class PayTest extends TestCase
         $this->assertSame([107000, 'bkash', 'T1', $try->id, null], [$line->amount, $line->how, $line->reference, $line->try_id, $line->by_name === null ? null : 'somebody']);
         $this->assertNotNull($try->placed_at);
         $this->assertSame('amount', $this->refused(fn () => $this->begin($order, 100)));
+    }
+
+    public function test_money_from_the_page_is_not_claimed_for_another_order(): void
+    {
+        $this->door->change = ['trx' => 'GATE1234'];
+        $this->paidTry();
+        PayNumber::query()->create(['how' => 'bkash', 'kind' => 'personal', 'number' => '01712000001']);
+        $this->assertSame('used', $this->refused(fn () => app(ClaimPaid::class)($this->order()->id, 'bkash', '01712000001', 107000, 0, 'GATE1234', null, (string) Str::uuid())));
     }
 
     public function test_two_tabs_at_once_take_the_money_once(): void

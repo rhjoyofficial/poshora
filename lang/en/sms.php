@@ -10,6 +10,7 @@ return [
     'shop_closed' => 'Poshora: :shop is closed. Until :day you can open it again. After that everything is deleted.',
     'shop_closing' => 'Poshora: all data of :shop is deleted on :day. Open Poshora to keep the shop or take your data.',
     'pay_number' => 'Poshora: buyers of :shop now send :how money to the number ending in :end. Not you? Sign in, switch it off and change your key.',
+    'pay_phone' => 'Poshora: a phone was added to :shop that tells which money came. Not you? Sign in, take it off and change your key.',
     'balance_low' => 'Poshora: BDT :left is left for SMS in :shop. Add money in Settings, Balance.',
     'balance_empty' => 'Poshora: too little money for SMS in :shop. Orders go on, but many buyers get no SMS. Add money in Settings, Balance.',
 ];

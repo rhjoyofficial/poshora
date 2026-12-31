@@ -32,9 +32,11 @@ final class DecideClaim
                 [$claim, $order] = $this->hold($claimId);
                 $sum = $claim->forOrder($came);
                 $place = min($sum, $order->toCollect());
-                if ($place < 1) {
+                // Money that finds no place needs a person who sends it back.
+                if ($place < 1 || ($byItself && $place < $sum)) {
                     throw new PayRefused('closed');
                 }
+                $byItself && History::add($order, 'claim_by_phone');
                 $claim->update(['state' => 'yes', 'came' => $came, 'by_itself' => $byItself, 'by_name' => History::person()]);
                 try {
                     ($this->take)($order->id, $place, $claim->how, $claim->trx, $claim->once_key, claimId: $claim->id);
@@ -46,7 +48,7 @@ final class DecideClaim
                 return $sum - $place;
             });
         } catch (UniqueConstraintViolationException) {
-            // It counts in another shop of the same owner.
+            // It counts already, here or in another shop of the same owner.
             throw new PayRefused('used');
         }
     }

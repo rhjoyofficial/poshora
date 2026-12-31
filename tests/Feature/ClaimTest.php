@@ -115,6 +115,41 @@ final class ClaimTest extends PlanCase
         self::assertSame([0, 57000], [$one->refresh()->paid, $two->refresh()->paid]);
     }
 
+    public function test_the_same_money_does_not_count_under_another_spelling(): void
+    {
+        $this->number();
+        $this->number('bank');
+        $bank = fn (Order $order, string $trx) => app(ClaimPaid::class)($order->id, 'bank', '1234567890', 57000, 0, (string) Trx::read('bank', $trx), 'Labonee', (string) Str::uuid());
+        app(DecideClaim::class)->yes($bank($this->written(), 'FT-2027/0099')->id, 57000);
+        foreach (['FT20270099', 'ft 2027-0099', 'FT2027OO99'] as $again) {
+            self::assertSame('used', $this->why(fn () => $bank($this->written(), $again)), $again);
+        }
+        $this->claim($this->written(), '9J70KQ2M5T');
+        self::assertSame('used', $this->why(fn () => $this->claim($this->written(), '9J7OKQ2M5T')));
+    }
+
+    public function test_money_that_counts_in_another_way_is_not_claimed_and_the_other_way_round(): void
+    {
+        $this->number();
+        $take = fn (Order $order, string $reference) => app(TakePayment::class)($order->id, 7000, 'nagad', $reference, (string) Str::uuid());
+        $take($this->written(), 'trx: no');
+        $take($this->written(), ' 9j70-kq2m5t ');
+        self::assertSame('used', $this->why(fn () => $this->claim($this->written())), 'written by hand before');
+
+        // It was written on another order while the claim waited.
+        $claim = $this->claim($this->written(), 'WAITS1234');
+        $take($this->written(), 'WAITS1234');
+        self::assertSame('used', $this->why(fn () => app(DecideClaim::class)->yes($claim->id, 57000)));
+        self::assertSame('waiting', $claim->refresh()->state);
+
+        app(DecideClaim::class)->yes($this->claim($this->written(), 'COUNTS123')->id, 57000);
+        self::assertSame('used', $this->why(fn () => $take($this->written(), 'counts 123')));
+        // Giving money back names the same number, and a payment in cash is none of a wallet.
+        $paid = Order::query()->where('paid', 57000)->firstOrFail();
+        app(TakePayment::class)($paid->id, -1000, 'nagad', 'COUNTS123', (string) Str::uuid());
+        self::assertSame(56000, $paid->refresh()->paid);
+    }
+
     public function test_money_that_came_and_went_does_not_pay_another_order(): void
     {
         $this->number();

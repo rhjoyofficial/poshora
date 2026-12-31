@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * money: only when somebody has seen it there does it count for the order.
  *
  * @property int $id
+ * @property int $shop_id
  * @property int $order_id
  * @property string $once_key
  * @property value-of<PayNumber::WAYS> $how
