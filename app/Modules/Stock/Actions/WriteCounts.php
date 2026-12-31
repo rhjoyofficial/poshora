@@ -34,7 +34,7 @@ final class WriteCounts
 
         return $this->write(function () use ($sheet, $hand, $found, $typed): array {
             $this->alone($sheet, array_keys($typed));
-            $left = $this->begin($sheet, $hand, $typed);
+            $left = $this->begin($sheet, $hand, $found, $typed);
             $this->put($sheet, $hand, array_diff_key($found, $left), $typed);
 
             return $left;
@@ -70,13 +70,14 @@ final class WriteCounts
     }
 
     /**
-     * A typed number of a hand that counts a size alone begins again, with the book of now. It also takes the place of a
-     * number from "Look it over": the person stands at the shelf.
+     * A typed number of a hand that counts a size alone begins again, with the book of now. It takes the place of a number
+     * from "Look it over" only if it can be all that lies there. A smaller one may be one pile of several.
      *
+     * @param  array<int, int>  $found
      * @param  array<int, string>  $typed
      * @return array<int, int>
      */
-    private function begin(Sheet $sheet, string $hand, array $typed): array
+    private function begin(Sheet $sheet, string $hand, array $found, array $typed): array
     {
         if ($typed === []) {
             return [];
@@ -91,7 +92,20 @@ final class WriteCounts
                 // A message that came twice, or pieces scanned after the number was typed.
                 continue;
             }
-            $others = $rows->contains(fn (SheetCount $row) => $row->hand !== $hand && ! $row->whole && ! $row->off && $row->pieces > $row->before);
+            $here = $rows->filter(fn (SheetCount $row) => ! $row->off);
+            $whole = $here->firstWhere('whole', true);
+            if ($whole !== null) {
+                $thought = max(0, (int) $here->sum(fn (SheetCount $row) => $row->pieces - $row->before)) - $whole->book + (int) $now->get($id);
+                if ($mine === null || $here->contains(fn (SheetCount $row) => $row->hand !== $hand && ! $row->whole) || $found[$id] < $thought) {
+                    $left[$id] = $mine->pieces ?? 0;
+                } else {
+                    $mine->delete();
+                    $whole->delete();
+                }
+
+                continue;
+            }
+            $others = $here->contains(fn (SheetCount $row) => $row->hand !== $hand && $row->pieces > $row->before);
             if ($others && $mine !== null && ! $mine->off) {
                 if ($mine->before > 0 || $mine->book !== $now->get($id)) {
                     // Whose pieces left meanwhile, nobody knows.
@@ -101,7 +115,6 @@ final class WriteCounts
                 continue;
             }
             $mine?->delete();
-            $others ?: $rows->where('whole', true)->each(fn (SheetCount $row) => $row->delete());
         }
 
         return $left;

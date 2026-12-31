@@ -123,31 +123,43 @@ final class WriteController extends Controller
     {
         // Wide digits, signs nobody sees and anything short between two digits hide nothing. A text that cannot be read counts as one with a number.
         $plain = Normalizer::normalize($text, Normalizer::FORM_KC);
-        $plain = $plain === false ? null : preg_replace_callback('/\p{Nd}/u', fn (array $one) => (string) IntlChar::charDigitValue($one[0]), (string) preg_replace('/\p{Cf}/u', '', $plain));
+        $plain = $plain === false ? null : preg_replace_callback('/\p{Nd}/u', fn (array $one) => (string) IntlChar::charDigitValue($one[0]), (string) preg_replace('/[\p{Cf}\x{115F}\x{1160}\x{3164}]/u', '', $plain));
 
         if ($plain === null) {
             return true;
         }
         // A mobile number of here is one in any disguise: any signs, or an x, may stand between its digits.
+        // Days are none, and an O in front of a number is meant as a zero.
+        $plain = (string) preg_replace(['#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]20\d\d(?!\d)#', '/[oO](?=1[3-9])/'], ['day', '0'], $plain);
         $gap = '(?:[^\p{L}\p{Nd}]|[xX])*+';
-        if (preg_match("/(?<!\\p{Nd})(?:(?:00$gap)?8{$gap}8$gap)?0{$gap}1{$gap}[3-9](?:$gap\\p{Nd}){8}/u", $plain) !== 0) {
+        if (preg_match("/(?<!\\p{Nd})(?<!\\p{Nd}[.,])(?:(?:00$gap)?8{$gap}8$gap)?0{$gap}1{$gap}[3-9](?:$gap\\p{Nd}){8}/u", $plain) !== 0) {
             return true;
         }
         // "Sizes 38 40 42 44", "paid 1200, 1500", a day and an order number are none. A long row of digits is, and so is a shorter one that begins like a number to call.
-        $days = (string) preg_replace('#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]20\d\d(?!\d)#', 'day', $plain);
+        $days = (string) preg_replace('#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]\d\d(?!\d)#', 'day', $plain);
         // A digit written in front does not hide it: "5017-12345678". A row of years is none.
-        $glued = (string) preg_replace('#(?<!\d)(?:(?:19|20)\d\d[^\p{L}\d]+)+(?:19|20)\d\d(?!\d)#u', 'years', $days);
+        $glued = (string) preg_replace('#(?<!\d)(?:(?:19|20)\d\d[^\p{L}\d]+)+(?:19|20)\d\d(?!\d)#u', 'years', $plain);
         if (preg_match("/01[3-9](?:$gap\\p{Nd}){8}/u", $glued) !== 0) {
             return true;
         }
-        // Without its zero, "1712-345678". More than three gaps are a row of sizes: 14 16 18 20 22.
-        preg_match_all('/(?<!\p{Nd})1[3-9](?:[ .()-]{0,2}\p{Nd}){8}(?!\p{Nd})/u', $days, $found);
-        foreach ($found[0] as $one) {
-            if (preg_match_all('/[ .()-]+/', $one) <= 3) {
+        // Without its zero, "1712-345678", or cut in front of it, "50 1712-345678". More than three gaps are a row
+        // of sizes (14 16 18 20 22), and a comma with a space, a plus or an equals sign stands between prices.
+        $cut = '(?:(?!,\s)[^\p{L}\p{Nd}+=]|[xX])*+';
+        preg_match_all("/(?:(?<!\\p{Nd})|0(?=[^\\p{Nd}]))$cut(1{$cut}[3-9](?:$cut\\p{Nd}){8})(?!\\p{Nd})/u", $glued, $found);
+        foreach ($found[1] as $one) {
+            if (preg_match_all('/[^\p{Nd}]+/u', $one) <= 3) {
                 return true;
             }
         }
 
-        return preg_match('/(?<!\p{Nd})\p{Nd}{10,}/u', $days) !== 0 || preg_match('/(?:\+|(?<!\p{Nd})(?:0|880))(?:[ .()-]?\p{Nd}){8,}/u', $days) !== 0;
+        preg_match_all('/(?:\+|(?<!\p{Nd})(?<!\p{Nd}[.,])(?:0|880))(?:[ .()-]{0,2}\p{Nd}){8,}/u', $days, $found);
+        foreach ($found[0] as $one) {
+            // 0-3 3-6 6-9 9-12 months.
+            if (preg_match_all('/\p{Nd}[^\p{Nd}]+(?=\p{Nd})/u', $one) <= 3) {
+                return true;
+            }
+        }
+
+        return preg_match('/(?<!\p{Nd})\p{Nd}{10,}/u', $days) !== 0;
     }
 }

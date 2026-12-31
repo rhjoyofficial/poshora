@@ -1001,7 +1001,7 @@ return [
         'unknown_how' => 'Open the size under Stock and write this code there. Then scan it again.',
         'so_far' => ':done of :all sizes counted',
         'together' => 'All phones together: :count',
-        'others' => 'Somebody else counted :name too, and the stock moved meanwhile. Your number was not taken. Count all of it and write it on "Look it over".',
+        'others' => 'Your number for :name was not taken, because this size was counted in another place too. Count all of it and write it on "Look it over".',
         'held' => ':count are kept for orders. Count those too, also if they are packed.',
         'first' => 'Hold a barcode in front of the camera. It counts one piece. Take it away before you show the next one.',
         'going_up' => 'Saving',

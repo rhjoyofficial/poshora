@@ -125,11 +125,17 @@ final class ProductForm extends FormRequest
     /** A scan of this code would find the other size. */
     private function notUnderOtherBars(Validator $check): void
     {
-        $codes = array_filter(array_map(fn (array $row) => Str::upper($row['sku'] ?? ''), $this->rows()));
+        $rows = $this->rows();
+        $own = Variant::query()->whereKey(array_filter(array_map(fn (array $row) => (int) $row['id'], $rows)))->get(['id', 'product_id', 'sku'])->keyBy('id');
+        // One that stood here before stays: it must not hold up a new price.
+        $codes = array_filter(array_map(fn (array $row) => Str::upper($row['sku'] ?? ''), $rows), fn (string $code, int $i) => $code !== '' && $code !== Str::upper((string) $own->get((int) $rows[$i]['id'])?->sku), ARRAY_FILTER_USE_BOTH);
         $bars = $codes === [] ? [] : Variant::query()->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'))
+
+            // A size that is left out of this form goes, and its bars with it.
+            ->where(fn ($one) => $one->whereNotIn('product_id', $own->pluck('product_id'))->orWhereIn('id', $own->keys()))
             ->whereIn(DB::raw('upper(barcode)'), array_values($codes))->get(['id', 'barcode'])->mapWithKeys(fn (Variant $one) => [Str::upper((string) $one->barcode) => $one->id])->all();
         foreach ($codes as $i => $code) {
-            if (isset($bars[$code]) && $bars[$code] !== (int) ($this->rows()[$i]['id'] ?? 0)) {
+            if (isset($bars[$code]) && $bars[$code] !== (int) $rows[$i]['id']) {
                 $check->errors()->add("variants.$i.sku", __('products.code_taken'));
             }
         }

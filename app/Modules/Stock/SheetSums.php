@@ -8,7 +8,7 @@ use stdClass;
 
 /**
  * What all hands together found, against what the book said when the first of those who found something began, or when
- * somebody last counted the size anew. By time and not by number: a hand can begin again.
+ * somebody last counted the size anew. If nobody found anything, it is the book of the last one who looked. By time and not by number: a hand can begin again.
  */
 final class SheetSums
 {
@@ -16,7 +16,7 @@ final class SheetSums
     public static function of(Sheet $sheet): array
     {
         return SheetCount::query()->toBase()->where('sheet_id', $sheet->id)->where('off', false)->groupBy('variant_id')->orderBy('variant_id')
-            ->selectRaw('variant_id, greatest(0, sum(pieces - before)) as found, coalesce((array_agg(book order by created_at desc, id desc) filter (where whole))[1], (array_agg(book order by created_at, id) filter (where pieces > before))[1], (array_agg(book order by created_at, id))[1]) as book')->get()
+            ->selectRaw('variant_id, greatest(0, sum(pieces - before)) as found, coalesce((array_agg(book order by created_at desc, id desc) filter (where whole))[1], (array_agg(book order by created_at, id) filter (where pieces > before))[1], (array_agg(book order by created_at desc, id desc))[1]) as book')->get()
             ->mapWithKeys(fn (stdClass $row) => [(int) $row->variant_id => ['found' => (int) $row->found, 'book' => (int) $row->book]])->all();
     }
 
