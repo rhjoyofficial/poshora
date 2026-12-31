@@ -90,6 +90,23 @@ final class SecondStepTest extends TestCase
         $this->assertStringNotContainsString(str_replace('-', '', $codes[0]), (string) json_encode(DB::table('recovery_codes')->get()));
     }
 
+    public function test_a_key_that_was_begun_is_not_left_lying_about(): void
+    {
+        $this->actingAs($this->owner)->withSession(['proved_at' => now()->getTimestamp()])->post('/me/security/begin')->assertRedirect('/me/security');
+        $secret = $this->get('/me/security')->inertiaProps('way.secret');
+        $this->assertNotNull($secret);
+        // The person walks away and somebody else sits down.
+        $this->travel(11)->minutes();
+        $this->get('/me/security')->assertInertia(fn (Page $page) => $page->where('way', null))->assertDontSee($secret);
+        $this->post('/me/security/on', ['code' => $this->now($secret)])->assertRedirect('/prove');
+        // Much later the old one does not count even with a new proof.
+        $this->travel(20)->minutes();
+        $this->withSession(['proved_at' => now()->getTimestamp()])->get('/me/security')->assertInertia(fn (Page $page) => $page->where('way', null));
+        $this->post('/me/security/on', ['code' => $this->now($secret)])->assertSessionHasErrors('code');
+        $this->post('/me/security/begin');
+        $this->assertNotSame($secret, $this->get('/me/security')->inertiaProps('way.secret'));
+    }
+
     public function test_the_phone_alone_does_not_open_the_door_any_more(): void
     {
         $secret = $this->withKey($this->owner);

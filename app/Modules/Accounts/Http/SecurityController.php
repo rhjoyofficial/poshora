@@ -3,6 +3,7 @@
 namespace App\Modules\Accounts\Http;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\Proved;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\SecondStep;
 use App\Support\Phone;
@@ -19,7 +20,8 @@ final class SecurityController extends Controller
     public function show(Request $request): Response
     {
         $user = $this->user($request);
-        $secret = $this->second->waiting($user);
+        // Who reads this text can make every later code, so a computer left open does not show it.
+        $secret = Proved::isFresh($request) ? $this->second->waiting($user) : null;
         $on = $this->second->isOn($user);
         $onward = $request->session()->get('url.intended');
 

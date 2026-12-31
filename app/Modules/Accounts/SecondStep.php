@@ -10,6 +10,7 @@ use App\Support\Audit\AuditLog;
 use App\Support\Phone;
 use App\Support\Totp;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,9 @@ final class SecondStep
     /** After that time an old question about a lost key counts no more. */
     private const WAIT_ENDS_DAYS = 14;
 
+    /** A key that was begun and not finished is good for this long. */
+    private const BEGUN_MINUTES = 30;
+
     private const TRIES = 5;
 
     private const TRIES_A_DAY = 30;
@@ -53,7 +57,7 @@ final class SecondStep
     /** The key that waits for its first code. It is shown until then and never again. */
     public function waiting(User $user): ?string
     {
-        return UserKey::query()->whereKey($user->id)->whereNull('confirmed_at')->first()?->secret;
+        return self::unfinished()->whereKey($user->id)->first()?->secret;
     }
 
     public function begin(User $user): void
@@ -71,7 +75,7 @@ final class SecondStep
         $this->slowDown($user);
 
         $codes = DB::transaction(function () use ($user, $typed): ?array {
-            $key = UserKey::query()->whereNull('confirmed_at')->lockForUpdate()->find($user->id);
+            $key = self::unfinished()->lockForUpdate()->find($user->id);
             $step = $key === null ? null : Totp::step($key->secret, self::clean($typed), now()->getTimestamp(), 0);
 
             if ($key === null || $step === null) {
@@ -210,6 +214,16 @@ final class SecondStep
         Auth::login($user, remember: true);
         $request->session()->put('signed_in_at', now()->getTimestamp());
         $this->audit->write('person.signed_out_others', $user);
+    }
+
+    /**
+     * Begun and not left lying for long.
+     *
+     * @return Builder<UserKey>
+     */
+    private static function unfinished(): Builder
+    {
+        return UserKey::query()->whereNull('confirmed_at')->where('created_at', '>', now()->subMinutes(self::BEGUN_MINUTES));
     }
 
     /** @phpstan-assert-if-true CarbonImmutable $since */
