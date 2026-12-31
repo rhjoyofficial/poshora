@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Enums\Phase;
+use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePart;
@@ -155,18 +157,22 @@ final class ReviewTest extends TestCase
         $this->assertSame(1, Review::query()->count());
     }
 
-    public function test_an_order_the_shop_wrote_needs_a_parcel(): void
+    public function test_an_order_the_shop_wrote_needs_the_word_of_a_courier(): void
     {
         $order = $this->order(source: 'hand');
         $this->say($order);
         $this->assertSame(0, Review::query()->count());
-        $sent = $this->order(OrderState::Packed, source: 'message');
-        Parcel::query()->create(['order_id' => $sent->id, 'courier' => 'steadfast', 'ref' => 'x', 'state' => 'booked', 'code' => 'SF123']);
-        foreach ([OrderState::Sent, OrderState::Delivered] as $step) {
-            $sent = app(MoveOrder::class)($sent->id, $step, $sent->refresh()->version, true);
+        $account = CourierAccount::query()->create(['courier' => 'steadfast', 'keys' => ['api_key' => 'x', 'secret_key' => 'y'], 'key_end' => 'x', 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's']);
+        foreach (['typed' => [], 'moving' => ['account_id' => $account->id, 'outside_id' => '1', 'phase' => Phase::Moving, 'said_at' => now()], 'arrived' => ['account_id' => $account->id, 'outside_id' => '2', 'phase' => Phase::Delivered, 'said_at' => now()]] as $ref => $more) {
+            $sent = $this->order(OrderState::Packed, source: 'message');
+            Parcel::query()->create($more + ['order_id' => $sent->id, 'courier' => 'steadfast', 'ref' => $ref, 'state' => 'booked', 'code' => "SF$ref"]);
+            foreach ([OrderState::Sent, OrderState::Delivered] as $step) {
+                $sent = app(MoveOrder::class)($sent->id, $step, $sent->refresh()->version, true);
+            }
+            $this->say($sent);
+            // Only the last one has the word of the courier.
+            $this->assertSame($ref === 'arrived' ? [$sent->id] : [], Review::query()->pluck('order_id')->all(), $ref);
         }
-        $this->say($sent);
-        $this->assertSame([$sent->id], Review::query()->pluck('order_id')->all());
     }
 
     public function test_a_waiting_review_counts_in_the_average(): void

@@ -14,6 +14,7 @@ return [
         'days' => 'The last day comes after the first one, and at most :most days together.',
         'name' => 'Choose a campaign or write a name.',
         'read_already' => 'Your ad account tells these days by itself. Choose other days.',
+        'from_link' => 'A campaign with this name came in through a link. If it is yours, choose it from the list. If not, take another name.',
         'replaced' => 'The ৳ :amount that stood there for these days is replaced.',
         'dropped' => 'Taken away.',
         'renamed' => 'The name is changed.',

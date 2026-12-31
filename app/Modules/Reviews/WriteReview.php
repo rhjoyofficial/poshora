@@ -5,6 +5,7 @@ namespace App\Modules\Reviews;
 use App\Modules\Catalogue\Claims;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
@@ -24,8 +25,8 @@ final class WriteReview
         if ($order->state !== OrderState::Delivered || $order->delivered_at === null || $order->delivered_at->copy()->addDays(self::DAYS)->isPast()) {
             return new Collection;
         }
-        // An order that the shop wrote itself needs a parcel, or anybody of the shop could praise it with three taps.
-        if (in_array($order->source, ['hand', 'message'], true) && ! Parcel::query()->where('order_id', $order->id)->where('state', 'booked')->exists()) {
+        // An order that the shop wrote itself needs the word of a courier that it arrived. A code that a person typed is no word.
+        if (in_array($order->source, ['hand', 'message'], true) && ! Parcel::query()->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('account_id')->whereNotNull('outside_id')->whereNotNull('said_at')->whereIn('phase', [Phase::Delivered, Phase::Part])->exists()) {
             return new Collection;
         }
         $kept = array_keys(array_filter($order->kept()));

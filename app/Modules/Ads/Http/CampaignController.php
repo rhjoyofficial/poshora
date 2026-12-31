@@ -68,14 +68,26 @@ final class CampaignController extends Controller
 
         $before = DB::transaction(function () use ($data, $name, $keep, $from, $to, $amount): int {
             $place = $data['place'] ?? 'other';
-            $campaign = isset($data['campaign']) ? Campaign::query()->findOrFail((int) $data['campaign'])
-                : Campaign::query()->where('place', $place)->whereRaw('lower(name) = lower(?)', [$name])->orderByRaw('outside_id is null, id desc')->first() ?? Campaign::query()->create(['place' => $place, 'name' => (string) $name]);
+            $campaign = isset($data['campaign']) ? Campaign::query()->findOrFail((int) $data['campaign']) : $this->byName($place, (string) $name);
 
             return $keep->type($campaign, $from, $to, $amount) ?? throw ValidationException::withMessages(['amount' => __('ads.spend.read_already')]);
         });
 
         // Two boosts on one day are typed as one sum, so it is said when a number took the place of another.
         return back()->with('note', $before === 0 || $before === $amount ? __('ads.spend.saved') : __('ads.spend.replaced', ['amount' => Money::show($before)]));
+    }
+
+    /** One that a person made or the ad account told. Anybody can write a name into a link, so such a one has to be chosen by hand. */
+    private function byName(string $place, string $name): Campaign
+    {
+        $same = Campaign::query()->where('place', $place)->whereRaw('lower(name) = lower(?)', [$name])->orderByRaw('outside_id is null, id desc')->get();
+        $told = AdDay::query()->where('how', 'read')->whereIn('campaign_id', $same->modelKeys())->distinct()->pluck('campaign_id')->all();
+        $sure = $same->first(fn (Campaign $one) => $one->outside_id === null || in_array($one->id, $told, true));
+        if ($sure === null && $same->isNotEmpty()) {
+            throw ValidationException::withMessages(['name' => __('ads.spend.from_link')]);
+        }
+
+        return $sure ?? Campaign::query()->create(['place' => $place, 'name' => $name]);
     }
 
     /** Typed for a campaign without their number, on days for which the ad account tells the cost of all its campaigns. */

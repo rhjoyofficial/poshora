@@ -212,9 +212,13 @@ final class CampaignTest extends TestCase
         $this->post(self::AT, ['name' => 'EID sarees', 'place' => 'meta', 'from' => $this->today(), 'to' => $this->today(), 'amount' => '1250'])->assertSessionHasErrors('amount');
         $this->enter();
         $this->assertSame(1, Campaign::query()->count());
+        // A stranger can put any name into a link. That one is not taken by its name.
+        Campaign::known('google', '20987654321', 'Eid sarees');
+        $this->post(self::AT, ['name' => 'Eid sarees', 'place' => 'google', 'from' => $this->today(), 'to' => $this->today(), 'amount' => '5'])->assertSessionHasErrors('name');
+        $this->enter();
         // The same name on TikTok is another campaign.
         $this->type(['name' => 'Eid sarees', 'place' => 'tiktok', 'amount' => '300']);
-        $this->assertSame([2, 155000], [Campaign::query()->count(), (int) AdDay::query()->sum('amount')]);
+        $this->assertSame([2, 155000], [Campaign::query()->where('place', '<>', 'google')->count(), (int) AdDay::query()->sum('amount')]);
     }
 
     public function test_typed_under_another_name_is_shown_and_can_be_taken_away(): void
