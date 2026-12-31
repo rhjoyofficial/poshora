@@ -4,6 +4,7 @@ namespace App\Modules\Shopfront;
 
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Design\Design;
+use App\Modules\Design\Tools;
 use Illuminate\Database\Eloquent\Collection;
 
 /** The first page of a shop: its sections, each with what it shows. */
@@ -21,10 +22,19 @@ final class Home
         $groups = $page->shelf->groups($wanted);
         $newest = $groups[0];
 
+        $tools = Tools::there($front->sections);
+        $tools === [] || $page->hasTools();
+
         $sections = [];
         $main = ['cards' => [], 'more' => false, 'all' => '/products', 'first' => null];
         $n = 0;
         foreach ($front->sections as $section) {
+            if ($section['kind'] === 'tool') {
+                // One that is gone or switched off leaves no empty place.
+                in_array($section['tool'], $tools, true) && $sections[] = $section + ['address' => "/tool/{$section['tool']}?".http_build_query(array_filter(['look' => $front->look, 'colour' => ltrim((string) $front->colour, '#')]))];
+
+                continue;
+            }
             if (! isset($section['goods'])) {
                 $sections[] = $section;
 

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useShared } from '@/kit/shared';
 
 export type Goods = { which: 'newest' | 'category' | 'chosen'; category: number | null; products: number[]; many: number };
-export type Kind = 'main' | 'goods' | 'text' | 'picture' | 'notice';
+export type Kind = 'main' | 'goods' | 'text' | 'picture' | 'notice' | 'tool';
 export type Section = { id: string; kind: Kind; title?: string; text?: string; photo?: string; goods?: Goods };
 export type OwnPage = { address: string; title: string; text: string; foot: boolean };
 export type Design = {

@@ -60,6 +60,9 @@ final class PracticeDesigner
                 return [['do' => 'product_add', 'name' => $quoted, 'amount' => $number('দাম|price|dam'), 'offer_amount' => $number('অফার|offer'), 'pieces' => $number('স্টক|stock'), 'category' => $in['id'] ?? null]];
             }
         }
+        if (($tool = PracticeTools::for($low, $without, $facts)) !== null) {
+            return [['do' => 'section_add', 'kind' => 'tool'] + $tool];
+        }
         if (($facts['photo_came_with_it'] ?? false) === true) {
             $steps[] = ['do' => 'photo'];
         }

@@ -79,6 +79,9 @@ return [
         'most' => (int) env('DESIGN_MOST_CREDITS', 6),
     ],
 
+    // Small tools that a shop has made in the chat. Off: nobody sees one and none is made.
+    'tools' => (bool) env('TOOLS_ON', true),
+
     // The hours in which we answer sellers, Dhaka time, 0 to 23. They stand on the help page.
     'help' => ['from' => (int) env('HELP_FROM', 10), 'to' => (int) env('HELP_TO', 20)],
 

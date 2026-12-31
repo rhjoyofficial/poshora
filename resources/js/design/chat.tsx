@@ -14,7 +14,7 @@ type New = {
 type Turn = {
     adds: { state: 'open' | 'done' | 'left' | 'old'; rows: New[] } | null;
     id: number; said: string; by: string | null; at: string; photo: boolean; state: 'waiting' | 'working' | 'done' | 'failed' | 'stopped' | 'undone'; used: number;
-    lines: string[]; page: string | null; offers: { state: 'open' | 'done' | 'left' | 'old'; rows: Row[] } | null;
+    lines: string[]; page: string | null; tool: boolean; offers: { state: 'open' | 'done' | 'left' | 'old'; rows: Row[] } | null;
 };
 export type Talk = { left: number; most: number; free: number; price: number; until: string | null; turns: Turn[] };
 
@@ -91,6 +91,7 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
                                             </>
                                         )
                                         : turn.lines.map((line, n) => <p key={n} className={turn.state === 'failed' ? 'text-bad' : ''}>{line}</p>)}
+                                    {turn.tool && turn.id === seen && <a href={`/s/${shop?.slug}/preview?draft=1`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4">{t('design/chat/try_tool')}</a>}
                                     {turn.page && <Link href={turn.page} className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4">{t('design/chat/see_page')}</Link>}
                                 </div>
                                 {turn.adds && <Adds turn={turn.id} adds={turn.adds} />}

@@ -29,7 +29,7 @@ final class Carry
 
     private const TEXTS = ['headline', 'intro', 'title', 'text'];
 
-    public function __construct(private readonly Steps $steps, private readonly Offers $offers, private readonly Answers $answers, private readonly Adds $adds) {}
+    public function __construct(private readonly Steps $steps, private readonly Offers $offers, private readonly Answers $answers, private readonly Adds $adds, private readonly Tools $tools) {}
 
     /**
      * @param  array<mixed>  $steps
@@ -66,7 +66,7 @@ final class Carry
                     $cut && $lines[] = ['say' => 'left_out'];
                 } else {
                     [$step, $cut] = $this->texts($step, $said, $design);
-                    $after = $this->steps->take($design, $step, $photo);
+                    $after = $this->steps->take($design, $step, $photo, $this->tool($design, $step, $said));
                     if ($after->sign() === $design->sign()) {
                         throw new DesignRefused('same_already');
                     }
@@ -107,6 +107,23 @@ final class Carry
             // The same "no" twice helps nobody.
             'answer' => $lines === [] ? [['say' => 'not_understood']] : array_values(array_column(array_map(fn (array $line) => [json_encode($line), $line], $lines), 1, 0)),
         ];
+    }
+
+    /**
+     * The code of a tool, looked through and kept.
+     *
+     * @param  array<string, mixed>  $step
+     * @return string|null its sign
+     */
+    private function tool(Design $design, array $step, string $said): ?string
+    {
+        $kind = match ($step['do']) {
+            'section_add' => $step['kind'] ?? null,
+            'section_change' => array_find($design->sections, fn (array $one) => $one['id'] === ($step['section'] ?? null))['kind'] ?? null,
+            default => null,
+        };
+
+        return $kind === 'tool' && array_intersect_key($step, ['html' => 1, 'css' => 1, 'script' => 1]) !== [] ? $this->tools->keep($step, $said) : null;
     }
 
     /**

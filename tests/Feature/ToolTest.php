@@ -1,0 +1,298 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Design\Brief;
+use App\Modules\Design\Design;
+use App\Modules\Design\DesignRefused;
+use App\Modules\Design\Jobs\WorkOnWish;
+use App\Modules\Design\LiveDesign;
+use App\Modules\Design\Models\Tool;
+use App\Modules\Design\Models\Turn;
+use App\Modules\Design\Tools;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Models\Member;
+use App\Modules\Shops\Models\Shop;
+use App\Modules\Writing\PracticeWriter;
+use App\Modules\Writing\Writer;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Page;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
+
+/** Small tools that somebody asked for in the chat, and the box they run in. */
+final class ToolTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    private const HTML = '<label for="n">How many</label><input type="number" id="n"><p><output id="o"></output></p>';
+
+    private Shop $mine;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake([WorkOnWish::class]);
+        $this->mine = $this->shop($owner = $this->person());
+        $this->inShop(fn () => $this->mine->update(['status' => 'live']));
+        $this->app->instance(Writer::class, new PracticeWriter);
+        $this->actingAs($owner);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    private function inShop(callable $work): mixed
+    {
+        return app(Tenant::class)->run($this->mine, $work);
+    }
+
+    /** Says it, and lets the worker do it. */
+    private function say(string $said): Turn
+    {
+        $seen = $this->inShop(fn () => Turn::withDraft()->id ?? 0);
+        $this->post('/s/rongdhonu/look/say', ['seen' => $seen, 'said' => $said])->assertSessionHasNoErrors();
+        $turn = $this->inShop(fn () => Turn::query()->orderByDesc('id')->firstOrFail());
+        $member = $this->inShop(fn () => Member::query()->where('user_id', $turn->user_id)->firstOrFail());
+        app(Tenant::class)->forget();
+        $this->app->call([new WorkOnWish($this->mine->id, $turn->id, $member->id), 'handle']);
+
+        return $this->inShop(fn () => Turn::query()->findOrFail($turn->id));
+    }
+
+    private function draft(): Design
+    {
+        return $this->inShop(fn () => Design::read((array) Turn::withDraft()?->draft));
+    }
+
+    /** @return array<string, mixed> */
+    private function tool(): array
+    {
+        return array_find($this->draft()->sections, fn (array $one) => $one['kind'] === 'tool') ?? [];
+    }
+
+    private function live(): void
+    {
+        $this->inShop(fn () => app(LiveDesign::class)->publish((int) Turn::withDraft()?->id, 'Owner'));
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     * @return TestResponse<Response>
+     */
+    private function visit(string $path, ?string $host = null, array $headers = []): TestResponse
+    {
+        app(Tenant::class)->forget();
+
+        return $this->away('http://'.($host ?? $this->mine->address()).$path, $headers);
+    }
+
+    /**
+     * Out to a page of a shop and home again: what is asked next goes to the admin.
+     *
+     * @param  array<string, string>  $headers
+     * @return TestResponse<Response>
+     */
+    private function away(string $address, array $headers = []): TestResponse
+    {
+        $answer = $this->get($address, $headers);
+        app('url')->setRequest(Request::create((string) config('app.url')));
+
+        return $answer;
+    }
+
+    /** @param array<string, mixed> $code */
+    private function keep(array $code, string $said = ''): string
+    {
+        return $this->inShop(fn () => app(Tools::class)->keep($code + ['html' => self::HTML, 'css' => '', 'script' => ''], $said));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function wishes(): array
+    {
+        return [
+            'size guide' => ['একটা সাইজ গাইড বানিয়ে দিন', 'type="number"'], 'quiz' => ['Make a small quiz for buyers', 'type="radio"'],
+            'calculator' => ['দামের ক্যালকুলেটর চাই', 'id="pieces"'], 'delivery days' => ['ঢাকায় 1 দিন, বাইরে 3 দিন, কবে পাবে দেখান', 'value="3"'],
+            'gift finder' => ['Add a gift finder', '<select id="who">'],
+        ];
+    }
+
+    #[DataProvider('wishes')]
+    public function test_the_five_tools_come_from_the_chat_into_the_draft_and_then_to_buyers(string $said, string $has): void
+    {
+        $turn = $this->say($said);
+        $this->assertSame(['done', 'section_add', 'tool'], [$turn->state, $turn->answer[0]['say'], $turn->answer[0]['with']['kind'] ?? null]);
+        $section = $this->tool();
+        $this->visit('/')->assertOk()->assertDontSee('data-tool', false);
+
+        $this->live();
+        $page = $this->visit('/')->assertOk()->assertSee('data-tool', false)->assertSee($section['title'])->assertSee('sandbox="allow-scripts"', false);
+        $this->assertStringContainsString("frame-src http://{$this->mine->address()}/tool/;", $page->headers->get('Content-Security-Policy').';');
+        $this->visit("/tool/{$section['tool']}")->assertOk()->assertSee($has, false);
+    }
+
+    public function test_the_box_of_a_tool(): void
+    {
+        $sign = $this->keep([]);
+        $answer = $this->visit("/tool/$sign?look=orchard&colour=a3271f", headers: ['Sec-Fetch-Dest' => 'iframe'])->assertOk()->assertSee('--brand: #a3271f', false)->assertHeaderMissing('X-Frame-Options')->assertHeader('Vary', 'Sec-Fetch-Dest');
+        $rules = (string) $answer->headers->get('Content-Security-Policy');
+        foreach (['sandbox allow-scripts;', "default-src 'none'", "form-action 'none'", "frame-ancestors 'self'", "base-uri 'none'"] as $rule) {
+            $this->assertStringContainsString($rule, $rules);
+        }
+        $this->assertStringNotContainsString('allow-same-origin', $rules);
+        $this->assertSame([], $answer->headers->getCookies());
+
+        // Not as a page of its own, not with something else in its address, and not in another shop.
+        $this->visit("/tool/$sign", headers: ['Sec-Fetch-Dest' => 'document'])->assertForbidden();
+        $this->visit("/tool/$sign?look=</style><script>&colour=red;x")->assertOk()->assertDontSee('</style><script>&', false)->assertDontSee('red;x', false);
+        $this->visit('/tool/'.str_repeat('0', 32))->assertNotFound();
+        $other = $this->shop($this->person('+8801712000099', 'Other'), 'other');
+        app(Tenant::class)->run($other, fn () => $other->update(['status' => 'live']));
+        $this->visit("/tool/$sign", $other->address())->assertNotFound();
+        $this->visit('/tool-letters/bengali')->assertOk()->assertHeader('Access-Control-Allow-Origin', '*');
+        $this->visit('/tool-letters/secret')->assertNotFound();
+        // A page without a tool has no frame at all.
+        $this->assertStringNotContainsString('frame-src', (string) $this->visit('/')->headers->get('Content-Security-Policy'));
+    }
+
+    /** @return array<string, array{string, array<string, mixed>}> */
+    public static function forbidden(): array
+    {
+        $script = fn (string $why, string ...$codes) => array_map(fn (string $code) => [$why, ['script' => $code]], $codes);
+        $html = fn (string $why, string ...$codes) => array_map(fn (string $code) => [$why, ['html' => self::HTML.$code]], $codes);
+        $all = [
+            ...$html('tool_asks', '<input id="x">', '<input type="tel">', '<input type="password">', '<INPUT TYPE=Text>', '<textarea></textarea>', '<input type="file">', '<div contenteditable>x</div>', '<label>আপনার ফোন নম্বর<input type="number"></label>', '<label>Mobile no<input type="number"></label>', '<input type="number" placeholder="bKash number">', '<input type="number" name="phone_number">', '<p>Type your password</p>', '<p>ঠিকানা লিখুন</p>', '<p>Enter PIN</p>'),
+            ...$html('tool_reaches', '<a href="/products">Go</a>', '<iframe src="/"></iframe>', '<img src="x">', '<link rel="dns-prefetch" href="//x.y">', '<meta http-equiv="refresh" content="0;url=/">', '<form><button>x</button></form>', '<base href="/">', '<p>Visit evil-shop.com</p>', '<p>Call 01811-223344</p>', '<button onclick="fetch(1)">x</button>', '<p style="background:url(x)">x</p>'),
+            ...$html('tool_broken', '<script>1</script>', '<style>p{}</style>', '<svg></svg>', '<marquee>x</marquee>', '<p foo="1">x</p>', '<button onclick="alert(1)">x</button>'),
+            ...$html('unproved', '<p>This oil cures diabetes</p>'),
+            ...$script('tool_reaches', 'fetch("/x")', 'new XMLHttpRequest()', 'location = "x"', 'window["loc" + "ation"] = 1', 'document.cookie', 'localStorage.x', 'window.parent.x', 'parent.postMessage(1)', 'window.top', 'top.x', 'open("x")', 'new Image().src = "x"', 'x.href = 1', 'import("x")', 'eval("x")', 'new Function("x")', 'const u = "https://evil.com"', 'const u = "//evil.com"', 'x = "data:text"', '\\u0066etch(1)', 'new RTCPeerConnection()', 'new Worker("x")', 'navigator.sendBeacon("x")', '[].constructor', '"evil-shop.com"', '"call 01811223344"'),
+            ...$script('tool_broken', 'x.innerHTML = "a"', 'x.insertAdjacentHTML("a", "b")', 'document.write("x")', 'alert(1)', 'prompt("x")', '"</script>"', 'x.setAttribute("onclick", "y")', 'x.setAttribute(name, "y")'),
+            ...$script('tool_asks', 'document.createElement("input")', 'document.createElement("a")', 'document.createElement(name)', 'const f = document.createElement', 'x.type = "tel"', 'x.contentEditable = true', 'x.textContent = "Your mobile number"'),
+            ['tool_reaches', ['css' => '@import "x"']], ['tool_reaches', ['css' => 'p{background:url(//x)}']], ['tool_reaches', ['css' => 'p{background:u\\72l(x)}']], ['tool_reaches', ['css' => '</style><script>']],
+            ['tool_empty', ['html' => '<div></div>']], ['tool_empty', ['html' => null]], ['step', ['html' => ['x']]], ['tool_heavy', ['script' => str_repeat('x', 41 * 1024)]],
+        ];
+        $named = [];
+        foreach ($all as $n => [$why, $code]) {
+            $named["$n $why ".substr((string) json_encode($code), 0, 90)] = [$why, $code];
+        }
+
+        return $named;
+    }
+
+    /** @param array<string, mixed> $code */
+    #[DataProvider('forbidden')]
+    public function test_what_has_no_business_in_a_tool(string $why, array $code): void
+    {
+        try {
+            $this->keep($code);
+            $this->fail('It was kept.');
+        } catch (DesignRefused $e) {
+            $this->assertSame($why, $e->reason);
+        }
+        $this->assertSame(0, $this->inShop(fn () => Tool::query()->count()));
+    }
+
+    public function test_what_an_honest_tool_needs_is_let_through(): void
+    {
+        $sign = $this->keep([
+            'html' => '<!-- a remark --><h3 class="top">Pick</h3><label><input type="checkbox" checked>With a bag</label><button type="button" id="go" onclick="go()">Count</button><details open><summary>More</summary><p>We ship from 38 to 44, 5 < 6.</p></details><p id="out" aria-live="polite"></p>',
+            'css' => '.top { margin-top: 0; color: var(--brand); } @media (max-width: 30rem) { p { top: 0; } }',
+            'script' => "const list = [1, 2];\nconst data = { data: 1, top: 2 };\nfunction go() { const p = document.createElement('p'); p.textContent = 'Total: ' + list.map((n) => n * 2).join(', '); p.style.top = 0; p.setAttribute('aria-label', 'x'); document.getElementById('out').append(p); for (let i = 0; i<list.length; i++) data.data++; }",
+        ]);
+        $tool = $this->inShop(fn () => Tool::query()->where('sign', $sign)->firstOrFail());
+        $this->assertStringNotContainsString('remark', $tool->html);
+        // The same once more is the same tool, and a number that the seller typed may stand in it.
+        $this->assertSame($this->keep([]), $this->keep([]));
+        $this->keep(['html' => '<p>Call 01811-223344</p>'], 'টুলে লিখুন 01811223344');
+        $this->assertSame(3, $this->inShop(fn () => Tool::query()->count()));
+    }
+
+    public function test_a_tool_is_changed_moved_renamed_undone_and_comes_back_like_every_section(): void
+    {
+        $this->say('Add a gift finder');
+        $first = $this->tool();
+        $code = ['html' => '<p>Three questions</p>', 'css' => '', 'script' => ''];
+        $turn = $this->say('practice steps '.json_encode([['do' => 'section_change', 'section' => $first['id']] + $code]));
+        $this->assertSame('section_change', $turn->answer[0]['say']);
+        $second = $this->tool();
+        $this->assertNotSame($first['tool'], $second['tool']);
+        $this->assertSame($first['title'], $second['title']);
+
+        $seen = fn () => $this->inShop(fn () => Turn::withDraft()->id ?? 0);
+        $step = fn (array $step) => $this->post('/s/rongdhonu/look/step', ['seen' => $seen(), 'step' => json_encode($step)]);
+        $step(['do' => 'section_change', 'section' => $first['id'], 'title' => 'Gifts', 'tool' => str_repeat('b', 32), 'html' => '<p>By hand</p>'])->assertSessionHasNoErrors();
+        $this->assertSame(['Gifts', $second['tool']], [$this->tool()['title'], $this->tool()['tool']], 'Code never comes from a form');
+        $step(['do' => 'section_add', 'kind' => 'tool', 'title' => 'x', 'tool' => $second['tool']])->assertSessionHasErrors(['step' => __('design.refused.no_tool')]);
+
+        $this->post('/s/rongdhonu/look/undo', ['seen' => $seen()]);
+        $this->post('/s/rongdhonu/look/undo', ['seen' => $seen()]);
+        $this->assertSame($first, $this->tool());
+    }
+
+    public function test_the_seller_tries_it_in_the_preview_and_the_frame_beside_the_chat_only_names_it(): void
+    {
+        $turn = $this->say('Add a gift finder');
+        $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $page) => $page->where('chat.turns.0.tool', true)->where('chat.turns.0.lines.0', fn (string $line) => str_contains($line, __('ui.design.kind.tool'))));
+
+        $frame = (string) $this->get("/s/rongdhonu/look/frame/draft-$turn->id")->headers->get('Location');
+        app(Tenant::class)->forget();
+        $this->away($frame)->assertOk()->assertSee(__('shopfront.tool_try'))->assertDontSee('data-tool', false);
+        $pass = (string) $this->get('/s/rongdhonu/preview?draft=1')->headers->get('Location');
+        app(Tenant::class)->forget();
+        $cookie = $this->away($pass)->getCookie('preview', false);
+        $this->assertNotNull($cookie);
+        $this->withUnencryptedCookie('preview', (string) $cookie->getValue())->visit('/')->assertOk()->assertSee('data-tool', false);
+    }
+
+    public function test_tools_can_be_switched_off(): void
+    {
+        $this->say('Add a gift finder');
+        $this->live();
+        $sign = $this->inShop(fn () => Tool::query()->value('sign'));
+        config(['poshora.tools' => false]);
+        $this->visit('/')->assertOk()->assertDontSee('data-tool', false);
+        $this->visit("/tool/$sign")->assertNotFound();
+        $turn = $this->say('Make a small quiz for buyers');
+        $this->assertSame(['no', 'no_tools'], [$turn->answer[0]['say'], $turn->answer[0]['with']['why'] ?? null]);
+        $this->assertSame(0, $turn->used);
+    }
+
+    public function test_the_writer_gets_the_code_to_change_it_and_nothing_of_the_sign(): void
+    {
+        $turn = $this->say('Add a gift finder');
+        $told = $this->inShop(fn () => Brief::of($turn, $this->draft()))['design']['sections'];
+        $tool = array_find($told, fn (array $one) => $one['kind'] === 'tool');
+        $this->assertStringContainsString('<select id="who">', $tool['html'] ?? '');
+        $this->assertArrayNotHasKey('tool', $tool ?? []);
+    }
+
+    public function test_a_kept_tool_is_never_changed(): void
+    {
+        $this->keep([]);
+        $this->expectExceptionMessage('permission denied');
+        $this->inShop(fn () => DB::table('design_tools')->update(['script' => 'x']));
+    }
+
+    public function test_every_look_is_there_for_a_tool(): void
+    {
+        $sign = $this->keep([]);
+        $css = (string) file_get_contents(resource_path('css/shop.css'));
+        foreach (ShopFront::LOOKS as $look) {
+            $page = (string) $this->visit("/tool/$sign?look=$look")->assertOk()->getContent();
+            preg_match_all('/--(?:page|ink|brand|line|field): (#[0-9a-f]{6})/', $page, $found);
+            $this->assertCount(5, $found[1]);
+            foreach ($found[1] as $hex) {
+                $this->assertStringContainsString($hex, $css);
+            }
+        }
+    }
+}

@@ -8,6 +8,7 @@ use App\Modules\Shopfront\Http\CheckoutController;
 use App\Modules\Shopfront\Http\InFrame;
 use App\Modules\Shopfront\Http\ShopfrontController;
 use App\Modules\Shopfront\Http\ShopIsOpen;
+use App\Modules\Shopfront\Http\ToolController;
 use Illuminate\Support\Facades\Route;
 
 // Pages for buyers. No session and no admin cookie here.
@@ -30,6 +31,10 @@ Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token'
 
 Route::get('/draft/{pass}/{address?}', [ShopfrontController::class, 'draft'])->middleware(InFrame::class)
     ->where(['pass' => '[a-z0-9.-]{1,160}', 'address' => '[a-z0-9-]{1,40}']);
+
+// The owner tries a tool before the shop is open.
+Route::get('/tool/{sign}', [ToolController::class, 'show'])->where('sign', '[0-9a-f]{32}');
+Route::get('/tool-letters/{which}', [ToolController::class, 'letters'])->where('which', '[a-z]{5,7}');
 
 Route::get('/thanks', [CheckoutController::class, 'placed']);
 Route::get('/thanks/order', [CheckoutController::class, 'toOrder']);

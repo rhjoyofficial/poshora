@@ -47,6 +47,7 @@ final class Chat
                 'photo' => $one->photo !== null, 'state' => ($one->answer[0]['say'] ?? '') === 'failed.stopped' ? 'stopped' : $one->state, 'used' => $one->used,
                 'lines' => array_map(fn (array $line) => $this->line($line, $reader), $one->answer),
                 'page' => $this->page($one->answer, $reader, $shop),
+                'tool' => $one->state === 'done' && array_any($one->answer, fn (array $line) => in_array($line['say'], ['section_add', 'section_change'], true) && ($line['with']['kind'] ?? null) === 'tool'),
                 'offers' => $this->offers($offers->get($one->id)),
                 'adds' => $this->adds($adds->get($one->id), $one->photo),
             ])->all()),

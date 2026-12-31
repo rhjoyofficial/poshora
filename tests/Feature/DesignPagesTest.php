@@ -95,7 +95,8 @@ final class DesignPagesTest extends TestCase
         $this->thing('Red sari', $sari);
         $gone = $this->thing('Sold sari', $sari, 0);
         $bag = $this->thing('Jute bag');
-        foreach (Design::KINDS as $kind) {
+        // A tool is only made in the chat.
+        foreach (array_diff(Design::KINDS, ['tool']) as $kind) {
             $this->step(['do' => 'section_add', 'kind' => $kind, 'title' => "Title of $kind", 'text' => "Words of $kind", 'which' => 'category', 'category' => $sari], $kind === 'picture');
         }
         $before = $this->page('/');

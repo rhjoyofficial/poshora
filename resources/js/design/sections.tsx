@@ -6,6 +6,7 @@ import { PhotoPick, small } from './photo';
 import type { Goods, Kind, Named, Section, Step } from './step';
 
 const icon = 'grid size-11 shrink-0 place-items-center rounded-box hover:bg-sunken disabled:opacity-35';
+/** What can be put in by hand. A tool is asked for in the chat. */
 const KINDS: Kind[] = ['goods', 'text', 'picture', 'notice'];
 const LONG = { title: 80, text: 600, picture: 200, notice: 120 };
 /** As many products as one section may show. */
@@ -70,6 +71,7 @@ function SectionForm({ section, categories, goods, step, place, onDone }: FormPr
     const [text, setText] = useState(section.text ?? '');
     const [file, setFile] = useState<File | null>(null);
     const [shown, setShown] = useState<Goods>(section.goods ?? { which: 'newest', category: null, products: [], many: 6 });
+    const hasTitle = kind === 'goods' || kind === 'text' || kind === 'tool';
     const hasGoods = kind === 'main' || kind === 'goods';
     const room = kind === 'text' ? LONG.text : kind === 'picture' ? LONG.picture : LONG.notice;
 
@@ -77,17 +79,18 @@ function SectionForm({ section, categories, goods, step, place, onDone }: FormPr
         event.preventDefault();
         step.take(place, {
             ...(isNew ? { do: 'section_add', kind } : { do: 'section_change', section: section.id }),
-            ...(kind === 'goods' || kind === 'text' ? { title } : {}),
-            ...(hasGoods ? shown : { text }),
+            ...(hasTitle ? { title } : {}),
+            ...(hasGoods ? shown : kind === 'tool' ? {} : { text }),
         }, { file, spot: section.id || 'end', done: onDone });
     };
 
     return (
         <form noValidate onSubmit={save} className="grid gap-4 pb-4">
-            {(kind === 'goods' || kind === 'text') && <Field label={t('design/title')} value={title} maxLength={LONG.title} onChange={(event) => setTitle(event.target.value)} />}
+            {hasTitle && <Field label={t('design/title')} value={title} maxLength={LONG.title} onChange={(event) => setTitle(event.target.value)} />}
             {hasGoods && <GoodsPick {...{ shown, setShown, categories, goods }} name={place} />}
             {kind === 'picture' && <PhotoPick now={section.photo ?? null} file={file} onFile={setFile} />}
-            {!hasGoods && <Area label={t(kind === 'picture' ? 'design/under_photo' : kind === 'notice' ? 'design/notice' : 'design/text')} rows={kind === 'text' ? 4 : 2} maxLength={room} value={text} onChange={(event) => setText(event.target.value)} />}
+            {kind === 'tool' && <p className="text-small text-muted">{t('design/tool_hint')}</p>}
+            {!hasGoods && kind !== 'tool' && <Area label={t(kind === 'picture' ? 'design/under_photo' : kind === 'notice' ? 'design/notice' : 'design/text')} rows={kind === 'text' ? 4 : 2} maxLength={room} value={text} onChange={(event) => setText(event.target.value)} />}
             {step.problem?.at === place && <p role="alert" className="text-small text-bad">{step.problem.text}</p>}
             <div className="flex gap-2.5">
                 <Button busy={step.busy === place} disabled={step.busy !== null}>{t(isNew ? 'design/put_in' : 'design/take')}</Button>

@@ -1246,11 +1246,13 @@ return [
     'preview' => 'See your shop',
     'design' => [
         'part' => ['look' => 'Look', 'colour' => 'Colour', 'first' => 'Headline and big picture', 'sections' => 'Sections of the first page', 'pages' => 'Pages of your own', 'history' => 'What was live before'],
-        'kind' => ['main' => 'Headline and goods', 'goods' => 'Row of goods', 'text' => 'Text', 'picture' => 'Photo', 'notice' => 'Notice'],
+        'kind' => ['main' => 'Headline and goods', 'goods' => 'Row of goods', 'text' => 'Text', 'picture' => 'Photo', 'notice' => 'Notice', 'tool' => 'Small tool'],
+        'tool_hint' => 'To change what it does, write it in the chat. To try it, open the preview in a new tab.',
         'colours' => ['indigo' => 'Indigo', 'leaf' => 'Leaf green', 'brick' => 'Brick red', 'plum' => 'Plum', 'teal' => 'Teal', 'rose' => 'Rose', 'amber' => 'Amber', 'ink' => 'Black'],
         'chat' => [
             'tab' => 'Chat', 'by_hand' => 'By hand', 'way' => 'How you want to change it',
             'hello' => 'Say what you want to change. It goes into the draft first, and you put it live yourself.',
+            'try_tool' => 'Try the tool in a new tab',
             'try' => ['Make the colour green', 'Add a notice: "Closed on Friday"', 'How much did I sell today?'],
             'label' => 'What should change?', 'photo' => 'Add a photo', 'photo_off' => 'Leave the photo out',
             'send' => 'Send', 'price' => 'At most :most credits. You have :left.', 'price_free' => ':free of them are free and end on :until.', 'price_own' => 'One credit is BDT :taka from your balance.', 'price_none' => 'No credits and no money left. Questions about sales and stock still work, and so does changing by hand.',
