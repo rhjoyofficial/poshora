@@ -31,9 +31,16 @@ final class ForBill implements PaidFor
             // Being paid, or paid and not written on its bill yet.
             $this->tries()->where(fn (Builder $some) => $some->whereIn('state', ['paying', 'unsure'])->orWhere(fn (Builder $one) => $one->where('state', 'paid')->whereNull('placed_at')))->exists() => 'open',
             // An unpaid bill holds no price: it is paid at the price of the day or not at all.
-            $amount !== $bill->amount + $bill->vat, $bill->price !== (int) DB::table('plans')->where('code', $bill->plan)->value('price') => 'amount',
+            $amount !== $bill->amount + $bill->vat, ! self::priceStands($bill) => 'amount',
             default => null,
         };
+    }
+
+    private static function priceStands(Bill $bill): bool
+    {
+        return $bill->what === 'balance'
+            ? DB::table('top_up_choices')->where('amount', $bill->price)->exists()
+            : $bill->price === (int) DB::table('plans')->where('code', $bill->plan)->value('price');
     }
 
     public function account(): ?PayAccount

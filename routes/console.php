@@ -172,6 +172,22 @@ Artisan::command('plan:give {shop : the address of the shop} {plan} {until : las
     return 0;
 })->purpose('Give a shop a plan for nothing');
 
+// Only here as well. For a pilot shop, or to make something good.
+Artisan::command('balance:give {shop : the address of the shop} {taka}', function (): int {
+    [$slug, $taka] = array_map(fn (string $name): string => is_string($word = $this->argument($name)) ? $word : '', ['shop', 'taka']);
+    $owner = DB::connection('owner');
+    $id = $owner->table('shops')->where('slug', $slug)->whereNull('forgotten_at')->value('id');
+    if ($id === null || preg_match('/^[1-9][0-9]{0,4}$/D', $taka) !== 1) {
+        $this->error('There is no such shop, or this is no amount: whole taka, 99999 at most.');
+
+        return 1;
+    }
+    $owner->select("select move_money(?, 'gift', ?)", [$id, (int) $taka * 100]);
+    $this->line("$slug has BDT $taka more.");
+
+    return 0;
+})->purpose('Give a shop money for SMS and the chat');
+
 Artisan::command('bills:look', function (): int {
     $rows = DB::connection('owner')->table('pay_tries as t')->join('shops as s', 's.id', '=', 't.shop_id')->whereNotNull('t.bill_id')
         ->where(fn ($some) => $some->where(fn ($one) => $one->where('t.state', 'unsure')->whereNull('t.next_ask_at'))->orWhere(fn ($one) => $one->where('t.state', 'paid')->whereNull('t.placed_at')))

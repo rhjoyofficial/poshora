@@ -123,6 +123,11 @@ trait EveryTable
             $paid->update(['state' => 'paying', 'payment_id' => 'y', 'tried_at' => now()]);
             $paid->update(['state' => 'paid', 'trx_id' => 'y', 'paid_at' => now()]);
             DB::select('select settle_bill(?)', [$paid->id]);
+            $top = Bill::query()->create(['once_key' => Str::uuid(), 'what' => 'balance', 'price' => 10000])->refresh();
+            $paid = PayTry::query()->create(['bill_id' => $top->id, 'invoice' => 'P3', 'once_key' => Str::uuid(), 'amount' => $top->amount]);
+            $paid->update(['state' => 'paying', 'payment_id' => 'z', 'tried_at' => now()]);
+            $paid->update(['state' => 'paid', 'trx_id' => 'z', 'paid_at' => now()]);
+            DB::select('select settle_bill(?)', [$paid->id]);
             DB::table('plan_warnings')->insert(['shop_id' => $bill->shop_id, 'kind' => 'over', 'about' => '2027-01']);
             PayBack::query()->create(['try_id' => $try->id, 'once_key' => Str::uuid(), 'amount' => 100]);
             Order::query()->update(['state' => 'confirmed']);

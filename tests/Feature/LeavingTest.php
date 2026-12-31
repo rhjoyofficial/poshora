@@ -230,7 +230,7 @@ final class LeavingTest extends TestCase
         }
         $this->post('/s/karim-store/open')->assertStatus(303)->assertRedirect('/s/karim-store/closed');
         $this->assertSame('closed', $this->shop->refresh()->status);
-        $this->get('/s/karim-store/closed')->assertInertia(fn (Page $page) => $page->component('leaving/closed')->where('owner', true)->has('bills', 1)->has('file'));
+        $this->get('/s/karim-store/closed')->assertInertia(fn (Page $page) => $page->component('leaving/closed')->where('owner', true)->has('bills', 2)->has('file'));
         $this->actingAs($manager)->get('/s/karim-store/closed')->assertInertia(fn (Page $page) => $page->where('owner', false)->where('file', null)->where('bills', []));
         $this->actingAs($manager)->post('/s/karim-store/reopen')->assertForbidden();
         $this->get('http://karim-store.poshora.test/')->assertNotFound();
@@ -415,7 +415,7 @@ final class LeavingTest extends TestCase
 
         $left = array_filter($this->rows($this->shop));
         ksort($left);
-        $this->assertSame(['audit_entries' => 1, 'bills' => 1, 'pay_tries' => 1], $left);
+        $this->assertSame(['audit_entries' => 1, 'bills' => 2, 'pay_tries' => 2], $left);
         $this->assertSame($neighbour, $this->rows($this->other));
         $this->assertSame($people, DB::table('users')->count());
         $shop = $this->shop->refresh();

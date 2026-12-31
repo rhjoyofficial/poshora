@@ -17,6 +17,7 @@ return [
         'no_phone' => 'Buyers cannot see your phone number. Switch it on in Settings.',
         'link' => 'The text makes another link. Please change it.',
         'long' => 'The text is very long. Make it shorter.',
+        'money' => 'Not enough money in your balance. Add some first.',
         'limit' => 'No SMS left for today. Send the rest tomorrow.',
     ],
     'started' => ':count SMS on the way.',

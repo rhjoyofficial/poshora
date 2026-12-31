@@ -3,7 +3,7 @@ import { Button, buttonClass, Logo } from '@/kit/parts';
 import { day, useShared, useText, when } from '@/kit/shared';
 import { taka } from '@/kit/shop';
 
-type Bill = { number: string; to_name: string; plan: string; months: number; price: number; amount: number; vat: number; carried: number; from: string; until: string; paid_at: string; trx: string | null };
+type Bill = { what: 'plan' | 'balance'; number: string; to_name: string; plan: string | null; months: number; price: number; amount: number; vat: number; carried: number; from: string | null; until: string | null; paid_at: string; trx: string | null };
 
 /** One paid bill, on a page of its own so that it prints as a sheet. */
 export default function BillPage({ bill, company }: { bill: Bill; company: { name: string; address: string } }) {
@@ -18,11 +18,11 @@ export default function BillPage({ bill, company }: { bill: Bill; company: { nam
                 <div><Logo /><p className="mt-3 font-semibold">{company.name}</p><p className="whitespace-pre-line text-small">{company.address}</p></div>
                 <div className="sm:text-right"><h1 className="text-h2 font-semibold">{t('plan/bill', { number: bill.number })}</h1><p className="mt-1 text-small text-muted">{t('plan/bill_to')}</p><p className="font-semibold wrap-anywhere">{bill.to_name}</p><p className="text-small wrap-anywhere">{shop?.address}</p></div>
             </header>
-            <div className={line}><span><b className="block font-semibold">{t('plan/bill_for', { plan: t(`plan/name/${bill.plan}`), months: t(`plan/months/${bill.months}`) })}</b><span className="text-small text-muted">{t('plan/bill_days', { from: day(bill.from, locale), until: day(bill.until, locale) })}{bill.carried > 0 && <span className="block">{t('plan/bill_carried')}</span>}</span></span><span className="tabular-nums">{t('plan/each', { count: bill.months, price: taka(bill.price) })}</span></div>
+            <div className={line}><span><b className="block font-semibold">{bill.what === 'balance' ? t('balance/bill_for') : t('plan/bill_for', { plan: t(`plan/name/${bill.plan}`), months: t(`plan/months/${bill.months}`) })}</b><span className="text-small text-muted">{bill.from && bill.until ? t('plan/bill_days', { from: day(bill.from, locale), until: day(bill.until, locale) }) : t('balance/stays')}{bill.carried > 0 && <span className="block">{t('plan/bill_carried')}</span>}</span></span><span className="tabular-nums">{bill.what === 'balance' ? `৳ ${taka(bill.price)}` : t('plan/each', { count: bill.months, price: taka(bill.price) })}</span></div>
             {bill.vat > 0 && <div className={line}><span>{t('plan/vat')}</span><span className="tabular-nums">৳ {taka(bill.vat)}</span></div>}
             <p className="flex flex-wrap items-baseline justify-between gap-x-6 py-3 text-h3 font-semibold"><span>{t('plan/total')}</span><span className="tabular-nums">৳ {taka(bill.amount + bill.vat)}</span></p>
             <p className="text-small text-muted wrap-anywhere">{t('plan/paid_on', { day: when(bill.paid_at, locale), trx: bill.trx ?? '' })}</p>
-            <div className="mt-7 flex flex-wrap gap-3 print:hidden"><Button type="button" onClick={() => window.print()}>{t('plan/print')}</Button><Link href={`/s/${shop?.slug}/plan`} className={buttonClass('plain')}>{t('plan/back')}</Link></div>
+            <div className="mt-7 flex flex-wrap gap-3 print:hidden"><Button type="button" onClick={() => window.print()}>{t('plan/print')}</Button><Link href={`/s/${shop?.slug}/${bill.what === 'balance' ? 'balance' : 'plan'}`} className={buttonClass('plain')}>{t(bill.what === 'balance' ? 'balance/back' : 'plan/back')}</Link></div>
         </main>
     );
 }

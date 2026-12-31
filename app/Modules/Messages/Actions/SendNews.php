@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messages\Actions;
 
+use App\Modules\Balance\Wallet;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Jobs\SendText;
 use App\Modules\Messages\Letters;
@@ -27,11 +28,17 @@ final class SendNews
 
             $orders = Order::query()->whereKey($orderIds)->orderBy('id')->lockForUpdate()->get();
             $left = self::left();
+            // Of two that send at once the second waits above. The chat may take money meanwhile; then the database says no.
+            $money = Wallet::enoughFor('sms') ?? $left;
             $told = ['started' => 0, 'parts' => 0, 'not' => array_fill_keys(array_diff($orderIds, $orders->pluck('id')->all()), 'step')];
             $jobs = [];
 
             foreach (Letters::for($orders, $news, $shop) as $letter) {
-                $why = $letter->why ?? ($letter->size->parts > $left ? 'limit' : null);
+                $why = $letter->why ?? match (true) {
+                    $letter->size->parts > $left => 'limit',
+                    $letter->size->parts > $money => 'money',
+                    default => null,
+                };
                 if ($why !== null) {
                     $told['not'][$letter->order->id] = $why;
 
@@ -44,6 +51,7 @@ final class SendNews
                     History::add($letter->order, 'asked');
                 }
                 $left -= $letter->size->parts;
+                $money -= $letter->size->parts;
                 $told['started']++;
                 $told['parts'] += $letter->size->parts;
                 $jobs[] = $message->id;
