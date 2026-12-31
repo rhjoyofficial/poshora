@@ -44,6 +44,23 @@ final class MetaSpend implements SpendReader
         throw new AdFailed('refused');
     }
 
+    public function campaignOf(SpendAccount $account, string $ad): ?array
+    {
+        try {
+            $answer = Outgoing::to((string) config('poshora.ads.meta'), ['Authorization' => "Bearer $account->secret"])->get("/$ad", ['fields' => 'account_id,campaign{id,name}']);
+        } catch (HttpClientException) {
+            throw new AdFailed('away');
+        }
+        $body = $answer->json();
+        if (! $answer->successful() || ! is_array($body)) {
+            throw MetaSender::why($answer);
+        }
+        $campaign = is_array($body['campaign'] ?? null) ? $body['campaign'] : [];
+        [$id, $name] = [$campaign['id'] ?? null, $campaign['name'] ?? null];
+
+        return ($body['account_id'] ?? null) === $account->code && is_string($id) && preg_match('/^\d{5,30}$/D', $id) === 1 ? ['id' => $id, 'name' => is_string($name) ? $name : ''] : null;
+    }
+
     /** @return array{id: string, name: string, day: string, spend: string, currency: string} */
     private function row(mixed $row): array
     {

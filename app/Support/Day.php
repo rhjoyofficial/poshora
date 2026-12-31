@@ -25,6 +25,12 @@ final class Day
         return self::start($typed)?->addDay();
     }
 
+    /** The first moment of this month. */
+    public static function monthStart(): Carbon
+    {
+        return Carbon::now(self::HERE)->startOfMonth()->utc();
+    }
+
     public static function first(?Carbon $start): string
     {
         return $start === null ? '' : $start->copy()->setTimezone(self::HERE)->format('Y-m-d');

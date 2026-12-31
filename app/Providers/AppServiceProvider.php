@@ -12,6 +12,9 @@ use App\Modules\Domains\Contracts\DomainHost;
 use App\Modules\Domains\Outside\CloudflareDomainHost;
 use App\Modules\Domains\Outside\LocalDomainHost;
 use App\Modules\Domains\Outside\SystemDns;
+use App\Modules\Inbox\Contracts\Mailbox;
+use App\Modules\Inbox\Outside\MetaMailbox;
+use App\Modules\Inbox\Outside\PracticeMailbox;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Orders\Models\OrderEvent;
@@ -64,6 +67,12 @@ class AppServiceProvider extends ServiceProvider
             default => throw new RuntimeException('No ad accounts are set up.'),
         });
 
+        $this->app->bind(Mailbox::class, fn () => match (true) {
+            config('poshora.inbox.driver') === 'practice' && ! $this->app->isProduction() => new PracticeMailbox,
+            config('poshora.inbox.driver') === 'real' => $this->app->make(MetaMailbox::class),
+            default => throw new RuntimeException('No inbox is set up.'),
+        });
+
         // Nobody is stopped if there is no writer, so this one never throws.
         $this->app->bind(Writer::class, fn () => match (true) {
             config('poshora.writer.driver') === 'practice' && ! $this->app->isProduction() => new PracticeWriter,
@@ -110,7 +119,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));
         // One courier may have a lot to say, a stranger who guesses addresses may not.
-        RateLimiter::for('hooks', fn (Request $request) => Limit::perMinute(600)->by($request->path().'|'.$request->ip()));
+        RateLimiter::for('hooks', fn (Request $request) => Limit::perMinute($request->is('hooks/meta') ? 6000 : 600)->by($request->path().'|'.$request->ip()));
         // Small questions a form asks while somebody types.
         RateLimiter::for('typing', fn (Request $request) => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('help', fn (Request $request) => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));

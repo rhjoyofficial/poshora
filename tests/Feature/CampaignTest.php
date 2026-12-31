@@ -126,6 +126,11 @@ final class CampaignTest extends TestCase
             /** @var list<string> */
             public array $asked = [];
 
+            public function campaignOf(SpendAccount $account, string $ad): ?array
+            {
+                return null;
+            }
+
             public function read(SpendAccount $account, string $from, string $to): array
             {
                 $this->asked[] = "$from $to";

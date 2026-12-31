@@ -5,6 +5,7 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Returns\PrivatePhotos;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,11 @@ Schedule::call(function (): void {
         CheckOneDomain::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// Chats that were silent for half a year. Their pictures follow, also those of a chat that somebody cleared.
+Schedule::call(fn () => DB::select('select forget_chats()'))->name('forget-chats')->dailyAt('04:10')->onOneServer();
+
+Schedule::call(fn (PrivatePhotos $photos) => $photos->dropLost())->name('drop-lost-photos')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 

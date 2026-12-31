@@ -24,4 +24,9 @@ final class PracticeSpend implements SpendReader
 
         return $rows;
     }
+
+    public function campaignOf(SpendAccount $account, string $ad): ?array
+    {
+        return str_ends_with($ad, '9') ? null : ['id' => '120210000000001', 'name' => 'Eid sarees'];
+    }
 }
