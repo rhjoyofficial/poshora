@@ -88,6 +88,10 @@ final class Offers
             if ($offer !== null && $offer >= $price) {
                 $over[] = trim("{$size->product->name} {$size->label()}");
                 unset($lines["price:$size->id"], $lines["offer:$size->id"]);
+                // To be shown with the new price, and not with the old one.
+                if (($lines["show:$size->product_id"]['after'] ?? 0) === 1) {
+                    unset($lines["show:$size->product_id"]);
+                }
             }
         }
 

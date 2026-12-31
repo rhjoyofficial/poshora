@@ -592,9 +592,16 @@ final class ChatTest extends TestCase
         $other = $this->product('Red saree', [2000]);
         $turn = $this->say('B stock 20, A dam 400', [['do' => 'offer', 'field' => 'stock', 'how' => 'set', 'which' => 'chosen', 'products' => [$other->id], 'amount' => '20'], self::price($product->id, '400')]);
         $this->assertSame(['over', 'offer'], $this->lines($turn));
+        // Only the step that is offered is paid.
+        $this->assertSame(1, $turn->used);
         $this->assertSame('Tangail saree', $turn->answer[0]['with']['names']);
         $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasNoErrors();
         $this->assertSame([99900, 84900, 20], [$this->first($product)->price, $this->first($product)->offer_price, $this->first($other)->level->on_hand]);
+        // What was to be shown with the new price is not shown with the old one.
+        $this->inShop(fn () => Product::query()->findOrFail($product->id)->update(['status' => 'draft']));
+        $show = ['do' => 'offer', 'field' => 'show', 'how' => 'on', 'which' => 'chosen', 'products' => [$product->id]];
+        $this->assertSame(['no.offer_over'], $this->lines($this->say('show A, dam 400', [$show, self::price($product->id, '400')])));
+        $this->inShop(fn () => Product::query()->findOrFail($product->id)->update(['status' => 'live']));
         // Both in one sentence are looked at together.
         $turn = $this->say('dam 800 offer 700', [self::price($product->id, '700', 'set', 'offer'), self::price($product->id, '800')]);
         $this->post("/s/rongdhonu/look/offers/$turn->id/yes")->assertSessionHasNoErrors();
@@ -760,7 +767,7 @@ final class ChatTest extends TestCase
             'none sold' => ['কোন কোন পণ্য বিক্রি হয়নি আজ', null], 'stock last week' => ['গত মাসে কোন স্টক কম', null],
             'who owes whom' => ['how much do I owe the courier', null], 'we owe' => ['how much do we owe couriers', null], 'more than before' => ['গত মাস থেকে কি বেশি বিক্রি হয়েছে', null], 'more today' => ['আজ কি বেশি বিক্রি হয়েছে', null],
             'cheap' => ['কোন পণ্যের কম টাকা', null], 'cheap in letters' => ['kon product er taka kom', null], 'which order' => ['কোন অর্ডার কত টাকার', null], 'most of all' => ['সব থেকে বেশি বিক্রি কোন পণ্য', ['best', null]],
-            'they owe' => ['how much does the courier owe me', ['courier', null]],
+            'my shop owes' => ['how much does my shop owe the courier', null], 'they want' => ['আমার কাছে কুরিয়ারের কত টাকা বাকি', null], 'they owe' => ['how much does the courier owe me', ['courier', null]],
             'a wish' => ['আজ কত ছাড় দেব লিখে দাও', null], 'also a wish' => ['what about change the price of sale items', null], 'nothing' => ['কেমন আছেন', null],
         ];
     }

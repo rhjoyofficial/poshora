@@ -186,6 +186,10 @@ final class Answers
         $said = trim((string) preg_replace(['/[?।!.,]+/u', '/\s+/u'], ' ', mb_strtolower(Words::clean($said))));
         // "Than all", which is "most", and not "than last month".
         $said = (string) preg_replace('/(?:সব ?থেকে|sob ?theke|shob ?theke)(?![\p{L}\p{M}])/u', Words::clean('সবচেয়ে'), $said);
+        // What the shop owes them is the other way round.
+        if (preg_match('/\bowes?\b.*\bcourier|(?:আমার|আমাদের|দোকানের|amar|amader|dokaner) (?:কাছে|kache)/u', $said) === 1) {
+            return null;
+        }
         $when = null;
         foreach (self::DAYS as $day => $ways) {
             $said = (string) preg_replace('/(?<![\p{L}\p{M}\p{N}])(?:'.Words::clean($ways).')(?![\p{L}\p{M}\p{N}])/u', ' ', $said, -1, $times);

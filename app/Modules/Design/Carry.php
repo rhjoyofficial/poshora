@@ -39,7 +39,9 @@ final class Carry
     {
         $amounts = new Amounts($said);
         $lines = $offers = [];
-        $done = $asked = 0;
+        $done = 0;
+        // Which lines each step about prices or stock brought.
+        $asked = [];
 
         foreach (array_slice(array_values($steps), 0, self::STEPS) as $step) {
             // Null is how a writer says "nothing about this".
@@ -55,7 +57,7 @@ final class Carry
                     $by->may(Permission::Products) || throw new DesignRefused('no_right');
                     $new = $this->offers->plan($step, $amounts, $offers);
                     $offers = [...$offers, ...$new];
-                    $asked++;
+                    $asked[] = $new;
                 } else {
                     [$step, $cut] = $this->texts($step, $said, $design);
                     $after = $this->steps->take($design, $step, $photo);
@@ -71,12 +73,13 @@ final class Carry
                 $lines[] = ['say' => 'no', 'with' => ['why' => $e->reason]];
             }
         }
-        if ($asked > 0) {
+        if ($asked !== []) {
             try {
                 [$offers, $over] = $this->offers->sum($offers);
                 $over === [] || $lines[] = ['say' => 'over', 'with' => ['names' => implode(', ', array_slice($over, 0, 5)).(count($over) > 5 ? ' +'.(count($over) - 5) : '')], 'needs' => Permission::Products->value];
                 $lines[] = ['say' => 'offer', 'needs' => Permission::Products->value];
-                $done += $asked;
+                // A step of which nothing is left was refused, and that costs nothing.
+                $done += count(array_filter($asked, fn (array $new) => array_intersect_key($new, $offers) !== []));
             } catch (DesignRefused $e) {
                 $offers = [];
                 $lines[] = ['say' => 'no', 'with' => ['why' => $e->reason]];
