@@ -185,7 +185,7 @@ function Sums({ order }: { order: Order }) {
             {order.delivery !== undefined && line(t(`order/delivery_in/${order.area}`), order.delivery)}
             {(order.untaken ?? 0) > 0 && line(t('order/part/untaken'), order.untaken ?? 0, true)}
             {(order.paid ?? 0) > 0 && line(t('order/paid'), order.paid ?? 0, true)}
-            <div className="flex items-baseline justify-between gap-3 border-t border-ink pt-2.5 text-h3 font-semibold"><dt>{t('order/collect')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(order.collect)}</dd></div>
+            <div className="flex items-baseline justify-between gap-3 border-t border-ink pt-2.5 text-h3 font-semibold"><dt>{t((order.part?.pieces ?? 0) > 0 ? 'order/part/took' : 'order/collect')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(order.collect)}</dd></div>
         </dl>
     );
 }
