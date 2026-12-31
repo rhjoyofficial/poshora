@@ -13,10 +13,13 @@ final class ToolScript
     private const WORD = '/^[\w#.-]{0,40}$/D';
 
     /** After these a stroke begins a pattern. Not after a word that is only the name of a part: "x.in". */
-    private const BEGINS = '~^(?:[(,=:\[!&|?{;+\-*/%\~^<>]|\.{3}|return|typeof|case|in|delete|void|throw|new|else)$~D';
+    private const BEGINS = '~^(?:[(,=:\[!&|?{;+\-*/%\~^<>]|\.{3}|return|typeof|instanceof|case|in|delete|void|throw|new|else|extends|default)$~D';
 
     /** After these it can be both. */
-    private const UNSURE = [')', '}', '++', '--', 'of', 'do', 'await', 'yield'];
+    private const UNSURE = [')', '}', '++', '--', 'of', 'do', 'await', 'yield', 'break', 'continue', 'debugger', 'let', 'static', 'get', 'set', 'async'];
+
+    /** A number as the language writes it: the dot after 0x1, 1n or 1e5 is no part of it, and one like 07 is not read. The rest is a word, a sign, or nothing we read. */
+    private const PIECE = '~\G(?:0[xXbBoO]\w++|(?!0[\d_])(?:\d[\d_]*+(?:\.[\d_]*+)?|\.\d[\d_]*+)(?:[eE][+-]?\d[\d_]*+)?n?|#?[a-zA-Z_$][\w$]*+|\.{3}|\+\+|--|[\x21-\x2F\x3A-\x7E])~';
 
     /** Blanks as a browser knows them, also the ones that are not in ASCII, and remarks. */
     private const NOTHING = '~\G(?:(?:\s|\xC2\xA0|\xEF\xBB\xBF|\xE1\x9A\x80|\xE2\x80[\x80-\x8A\xAF]|\xE2\x81\x9F|\xE3\x80\x80)++|//[^\n]*+|/\*.*?\*/)~s';
@@ -77,7 +80,7 @@ final class ToolScript
                 return;
             } else {
                 $open += ['{' => 1, '}' => -1][$sign] ?? 0;
-                $this->code($this->next('~\G(?:\d\w*+(?:\.\w*+)?|#?[\w$]++|\.{3}|[\xC2-\xF4][\x80-\xBF]*+|\+\+|--|.)~s') ?? throw new DesignRefused('tool_broken'));
+                $this->code($this->next(self::PIECE) ?? throw new DesignRefused('tool_broken'));
             }
         }
         $inside && throw new DesignRefused('tool_broken');
@@ -114,9 +117,12 @@ final class ToolScript
             return $pattern;
         }
         // Here it is most likely "divided by". It is read as that only if the rest of the script says the same either way.
+        $end = $this->at;
+        while ($this->next(self::NOTHING) !== null);
+        $more = ($this->script[$this->at] ?? '') === '/' || str_contains(substr($this->script, $end, $this->at - $end), '/');
         $within = trim(substr($pattern, 1, (int) strrpos($pattern, '/') - 1));
         preg_match('~["\'`{}/]~', $within) === 0 && preg_match('~[\w$)\]]$~D', $within) === 1 && preg_match(self::BEGINS, (string) preg_replace('~^.*?(\w++)$~sD', '$1', $within)) === 0
-            && preg_match('~\G\s*+/~', $this->script, $one, 0, $this->at) === 0 || throw new DesignRefused('tool_broken');
+            && ! $more || throw new DesignRefused('tool_broken');
         $this->at = $was;
 
         return null;

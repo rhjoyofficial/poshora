@@ -58,6 +58,8 @@ final readonly class ToolCode
     /** Code written into the page as text goes past every look at it. Windows with a question do not open in the box. */
     private const SCRIPT_BAD = '~innerHTML|outerHTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\.write|createElementNS|execCommand|scrollIntoView|\b(?:alert|confirm|prompt)\('
         // Never comes to an end, and on some phones the page of the shop stands still with it.
+        // What only finds a part of the page is no address. So nobody may give these names to something else.
+        .'|[.,{\[]"?(?:matches|closest|querySelector(?:All)?)"?\]?(?:[:=](?!=)|\([^()]*\)\{)'
         .'|\bwhile\((?:true|1|!0)\)|\bfor\(;;~';
 
     private function __construct(public string $html, public string $css, public string $script) {}
