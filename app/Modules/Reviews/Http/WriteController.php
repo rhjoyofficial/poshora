@@ -129,10 +129,12 @@ final class WriteController extends Controller
             return true;
         }
         // A mobile number of here is one in any disguise: any signs, or an x, may stand between its digits.
-        // Days are none, and an O in front of a number is meant as a zero.
-        $plain = (string) preg_replace(['#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]20\d\d(?!\d)#', '/[oO](?=1[3-9])/'], ['day', '0'], $plain);
+        // Days are none, an O in front of a number is meant as a zero, and "5.0! 1500 + 1350 = 2850" are stars and prices:
+        // only groups of three or four digits follow. What they hide without that zero is looked for further down.
+        $plain = (string) preg_replace(['#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]20\d\d(?!\d)#', '/[oO](?=1[3-9])/',
+            '/(?<!\p{Nd})[0-5][.,]0(?=(?:[^\p{Nd}]+\p{Nd}{3,4}(?!\p{Nd})){3}|(?:[^\p{Nd}]+\p{Nd}{3,4}(?!\p{Nd})){1,2}[^\p{Nd}]*$)/u'], ['day', '0', 'stars'], $plain);
         $gap = '(?:[^\p{L}\p{Nd}]|[xX])*+';
-        if (preg_match("/(?<!\\p{Nd})(?<!\\p{Nd}[.,])(?:(?:00$gap)?8{$gap}8$gap)?0{$gap}1{$gap}[3-9](?:$gap\\p{Nd}){8}/u", $plain) !== 0) {
+        if (preg_match("/(?<!\\p{Nd})(?:(?:00$gap)?8{$gap}8$gap)?0{$gap}1{$gap}[3-9](?:$gap\\p{Nd}){8}/u", $plain) !== 0) {
             return true;
         }
         // "Sizes 38 40 42 44", "paid 1200, 1500", a day and an order number are none. A long row of digits is, and so is a shorter one that begins like a number to call.
@@ -152,7 +154,7 @@ final class WriteController extends Controller
             }
         }
 
-        preg_match_all('/(?:\+|(?<!\p{Nd})(?<!\p{Nd}[.,])(?:0|880))(?:[ .()-]{0,2}\p{Nd}){8,}/u', $days, $found);
+        preg_match_all('/(?:\+|(?<!\p{Nd})(?:0|880))(?:[ .()-]{0,2}\p{Nd}){8,}/u', $days, $found);
         foreach ($found[0] as $one) {
             // 0-3 3-6 6-9 9-12 months.
             if (preg_match_all('/\p{Nd}[^\p{Nd}]+(?=\p{Nd})/u', $one) <= 3) {

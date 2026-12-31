@@ -58,7 +58,7 @@ final class ReviewTest extends TestCase
         $this->shop->update(['status' => 'live']);
         [$this->saree, $this->mug] = array_map(function (string $name): Variant {
             $size = Variant::query()->create(['product_id' => Product::query()->create(['name' => $name, 'status' => 'live'])->id, 'price' => 50000]);
-            app(StockBook::class)->move($size->id, Kind::Opening, 90);
+            app(StockBook::class)->move($size->id, Kind::Opening, 120);
 
             return $size;
         }, ['Red saree', 'Blue mug']);
@@ -218,7 +218,7 @@ final class ReviewTest extends TestCase
         $numbers = ['Call 01819 336 200', '০১৮১৯৩৩৬২০০', "0\u{200B}1\u{200B}8\u{200B}1\u{200B}9336200", '0,1,8,1,9,3,3,6,2,0,0', '０１８１９３３６２００', '٠١٨١٩٣٣٦٢٠٠',
             '017.....12345678', '017x12345678', '017     12345678', '+880 1819-336200', '88 01819 336200', '1819336200', '02-9123456', '+91 98765 43210',
             '5017-12345678', '1712-345678', '1819 336 200', '1819-33-62-00',
-            '1712/345678', '1712x345678', '1712,345678', '50 1712-345678', '50 17-12345678', 'O1712-345678', '1712 34 56 78', "01712\u{3164}345678"];
+            '1712/345678', '1712x345678', '1712,345678', '50 1712-345678', '50 17-12345678', 'O1712-345678', '1712 34 56 78', '5.0 1 7 12345678', '3,0 1712 345678', '5.0 1712 345 678', '4.0-1-7-1-2-3-4-5-6-7-8', '5.01712345678', "01712\u{3164}345678"];
         foreach ([['stars' => '0'], ['stars' => ['5']], ['stars' => '6'], ['name' => ' '], ['name' => $numbers[0]], ...array_map(fn (string $text) => ['body' => $text], $numbers), ['photos' => [UploadedFile::fake()->create('a.pdf', 10)]], ['photos' => array_fill(0, 4, UploadedFile::fake()->image('a.jpg'))]] as $i => $bad) {
             $this->say($order, $bad)->assertStatus(422);
             // So many tries in a row would be stopped.
@@ -229,7 +229,7 @@ final class ReviewTest extends TestCase
         foreach (['Ordered 28-12-2026, 3 pieces, all good', 'Paid 1500 + 120, size 38, 40, 42', 'অর্ডার 1/1/2027, পেলাম 3/1/2027',
             'Sizes 38 40 42 44 46', 'Order no 100234567', 'Paid 1200, 1500, 1350, 1600', 'Came 2026-12-28 14:30',
             'Sizes 14 16 18 20 22', 'Bought here in 2015, 2016 and 2017', 'Here since 2015 2016 2017 2018', 'Paid 1500, 1800, 20 less', 'Paid 1500 + 1800 + 20', '1200 1500 1800 2000',
-            '5.0! 1500 + 1350 = 2850', 'Ordered 03-12-26 1500 taka', '01-3-2026, 1200 taka', 'Sizes 0-3 3-6 6-9 9-12 months', '08 10 12 14 16'] as $fine) {
+            '5.0! 1500 + 1350 = 2850', 'Ordered 03-12-26 1500 taka', '01-3-2026, 1200 taka', 'Sizes 0-3 3-6 6-9 9-12 months', '08 10 12 14 16', '4.0 (1500, 1350, 1200)', '5.0! Paid 1500'] as $fine) {
             $this->say($this->order(), ['body' => $fine])->assertRedirect();
         }
         $this->say($order, ['body' => '<script>alert(1)</script> 100 taka, size 38, bought 2 of 3']);
