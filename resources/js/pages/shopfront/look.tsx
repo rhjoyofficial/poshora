@@ -1,55 +1,148 @@
-import { Link, router, useForm } from '@inertiajs/react';
-import { ImageSquareIcon } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
+import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+import { Chat, type Talk } from '@/design/chat';
+import { ByHand, Part } from '@/design/hand';
+import { small } from '@/design/photo';
+import { Shown } from '@/design/shown';
+import { type Design, type Named, useStep } from '@/design/step';
 import { Badge } from '@/kit/lists';
-import { Area, Button, buttonClass, Field } from '@/kit/parts';
-import { useFirstError, useShared, useText } from '@/kit/shared';
-import { Shell, Stale } from '@/kit/shell';
-import { shrink } from '@/kit/shop';
+import { Button, Choice } from '@/kit/parts';
+import { useShared, useText, when } from '@/kit/shared';
+import { Shell } from '@/kit/shell';
 
-type Texts = { headline: string; intro: string; picture: string | null; seen: string };
 type Address = { host: string; url: string; state: 'live' | 'waiting' | 'failed'; own: boolean };
-type Props = { looks: string[]; look: string; first_page: Texts; addresses: Address[] };
+type Version = { id: number; by: string | null; at: string };
+type Props = {
+    looks: string[]; design: Design; draft: { seen: number; changes: number; busy: boolean }; claims: string[];
+    categories: Named[]; goods: Named[]; versions: Version[]; addresses: Address[]; chat: Talk | null;
+};
 
-const small = 'inline-flex min-h-11 items-center rounded-box border border-line bg-surface px-3.5 text-small font-semibold hover:bg-sunken';
 const tones = { live: 'good', waiting: 'warn', failed: 'bad' } as const;
 
-export default function Look({ looks, look, first_page: texts, addresses }: Props) {
-    const { shop, seat } = useShared();
+export default function Look({ looks, design, draft, claims, categories, goods, versions, addresses, chat }: Props) {
+    const { shop, seat, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
-    const [taking, setTaking] = useState<string | null>(null);
+    const errors = usePage().props.errors as Record<string, string | undefined>;
     const owner = seat?.may.includes('domain') ?? false;
 
-    const take = (name: string) => router.post(`${base}/look`, { look: name }, { preserveScroll: true, onStart: () => setTaking(name), onFinish: () => setTaking(null) });
+    const [way, setWay] = useState<'chat' | 'hand'>(chat ? 'chat' : 'hand');
+    const [side, setSide] = useState<'tools' | 'shop'>('tools');
+    const [wide, setWide] = useState(false);
+    const [old, setOld] = useState<Version | null>(null);
+    const [at, setAt] = useState({ page: '', spot: '' });
+    const [sending, setSending] = useState<string | null>(null);
+    const [sure, setSure] = useState(false);
+    const step = useStep(draft.seen, (spot, page) => { setOld(null); setAt((now) => ({ page: page ?? (spot ? '' : now.page), spot })); });
+
+    const send = (button: string, more: Record<string, number> = {}) => router.post(`${base}/look/${button}`, { seen: draft.seen, ...more }, {
+        preserveScroll: true, preserveState: true, onStart: () => setSending(button), onFinish: () => { setSending(null); setSure(false); }, onSuccess: () => setOld(null),
+    });
+    const go = (to: 'chat' | 'hand') => { setWay(to); setSide('tools'); };
+    // Only a phone can be at the shop alone.
+    const place = side === 'shop' ? 'shop' : way;
+    const has = draft.seen > 0;
+    const page = design.pages.some((one) => one.address === at.page) ? at.page : '';
+    // A new section stands at the end, and only the server knows its name.
+    const spot = at.spot === 'end' ? design.sections.at(-1)?.id ?? '' : at.spot;
+    const shows = old ? `version-${old.id}` : has ? `draft-${draft.seen}` : 'live';
+    const src = `${base}/look/frame/${shows}${page && !old ? `/${page}` : ''}${!has && !old ? `?v=${versions[0]?.id ?? 0}` : ''}${spot && !page && !old ? `#s-${spot}` : ''}`;
+    // While a wish is worked on, the page asks for the answer.
+    const { start, stop } = usePoll(1500, { only: ['chat', 'design', 'draft', 'claims'] }, { autoStart: false });
+    useEffect(() => {
+        if (draft.busy) start(); else stop();
+
+        return stop;
+    }, [draft.busy, start, stop]);
+    const waits = sending !== null || step.busy !== null || draft.busy;
 
     return (
-        <Shell title={t('look')} action={<a href={`${base}/preview`} target="_blank" rel="noreferrer" className={buttonClass('plain')}>{t('preview')}</a>}>
-            <ul className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:px-0">
-                {looks.map((name) => {
-                    const now = name === look;
+        <Shell title={t('look')} action={<a href={`${base}/preview${has ? '?draft=1' : ''}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-small font-semibold underline-offset-4 hover:underline"><ArrowSquareOutIcon size={18} aria-hidden />{t('design/in_tab')}</a>}>
+            <div className="sticky top-0 z-10 -mx-4 border-y border-line bg-bg px-4 py-2.5 lg:-mx-8 lg:px-8">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 sm:gap-x-4">
+                    <p aria-live="polite" className="mr-auto text-small max-sm:w-full">
+                        {has ? <><b className="font-semibold">{t(draft.changes === 1 ? 'design/draft_one' : 'design/draft_many', { count: draft.changes })}</b> <span className="text-muted">{t('design/not_live')}</span></> : t('design/is_live')}
+                    </p>
+                    {has && (sure
+                        ? (
+                            <span className="flex items-center gap-2 text-small">
+                                {t('design/drop_sure')}
+                                <button type="button" disabled={waits} onClick={() => send('drop')} className={`${small} border-bad text-bad`}>{t('design/drop_yes')}</button>
+                                <button type="button" onClick={() => setSure(false)} className={small}>{t('design/drop_no')}</button>
+                            </span>
+                        )
+                        : (
+                            <>
+                                <button type="button" disabled={waits} onClick={() => setSure(true)} className="min-h-11 text-small text-bad underline-offset-4 hover:underline disabled:opacity-60">{t('design/drop')}</button>
+                                <button type="button" disabled={waits} onClick={() => send('undo')} className={small}><ArrowCounterClockwiseIcon size={18} aria-hidden />{t('design/undo')}</button>
+                                <Button type="button" busy={sending === 'live'} disabled={waits} onClick={() => send('live')} className="min-h-11! py-1.5!">{t('design/put_live')}</Button>
+                            </>
+                        ))}
+                </div>
+                {errors.step && step.problem === null && <p role="alert" className="mt-2 text-small text-bad">{errors.step}</p>}
+            </div>
 
-                    return (
-                        <li key={name} className="w-[72vw] max-w-72 shrink-0 snap-start lg:w-auto lg:max-w-none">
-                            <img src={`/samples/look-${name}.webp`} alt="" width={390} height={429} className={`aspect-[390/429] w-full rounded-box border-2 object-cover ${now ? 'border-ink' : 'border-line'}`} />
-                            <div className="mt-2.5 flex min-h-11 flex-wrap items-center gap-2">
-                                <h2 className="mr-auto text-h3 font-semibold">{t(`look_names/${name}`)}</h2>
-                                {now
-                                    ? <span className="text-small text-good">{t('look_now_on')}</span>
-                                    : (
-                                        <>
-                                            <a href={`${base}/preview?look=${name}`} target="_blank" rel="noreferrer" aria-label={`${t('look_see')}: ${t(`look_names/${name}`)}`} className={small}>{t('look_see')}</a>
-                                            <button type="button" disabled={taking !== null} aria-label={`${t('look_take')}: ${t(`look_names/${name}`)}`} onClick={() => take(name)} className={`${small} border-ink disabled:opacity-60`}>{t('look_take')}</button>
-                                        </>
-                                    )}
+            {claims.length > 0 && <p className="mt-4 rounded-box bg-warn-soft px-3.5 py-3 text-small"><b className="block font-semibold text-warn">{t('claims/found', { words: claims.join(', ') })}</b>{t('design/claims')}</p>}
+
+            {/* On a phone the shop is a third place beside the two ways. On a computer it always stands there. */}
+            <div role="group" aria-label={t('design/chat/way')} className={`mt-4 flex gap-2 ${chat ? '' : 'lg:hidden'}`}>
+                {chat && <Choice name="way" on={place === 'chat'} onChoose={() => go('chat')}>{t('design/chat/tab')}</Choice>}
+                <Choice name="way" on={place === 'hand'} onChoose={() => go('hand')}>{t(chat ? 'design/chat/by_hand' : 'design/change')}</Choice>
+                <span className="contents lg:hidden"><Choice name="way" on={place === 'shop'} onChoose={() => setSide('shop')}>{t('look_see')}</Choice></span>
+            </div>
+
+            <div className="mt-4 lg:grid lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] lg:gap-8">
+                <div className={side === 'tools' ? '' : 'max-lg:hidden'}>
+                    {chat && way === 'chat' && <Chat talk={chat} seen={draft.seen} waits={waits} onSent={() => { setOld(null); setAt({ page: '', spot: '' }); }} />}
+                    {way === 'hand' && <ByHand {...{ looks, design, categories, goods, step }} />}
+                    {way === 'hand' && versions.length > 0 && (
+                        <Part title={t('design/part/history')} now={when(versions[0]?.at ?? '', locale)}>
+                            <ol className="border-t border-line">
+                                {versions.map((one, n) => (
+                                    <li key={one.id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
+                                        <span className="min-w-0 flex-1 text-small"><b className="block font-semibold">{when(one.at, locale)}</b><span className="text-muted">{one.by ?? t('design/before_all')}</span></span>
+                                        {n === 0
+                                            ? <span className="text-small text-good">{t('look_now_on')}</span>
+                                            : (
+                                                <>
+                                                    <button type="button" aria-label={`${t('look_see')}: ${when(one.at, locale)}`} onClick={() => { setOld(one); setSide('shop'); }} className={small}>{t('look_see')}</button>
+                                                    <button type="button" disabled={waits} aria-label={`${t('design/bring_back')}: ${when(one.at, locale)}`} onClick={() => send('back', { version: one.id })} className={small}>{t('design/bring_back')}</button>
+                                                </>
+                                            )}
+                                    </li>
+                                ))}
+                            </ol>
+                        </Part>
+                    )}
+                </div>
+
+                <section aria-label={t('design/shop')} className={`min-w-0 lg:sticky lg:top-20 lg:block lg:h-[calc(100dvh-6.5rem)] ${chat ? 'lg:-mt-15' : ''} ${side === 'shop' ? '' : 'hidden'}`}>
+                    <div className="flex h-[calc(100dvh-17rem)] min-h-[26rem] flex-col gap-3 lg:h-full">
+                        <div className="flex flex-wrap items-center gap-2">
+                            {old
+                                ? (
+                                    <>
+                                        <p className="mr-auto text-small font-semibold">{when(old.at, locale)}</p>
+                                        <button type="button" disabled={waits} onClick={() => send('back', { version: old.id })} className={small}>{t('design/bring_back')}</button>
+                                        <button type="button" onClick={() => setOld(null)} className={small}>{t('close')}</button>
+                                    </>
+                                )
+                                : design.pages.length > 0 && (
+                                    <select aria-label={t('design/which_page')} value={page} onChange={(event) => setAt({ page: event.target.value, spot: '' })} className="min-h-11 max-w-56 rounded-box border border-line bg-surface px-3 text-small">
+                                        <option value="">{t('look_texts')}</option>
+                                        {design.pages.map((one) => <option key={one.address} value={one.address}>{one.title}</option>)}
+                                    </select>
+                                )}
+                            <div role="group" aria-label={t('design/width')} className="ml-auto hidden gap-2 lg:flex">
+                                <Choice name="width" on={!wide} onChoose={() => setWide(false)}>{t('design/phone')}</Choice>
+                                <Choice name="width" on={wide} onChoose={() => setWide(true)}>{t('design/computer')}</Choice>
                             </div>
-                        </li>
-                    );
-                })}
-            </ul>
-            <p className="mt-2 text-small text-muted">{t('look_keeps')}</p>
-
-            <TextsForm texts={texts} base={base} />
+                        </div>
+                        <div className="min-h-0 flex-1"><Shown src={src} wide={wide} title={t('design/shop')} /></div>
+                    </div>
+                </section>
+            </div>
 
             <section className="mt-9">
                 <h2 className="text-h3 font-semibold">{t('look_addresses')}</h2>
@@ -65,73 +158,5 @@ export default function Look({ looks, look, first_page: texts, addresses }: Prop
                 {owner && !addresses.some((address) => address.own) && <Link href={`${base}/address`} className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">{t('address_add_own')}</Link>}
             </section>
         </Shell>
-    );
-}
-
-function TextsForm({ texts, base }: { texts: Texts; base: string }) {
-    const t = useText();
-    const pick = useRef<HTMLInputElement>(null);
-    const form = useForm<{ headline: string; intro: string; file: File | null; drop: boolean; seen: string }>({ headline: texts.headline, intro: texts.intro, file: null, drop: false, seen: texts.seen });
-    useFirstError(form.errors);
-    const [fresh, setFresh] = useState<string | null>(null);
-    const [heavy, setHeavy] = useState(false);
-    const [reading, setReading] = useState(false);
-    const errors = form.errors as Record<string, string | undefined>;
-    // The browser keeps the chosen file in memory until its address is given back.
-    useEffect(() => () => { if (fresh) URL.revokeObjectURL(fresh); }, [fresh]);
-
-    const shown = fresh ?? (form.data.drop ? null : texts.picture);
-    const problem = heavy ? t('photo_heavy') : errors.file;
-    const take = async (file: File | undefined) => {
-        if (!file) return;
-        setReading(true);
-        const ready = await shrink(file);
-        setReading(false);
-        setHeavy(ready === null);
-        if (!ready) return;
-        setFresh(URL.createObjectURL(ready));
-        form.setData((now) => ({ ...now, file: ready, drop: false }));
-    };
-    const save = () => {
-        form.transform((data) => ({ ...data, drop: data.drop ? 1 : 0 }));
-        form.post(`${base}/look/texts`, {
-            forceFormData: true, preserveScroll: true,
-            // From here on this page shows the newest texts, so it gets their sign.
-            onSuccess: (page) => {
-                const saved = (page.props as unknown as Props).first_page;
-                form.setData({ headline: saved.headline, intro: saved.intro, file: null, drop: false, seen: saved.seen });
-                setFresh(null);
-            },
-        });
-    };
-
-    return (
-        <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }} className="mt-9">
-            <h2 className="text-h3 font-semibold">{t('look_texts')}</h2>
-            <div className="mt-3 grid gap-5 border-t border-ink pt-5 lg:grid-cols-[1fr_1fr] lg:gap-8">
-                <div className="grid min-w-0 content-start gap-5">
-                    <Field label={t('look_headline')} hint={t('look_headline_hint')} error={errors.headline} maxLength={80} value={form.data.headline} onChange={(event) => form.setData('headline', event.target.value)} />
-                    <Area label={t('look_intro')} hint={t('look_intro_hint')} error={errors.intro} rows={2} maxLength={200} value={form.data.intro} onChange={(event) => form.setData('intro', event.target.value)} />
-                </div>
-                <div className="min-w-0">
-                    <span className="mb-1.5 block text-small font-semibold">{t('look_picture')}</span>
-                    <div className="flex flex-wrap items-center gap-3">
-                        {shown
-                            ? <img src={shown} alt="" className="h-28 w-36 shrink-0 rounded-box bg-sunken object-cover" />
-                            : <span className="grid h-28 w-36 shrink-0 place-items-center rounded-box bg-sunken text-muted"><ImageSquareIcon size={28} aria-hidden /></span>}
-                        <div className="grid justify-items-start gap-1">
-                            <button type="button" disabled={reading} onClick={() => pick.current?.click()} className={small}>{t(reading ? 'photo_reading' : 'look_picture_choose')}</button>
-                            {shown && <button type="button" onClick={() => { setFresh(null); form.setData((now) => ({ ...now, file: null, drop: true })); }} className="min-h-11 px-1 text-small text-bad underline-offset-4 hover:underline">{t('photo_drop')}</button>}
-                        </div>
-                    </div>
-                    <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void take(event.target.files?.[0]); event.target.value = ''; }} />
-                    {problem ? <p role="alert" className="mt-1.5 text-small text-bad">{problem}</p> : <p className="mt-1.5 text-small text-muted">{t('look_picture_hint')}</p>}
-                </div>
-            </div>
-            <div className="mt-5">
-                {errors.seen && <Stale text={errors.seen} reload={`${base}/look`} />}
-                <Button busy={form.processing || reading}>{t('save')}</Button>
-            </div>
-        </form>
     );
 }

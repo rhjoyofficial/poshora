@@ -1,0 +1,48 @@
+import { ImageSquareIcon } from '@phosphor-icons/react';
+import { useEffect, useRef, useState } from 'react';
+import { useText } from '@/kit/shared';
+import { shrink } from '@/kit/shop';
+
+export const small = 'inline-flex min-h-11 items-center gap-1.5 rounded-box border border-line bg-surface px-3.5 text-small font-semibold hover:bg-sunken disabled:opacity-60';
+
+/** A photo that is there already, or a new one from this phone. */
+export function PhotoPick({ now, file, onFile, onDrop }: { now: string | null; file: File | null; onFile: (file: File) => void; onDrop?: () => void }) {
+    const t = useText();
+    const pick = useRef<HTMLInputElement>(null);
+    const [fresh, setFresh] = useState<string | null>(null);
+    const [state, setState] = useState<'reading' | 'heavy' | null>(null);
+
+    // The browser keeps the chosen file in memory until its address is given back.
+    useEffect(() => {
+        if (!file) { setFresh(null); return; }
+        const address = URL.createObjectURL(file);
+        setFresh(address);
+
+        return () => URL.revokeObjectURL(address);
+    }, [file]);
+
+    const take = async (chosen: File | undefined) => {
+        if (!chosen) return;
+        setState('reading');
+        const ready = await shrink(chosen);
+        setState(ready ? null : 'heavy');
+        if (ready) onFile(ready);
+    };
+    const shown = fresh ?? now;
+
+    return (
+        <div>
+            <div className="flex flex-wrap items-center gap-3">
+                {shown
+                    ? <img src={shown} alt="" className="h-24 w-32 shrink-0 rounded-box bg-sunken object-cover" />
+                    : <span className="grid h-24 w-32 shrink-0 place-items-center rounded-box bg-sunken text-muted"><ImageSquareIcon size={28} aria-hidden /></span>}
+                <div className="grid justify-items-start gap-1">
+                    <button type="button" disabled={state === 'reading'} onClick={() => pick.current?.click()} className={small}>{t(state === 'reading' ? 'photo_reading' : 'look_picture_choose')}</button>
+                    {shown && onDrop && <button type="button" onClick={onDrop} className="min-h-11 px-1 text-small text-bad underline-offset-4 hover:underline">{t('photo_drop')}</button>}
+                </div>
+            </div>
+            <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void take(event.target.files?.[0]); event.target.value = ''; }} />
+            {state === 'heavy' && <p role="alert" className="mt-1.5 text-small text-bad">{t('photo_heavy')}</p>}
+        </div>
+    );
+}

@@ -114,6 +114,8 @@ final class Tenant
 
     private function tellDatabase(string $name, ?int $value): void
     {
-        DB::select('select set_config(?, ?, false)', [$name, (string) $value]);
+        // Compiling a question pays for reports that run for minutes. For a page it only costs: a shop with
+        // 5,000 products waited 0.3 seconds for it.
+        DB::select("select set_config(?, ?, false), set_config('jit', 'off', false)", [$name, (string) $value]);
     }
 }

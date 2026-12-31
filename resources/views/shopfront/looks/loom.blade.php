@@ -24,5 +24,5 @@
             ])
         @endforeach
     </div>
-    @if ($more)<p class="mt-8 md:hidden"><a href="/products" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif
+    @if ($more)<p class="mt-8 md:hidden"><a href="{{ $all }}" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif
 </div>

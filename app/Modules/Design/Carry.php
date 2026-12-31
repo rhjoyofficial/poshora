@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Modules\Design;
+
+use App\Modules\Catalogue\Models\Category;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Models\Member;
+use App\Modules\Writing\Tidy;
+use App\Support\Words;
+
+/**
+ * Does the steps that a writer made out of a sentence. They are wishes of a stranger: each one
+ * is checked as if somebody had typed it into an address, and what does not fit is said and left out.
+ *
+ * @phpstan-import-type Photo from Design
+ * @phpstan-import-type Line from Answers
+ */
+final class Carry
+{
+    /** More steps than this are not one wish. */
+    public const STEPS = 12;
+
+    /** Where a "no" sends the seller. */
+    public const ELSEWHERE = ['orders', 'money', 'buyers', 'staff', 'address', 'settings', 'products', 'other'];
+
+    /** The longest page that can be changed in the chat. The writer does not see more of it. */
+    public const PAGE = 1500;
+
+    private const TEXTS = ['headline', 'intro', 'title', 'text'];
+
+    public function __construct(private readonly Steps $steps, private readonly Offers $offers, private readonly Answers $answers) {}
+
+    /**
+     * @param  array<mixed>  $steps
+     * @param  Photo|null  $photo
+     * @return array{design: Design, answer: list<Line>, offers: list<array<string, mixed>>, done: int}
+     */
+    public function out(Design $design, array $steps, Member $by, string $said, ?array $photo): array
+    {
+        $amounts = new Amounts($said);
+        $lines = $offers = [];
+        $done = 0;
+        // Which lines each step about prices or stock brought.
+        $asked = [];
+
+        foreach (array_slice(array_values($steps), 0, self::STEPS) as $step) {
+            // Null is how a writer says "nothing about this".
+            $step = is_array($step) ? array_filter($step, fn (mixed $one) => $one !== null) : [];
+            $do = is_string($step['do'] ?? null) ? $step['do'] : null;
+            try {
+                if ($do === 'ask') {
+                    $lines = [...$lines, ...$this->answers->to($step['about'] ?? null, $step['when'] ?? null, $by)];
+                } elseif ($do === 'cannot') {
+                    $where = in_array($step['about'] ?? null, self::ELSEWHERE, true) ? $step['about'] : 'other';
+                    $lines[] = ['say' => "cannot.$where"];
+                } elseif ($do === 'offer') {
+                    $by->may(Permission::Products) || throw new DesignRefused('no_right');
+                    $new = $this->offers->plan($step, $amounts, $offers);
+                    $offers = [...$offers, ...$new];
+                    $asked[] = $new;
+                } else {
+                    [$step, $cut] = $this->texts($step, $said, $design);
+                    $after = $this->steps->take($design, $step, $photo);
+                    if ($after->sign() === $design->sign()) {
+                        throw new DesignRefused('same_already');
+                    }
+                    $lines[] = $this->told((string) $do, $step, $design, $after);
+                    $cut && $lines[] = ['say' => 'left_out'];
+                    $design = $after;
+                    $done++;
+                }
+            } catch (DesignRefused $e) {
+                $lines[] = ['say' => 'no', 'with' => ['why' => $e->reason]];
+            }
+        }
+        if ($asked !== []) {
+            try {
+                [$offers, $over] = $this->offers->sum($offers);
+                $over === [] || $lines[] = ['say' => 'over', 'with' => ['names' => implode(', ', array_slice($over, 0, 5)).(count($over) > 5 ? ' +'.(count($over) - 5) : '')], 'needs' => Permission::Products->value];
+                $lines[] = ['say' => 'offer', 'needs' => Permission::Products->value];
+                // A step of which nothing is left was refused, and that costs nothing.
+                $done += count(array_filter($asked, fn (array $new) => array_intersect_key($new, $offers) !== []));
+            } catch (DesignRefused $e) {
+                $offers = [];
+                $lines[] = ['say' => 'no', 'with' => ['why' => $e->reason]];
+            }
+        }
+
+        return [
+            'design' => $design, 'offers' => array_values($offers), 'done' => $done,
+            // The same "no" twice helps nobody.
+            'answer' => $lines === [] ? [['say' => 'not_understood']] : array_values(array_column(array_map(fn (array $line) => [json_encode($line), $line], $lines), 1, 0)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @return array{array<string, mixed>, bool} the step with clean texts, and whether something was left out
+     */
+    private function texts(array $step, string $said, Design $design): array
+    {
+        $cut = false;
+        if (($step['do'] ?? null) === 'page_change' && isset($step['text'])) {
+            $page = array_find($design->pages, fn (array $one) => $one['address'] === ($step['page'] ?? null));
+            if ($page !== null && mb_strlen($page['text']) > self::PAGE) {
+                throw new DesignRefused('page_by_hand');
+            }
+        }
+        if (! is_string($step['do'] ?? null)) {
+            throw new DesignRefused('step');
+        }
+        foreach (self::TEXTS as $name) {
+            if (! isset($step[$name])) {
+                continue;
+            }
+            $raw = is_string($step[$name]) ? $step[$name] : throw new DesignRefused('step');
+            $most = str_starts_with($step['do'], 'page_') && $name === 'text' ? Design::LONG['page'] : 1000;
+            $text = Tidy::text($raw, $most, $said);
+            $safe = Tidy::withoutClaims($text);
+            if ($safe === '' && trim($raw) !== '') {
+                throw new DesignRefused('unproved');
+            }
+            $cut = $cut || $safe !== trim($text) || self::letters($text) !== self::letters(Words::cut($raw, $most));
+            $step[$name] = $safe;
+        }
+
+        return [$step, $cut];
+    }
+
+    /** Only the letters: another space or line is not a word that went missing. */
+    private static function letters(string $text): int
+    {
+        return (int) preg_match_all('/[\p{L}\p{N}]/u', Words::clean($text));
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @return Line
+     */
+    private function told(string $do, array $step, Design $before, Design $after): array
+    {
+        $part = fn (Design $in, mixed $id): string => (string) (array_find($in->sections, fn (array $one) => $one['id'] === $id)['kind'] ?? 'text');
+        $page = fn (Design $in): string => (string) (array_find($in->pages, fn (array $one) => $one['address'] === ($step['page'] ?? null))['title'] ?? '');
+
+        return match ($do) {
+            'section_add' => ['say' => $do, 'with' => ['kind' => (string) $step['kind']]],
+            'section_change', 'section_move', 'section_drop' => ['say' => $do, 'with' => ['kind' => $part($before, $step['section'] ?? null)]],
+            'page_add' => ['say' => $do, 'with' => ['title' => (string) (array_last($after->pages)['title'] ?? '')]],
+            'page_change' => ['say' => $do, 'with' => ['title' => $page($after)]],
+            'page_drop' => ['say' => $do, 'with' => ['title' => $page($before)]],
+            'look' => ['say' => $do, 'with' => ['look' => $after->look]],
+            default => ['say' => $do],
+        };
+    }
+
+    /** @return list<array{id: int, name: string}> */
+    public static function categories(): array
+    {
+        return array_values(Category::query()->orderBy('position')->orderBy('id')->limit(100)->get(['id', 'name'])->map(fn (Category $one) => ['id' => $one->id, 'name' => $one->name])->all());
+    }
+}

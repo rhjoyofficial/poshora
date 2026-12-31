@@ -4,11 +4,12 @@ namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Design\Models\OwnPage;
 use App\Modules\Shopfront\Card;
+use App\Modules\Shopfront\Home;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Picture;
 use App\Modules\Shopfront\Preview;
-use App\Modules\Shopfront\Samples;
 use App\Modules\Shopfront\ShopPage;
 use App\Support\Hosts;
 use App\Support\Typed;
@@ -19,32 +20,23 @@ use Illuminate\Support\Str;
 
 final class ShopfrontController extends Controller
 {
-    private const ON_HOME = 9;
-
-    /** How many of the newest are looked through for them. */
-    private const LOOK_THROUGH = 30;
-
     /** One sitemap may hold 50,000 addresses. */
     private const IN_SITEMAP = 49_000;
 
     public function home(ShopPage $page): Response
     {
-        // The first thing people see is something they can buy, with a photo.
-        $rank = fn (Product $product): int => (Card::of($product)->out ? 2 : 0) + ($product->photos->isEmpty() ? 1 : 0);
-        $products = $page->shelf->newest(self::LOOK_THROUGH)->sortBy($rank)->values();
-        $cards = $products->isEmpty() && $page->preview ? Samples::cards() : $products->map(Card::of(...))->all();
-        $front = $page->front;
+        return $page->show('home', Home::of($page));
+    }
 
-        return $page->show('home', [
-            'cards' => array_slice($cards, 0, self::ON_HOME),
-            'more' => count($cards) > self::ON_HOME,
-            // In the orchard look the newest product can be ordered on the first page.
-            'first' => $products->first(),
-            'picture' => $front->picture === null
-                // There the big picture stands above the first product, so it must be of that one.
-                ? ($front->look === 'orchard' ? ($cards[0] ?? null)?->picture : collect($cards)->first(fn (Card $card) => $card->picture !== null)?->picture)
-                : Picture::of($front->picture, (int) $front->picture_width, (int) $front->picture_height),
-        ]);
+    public function own(ShopPage $page, string $address): Response
+    {
+        return $page->show('own', ['own' => $page->own($address) ?? abort(404)]);
+    }
+
+    /** A draft inside the admin: the first page or one of the shop's own. */
+    public function draft(ShopPage $page, ?string $address = null): Response
+    {
+        return $address === null ? $this->home($page) : $this->own($page, $address);
     }
 
     public function products(Request $request, ShopPage $page): Response
@@ -114,6 +106,9 @@ final class ShopfrontController extends Controller
         $host = $request->getHost();
         $paths = ['/' => null, '/products' => null];
 
+        foreach (OwnPage::query()->orderBy('position')->pluck('address') as $address) {
+            $paths["/page/$address"] = null;
+        }
         foreach (LandingPage::query()->where('live', true)->whereHas('product', fn ($product) => $product->where('status', 'live')->whereHas('variants'))
             ->orderByDesc('id')->limit(500)->toBase()->pluck('updated_at', 'slug') as $slug => $changed) {
             $paths["/offer/$slug"] = substr((string) $changed, 0, 10);

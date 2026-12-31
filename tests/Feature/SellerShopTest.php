@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Design\Design;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\Order;
@@ -16,6 +17,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -128,7 +130,7 @@ final class SellerShopTest extends TestCase
         foreach (['look', 'settings', 'offers', 'offers/coupon/new', 'offers/page/new'] as $page) {
             $this->get("/s/rongdhonu/$page")->assertStatus(in_array($page, $may, true) ? 200 : 403);
         }
-        foreach (['look', 'look/texts', 'settings', 'offers/coupon', 'offers/page'] as $send) {
+        foreach (['look/step', 'look/undo', 'look/live', 'look/drop', 'look/back', 'settings', 'offers/coupon', 'offers/page'] as $send) {
             $status = $this->post("/s/rongdhonu/$send")->status();
             $may === [] ? $this->assertSame(403, $status, $send) : $this->assertNotSame(403, $status, $send);
         }
@@ -170,55 +172,111 @@ final class SellerShopTest extends TestCase
         }
     }
 
-    // Looks and the first page
+    // Looks and the first page. What a design can hold is in DesignTest.
 
-    public function test_the_look_is_changed_and_written_down_once(): void
+    /**
+     * @param  array<string, mixed>  $step
+     * @return TestResponse<Response>
+     */
+    private function step(array $step, ?UploadedFile $file = null, ?int $seen = null): TestResponse
     {
-        $this->post('/s/rongdhonu/look', ['look' => 'orchard'])->assertRedirect()->assertSessionHas('note');
-        $this->post('/s/rongdhonu/look', ['look' => 'orchard'])->assertRedirect();
-        $this->post('/s/rongdhonu/look', ['look' => '../../secret'])->assertSessionHasErrors('look');
-        $this->post('/s/rongdhonu/look', ['look' => ['loom']])->assertSessionHasErrors('look');
+        return $this->post('/s/rongdhonu/look/step', ['step' => (string) json_encode($step), 'seen' => $seen ?? (int) $this->sign('/s/rongdhonu/look', 'draft.seen')] + ($file === null ? [] : ['file' => $file]));
+    }
 
+    /**
+     * @param  array<string, mixed>  $more
+     * @return TestResponse<Response>
+     */
+    private function push(string $button, ?int $seen = null, array $more = []): TestResponse
+    {
+        return $this->post("/s/rongdhonu/look/$button", ['seen' => $seen ?? (int) $this->sign('/s/rongdhonu/look', 'draft.seen')] + $more);
+    }
+
+    public function test_a_design_goes_from_draft_to_live_and_back(): void
+    {
+        $this->step(['do' => 'look', 'look' => 'orchard'])->assertSessionHasNoErrors();
+        $this->step(['do' => 'colour', 'colour' => '#ffd400'])->assertSessionHasNoErrors();
+        $this->step(['do' => 'words', 'headline' => 'From our garden'])->assertSessionHasNoErrors();
+        $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $view) => $view->where('design.look', 'orchard')->where('design.colour', '#ffd400')
+            ->where('design.headline', 'From our garden')->whereNot('design.colour_used', '#ffd400')->where('draft.changes', 3)->where('draft.busy', false)->has('versions', 0));
+        $this->assertSame('loom', $this->front()->look);
+
+        $this->push('undo')->assertSessionHasNoErrors();
+        $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $view) => $view->where('design.headline', '')->where('draft.changes', 2));
+
+        $this->push('live')->assertSessionHasNoErrors()->assertSessionHas('note', __('design.live'));
+        $this->assertSame(['orchard', '#ffd400', null], [$this->front()->look, $this->front()->colour, $this->front()->headline]);
+        $this->assertSame(1, $this->inShop(fn () => DB::table('audit_entries')->where('action', 'design.live')->count()));
+        $first = $this->inShop(fn () => DB::table('design_versions')->min('id'));
+
+        // The day before everything comes back as a draft.
+        $this->push('back', more: ['version' => $first])->assertSessionHasNoErrors();
         $this->assertSame('orchard', $this->front()->look);
-        $this->assertSame(1, $this->inShop(fn () => DB::table('audit_entries')->where('action', 'look.changed')->count()));
+        $this->push('drop')->assertSessionHas('note', __('design.dropped'));
+        $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $view) => $view->where('design.look', 'orchard')->where('draft.seen', 0)->has('versions', 2));
+        $this->push('back', more: ['version' => 999999])->assertNotFound();
     }
 
-    public function test_the_picture_is_kept_replaced_and_taken_away(): void
+    public function test_an_old_page_changes_nothing_and_leaves_no_photo(): void
     {
-        $send = fn (array $more) => $this->post('/s/rongdhonu/look/texts', ['headline' => 'Woven in Tangail', 'intro' => 'Sent in two days', 'seen' => $this->sign('/s/rongdhonu/look', 'first_page.seen'), ...$more]);
-
-        $send(['file' => UploadedFile::fake()->image('a.jpg', 900, 600)])->assertSessionHasNoErrors();
-        $first = $this->front();
-        $this->assertSame(['Woven in Tangail', 900, 600], [$first->headline, $first->picture_width, $first->picture_height]);
-        $files = Storage::disk('photos')->allFiles();
-        $this->assertNotEmpty($files);
-
-        // Saving only the texts leaves the picture alone.
-        $send(['headline' => 'New words'])->assertSessionHasNoErrors();
-        $this->assertSame($first->picture, $this->front()->picture);
-
-        $send(['file' => UploadedFile::fake()->image('b.jpg', 800, 800)])->assertSessionHasNoErrors();
-        $this->assertNotSame($first->picture, $this->front()->picture);
-        $this->assertEmpty(array_intersect($files, Storage::disk('photos')->allFiles()), 'the old picture is still on the disk');
-
-        $send(['drop' => 1])->assertSessionHasNoErrors();
-        $this->assertNull($this->front()->picture);
+        $this->step(['do' => 'words', 'headline' => 'First'])->assertSessionHasNoErrors();
+        $this->step(['do' => 'photo'], UploadedFile::fake()->image('c.jpg', 600, 600), 0)->assertSessionHasErrors(['step' => __('design.refused.draft_moved')]);
+        foreach (['undo', 'live', 'drop'] as $button) {
+            $this->push($button, 0)->assertSessionHasErrors('step');
+        }
+        $this->step(['do' => 'photo'], UploadedFile::fake()->createWithContent('x.jpg', '<?php echo 1;'))->assertSessionHasErrors('file');
+        $this->step(['do' => 'photo'])->assertSessionHasErrors(['step' => __('design.refused.no_photo')]);
+        $this->step(['do' => 'photo', 'photo' => ['path' => str_repeat('a', 32), 'width' => 5, 'height' => 5]])->assertSessionHasErrors('step');
         $this->assertSame([], Storage::disk('photos')->allFiles());
+
+        $this->step(['do' => 'photo'], UploadedFile::fake()->image('c.jpg', 900, 600))->assertSessionHasNoErrors();
+        $this->assertCount(4, Storage::disk('photos')->allFiles());
+        $this->push('live');
+        $this->assertSame([900, 600, 'First'], [$this->front()->picture_width, $this->front()->picture_height, $this->front()->headline]);
     }
 
-    public function test_a_bad_file_or_an_old_page_leaves_nothing_behind(): void
+    public function test_odd_steps_are_refused_with_words(): void
     {
-        $seen = $this->sign('/s/rongdhonu/look', 'first_page.seen');
-        $this->post('/s/rongdhonu/look/texts', ['seen' => $seen, 'file' => UploadedFile::fake()->createWithContent('x.jpg', '<?php echo 1;')])->assertSessionHasErrors('file');
-        $this->post('/s/rongdhonu/look/texts', ['seen' => $seen, 'headline' => 'First'])->assertSessionHasNoErrors();
+        foreach (['"look"', '[]', '[1]', 'null', '5', '{', ''] as $odd) {
+            $this->post('/s/rongdhonu/look/step', ['step' => $odd, 'seen' => 0])->assertSessionHasErrors('step');
+        }
+        $this->post('/s/rongdhonu/look/step', ['step' => ['do' => 'look'], 'seen' => 0])->assertSessionHasErrors('step');
+        $this->post('/s/rongdhonu/look/step', ['step' => '{"do":"look","look":"loom"}'])->assertSessionHasErrors('seen');
+        foreach ([['do' => 'look', 'look' => '../../secret'], ['do' => ['look']], ['do' => 'colour', 'colour' => 'red;}body{'], ['do' => 'section_add', 'kind' => 'script']] as $step) {
+            $errors = $this->step($step)->assertSessionHasErrors('step');
+            $this->assertStringNotContainsString('design.refused', (string) session('errors')->first('step'));
+        }
+        $this->assertSame(0, $this->inShop(fn () => DB::table('design_turns')->count()));
+    }
 
-        // This page was opened before the headline was saved.
-        $this->post('/s/rongdhonu/look/texts', ['seen' => $seen, 'headline' => 'Second', 'file' => UploadedFile::fake()->image('c.jpg', 600, 600)])->assertSessionHasErrors('seen');
-        $this->post('/s/rongdhonu/look/texts', ['headline' => 'Third'])->assertSessionHasErrors('seen');
-        $this->post('/s/rongdhonu/look/texts', ['headline' => 'Third', 'seen' => ['x']])->assertSessionHasErrors('seen');
+    public function test_every_refusal_has_its_words(): void
+    {
+        $code = '';
+        foreach (glob(app_path('Modules/Design/{,*/}*.php'), GLOB_BRACE) ?: [] as $file) {
+            $code .= file_get_contents($file);
+        }
+        preg_match_all("/(?:DesignRefused\('|must\(.*, ')([a-z_]+)'\)/", $code, $found);
+        $reasons = [...$found[1], ...array_map(fn (string $kind) => "long_$kind", array_diff(array_keys(Design::LONG), ['address'])), 'many_sections', 'many_pages', 'pages', 'empty_title', 'empty_text', 'empty_notice', 'empty_page'];
+        $this->assertGreaterThan(30, count(array_unique($reasons)));
+        foreach (['bn', 'en'] as $locale) {
+            foreach (array_unique($reasons) as $reason) {
+                $this->assertTrue(Lang::hasForLocale("design.refused.$reason", $locale), "$locale $reason");
+            }
+        }
+    }
 
-        $this->assertSame('First', $this->front()->headline);
-        $this->assertSame([], Storage::disk('photos')->allFiles());
+    public function test_the_frame_and_the_preview_show_the_draft(): void
+    {
+        $at = 'http://rongdhonu.poshora.test';
+        $this->step(['do' => 'words', 'headline' => 'First']);
+        $seen = $this->sign('/s/rongdhonu/look', 'draft.seen');
+        $this->assertStringStartsWith("$at/draft/draft-$seen.", (string) $this->get("/s/rongdhonu/look/frame/draft-$seen")->assertRedirect()->headers->get('Location'));
+        $this->assertStringEndsWith('/about-us', (string) $this->get('/s/rongdhonu/look/frame/live/about-us')->assertRedirect()->headers->get('Location'));
+        $this->get('/s/rongdhonu/look/frame/loom')->assertNotFound();
+        $this->assertStringStartsWith("$at/preview?pass=draft-$seen.", (string) $this->get('/s/rongdhonu/preview?draft=1')->headers->get('Location'));
+        $this->assertStringStartsWith("$at/preview?pass=live.", (string) $this->get('/s/rongdhonu/preview')->headers->get('Location'));
+        $this->assertStringStartsWith("$at/preview?pass=reading.", (string) $this->get('/s/rongdhonu/preview?look=reading')->headers->get('Location'));
+        $this->assertStringStartsWith("$at/preview?pass=live.", (string) $this->get('/s/rongdhonu/preview?look=draft-1')->headers->get('Location'));
     }
 
     // What buyers see, and delivery

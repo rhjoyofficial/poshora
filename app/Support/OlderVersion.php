@@ -22,6 +22,8 @@ final class OlderVersion
 
     public const PAYOUTS = ['return_requests', 'return_checks', 'return_photos', 'payouts', 'payout_accepts', 'payout_columns'];
 
+    public const DESIGNS = ['shop_pages', 'design_versions', 'design_turns', 'design_offers', 'credit_moves'];
+
     /** @param list<string> $tables */
     public static function refuseIfUsed(array $tables): void
     {

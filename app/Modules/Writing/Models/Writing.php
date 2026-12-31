@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
  * That something was written, for the count of the day and the costs. The text is not kept.
  *
  * @property int $id
- * @property 'product'|'shop' $kind
+ * @property 'product'|'shop'|'design' $kind
  * @property 'asked'|'done'|'failed' $state
  * @property int $read
  * @property int $wrote

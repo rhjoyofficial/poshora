@@ -13,6 +13,9 @@ use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\CourierMessage;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Design\Models\OwnPage;
+use App\Modules\Design\Models\Turn;
+use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
@@ -163,6 +166,11 @@ final class ShopSeparationTest extends TestCase
             ReturnPhoto::query()->create(['order_id' => $asked->order_id, 'request_id' => $asked->id, 'name' => 'x']);
             Order::query()->update(['state' => 'returned']);
             ReturnCheck::query()->create(['order_id' => Order::query()->value('id'), 'variant_id' => Variant::query()->value('id'), 'good' => 1, 'damaged' => 0, 'missing' => 0, 'wrong' => 0]);
+            OwnPage::query()->create(['position' => 0, 'address' => 'about', 'title' => 'About', 'text' => 'x', 'foot' => true]);
+            Version::query()->create(['sign' => 'x', 'design' => []]);
+            $turn = Turn::query()->create(['user_id' => DB::table('shop_members')->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);
+            DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
+            DB::table('credit_moves')->insert(['shop_id' => $turn->shop_id, 'kind' => 'start', 'amount' => 10]);
         });
 
         foreach ($this->shopTables() as $table) {

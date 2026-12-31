@@ -28,14 +28,17 @@
 @endisset
 @endif
     @stack('head')
-    @vite(['resources/css/shop.css', 'resources/js/shop.ts'])
+    @vite($framed ? ['resources/css/shop.css'] : ['resources/css/shop.css', 'resources/js/shop.ts'])
+@if ($style)
+    <style>{!! $style !!}</style>
+@endif
 @if ($counted)
     @vite('resources/js/ads.ts')
 @endif
 </head>
-<body class="flex min-h-dvh flex-col" @if ($counted) data-ads="{{ json_encode(['codes' => $counted->codes, 'event' => $event], JSON_THROW_ON_ERROR) }}" @endif>
+<body class="flex min-h-dvh flex-col" @if ($framed) inert @endif @if ($counted) data-ads="{{ json_encode(['codes' => $counted->codes, 'event' => $event], JSON_THROW_ON_ERROR) }}" @endif>
 <a href="#content" class="sr-only focus:not-sr-only focus:p-4">{{ __('shopfront.skip') }}</a>
-@if ($preview)
+@if ($preview && ! $framed)
     <form method="post" action="/preview/end" class="wide flex flex-wrap items-center justify-between gap-x-4 bg-tint py-2 text-small md:px-14">
         <span>{{ __('shopfront.preview_on') }}</span>
         <button class="min-h-11 font-semibold underline">{{ __('shopfront.preview_end') }}</button>
@@ -79,6 +82,13 @@
                 </form>
             @endisset
         </div>
+        @if ($foot !== [])
+            <nav aria-label="{{ __('shopfront.own_pages') }}" class="flex flex-wrap gap-x-6 md:col-span-2">
+                @foreach ($foot as $one)
+                    <a href="/page/{{ $one['address'] }}" class="inline-flex min-h-11 items-center underline">{{ $one['title'] }}</a>
+                @endforeach
+            </nav>
+        @endif
         @if ($ads)<p class="mt-2 max-w-[60ch] text-small md:col-span-2">{{ $ads->told((bool) $front->ads_match) }}</p>@endif
     </div>
 </footer>

@@ -24,6 +24,7 @@ use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
+use App\Modules\Shopfront\Http\ChatController;
 use App\Modules\Shopfront\Http\LandingController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
@@ -208,9 +209,17 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:design')->group(function () {
             Route::get('/look', [LookController::class, 'show'])->name('look');
+            Route::get('/look/frame/{shows}/{page?}', [LookController::class, 'frame'])
+                ->where(['shows' => 'live|(?:draft|version)-[1-9][0-9]{0,17}', 'page' => '[a-z0-9-]{1,40}'])->name('look.frame');
             Route::middleware('throttle:writes')->group(function () {
-                Route::post('/look', [LookController::class, 'choose'])->name('look.choose');
-                Route::post('/look/texts', [LookController::class, 'texts'])->name('look.texts');
+                Route::post('/look/step', [LookController::class, 'step'])->name('look.step');
+                Route::post('/look/undo', [LookController::class, 'undo'])->name('look.undo');
+                Route::post('/look/say', [ChatController::class, 'say'])->name('look.say');
+                Route::post('/look/stop/{turn}', [ChatController::class, 'stop'])->where('turn', '[0-9]{1,18}')->name('look.stop');
+                Route::post('/look/offers/{turn}/{answer}', [ChatController::class, 'offers'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.offers');
+                Route::post('/look/live', [LookController::class, 'live'])->name('look.live');
+                Route::post('/look/drop', [LookController::class, 'drop'])->name('look.drop');
+                Route::post('/look/back', [LookController::class, 'back'])->name('look.back');
             });
         });
 
