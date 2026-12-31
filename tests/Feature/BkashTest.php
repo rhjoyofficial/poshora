@@ -143,7 +143,14 @@ final class BkashTest extends TestCase
         $this->answers['refund/payment/transaction'] = [[400, ['externalCode' => '2071']]];
         $this->assertSame('unsure', $this->why($give));
         $this->answers['refund/payment/status'] = [['originalTrxId' => 'CHK1AB', 'refundTransactions' => [$good, ['refundTrxId' => 'RF2', 'refundTransactionStatus' => 'Failed', 'refundAmount' => '5'], 'odd', ['refundTrxId' => 'RF3', 'refundTransactionStatus' => 'completed', 'refundAmount' => 7]]]];
-        $this->assertSame(['RF1' => 20050, 'RF3' => 700], $this->door()->gaveBack($this->keys, 'TR1', 'CHK1AB'));
+        $this->assertSame(['RF1' => [20050, true], 'RF3' => [700, true]], $this->door()->gaveBack($this->keys, 'TR1', 'CHK1AB'));
+        // Only their "no" is a no. What is on its way, or cannot be read, may still turn into money.
+        foreach (['Pending', 'Initiated', null, ''] as $word) {
+            $this->answers['refund/payment/status'] = [['originalTrxId' => 'CHK1AB', 'refundTransactions' => [['refundTransactionStatus' => $word] + $good]]];
+            $this->assertSame(['RF1' => [20050, false]], $this->door()->gaveBack($this->keys, 'TR1', 'CHK1AB'));
+        }
+        $this->answers['refund/payment/status'] = [['originalTrxId' => 'CHK1AB', 'refundTransactions' => [['refundTrxId' => null] + $good, ['refundAmount' => 'x'] + $good]]];
+        $this->assertSame([false, false], array_column($this->door()->gaveBack($this->keys, 'TR1', 'CHK1AB'), 1));
         $this->answers['refund/payment/status'] = [['x' => 1]];
         $this->assertSame('away', $this->why(fn () => $this->door()->gaveBack($this->keys, 'TR1', 'CHK1AB')));
     }

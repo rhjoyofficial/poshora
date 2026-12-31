@@ -54,6 +54,9 @@ final class AskTry implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
         $keys = $try->words();
         if ($keys === null) {
+            // Nobody can ask any more, so in the end a person has to look.
+            $settle->trouble($try->id, new PayFailed('unsure'));
+
             return;
         }
 

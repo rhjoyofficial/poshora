@@ -4,6 +4,7 @@ namespace App\Modules\Payments\Actions;
 
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Actions\History;
+use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Contracts\PayDoor;
 use App\Modules\Payments\Models\PayBack;
@@ -55,6 +56,12 @@ final class GiveBack
         return $back->refresh();
     }
 
+    /** A parcel that has arrived or came back keeps its line. The order says that it is over. */
+    public static function withRider(Order $order): bool
+    {
+        return ! in_array($order->state, [OrderState::Delivered, OrderState::Returned], true) && Parcel::query()->alive()->where('order_id', $order->id)->exists();
+    }
+
     private function begin(int $tryId, int $amount, string $onceKey): PayBack
     {
         $orderId = (int) PayTry::query()->whereKey($tryId)->valueOrFail('order_id');
@@ -76,7 +83,7 @@ final class GiveBack
                     $backs->count() >= self::PARTS => 'many',
                     $backs->contains(fn (PayBack $one) => $one->amount === $amount && $one->created_at->gt(now()->subMinutes(self::APART))) => 'soon',
                     // The rider was told what to collect, and that stands until the parcel is over.
-                    $try->placed_at !== null && Parcel::query()->alive()->where('order_id', $orderId)->exists() => 'parcel',
+                    $try->placed_at !== null && self::withRider($order) => 'parcel',
                     // Given back by hand before.
                     $try->placed_at !== null && $order->paid < $amount => 'more',
                     default => null,

@@ -118,7 +118,7 @@ return new class extends Migration
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     IF NEW.state <> OLD.state AND NOT (OLD.state, NEW.state) IN (
-                        ('made','paying'), ('made','failed'), ('paying','paid'), ('paying','failed'), ('paying','unsure'), ('unsure','paid'), ('unsure','failed')) THEN
+                        ('made','paying'), ('made','failed'), ('paying','paid'), ('paying','failed'), ('paying','unsure'), ('unsure','paid'), ('unsure','failed'), ('failed','paid')) THEN
                         RAISE EXCEPTION 'A payment cannot go from % to %', OLD.state, NEW.state USING ERRCODE = 'PS006';
                     END IF;
                     IF (OLD.payment_id IS NOT NULL AND NEW.payment_id IS DISTINCT FROM OLD.payment_id)
@@ -129,6 +129,17 @@ return new class extends Migration
                     RETURN NEW;
                 END $$;
             CREATE TRIGGER keep BEFORE UPDATE ON pay_tries FOR EACH ROW EXECUTE FUNCTION keep_try();
+
+            -- A new line is only an open page. That money moved is said later, step by step.
+            CREATE OR REPLACE FUNCTION start_try() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    IF NEW.state <> 'made' OR num_nonnulls(NEW.payment_id, NEW.trx_id, NEW.credited, NEW.fee, NEW.may_go_back, NEW.tried_at, NEW.paid_at, NEW.placed_at) > 0 THEN
+                        RAISE EXCEPTION 'A payment begins with an open page' USING ERRCODE = 'PS006';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+            CREATE TRIGGER start BEFORE INSERT ON pay_tries FOR EACH ROW EXECUTE FUNCTION start_try();
 
             -- Never more back than was paid, also when two people press at the same moment.
             CREATE OR REPLACE FUNCTION start_back() RETURNS trigger
@@ -164,7 +175,8 @@ return new class extends Migration
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
                     IF NEW.try_id IS NOT NULL AND NOT EXISTS (
-                        SELECT 1 FROM public.pay_tries t WHERE t.id = NEW.try_id AND t.shop_id = NEW.shop_id AND t.order_id = NEW.order_id AND t.state = 'paid' AND t.amount = NEW.amount)
+                        SELECT 1 FROM public.pay_tries t WHERE t.id = NEW.try_id AND t.shop_id = NEW.shop_id AND t.order_id = NEW.order_id AND t.state = 'paid' AND t.amount = NEW.amount
+                           AND NOT EXISTS (SELECT 1 FROM public.pay_backs b WHERE b.try_id = t.id AND b.state <> 'failed'))
                     OR NEW.back_id IS NOT NULL AND NOT EXISTS (
                         SELECT 1 FROM public.pay_backs b JOIN public.pay_tries t ON t.id = b.try_id
                          WHERE b.id = NEW.back_id AND b.shop_id = NEW.shop_id AND t.order_id = NEW.order_id AND b.state = 'done' AND b.amount = -NEW.amount) THEN
@@ -178,7 +190,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION parcel_waits_for_back() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF NEW.account_id IS NOT NULL AND (EXISTS (
+                    IF (NEW.account_id IS NOT NULL OR EXISTS (SELECT 1 FROM public.orders o WHERE o.id = NEW.order_id AND o.state <> 'sent')) AND (EXISTS (
                         SELECT 1 FROM public.pay_backs b JOIN public.pay_tries t ON t.id = b.try_id
                          WHERE t.order_id = NEW.order_id AND t.placed_at IS NOT NULL AND b.state <> 'failed'
                            AND NOT EXISTS (SELECT 1 FROM public.order_payments p WHERE p.back_id = b.id))
@@ -220,7 +232,7 @@ return new class extends Migration
                 AS $$ UPDATE public.pay_accounts p SET keys = NULL WHERE p.old_at < now() - interval '61 days' AND p.keys IS NOT NULL;
                       DELETE FROM public.pay_passes x WHERE coalesce(x.asked_at, x.ends_at) < now() - interval '1 day' $$;
 
-            REVOKE ALL ON FUNCTION keep_try(), start_back(), keep_back(), payment_fits(), parcel_waits_for_back(), payments_due(integer), forget_old_pay_keys() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION keep_try(), start_try(), start_back(), keep_back(), payment_fits(), parcel_waits_for_back(), payments_due(integer), forget_old_pay_keys() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION payments_due(integer), forget_old_pay_keys() TO poshora_app;
 
             GRANT SELECT, INSERT ON pay_accounts, pay_tries, pay_backs TO poshora_app;
@@ -266,6 +278,6 @@ return new class extends Migration
         foreach (['pay_backs', 'pay_tries', 'pay_passes', 'pay_accounts'] as $table) {
             Schema::dropIfExists($table);
         }
-        DB::unprepared('DROP FUNCTION keep_try(), start_back(), keep_back(), payment_fits(), parcel_waits_for_back(), payments_due(integer), forget_old_pay_keys();');
+        DB::unprepared('DROP FUNCTION keep_try(), start_try(), start_back(), keep_back(), payment_fits(), parcel_waits_for_back(), payments_due(integer), forget_old_pay_keys();');
     }
 };

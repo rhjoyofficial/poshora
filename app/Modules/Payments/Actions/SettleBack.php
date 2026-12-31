@@ -43,20 +43,23 @@ final class SettleBack
     /**
      * What they have sent back for this payment so far. The one that is not ours yet and has our amount is the one we look for.
      *
-     * @param  array<string, int>  $all
+     * @param  array<string, array{int, bool}>  $all
      */
     public function said(int $backId, array $all): void
     {
         $back = PayBack::query()->findOrFail($backId);
         $known = PayBack::query()->where('try_id', $back->try_id)->whereNotNull('trx_id')->pluck('trx_id')->all();
-        $new = array_keys(array_filter($all, fn (int $amount, string|int $trx) => $amount === $back->amount && ! in_array((string) $trx, $known, true), ARRAY_FILTER_USE_BOTH));
+        $other = array_filter($all, fn (string|int $trx) => ! in_array((string) $trx, $known, true), ARRAY_FILTER_USE_KEY);
+        $new = array_keys(array_filter($other, fn (array $one) => $one[1] && $one[0] === $back->amount));
         if ($new !== []) {
             $this->done($backId, (string) $new[0]);
 
             return;
         }
-        $this->open($backId, function (PayBack $back): bool {
-            $back->created_at->diffInMinutes(now()) >= self::SURE_AFTER ? $this->failed($back, 'refused') : $this->later($back);
+        // Something of this payment is on its way. Called "not given", it would be sent a second time.
+        $waits = array_any($other, fn (array $one) => ! $one[1]);
+        $this->open($backId, function (PayBack $back) use ($waits): bool {
+            ! $waits && $back->created_at->diffInMinutes(now()) >= self::SURE_AFTER ? $this->failed($back, 'refused') : $this->later($back);
 
             return false;
         });
@@ -85,6 +88,19 @@ final class SettleBack
             }
             $back->update(['next_ask_at' => null]);
         });
+    }
+
+    /** A person wants it asked once more. If this process dies, the clock asks. */
+    public function again(int $backId): bool
+    {
+        return $this->open($backId, function (PayBack $back): bool {
+            if ($back->state !== 'unsure' || $back->next_ask_at !== null) {
+                return false;
+            }
+            $back->update(['next_ask_at' => now()->addMinutes(3)]);
+
+            return true;
+        }) === true;
     }
 
     public function never(int $backId): bool

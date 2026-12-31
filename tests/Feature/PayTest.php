@@ -440,6 +440,16 @@ final class PayTest extends TestCase
         $this->askBack($back);
         $this->assertSame(87000, $order->refresh()->paid);
 
+        // One that is on its way is waited for, however long it takes. Sent again, it would arrive twice.
+        $this->travel(11)->minutes();
+        $slow = app(GiveBack::class)($try->id, 10000, (string) Str::uuid());
+        $this->door->back = ['OLD' => 5000, 'NEW' => 20000, 'SLOW' => [10000, false]];
+        $this->travel(2)->hours();
+        $this->assertSame(['unsure', 87000], [$this->askBack($slow)->state, $order->refresh()->paid]);
+        $this->door->back['SLOW'] = [10000, true];
+        $this->assertSame(['done', 77000], [$this->askBack($slow)->state, $order->refresh()->paid]);
+        app(TakePayment::class)($order->id, 10000, 'cash', null, (string) Str::uuid());
+
         // The next one of the same amount is not taken for the one before.
         $this->travel(11)->minutes();
         $second = app(GiveBack::class)($try->id, 20000, (string) Str::uuid());
@@ -449,6 +459,165 @@ final class PayTest extends TestCase
         $this->assertSame('failed', app(GiveBack::class)($try->id, 30000, (string) Str::uuid())->state);
         $this->assertSame('booking', $this->parcelFor($order)->state);
         $this->assertSame('parcel', $this->refused(fn () => app(GiveBack::class)($try->id, 100, (string) Str::uuid())));
+    }
+
+    public function test_money_that_went_back_does_not_stand_on_the_order(): void
+    {
+        foreach ([30000, 107000] as $part) {
+            $order = $this->order();
+            $try = $this->begin($order);
+            $this->door->meanwhile = fn () => app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->refresh()->version);
+            $this->assertSame('no_place', $this->finish($try)->reason);
+            $back = app(GiveBack::class)($try->id, $part, (string) Str::uuid());
+            $this->assertSame('done', $back->state);
+            app(MoveOrder::class)($order->id, OrderState::New, $order->refresh()->version);
+            app(SettleTry::class)->place($try->id);
+            $this->assertSame([0, null], [$order->refresh()->paid, $try->refresh()->placed_at]);
+            $this->assertSame('PS009', $this->code(fn () => DB::table('order_payments')->insert(['shop_id' => $this->shop->id, 'order_id' => $order->id, 'amount' => 107000, 'how' => 'bkash', 'try_id' => $try->id, 'once_key' => (string) Str::uuid()])));
+        }
+
+        // The same while it is on its way.
+        $order = $this->order();
+        $try = $this->begin($order);
+        $this->door->meanwhile = fn () => app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->refresh()->version);
+        $this->finish($try);
+        app(MoveOrder::class)($order->id, OrderState::New, $order->refresh()->version);
+        $this->door->giveBack = new PayFailed('unsure');
+        app(GiveBack::class)($try->id, 107000, (string) Str::uuid());
+        app(SettleTry::class)->place($try->id);
+        $this->assertSame(0, $order->refresh()->paid);
+        // It did not go. Now all of it is there again.
+        PayBack::query()->orderByDesc('id')->firstOrFail()->update(['next_ask_at' => null]);
+        $this->assertTrue(app(SettleBack::class)->never(PayBack::query()->orderByDesc('id')->firstOrFail()->id));
+        app(SettleTry::class)->place($try->id);
+        $this->assertSame(107000, $order->refresh()->paid);
+    }
+
+    public function test_money_goes_back_when_the_parcel_is_over(): void
+    {
+        foreach ([OrderState::Returned, OrderState::Delivered] as $end) {
+            $order = $this->order();
+            $try = $this->paidTry($order);
+            foreach ([OrderState::Confirmed, OrderState::Packed] as $to) {
+                app(MoveOrder::class)($order->id, $to, $order->refresh()->version);
+            }
+            app(StartParcel::class)->byHand($order->id, $order->refresh()->version, 'RedX', "C$order->id");
+            app(MoveOrder::class)($order->id, OrderState::Sent, $order->refresh()->version);
+            $this->assertSame('parcel', $this->refused(fn () => app(GiveBack::class)($try->id, 107000, (string) Str::uuid())));
+            app(MoveOrder::class)($order->id, $end, $order->refresh()->version);
+            $this->assertSame(['done', 0], [app(GiveBack::class)($try->id, 107000, (string) Str::uuid())->state, $order->refresh()->paid], $end->value);
+        }
+    }
+
+    public function test_a_code_by_hand_waits_for_the_money_too(): void
+    {
+        $order = $this->order();
+        $try = $this->paidTry($order);
+        app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->refresh()->version);
+        $this->door->giveBack = new PayFailed('unsure');
+        app(GiveBack::class)($try->id, 107000, (string) Str::uuid());
+        $hand = fn () => app(StartParcel::class)->byHand($order->id, $order->refresh()->version, 'RedX', 'C1');
+        try {
+            $hand();
+            $this->fail('The parcel should wait.');
+        } catch (ParcelRefused $e) {
+            $this->assertSame('going_back', $e->reason);
+        }
+        $this->assertSame('PS008', $this->code(fn () => Parcel::query()->create(['order_id' => $order->id, 'courier' => 'RedX', 'ref' => 'r', 'state' => 'booked', 'code' => 'C1'])));
+        PayBack::query()->sole()->update(['next_ask_at' => null]);
+        $this->assertTrue(app(SettleBack::class)->never(PayBack::query()->sole()->id));
+        $hand();
+        $this->assertSame(1, Parcel::query()->count());
+    }
+
+    public function test_a_yes_after_a_no_is_not_lost(): void
+    {
+        $order = $this->order();
+        $try = $this->begin($order);
+        // The clock asks while the first call is still running, and hears "not yet" after the time for it is over.
+        $this->door->meanwhile = function () use ($try): void {
+            $this->travel(3)->minutes();
+            $this->door->says = new Told(false);
+            $this->assertSame('failed', $this->ask($try)->state);
+            $this->door->says = null;
+        };
+        $this->finish($try);
+        $this->assertSame(['paid', 107000], [$try->refresh()->state, $order->refresh()->paid]);
+
+        // One that does not fit is written into the log and changes nothing.
+        $order = $this->order();
+        $try = $this->begin($order);
+        $this->door->meanwhile = function () use ($try): void {
+            $this->travel(3)->minutes();
+            $this->door->says = new Told(false);
+            $this->ask($try);
+            $this->door->change = ['amount' => 100];
+        };
+        $this->finish($try);
+        $this->assertSame(['failed', 0], [$try->refresh()->state, $order->refresh()->paid]);
+    }
+
+    public function test_a_person_asks_once_more(): void
+    {
+        $order = $this->order();
+        $try = $this->begin($order);
+        $this->door->finish = new PayFailed('unsure');
+        $this->finish($try);
+        $this->assertFalse(app(SettleTry::class)->again($try->id), 'The clock still asks.');
+        $this->door->trouble = new PayFailed('away');
+        $this->travel(25)->hours();
+        $this->assertSame([null, 1], [$this->ask($try)->next_ask_at, PayTry::forAPerson()->count()]);
+        $this->assertTrue(app(SettleTry::class)->again($try->id));
+        $this->assertFalse(app(SettleTry::class)->again($try->id), 'Pressed twice.');
+        $this->door->trouble = null;
+        $this->assertSame(['paid', 107000], [$this->ask($try)->state, $order->refresh()->paid]);
+
+        $this->door->giveBack = new PayFailed('unsure');
+        $back = app(GiveBack::class)($try->id, 10000, (string) Str::uuid());
+        $this->door->back = ['SLOW' => [10000, false]];
+        $this->travel(25)->hours();
+        $this->assertNull($this->askBack($back)->next_ask_at);
+        $this->assertTrue(app(SettleBack::class)->again($back->id));
+        $this->door->back = ['SLOW' => 10000];
+        $this->assertSame(['done', 97000], [$this->askBack($back)->state, $order->refresh()->paid]);
+        $this->assertFalse(app(SettleBack::class)->again($back->id));
+    }
+
+    public function test_without_keys_a_person_has_to_look(): void
+    {
+        $try = $this->begin($this->order());
+        $this->door->finish = new PayFailed('unsure');
+        $this->finish($try);
+        app(SavePayAccount::class)->off();
+        $this->travel(200)->days();
+        PayAccount::query()->update(['old_at' => now()->subDays(400)]);
+        DB::select('select forget_old_pay_keys()');
+        $this->assertNull(PayAccount::query()->sole()->keys);
+        $this->assertSame(['unsure', null, 1], [$this->ask($try)->state, $try->next_ask_at, PayTry::forAPerson()->count()]);
+    }
+
+    public function test_an_account_that_was_taken_off_takes_nothing(): void
+    {
+        $try = $this->begin($order = $this->order());
+        app(SavePayAccount::class)->off();
+        $this->assertSame(['failed', 'changed', 0, 0], [$this->finish($try)->state, $try->refresh()->reason, $this->door->taken, $order->refresh()->paid]);
+    }
+
+    public function test_the_mark_of_one_order_opens_no_other(): void
+    {
+        $once = (string) Str::uuid();
+        $first = $this->begin($this->order(), once: $once);
+        $this->assertSame('changed', $this->refused(fn () => $this->begin($this->order(), once: $once)));
+        $this->assertSame([$first->id], PayTry::query()->pluck('id')->all());
+    }
+
+    public function test_a_line_begins_with_an_open_page(): void
+    {
+        $order = $this->order();
+        $line = ['order_id' => $order->id, 'account_id' => PayAccount::query()->value('id'), 'amount' => 107000];
+        foreach ([['state' => 'paid', 'trx_id' => 'T', 'credited' => 107000, 'paid_at' => now()], ['state' => 'unsure'], ['trx_id' => 'T']] as $more) {
+            $this->assertSame('PS006', $this->code(fn () => DB::table('pay_tries')->insert($line + $more + ['shop_id' => $this->shop->id, 'invoice' => Str::random(20), 'once_key' => (string) Str::uuid()])), (string) json_encode($more));
+        }
     }
 
     public function test_the_keys_of_a_shop(): void
@@ -556,7 +725,7 @@ final class DoorForTests implements PayDoor
 
     public ?int $fee = null;
 
-    /** @var array<string, int> */
+    /** @var array<string, int|array{int, bool}> */
     public array $back = [];
 
     public string $lastKey = '';
@@ -607,7 +776,7 @@ final class DoorForTests implements PayDoor
 
     public function gaveBack(PayKeys $keys, string $paymentId, string $trx): array
     {
-        return $this->back;
+        return array_map(fn (int|array $one) => is_int($one) ? [$one, true] : $one, $this->back);
     }
 
     private function told(string $id, ?int $fee = null): Told

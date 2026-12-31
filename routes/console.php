@@ -175,6 +175,22 @@ Artisan::command('bills:look', function (): int {
     return 0;
 })->purpose('Payments of bills that no machine could settle. Look for them in our bKash account');
 
+Artisan::command('bills:ask {try}', function (Tenant $tenant, SettleTry $settle): int {
+    $id = (int) (is_string($typed = $this->argument('try')) ? $typed : 0);
+    $row = fn (): ?stdClass => DB::connection('owner')->table('pay_tries')->where('id', $id)->whereNotNull('bill_id')->first(['shop_id', 'state', 'placed_at']);
+    $shop = Shop::query()->whereKey($row()?->shop_id)->first();
+    if ($shop === null || ! $tenant->run($shop, fn () => $settle->again($id))) {
+        $this->error('Nothing was asked: it is not a payment that waits for a person.');
+
+        return 1;
+    }
+    AskTry::dispatchSync($shop->id, $id);
+    $now = $row();
+    $this->line("bKash was asked. The payment is now: $now?->state".($now?->placed_at === null ? '' : ', and the bill is paid').'.');
+
+    return 0;
+})->purpose('Ask bKash once more what became of a payment of a bill');
+
 Artisan::command('bills:never {try}', function (Tenant $tenant, SettleTry $settle): int {
     $id = (int) (is_string($typed = $this->argument('try')) ? $typed : 0);
     $shop = Shop::query()->whereKey(DB::connection('owner')->table('pay_tries')->where('id', $id)->whereNotNull('bill_id')->value('shop_id'))->first();

@@ -30,9 +30,10 @@ function One({ one, at }: { one: Try; at: string }) {
     const [wrong, setWrong] = useState<string | undefined>();
     const form = useForm({ amount: '', key: '' });
     const owner = seat?.may.includes('billing') ?? false;
-    const settled = one.backs.filter((some) => some.state !== 'failed').reduce((sum, some) => sum + some.amount, 0) >= one.amount;
+    const gone = one.backs.filter((some) => some.state !== 'failed').reduce((sum, some) => sum + some.amount, 0);
+    const settled = gone >= one.amount;
     const why = one.state === 'paid' || (one.state === 'no_place' && settled) ? null
-        : one.state === 'no_place' ? 'no_place'
+        : one.state === 'no_place' ? (gone > 0 ? 'part' : 'no_place')
             : one.state === 'failed' ? (known.includes(one.why ?? '') ? one.why : ['away', 'busy', 'keys'].includes(one.why ?? '') ? 'away' : 'changed')
                 : one.asks ? 'asks' : one.why === 'differs' ? 'differs' : 'silent';
     const go = (to: string) => router.post(to, {}, { preserveScroll: true, onStart: () => { setBusy(true); setWrong(undefined); }, onError: (errors) => setWrong(errors.payment), onFinish: () => { setBusy(false); never.current?.close(); } });
@@ -46,13 +47,14 @@ function One({ one, at }: { one: Try; at: string }) {
             {one.backs.map((some) => (
                 <div key={some.id} className="text-small">
                     <p>{t(`pay/backs/${some.state}`)}: <span className="whitespace-nowrap tabular-nums">৳ {taka(some.amount)}</span> <span className="text-tiny text-muted wrap-anywhere">{[some.trx, some.by, when(some.at, locale)].filter(Boolean).join(', ')}</span></p>
-                    {some.state === 'unsure' && !some.asks && <><p>{t('pay/why/back')}</p>{owner && <button type="button" onClick={() => ask(some)} className={quiet}>{t('pay/never_back')}</button>}</>}
+                    {some.state === 'unsure' && !some.asks && <><p>{t('pay/why/back')}</p><button type="button" disabled={busy} onClick={() => go(`${at}/backs/${some.id}/again`)} className={`${quiet} mr-5`}>{t('pay/again')}</button>{owner && <button type="button" onClick={() => ask(some)} className={quiet}>{t('pay/never_back')}</button>}</>}
                 </div>
             ))}
             {wrong && <p role="alert" className="text-small text-bad">{wrong}</p>}
             <p className="flex flex-wrap gap-x-5">
-                {one.state === 'no_place' && !settled && <button type="button" disabled={busy} onClick={() => go(`${at}/place`)} className={quiet}>{t('pay/place')}</button>}
+                {one.state === 'no_place' && gone === 0 && <button type="button" disabled={busy} onClick={() => go(`${at}/place`)} className={quiet}>{t('pay/place')}</button>}
                 {one.may_back >= 100 && <button type="button" onClick={() => { form.setData({ amount: taka(one.may_back), key: crypto.randomUUID() }); form.clearErrors(); back.current?.showModal(); }} className={quiet}>{t('pay/back')}</button>}
+                {one.state === 'unsure' && !one.asks && <button type="button" disabled={busy} onClick={() => go(`${at}/again`)} className={quiet}>{t('pay/again')}</button>}
                 {one.state === 'unsure' && !one.asks && owner && <button type="button" onClick={() => ask(null)} className={quiet}>{t('pay/never')}</button>}
             </p>
             <Ask box={back} title={t('pay/back_title')} go={t('pay/back_go')} danger busy={form.processing} onGo={() => form.post(`${at}/back`, { preserveScroll: true, onSuccess: () => back.current?.close() })}>

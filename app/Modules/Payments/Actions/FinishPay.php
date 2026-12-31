@@ -53,7 +53,12 @@ final class FinishPay
                 return false;
             }
             // Things changed while the buyer was away. The money is not taken at all then.
-            $not = $now->created_at->lt(now()->subHours(23)) ? 'late' : $not;
+            $not = match (true) {
+                $now->created_at->lt(now()->subHours(23)) => 'late',
+                // The shop has taken this account off since, or put another one in its place.
+                $now->account_id !== null && $now->account?->old_at !== null => 'changed',
+                default => $not,
+            };
             if ($not !== null) {
                 $now->update(['state' => 'failed', 'reason' => $not]);
 

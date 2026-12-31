@@ -93,7 +93,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/me/security/codes', [SecurityController::class, 'codes'])->middleware('proved:key,fresh')->name('security.codes');
         Route::post('/me/security/off', [SecurityController::class, 'off'])->middleware('proved:key,fresh')->name('security.off');
         Route::post('/me/security/keep', [SecurityController::class, 'keep'])->name('security.keep');
-        Route::post('/me/security/others', [SecurityController::class, 'signOutOthers'])->name('security.others');
+        Route::post('/me/security/others', [SecurityController::class, 'signOutOthers'])->middleware('proved:fresh')->name('security.others');
     });
 
     Route::get('/auth/google/join', [GoogleController::class, 'ask'])->name('google.ask');
@@ -208,6 +208,8 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
                 Route::pattern('payment', '[0-9]{1,18}');
                 Route::post('/orders/{order}/payments/{payment}/place', [PayController::class, 'place'])->name('orders.payments.place');
+                Route::post('/orders/{order}/payments/{payment}/again', [PayController::class, 'again'])->name('orders.payments.again');
+                Route::post('/orders/{order}/payments/{payment}/backs/{back}/again', [PayController::class, 'againBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.again-back');
                 Route::middleware(['allow:billing', 'proved:key,fresh'])->group(function () {
                     Route::post('/orders/{order}/payments/{payment}/never', [PayController::class, 'never'])->name('orders.payments.never');
                     Route::post('/orders/{order}/payments/{payment}/backs/{back}/never', [PayController::class, 'neverBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.never-back');

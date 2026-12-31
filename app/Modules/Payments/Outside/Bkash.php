@@ -31,6 +31,9 @@ final class Bkash implements PayDoor
 
     private const UNKNOWN = ['2002', '2033'];
 
+    /** Words that end a payment back without money. Every other word but "completed" means: wait. */
+    private const NOT_GIVEN = ['failed', 'cancelled', 'canceled', 'declined', 'rejected'];
+
     public function __construct(private readonly Passes $passes) {}
 
     public function check(PayKeys $keys): void
@@ -104,12 +107,18 @@ final class Bkash implements PayDoor
 
         $all = [];
         foreach ($rows as $row) {
-            $row = is_array($row) ? array_change_key_case($row) : [];
+            if (! is_array($row)) {
+                continue;
+            }
+            $row = array_change_key_case($row);
+            $word = self::word($row['refundtransactionstatus'] ?? null);
+            if (in_array($word, self::NOT_GIVEN, true)) {
+                continue;
+            }
             $number = self::sign($row['refundtrxid'] ?? null, 40);
             $amount = self::poisha($row['refundamount'] ?? null);
-            if ($number !== null && $amount !== null && self::word($row['refundtransactionstatus'] ?? null) === 'completed') {
-                $all[$number] = $amount;
-            }
+            // A word that we do not know may still turn into money, and so may a line that cannot be read.
+            $all[$number ?? 'line '.count($all)] = [$amount ?? 0, $word === 'completed' && $number !== null && $amount !== null];
         }
 
         return $all;

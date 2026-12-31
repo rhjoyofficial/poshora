@@ -48,9 +48,9 @@ interface PayDoor
     public function giveBack(PayKeys $keys, string $paymentId, string $trx, int $amount, string $about): string;
 
     /**
-     * Everything that went back so far.
+     * Everything that went back so far, and what is still on its way. What they refused is not in it.
      *
-     * @return array<string, int> their number => poisha
+     * @return array<string, array{int, bool}> their number => poisha, and whether it has arrived
      *
      * @throws PayFailed
      */

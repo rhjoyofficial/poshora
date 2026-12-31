@@ -67,7 +67,7 @@ final class PracticePay implements PayDoor
 
     public function gaveBack(PayKeys $keys, string $paymentId, string $trx): array
     {
-        return self::kept($paymentId)['given'] ?? [];
+        return array_map(fn (int $amount) => [$amount, true], self::kept($paymentId)['given'] ?? []);
     }
 
     /** @return array{invoice: string, amount: int, back: string, end: string|null, given: array<string, int>}|null */

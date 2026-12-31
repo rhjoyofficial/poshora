@@ -2,7 +2,6 @@
 
 namespace App\Modules\Payments\Http;
 
-use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Actions\GiveBack;
 use App\Modules\Payments\Models\PayBack;
@@ -21,7 +20,7 @@ final class PayBox
         $last = $all->last();
         $shown = $all->filter(fn (PayTry $try) => in_array($try->state, ['paying', 'unsure', 'paid'], true) || ($try === $last && $try->state === 'failed'));
         $owner = $member->may(Permission::Billing);
-        $away = $owner && $shown->contains(fn (PayTry $try) => $try->state === 'paid') && Parcel::query()->alive()->where('order_id', $order->id)->exists();
+        $away = $owner && $shown->contains(fn (PayTry $try) => $try->state === 'paid') && GiveBack::withRider($order);
 
         return array_values($shown->map(fn (PayTry $try) => [
             'id' => $try->id, 'amount' => $try->amount, 'state' => $try->state === 'paid' && $try->placed_at === null ? 'no_place' : $try->state,

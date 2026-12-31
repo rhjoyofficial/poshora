@@ -31,7 +31,7 @@ final class Earned
         $charge = $known->charge === null ? null : (int) $known->charge;
         $sales = match (true) {
             (bool) $known->refused => $order->paid,
-            default => $known->back ? 0 : $order->total,
+            default => $known->back ? 0 : (int) $known->total,
         };
 
         return [

@@ -28,6 +28,11 @@ final class SettleTry
     public function said(int $tryId, ?Told $told): void
     {
         try {
+            if ($told?->paid === true && $this->late($tryId, $told)) {
+                $this->place($tryId);
+
+                return;
+            }
             $paid = $this->open($tryId, fn (PayTry $try): bool => match (true) {
                 $told === null || ! $told->paid => $this->notPaid($try),
                 $told->invoice !== $try->invoice, $told->amount !== $try->amount, $told->currency !== 'BDT' => $this->differs($try),
@@ -74,6 +79,10 @@ final class SettleTry
             if ($try->state !== 'paid' || $try->placed_at !== null) {
                 return;
             }
+            // All of it or nothing: with a part gone the order would show money that nobody has.
+            if ($try->backs()->where('state', '<>', 'failed')->exists()) {
+                return;
+            }
             try {
                 // A step of its own, so that a "no" of the database does not undo the rest.
                 DB::transaction(fn () => ($this->take)((int) $try->order_id, $try->amount, 'bkash', $try->trx_id, $try->once_key, tryId: $try->id));
@@ -82,6 +91,19 @@ final class SettleTry
                 $try->update(['reason' => 'no_place']);
             }
         });
+    }
+
+    /** A person wants it asked once more. If this process dies, the clock asks. */
+    public function again(int $tryId): bool
+    {
+        return $this->open($tryId, function (PayTry $try): bool {
+            if ($try->state !== 'unsure' || $try->next_ask_at !== null) {
+                return false;
+            }
+            $try->update(['next_ask_at' => now()->addMinutes(3)]);
+
+            return true;
+        }) === true;
     }
 
     /** A person has looked in the account of the shop and the money is not there. */
@@ -95,6 +117,21 @@ final class SettleTry
 
             return true;
         }) === true;
+    }
+
+    /** Written down as not paid, and now they say that it was. The money is there, so it cannot stay a "no". */
+    private function late(int $tryId, Told $told): bool
+    {
+        return DB::transaction(function () use ($tryId, $told): bool {
+            $try = PayTry::query()->lockForUpdate()->find($tryId);
+            if ($try === null || $try->state !== 'failed' || $try->tried_at === null) {
+                return false;
+            }
+            $fits = $told->invoice === $try->invoice && $told->amount === $try->amount && $told->currency === 'BDT';
+            Log::error('A payment came after it was written down as not paid', ['try' => $try->id, 'fits' => $fits]);
+
+            return $fits && $this->paid($try, $told);
+        });
     }
 
     /**

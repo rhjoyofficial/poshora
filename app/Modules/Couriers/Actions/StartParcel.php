@@ -37,13 +37,7 @@ final class StartParcel
 
         return DB::transaction(function () use ($orderId, $seen, $account, $weight, $note, $area): Parcel {
             $order = $this->order($orderId, $seen, [OrderState::Confirmed, OrderState::Packed]);
-            // What the rider collects depends on whether that money really went.
-            if (PayBack::query()->whereIn('state', ['asking', 'unsure'])->whereHas('try', fn ($try) => $try->where('order_id', $order->id)->whereNotNull('placed_at'))->exists()) {
-                throw new ParcelRefused('going_back');
-            }
-            if (PayTry::query()->where('order_id', $order->id)->where(fn ($some) => $some->whereIn('state', ['paying', 'unsure'])->orWhereIn('id', PayTry::withoutPlace()->select('id')))->exists()) {
-                throw new ParcelRefused('paying');
-            }
+            $this->moneyIsStill($order);
             // A rider collects whole taka. The rest would be missing in every payout.
             if ($order->toCollect() % 100 !== 0) {
                 throw new ParcelRefused('poisha');
@@ -71,6 +65,10 @@ final class StartParcel
     {
         return DB::transaction(function () use ($orderId, $seen, $courier, $code): Parcel {
             $order = $this->order($orderId, $seen, [OrderState::Confirmed, OrderState::Packed, OrderState::Sent]);
+            // With one that has left already only its code is written down.
+            if ($order->state !== OrderState::Sent) {
+                $this->moneyIsStill($order);
+            }
             $parcel = Parcel::query()->create([
                 'order_id' => $order->id, 'courier' => $courier, 'code' => $code, 'state' => 'booked', 'phase' => 'moving',
                 'ref' => $order->number.'-'.Str::lower(Str::random(6)),
@@ -79,6 +77,17 @@ final class StartParcel
 
             return $parcel;
         });
+    }
+
+    /** What the rider collects depends on whether that money really came, or really went. */
+    private function moneyIsStill(Order $order): void
+    {
+        if (PayBack::query()->whereIn('state', ['asking', 'unsure'])->whereHas('try', fn ($try) => $try->where('order_id', $order->id)->whereNotNull('placed_at'))->exists()) {
+            throw new ParcelRefused('going_back');
+        }
+        if (PayTry::query()->where('order_id', $order->id)->where(fn ($some) => $some->whereIn('state', ['paying', 'unsure'])->orWhereIn('id', PayTry::withoutPlace()->select('id')))->exists()) {
+            throw new ParcelRefused('paying');
+        }
     }
 
     /** @param list<OrderState> $from */

@@ -42,8 +42,8 @@ final class BuyerPay
             ->orWhere('created_at', '>', now()->subMinutes(self::NEWS)))
             // One that nobody is sure about is more important than a newer one.
             ->orderByRaw("state in ('paying','unsure') desc, state = 'paid' desc, id desc")->first();
-        $back = $last !== null && $last->state === 'paid' && $last->placed_at === null
-            && (int) $last->backs()->where('state', 'done')->sum('amount') >= $last->amount;
+        $gone = $last?->state === 'paid' ? (int) $last->backs()->where('state', 'done')->sum('amount') : 0;
+        $back = $last !== null && $gone > 0 && $gone >= $last->amount;
 
         $said = match (true) {
             $last?->state === 'paying', $last?->state === 'unsure' => $last->next_ask_at === null && $last->state === 'unsure' ? 'person' : 'asking',
@@ -57,6 +57,6 @@ final class BuyerPay
 
         return $sums === [] && $said === null ? null : ['sums' => $sums, 'once' => array_map(fn () => (string) Str::uuid(), $sums), 'said' => $said, 'sure' => ! in_array($said, ['asking', 'person'], true),
             // What the rider gets is not known before this is settled.
-            'rider' => ! in_array($said, ['asking', 'person', 'no_place'], true), 'amount' => $last === null ? 0 : $last->amount];
+            'rider' => ! in_array($said, ['asking', 'person', 'no_place'], true), 'amount' => $last === null ? 0 : ($back ? $last->amount : $last->amount - $gone)];
     }
 }

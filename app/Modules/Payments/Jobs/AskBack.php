@@ -55,6 +55,9 @@ final class AskBack implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $try = $back->try;
         $keys = $try->words();
         if ($keys === null) {
+            // Nobody can ask any more, so in the end a person has to look.
+            $settle->trouble($back->id, new PayFailed('unsure'));
+
             return;
         }
 

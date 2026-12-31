@@ -16,6 +16,7 @@ use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\StaffOrder;
+use App\Modules\Payments\Actions\GiveBack;
 use App\Modules\Payments\Actions\SavePayAccount;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Contracts\PayDoor;
@@ -23,6 +24,7 @@ use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayBack;
 use App\Modules\Payments\Models\PayTry;
+use App\Modules\Payments\Outside\PracticePay;
 use App\Modules\Profit\ByCampaign;
 use App\Modules\Profit\ByProduct;
 use App\Modules\Profit\Khata;
@@ -282,6 +284,59 @@ final class PayPagesTest extends TestCase
         $this->press($this->owner, $never)->assertSessionHasNoErrors()->assertRedirect('/s/rongdhonu/orders');
         $this->assertSame(['failed', 'person'], [$silent->refresh()->state, $silent->reason]);
         $this->look($second)->assertSee("/o/$second->token/pay", false);
+    }
+
+    public function test_a_person_asks_bkash_again_from_the_page(): void
+    {
+        $this->withKey($this->owner);
+        $order = $this->order();
+        $try = $this->pay($order, 'lost') ?? $this->fail();
+        $at = "/orders/$order->id/payments/$try->id";
+        $this->press($this->owner, "$at/again")->assertSessionHasErrors(['payment' => __('payments.moved_on')]);
+        $try->update(['next_ask_at' => null, 'reason' => 'silent']);
+        // Now they know of it.
+        PracticePay::put((string) $try->payment_id, ['end' => 'paid'] + (PracticePay::kept((string) $try->payment_id) ?? $this->fail()));
+        $this->press($this->person('+8801712000099', 'Stranger'), "$at/again")->assertNotFound();
+        $this->press($this->owner, "$at/again")->assertSessionHasNoErrors()->assertRedirect('/s/rongdhonu/orders');
+        $this->assertSame(['paid', 107000], [$try->refresh()->state, $order->refresh()->paid]);
+
+        // All of it went back. The page of the buyer says so and shows no payment that is not there.
+        $this->look($order)->assertSee(__('shopfront.bkash.said.paid', ['amount' => '1,070'], 'bn')[0]);
+        $this->press($this->owner, "$at/back", ['amount' => '1070', 'key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->look($order)->assertSee(__('shopfront.bkash.said.back', ['amount' => '1,070'], 'bn')[0]);
+        $this->press($this->owner, "$at/backs/".PayBack::query()->sole()->id.'/again')->assertSessionHasErrors('payment');
+    }
+
+    public function test_money_that_went_back_later_is_no_sale(): void
+    {
+        [$all, $part] = [$this->order(), $this->order()];
+        foreach ([$all, $part] as $order) {
+            $try = $this->pay($order, 'paid') ?? $this->fail();
+            $try->update(['fee' => 1605]);
+            foreach ([OrderState::Confirmed, OrderState::Packed, OrderState::Sent, OrderState::Delivered] as $to) {
+                app(MoveOrder::class)($order->id, $to, $order->refresh()->version);
+            }
+            OrderCost::query()->create(['order_id' => $order->id, 'source' => 'person', 'amount' => 6000]);
+            app(GiveBack::class)($try->id, $order === $all ? 107000 : 7000, (string) Str::uuid());
+        }
+        $in = Period::thisMonth();
+        $left = fn (int $sales): int => $sales - 60000 - 6000 - 1605;
+        $khata = app(Khata::class)->of($in);
+        $this->assertSame([100000, 3210, $left(0) + $left(100000)], [$khata['sales'], $khata['pay'], $khata['left']]);
+        $this->assertSame($khata['left'], array_sum(array_column(app(ByProduct::class)->of($in)['products'], 'left')));
+        $this->assertSame($khata['left'], array_sum(array_column(app(ByCampaign::class)->of($in)['rows'], 'left')));
+        $this->actingAs($this->owner)->get("/s/rongdhonu/orders/$part->id")->assertInertia(fn (Page $page) => $page->where('earned.sales', 100000)->where('earned.left', $left(100000)));
+    }
+
+    public function test_the_fee_is_lost_with_a_cancelled_order(): void
+    {
+        $order = $this->order();
+        $try = $this->pay($order, 'paid') ?? $this->fail();
+        $try->update(['fee' => 1605]);
+        app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->refresh()->version);
+        app(GiveBack::class)($try->id, 107000, (string) Str::uuid());
+        $khata = app(Khata::class)->of(Period::thisMonth());
+        $this->assertSame([0, 1605, -1605], [$khata['sales'], $khata['pay'], $khata['left']]);
     }
 
     public function test_what_the_company_keeps_is_a_cost_of_the_order(): void

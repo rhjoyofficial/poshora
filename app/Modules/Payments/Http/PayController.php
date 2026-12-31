@@ -8,6 +8,8 @@ use App\Modules\Payments\Actions\GiveBack;
 use App\Modules\Payments\Actions\SavePayAccount;
 use App\Modules\Payments\Actions\SettleBack;
 use App\Modules\Payments\Actions\SettleTry;
+use App\Modules\Payments\Jobs\AskBack;
+use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
@@ -85,10 +87,33 @@ final class PayController extends Controller
         $try = $this->find($order, $payment);
         $settle->place($try->id);
         if ($try->refresh()->placed_at === null) {
-            throw ValidationException::withMessages(['payment' => __('payments.still_no_place')]);
+            throw ValidationException::withMessages(['payment' => __($try->backs()->where('state', '<>', 'failed')->exists() ? 'payments.part_went_back' : 'payments.still_no_place')]);
         }
 
         return back()->with('note', __('payments.placed'));
+    }
+
+    /** Asked right now, while the person waits. Not through the queue: it forgets the shop of this page before it begins. */
+    public function again(Shop $shop, int $order, int $payment, SettleTry $settle): RedirectResponse
+    {
+        $try = $this->find($order, $payment);
+        if (! $settle->again($try->id)) {
+            throw ValidationException::withMessages(['payment' => __('payments.moved_on')]);
+        }
+        app()->call([new AskTry($shop->id, $try->id), 'handle']);
+
+        return back()->with('note', __($try->refresh()->state === 'unsure' ? 'payments.no_answer' : 'payments.answered'));
+    }
+
+    public function againBack(Shop $shop, int $order, int $payment, int $back, SettleBack $settle): RedirectResponse
+    {
+        $found = $this->find($order, $payment)->backs()->findOrFail($back);
+        if (! $settle->again($found->id)) {
+            throw ValidationException::withMessages(['payment' => __('payments.moved_on')]);
+        }
+        app()->call([new AskBack($shop->id, $found->id), 'handle']);
+
+        return back()->with('note', __($found->refresh()->state === 'unsure' ? 'payments.no_answer' : 'payments.answered'));
     }
 
     public function never(Shop $shop, int $order, int $payment, SettleTry $settle): RedirectResponse

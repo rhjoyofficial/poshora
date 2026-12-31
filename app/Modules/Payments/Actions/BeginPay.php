@@ -36,9 +36,10 @@ final class BeginPay
         $try = DB::transaction(function () use ($for, $amount, $onceKey): PayTry {
             // Asked first, because it also makes everybody else wait.
             $not = $for->not($amount);
-            $same = PayTry::query()->where('once_key', $onceKey)->where($for->ids())->first();
+            $same = PayTry::query()->where('once_key', $onceKey)->first();
             if ($same !== null) {
-                return $same;
+                // The mark of another order means that the form was put together by somebody.
+                return $same->only(array_keys($for->ids())) == $for->ids() ? $same : throw new PayRefused('changed');
             }
             if ($not !== null) {
                 throw new PayRefused($not);
