@@ -199,7 +199,8 @@ final class ToolTest extends TestCase
             ...$script('tool_broken', 'x.innerHTML = "a"', 'x.insertAdjacentHTML("a", "b")', 'document.write("x")', 'alert(1)', 'prompt("x")', '"</script>"', 'x.setAttribute("onclick", "y")', 'x.setAttribute(name, "y")'),
             ...$script('tool_asks', 'document.createElement("input")', 'document.createElement("a")', 'document.createElement(name)', 'const f = document.createElement', 'x.type = "tel"', 'x.contentEditable = true', 'x.textContent = "Your mobile number"'),
             ...$script('tool_reaches', 'document.defaultView', 'x["default" + "View"]', "x['par' + 'ent']", 'x.textContent = "Call 0181" + "1-223344"'),
-            ...$script('tool_asks', 'x.textContent = "Your mobile " + "number"'),
+            ...$script('tool_asks', 'x.textContent = "Your mobile " + "number"', "x.textContent = \"\" + 'Your password'", "x.textContent = 'Your ' + `pass` + \"word\""),
+            ['tool_asks', ['script' => 'const long = "'.str_repeat('word ', 7000).' your password";']],
             ...$script('unproved', 'x.textContent = "This oil cures " + "diabetes"'),
             ['tool_reaches', ['css' => 'p::before{content:"Visit evil-shop.com"}']], ['tool_asks', ['css' => "p::before{content:'Your password'}"]], ['unproved', ['html' => self::HTML."<p style=\"content:'This oil cures diabetes'\">x</p>"]],
             ['tool_reaches', ['css' => '@import "x"']], ['tool_reaches', ['css' => 'p{background:url(//x)}']], ['tool_reaches', ['css' => 'p{background:u\\72l(x)}']], ['tool_reaches', ['css' => '</style><script>']],
@@ -233,12 +234,14 @@ final class ToolTest extends TestCase
             'css' => '.top { margin-top: 0; color: var(--brand); } @media (max-width: 30rem) { p { top: 0; } }',
             'script' => "const list = [1, 2];\nconst data = { data: 1, top: 2 };\nfunction go() { const p = document.createElement('p'); p.textContent = 'Total: ' + list.map((n) => n * 2).join(', '); p.style.top = 0; p.setAttribute('aria-label', 'x'); document.getElementById('out').append(p); for (let i = 0; i<list.length; i++) data.data++; }\ndocument.getElementById('go').addEventListener('click', go);",
         ]);
+        // A long text is read to its end, and does not make the look at it give up.
+        $this->keep(['script' => 'const long = "'.str_repeat('word ', 7000).'";']);
         $tool = $this->inShop(fn () => Tool::query()->where('sign', $sign)->firstOrFail());
         $this->assertStringNotContainsString('remark', $tool->html);
         // The same once more is the same tool, and a number that the seller typed may stand in it.
         $this->assertSame($this->keep([]), $this->keep([]));
         $this->keep(['html' => '<p>Call 01811-223344</p>'], 'টুলে লিখুন 01811223344');
-        $this->assertSame(3, $this->inShop(fn () => Tool::query()->count()));
+        $this->assertSame(4, $this->inShop(fn () => Tool::query()->count()));
     }
 
     public function test_a_tool_is_changed_moved_renamed_undone_and_comes_back_like_every_section(): void

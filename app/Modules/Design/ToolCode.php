@@ -63,7 +63,7 @@ final readonly class ToolCode
         [$html, $words] = self::html($html);
         self::must($words !== '', 'tool_empty');
         // Words can also come out of the style (content), and in parts that the script puts together.
-        self::words($words."\n".self::strings($css)."\n".self::strings(self::joined($script)), $said);
+        self::words($words."\n".self::strings($css)."\n".self::strings($script), $said);
 
         return new self($html, $css, $script);
     }
@@ -130,15 +130,9 @@ final readonly class ToolCode
         self::must(preg_match(self::CSS_OUT, $css) === 0, 'tool_reaches');
     }
 
-    /** 'a' + 'b' as 'ab'. Whoever wants to hide a word can do it in other ways; then the box is what holds. */
-    private static function joined(string $script): string
-    {
-        return (string) preg_replace('/(["\'`])\s*\+\s*["\'`]/', '', $script);
-    }
-
     private static function script(string $script): void
     {
-        $script .= "\n".self::joined($script);
+        $script .= "\n".self::strings($script);
         self::must(preg_match(self::SCRIPT_OUT, $script) === 0, 'tool_reaches');
         self::must(preg_match(self::SCRIPT_BAD, $script) === 0, 'tool_broken');
         // Every field stands in the page, where it was looked at.
@@ -148,13 +142,29 @@ final readonly class ToolCode
         self::must(preg_match('/setAttribute(?!\s*\(\s*([\'"`])(?:aria-[a-z]+|data-[a-z-]+|class|hidden|role|title|value|max|disabled)\1)/', $script) === 0, 'tool_broken');
     }
 
-    /** Everything that stands between quotes in a script, because it may come to be read. */
-    private static function strings(string $script): string
+    /**
+     * Everything that stands between quotes, because it may come to be read: each piece alone, and
+     * 'a' + "b" once more as "ab". Whoever wants to hide a word finds other ways; then the box is what holds.
+     */
+    private static function strings(string $code): string
     {
-        preg_match_all('/"((?:[^"\\\\\n]|\\\\.)*)"|\'((?:[^\'\\\\\n]|\\\\.)*)\'|`((?:[^`\\\\]|\\\\.)*)`/u', $script, $found, PREG_SET_ORDER);
+        $done = preg_match_all('/"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\'|`(?:[^`\\\\]++|\\\\.)*+`/su', $code, $found, PREG_OFFSET_CAPTURE);
+        self::must($done !== false, 'tool_broken');
+        $alone = $joined = [];
+        $end = null;
+        foreach ($found[0] as [$piece, $at]) {
+            $words = substr($piece, 1, -1);
+            $alone[] = $words;
+            if ($end !== null && trim(substr($code, $end, $at - $end)) === '+') {
+                $joined[array_key_last($joined)] .= $words;
+            } else {
+                $joined[] = $words;
+            }
+            $end = $at + strlen($piece);
+        }
 
         // "#answer" finds a part of the page and is no hashtag.
-        return str_replace('#', ' ', implode("\n", array_map(fn (array $one): string => (string) end($one), $found)));
+        return str_replace('#', ' ', implode("\n", array_unique([...$alone, ...$joined])));
     }
 
     private static function words(string $words, string $said): void
