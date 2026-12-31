@@ -19,7 +19,8 @@ final readonly class ToolCode
 {
     public const MOST = 40 * 1024;
 
-    private const TAGS = [
+    /** What may stand in a tool. */
+    public const TAGS = [
         'div', 'span', 'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'button', 'label', 'input', 'select', 'optgroup', 'option', 'fieldset', 'legend', 'output',
         'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'strong', 'em', 'b', 'i', 'small', 'br', 'hr', 'section', 'details', 'summary', 'progress', 'meter',
     ];
@@ -162,10 +163,21 @@ final readonly class ToolCode
         }
     }
 
+    /** Everything in a kept tool that somebody reads, and nothing that only stands in its code. */
+    public static function seen(string $html, string $script): string
+    {
+        try {
+            return strip_tags($html)."\n".implode("\n", (new ToolScript($script))->texts);
+        } catch (DesignRefused) {
+            // It was kept when less was looked at.
+            return '';
+        }
+    }
+
     /** @return list<string> the texts in it */
     private static function script(string $script): array
     {
-        self::must(preg_match('~</|<!--~', $script) === 0, 'tool_broken');
+        self::must(preg_match('~</|<!--|-->~', $script) === 0, 'tool_broken');
         self::must(preg_match('~\\\\[xu0-9]~', $script) === 0, 'tool_reaches');
         ['code' => $code, 'texts' => $texts] = get_object_vars(new ToolScript($script));
         self::must(preg_match(self::SCRIPT_OUT, $code) === 0, 'tool_reaches');

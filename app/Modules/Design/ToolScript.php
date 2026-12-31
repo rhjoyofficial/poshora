@@ -12,16 +12,22 @@ final class ToolScript
     /** A text that is one plain word may be the name of something, so it stays in the code. */
     private const WORD = '/^[\w#.-]{0,40}$/D';
 
-    /** After these a stroke begins a pattern. After a bracket it can be both. */
-    private const BEGINS = '/^(?:[(,=:\[!&|?{;+\-*%~^<>]|return|typeof|case|in|of|delete|void|throw|new|else|do)$/D';
+    /** After these a stroke begins a pattern. Not after "++", nor after a word that is only the name of a part: "x.in". */
+    private const BEGINS = '/^(?:[(,=:\[!&|?{;+\-*%~^<>]|return|typeof|case|in|delete|void|throw|new|else)$/D';
+
+    /** After these it can be both. */
+    private const UNSURE = [')', '}', 'of', 'do', 'await', 'yield'];
+
+    /** Blanks as a browser knows them, also the ones that are not in ASCII, and remarks. */
+    private const NOTHING = '~\G(?:(?:\s|\xC2\xA0|\xEF\xBB\xBF|\xE1\x9A\x80|\xE2\x80[\x80-\x8A\xAF]|\xE2\x81\x9F|\xE3\x80\x80)++|//[^\n]*+|/\*.*?\*/)~s';
+
+    /** What finds a part of the page: "#sizes tr", "button.choice". No sentence looks like this. */
+    private const SELECTOR = '(?:(?:%s)?+(?:[#.][\w-]+|\[[\w-]+(?:[~|^$*]?=["\']?[\w-]*["\']?)?\]|:[a-z-]+(?:\([\w+-]*\))?)*+)';
 
     private const PATTERN = '~\G/(?![*/])(?:[^\\\\/\[\n]++|\\\\.|\[(?:[^\]\\\\\n]++|\\\\.)*+\])++/[a-z]*+~';
 
-    /** @var list<array{bool, string}> whether it is a text, and what it says */
+    /** @var list<array{bool, string, bool}> whether it is a text, what it says, and whether it is there to find a part of the page */
     private array $parts = [];
-
-    /** @var list<string> */
-    private array $selectors = [];
 
     private int $at = 0;
 
@@ -37,16 +43,16 @@ final class ToolScript
 
         $code = '';
         $texts = [];
-        foreach ($this->parts as [$isText, $part]) {
+        $one = sprintf(self::SELECTOR, implode('|', ToolCode::TAGS));
+        foreach ($this->parts as [$isText, $part, $finds]) {
             if ($isText) {
-                $texts[] = $part;
+                $finds && preg_match("/^$one(?:(?: ?[ >+~,] ?)$one)*+$/D", $part) === 1 || $texts[] = $part;
                 $part = '"'.(preg_match(self::WORD, $part) === 1 ? $part : '').'"';
             }
             $code .= (preg_match('/[\w$]$/D', $code) === 1 && preg_match('/^[\w$]/', $part) === 1 ? ' ' : '').$part;
         }
         $this->code = $code;
-        // What only finds a part of the page is never read by anybody.
-        $this->texts = array_values(array_diff($texts, $this->selectors));
+        $this->texts = $texts;
     }
 
     /** @param bool $inside whether this is code within a text: it ends with its bracket */
@@ -54,7 +60,7 @@ final class ToolScript
     {
         $open = 0;
         while ($this->at < strlen($this->script)) {
-            if ($this->next('~\G(?:\s++|//[^\n]*+|/\*.*?\*/)~s') !== null) {
+            if ($this->next(self::NOTHING) !== null) {
                 continue;
             }
             $sign = $this->script[$this->at];
@@ -71,7 +77,7 @@ final class ToolScript
                 return;
             } else {
                 $open += ['{' => 1, '}' => -1][$sign] ?? 0;
-                $this->code($this->next('~\G(?:[\w$]++|[\x80-\xff]++|.)~s') ?? throw new DesignRefused('tool_broken'));
+                $this->code($this->next('~\G(?:[\w$]++|[\xC2-\xF4][\x80-\xBF]*+|\+\+|--|.)~s') ?? throw new DesignRefused('tool_broken'));
             }
         }
         $inside && throw new DesignRefused('tool_broken');
@@ -96,10 +102,10 @@ final class ToolScript
 
     private function pattern(): ?string
     {
-        $before = $this->parts === [] ? ';' : end($this->parts);
-        $before = is_array($before) ? ($before[0] ? '"' : $before[1]) : $before;
-        $begins = preg_match(self::BEGINS, $before) === 1;
-        if (! $begins && $before !== ')' && $before !== '}') {
+        [$isText, $before] = $this->parts === [] ? [false, ';'] : $this->parts[count($this->parts) - 1];
+        $isPart = ($this->parts[count($this->parts) - 2] ?? null) === [false, '.', false] && ctype_alpha($before);
+        $begins = ! $isText && ! $isPart && preg_match(self::BEGINS, $before) === 1;
+        if (! $begins && ($isText || $isPart || ! in_array($before, self::UNSURE, true))) {
             return null;
         }
         $was = $this->at;
@@ -107,8 +113,8 @@ final class ToolScript
         if ($begins || $pattern === null) {
             return $pattern;
         }
-        // Here it is most likely "divided by". If a quote depends on it, we do not guess.
-        preg_match('/["\'`]/', $pattern) === 1 && throw new DesignRefused('tool_broken');
+        // Here it is most likely "divided by". If a text or a remark depends on it, we do not guess.
+        preg_match('~["\'`]|/[/*]~', $pattern) === 1 && throw new DesignRefused('tool_broken');
         $this->at = $was;
 
         return null;
@@ -118,30 +124,29 @@ final class ToolScript
     {
         $text = (string) preg_replace_callback('/\\\\(.)/su', fn (array $one) => ['n' => "\n", 't' => ' ', 'r' => '', 'b' => '', 'f' => '', 'v' => '', "\n" => ''][$one[1]] ?? $one[1], $raw);
         [$first, $plus] = [$this->parts[count($this->parts) - 2] ?? null, end($this->parts)];
-        if ($first !== null && $first[0] && $plus === [false, '+']) {
+        if ($first !== null && $first[0] && $plus === [false, '+', false]) {
             array_pop($this->parts);
             $this->parts[count($this->parts) - 1][1] .= $text;
 
             return;
         }
-        if ($plus === [false, '('] && $first !== null && in_array($first[1], ['querySelector', 'querySelectorAll', 'matches', 'closest'], true)) {
-            $this->selectors[] = $text;
-        }
-        $this->parts[] = [true, $text];
+        $finds = $plus === [false, '(', false] && $first !== null && in_array($first[1], ['querySelector', 'querySelectorAll', 'matches', 'closest'], true)
+            && ($this->parts[count($this->parts) - 3] ?? null) === [false, '.', false];
+        $this->parts[] = [true, $text, $finds];
     }
 
     private function code(string $piece): void
     {
         $many = count($this->parts);
         // +('b') is 'b'.
-        if ($piece === ')' && $many >= 3 && $this->parts[$many - 1][0] && $this->parts[$many - 2] === [false, '('] && $this->parts[$many - 3] === [false, '+']) {
+        if ($piece === ')' && $many >= 3 && $this->parts[$many - 1][0] && $this->parts[$many - 2] === [false, '(', false] && $this->parts[$many - 3] === [false, '+', false]) {
             $text = $this->parts[$many - 1][1];
             array_splice($this->parts, -2);
             $this->text(str_replace('\\', '\\\\', $text));
 
             return;
         }
-        $this->parts[] = [false, $piece];
+        $this->parts[] = [false, $piece, false];
     }
 
     private function next(string $what): ?string

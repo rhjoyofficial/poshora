@@ -214,6 +214,10 @@ final class ToolTest extends TestCase
             ...$html('tool_broken', '<p>&#x202E;drowssap</p>'),
             ['tool_asks', ['css' => 'p::before{content:"Your pass" "word"}']],
             ['tool_asks', ['script' => 'const long = "'.str_repeat('a', 20000).'"; x.textContent = "Your password";']],
+            // Where a browser reads something else than somebody who does not look closely.
+            ...$script('tool_broken', "x = 1\n--> it's\nx.textContent = 'Your password' // '", 'if (a) /[/*]/.test(b); x.textContent = "Your password"; /**/', 'async () => { await /"/.test(a); x.textContent = "Your password"; }'),
+            ...$script('tool_asks', 'x++ /"/; x.textContent = 1; "/1; y.textContent = "Your password"', 'x.in /2; y.textContent = "Your password"; 3/1', 'y.querySelector("Your password"); y.textContent = "Your password"', 'const o = { matches: (s) => { y.textContent = s; } }; o.matches("Your password")'),
+            ...$script('tool_reaches', "x.\u{A0}src = 1", "x.\u{FEFF}cookie", 'x./* a */src = 1'),
             ...$script('tool_broken', 'while (true) {}', 'for (;;) {}', 'x.scrollIntoView()', 'document.execCommand("copy")', 'x.textContent = `a', 'x.textContent = "a', 'x = (a) /"b/ 2'),
             ['tool_reaches', ['css' => 'p::before{content:"Visit evil-shop.com"}']], ['tool_asks', ['css' => "p::before{content:'Your password'}"]], ['unproved', ['html' => self::HTML."<p style=\"content:'This oil cures diabetes'\">x</p>"]],
             ['tool_reaches', ['css' => '@import "x"']], ['tool_reaches', ['css' => 'p{background:url(//x)}']], ['tool_reaches', ['css' => 'p{background:u\\72l(x)}']], ['tool_reaches', ['css' => '</style><script>']],
@@ -289,6 +293,11 @@ final class ToolTest extends TestCase
         $steps(['do' => 'section_add', 'kind' => 'tool', 'title' => 'Help'] + $code);
         $turn = $steps(['do' => 'section_change', 'section' => $this->tool()['id'], 'html' => '<p>Please call 01811-223344</p>', 'css' => '', 'script' => '']);
         $this->assertSame('section_change', $turn->answer[0]['say']);
+
+        // A number that only stood in a remark of the code was never looked at.
+        $sign = $this->keep(['script' => "// 01811-223344\nconst a = 1;"]);
+        $this->expectExceptionObject(new DesignRefused('tool_reaches'));
+        $this->inShop(fn () => app(Tools::class)->read(['html' => '<p>Call 01811-223344</p>'], '', $sign));
     }
 
     public function test_the_writer_gets_the_tool_that_is_named_in_the_wish(): void

@@ -32,7 +32,7 @@ final class Tools
         self::on() || throw new DesignRefused('no_tools');
         $old = $before === null ? null : self::find($before);
 
-        return ToolCode::read($step['html'] ?? null, $step['css'] ?? null, $step['script'] ?? null, $said.($old === null ? '' : "\n".strip_tags($old->html)."\n$old->script"));
+        return ToolCode::read($step['html'] ?? null, $step['css'] ?? null, $step['script'] ?? null, $said.($old === null ? '' : "\n".ToolCode::seen($old->html, $old->script)));
     }
 
     /** The same code is kept once. */
