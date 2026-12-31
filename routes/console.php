@@ -2,11 +2,14 @@
 
 use App\Modules\Ads\Jobs\ReadSpend;
 use App\Modules\Ads\Jobs\SendAdEvent;
+use App\Modules\Balance\Jobs\TellOfBalance;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
 use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\TellOwner;
+use App\Modules\Messages\Enums\News;
+use App\Modules\Messages\Jobs\TellBuyers;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
@@ -61,6 +64,25 @@ Schedule::call(function (): void {
     }
 })->name('read-ad-spend')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
 
+// What buyers hear by itself, one job for each shop and kind of news.
+Schedule::call(function (): void {
+    $told = [];
+    foreach (DB::select('select * from news_to_tell(500, ?)', [now()->toIso8601String()]) as $row) {
+        $told[(int) $row->shop_id][$row->news][] = (int) $row->order_id;
+    }
+    foreach ($told as $shop => $kinds) {
+        foreach ($kinds as $news => $orders) {
+            TellBuyers::dispatch($shop, News::from($news), $orders);
+        }
+    }
+})->name('tell-buyers')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (Ours::ready() ? DB::select('select * from wallets_to_tell()') : [] as $row) {
+        TellOfBalance::dispatch((int) $row->shop_id, $row->how);
+    }
+})->name('tell-of-balance')->everyTenMinutes()->between('8:00', '22:00')->timezone('Asia/Dhaka')->onOneServer();
+
 Schedule::call(fn () => DB::select('select forget_ad_events()'))->name('forget-ad-events')->hourlyAt(20)->onOneServer();
 
 Schedule::call(function (): void {
@@ -111,6 +133,14 @@ Schedule::call(function (): void {
         ForgetShop::dispatch((int) $shop->id);
     }
 })->name('forget-shops')->dailyAt('11:00')->timezone('Asia/Dhaka')->onOneServer();
+
+Schedule::call(function (PhotoStore $photos): void {
+    foreach (DB::select('select forget_adds(500) as path') as $row) {
+        $photos->drop($row->path);
+    }
+})->name('forget-adds')->hourlyAt(25)->onOneServer();
+
+Schedule::call(fn () => DB::select('select end_free_credits()'))->name('end-free-credits')->dailyAt('03:40')->onOneServer();
 
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 
@@ -171,6 +201,22 @@ Artisan::command('plan:give {shop : the address of the shop} {plan} {until : las
 
     return 0;
 })->purpose('Give a shop a plan for nothing');
+
+// Only here as well. For a pilot shop, or to make something good.
+Artisan::command('balance:give {shop : the address of the shop} {taka}', function (): int {
+    [$slug, $taka] = array_map(fn (string $name): string => is_string($word = $this->argument($name)) ? $word : '', ['shop', 'taka']);
+    $owner = DB::connection('owner');
+    $id = $owner->table('shops')->where('slug', $slug)->whereNull('forgotten_at')->value('id');
+    if ($id === null || preg_match('/^[1-9][0-9]{0,4}$/D', $taka) !== 1) {
+        $this->error('There is no such shop, or this is no amount: whole taka, 99999 at most.');
+
+        return 1;
+    }
+    $owner->select("select move_money(?, 'gift', ?)", [$id, (int) $taka * 100]);
+    $this->line("$slug has BDT $taka more.");
+
+    return 0;
+})->purpose('Give a shop money for SMS and the chat');
 
 Artisan::command('bills:look', function (): int {
     $rows = DB::connection('owner')->table('pay_tries as t')->join('shops as s', 's.id', '=', 't.shop_id')->whereNotNull('t.bill_id')

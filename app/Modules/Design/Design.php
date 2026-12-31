@@ -10,7 +10,7 @@ use App\Modules\Shopfront\Models\ShopFront;
  *
  * @phpstan-type Photo array{path: string, width: int, height: int}
  * @phpstan-type Shown array{which: 'newest'|'category'|'chosen', category: int|null, products: list<int>, many: int}
- * @phpstan-type Section array{id: string, kind: 'main', goods: Shown}|array{id: string, kind: 'goods', title: string, goods: Shown}|array{id: string, kind: 'text', title: string, text: string}|array{id: string, kind: 'picture', photo: Photo, text: string}|array{id: string, kind: 'notice', text: string}
+ * @phpstan-type Section array{id: string, kind: 'main', goods: Shown}|array{id: string, kind: 'goods', title: string, goods: Shown}|array{id: string, kind: 'text', title: string, text: string}|array{id: string, kind: 'picture', photo: Photo, text: string}|array{id: string, kind: 'notice', text: string}|array{id: string, kind: 'tool', title: string, tool: string}
  * @phpstan-type OwnPage array{address: string, title: string, text: string, foot: bool}
  */
 final readonly class Design
@@ -18,7 +18,7 @@ final readonly class Design
     /** The first picture, the headline and the goods. Every shop has it once and cannot take it out. */
     public const MAIN = 'main';
 
-    public const KINDS = ['goods', 'text', 'picture', 'notice'];
+    public const KINDS = ['goods', 'text', 'picture', 'notice', 'tool'];
 
     public const SECTIONS = 12;
 
@@ -131,8 +131,17 @@ final readonly class Design
             'text' => ['id' => $id, 'kind' => 'text', 'title' => self::line($row['title'] ?? null, 'title'), 'text' => self::filled($row['text'] ?? null, 'text')],
             'picture' => ['id' => $id, 'kind' => 'picture', 'photo' => self::photo($row['photo'] ?? null), 'text' => self::line($row['text'] ?? null, 'picture')],
             'notice' => ['id' => $id, 'kind' => 'notice', 'text' => self::filled($row['text'] ?? null, 'notice')],
+            'tool' => ['id' => $id, 'kind' => 'tool', 'title' => self::filled($row['title'] ?? null, 'title'), 'tool' => self::tool($row['tool'] ?? null)],
             default => throw new DesignRefused('kind'),
         };
+    }
+
+    /** Only the sign. What it stands for is kept once and never changes. */
+    private static function tool(mixed $sign): string
+    {
+        self::must(is_string($sign) && preg_match('/^[0-9a-f]{32}$/D', $sign) === 1, 'no_tool');
+
+        return $sign;
     }
 
     /** @return Shown */

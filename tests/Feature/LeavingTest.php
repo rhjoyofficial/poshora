@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
+use App\Modules\Balance\Wallet;
 use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Leaving\CloseShop;
@@ -14,6 +15,7 @@ use App\Modules\Leaving\Models\Export;
 use App\Modules\Leaving\PackEverything;
 use App\Modules\Messages\Jobs\SendText;
 use App\Modules\Messages\Models\SentMessage;
+use App\Modules\Messages\OwnerSms;
 use App\Modules\Orders\Actions\WriteOrder;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
@@ -230,7 +232,7 @@ final class LeavingTest extends TestCase
         }
         $this->post('/s/karim-store/open')->assertStatus(303)->assertRedirect('/s/karim-store/closed');
         $this->assertSame('closed', $this->shop->refresh()->status);
-        $this->get('/s/karim-store/closed')->assertInertia(fn (Page $page) => $page->component('leaving/closed')->where('owner', true)->has('bills', 1)->has('file'));
+        $this->get('/s/karim-store/closed')->assertInertia(fn (Page $page) => $page->component('leaving/closed')->where('owner', true)->has('bills', 2)->has('file'));
         $this->actingAs($manager)->get('/s/karim-store/closed')->assertInertia(fn (Page $page) => $page->where('owner', false)->where('file', null)->where('bills', []));
         $this->actingAs($manager)->post('/s/karim-store/reopen')->assertForbidden();
         $this->get('http://karim-store.poshora.test/')->assertNotFound();
@@ -403,6 +405,8 @@ final class LeavingTest extends TestCase
         Storage::disk('private_photos')->put('parcel.webp', 'x');
         Domain::query()->update(['went_outside' => true, 'outside_id' => 'abc']);
         DB::table('pay_backs')->update(['next_ask_at' => null]);
+        $owner = DB::table('shop_members')->where('shop_id', $this->shop->id)->where('role', 'owner')->value('user_id');
+        $this->assertTrue(DB::table('start_given')->where('user_id', $owner)->exists());
         $neighbour = $this->rows($this->other);
         $people = DB::table('users')->count();
         $this->closedFor(31);
@@ -415,9 +419,12 @@ final class LeavingTest extends TestCase
 
         $left = array_filter($this->rows($this->shop));
         ksort($left);
-        $this->assertSame(['audit_entries' => 1, 'bills' => 1, 'pay_tries' => 1], $left);
+        $this->assertSame(['audit_entries' => 1, 'bills' => 2, 'pay_tries' => 2], $left);
         $this->assertSame($neighbour, $this->rows($this->other));
         $this->assertSame($people, DB::table('users')->count());
+        // A new shop of the same person gets no second money to try.
+        $again = $this->shop(User::query()->whereKey($owner)->firstOrFail(), 'rongdhonu-again');
+        $this->assertSame(0, app(Tenant::class)->run($again, fn () => Wallet::left()));
         $shop = $this->shop->refresh();
         $this->assertSame(['-', 'karim-store', 'closed'], [$shop->name, $shop->slug, $shop->status]);
         Queue::assertPushed(CloseOutside::class, fn (CloseOutside $job) => $job->outsideId === 'abc' && $job->host === 'www.karim.com');
@@ -462,7 +469,7 @@ final class LeavingTest extends TestCase
     {
         $tell = function (): void {
             foreach (DB::select('select shops_to_remind() as id') as $row) {
-                (new TellOwner(((array) $row)['id'], 'shop_closing'))->handle(app(Tenant::class), $this->sms);
+                (new TellOwner(((array) $row)['id'], 'shop_closing'))->handle(app(Tenant::class), app(OwnerSms::class));
             }
             app(Tenant::class)->enter($this->shop);
         };
@@ -473,7 +480,7 @@ final class LeavingTest extends TestCase
         $tell();
         $tell();
         $this->assertCount(1, $this->sms->sent);
-        (new TellOwner($this->shop->id, 'data_asked'))->handle(app(Tenant::class), $this->sms);
+        (new TellOwner($this->shop->id, 'data_asked'))->handle(app(Tenant::class), app(OwnerSms::class));
         $this->assertCount(2, $this->sms->sent);
         $this->assertStringNotContainsString('sms.', json_encode($this->sms->sent, JSON_THROW_ON_ERROR));
     }

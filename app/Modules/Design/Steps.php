@@ -25,10 +25,11 @@ final class Steps
     /**
      * @param  array<string, mixed>  $step  what to do, and with what
      * @param  Photo|null  $photo  one that came along and is already in our own store. Never from the step itself.
+     * @param  string|null  $tool  the sign of code that was looked through and kept. Never from the step itself.
      *
      * @throws DesignRefused
      */
-    public function take(Design $design, array $step, ?array $photo = null): Design
+    public function take(Design $design, array $step, ?array $photo = null, ?string $tool = null): Design
     {
         return match ($step['do'] ?? null) {
             'look' => $design->with(['look' => $step['look'] ?? null]),
@@ -36,8 +37,8 @@ final class Steps
             'words' => $design->with(array_map($this->words(...), array_intersect_key($step, ['headline' => 1, 'intro' => 1]))),
             'photo' => $design->with(['photo' => $photo ?? throw new DesignRefused('no_photo')]),
             'photo_off' => $design->with(['photo' => null]),
-            'section_add' => $this->add($design, $step, $photo),
-            'section_change' => $this->change($design, $step, $photo),
+            'section_add' => $this->add($design, $step, $photo, $tool),
+            'section_change' => $this->change($design, $step, $photo, $tool),
             'section_move' => $this->move($design, $step),
             'section_drop' => $this->drop($design, $step),
             'page_add' => $this->addPage($design, $step),
@@ -73,13 +74,13 @@ final class Steps
      * @param  array<string, mixed>  $step
      * @param  Photo|null  $photo
      */
-    private function add(Design $design, array $step, ?array $photo): Design
+    private function add(Design $design, array $step, ?array $photo, ?string $tool): Design
     {
         $kind = $step['kind'] ?? null;
         if (! is_string($kind) || ! in_array($kind, Design::KINDS, true)) {
             throw new DesignRefused('kind');
         }
-        $new = $this->fill(['id' => Str::lower(Str::random(8)), 'kind' => $kind], $step, $photo);
+        $new = $this->fill(['id' => Str::lower(Str::random(8)), 'kind' => $kind], $step, $photo, $tool);
         $sections = $design->sections;
         array_splice($sections, $this->place($design, $step, $kind === 'notice' ? 0 : count($sections)), 0, [$new]);
 
@@ -90,11 +91,11 @@ final class Steps
      * @param  array<string, mixed>  $step
      * @param  Photo|null  $photo
      */
-    private function change(Design $design, array $step, ?array $photo): Design
+    private function change(Design $design, array $step, ?array $photo, ?string $tool): Design
     {
         $at = $this->at($design, $step);
         $sections = $design->sections;
-        $sections[$at] = $this->fill($sections[$at], $step, $photo);
+        $sections[$at] = $this->fill($sections[$at], $step, $photo, $tool);
 
         return $design->with(['sections' => $sections]);
     }
@@ -133,10 +134,10 @@ final class Steps
      * @param  Photo|null  $photo
      * @return array<string, mixed>
      */
-    private function fill(array $section, array $step, ?array $photo): array
+    private function fill(array $section, array $step, ?array $photo, ?string $tool): array
     {
         $kind = $section['kind'];
-        if (in_array($kind, ['goods', 'text'], true) && array_key_exists('title', $step)) {
+        if (in_array($kind, ['goods', 'text', 'tool'], true) && array_key_exists('title', $step)) {
             $section['title'] = $this->words($step['title']);
         }
         if (in_array($kind, ['text', 'picture', 'notice'], true) && array_key_exists('text', $step)) {
@@ -144,6 +145,9 @@ final class Steps
         }
         if ($kind === 'picture') {
             $section['photo'] = $photo ?? $section['photo'] ?? throw new DesignRefused('no_photo');
+        }
+        if ($kind === 'tool') {
+            $section['tool'] = $tool ?? $section['tool'] ?? throw new DesignRefused('no_tool');
         }
         if ($kind === Design::MAIN || $kind === 'goods') {
             $section['goods'] = $this->goodsOf(is_array($section['goods'] ?? null) ? $section['goods'] : ['which' => 'newest', 'category' => null, 'products' => [], 'many' => 6], $step);

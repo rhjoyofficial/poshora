@@ -53,7 +53,10 @@ final class Tidy
     {
         // From one day to another is no number.
         $text = (string) preg_replace('~(?<=(?:0[1-9]|1[0-2])[-/.](?:19|20)\d\d)-(?=(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:19|20)\d\d(?!\d))~', ' to ', self::plain($text));
-        preg_match_all(self::NOT_OURS, $text, $found, PREG_OFFSET_CAPTURE);
+        if (preg_match_all(self::NOT_OURS, $text, $found, PREG_OFFSET_CAPTURE) === false) {
+            // Too much to look through. Then nothing of it is ours.
+            return [$text];
+        }
         $all = [];
         foreach ($found[0] as [$one, $at]) {
             $isNumber = preg_match('~^[+\d ,:;._()/·•-]+$~u', $one) === 1;

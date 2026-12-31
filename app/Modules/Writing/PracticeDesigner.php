@@ -48,6 +48,21 @@ final class PracticeDesigner
         if ($quoted !== null && $has('নোটিশ|notice')) {
             $steps[] = ['do' => 'section_add', 'kind' => 'notice', 'text' => $quoted];
         }
+        $without = Phone::latinDigits($quoted === null ? $said : str_replace($quoted, '', $said));
+        if ($quoted !== null && $has('নতুন|new|notun|add|যোগ')) {
+            if ($has('ক্যাটাগরি|ক্যাটেগরি|category')) {
+                return [['do' => 'category_add', 'name' => $quoted]];
+            }
+            if ($has('পণ্য|প্রোডাক্ট|product|ponno')) {
+                $number = fn (string $words): ?string => preg_match("/(?:$words)[^\d]{0,8}(\d(?:[\d,]*\d)?)/iu", $without, $found) === 1 ? $found[1] : null;
+                $in = array_find(is_array($facts['categories'] ?? null) ? $facts['categories'] : [], fn (array $one) => str_contains($low, mb_strtolower($one['name'])));
+
+                return [['do' => 'product_add', 'name' => $quoted, 'amount' => $number('দাম|price|dam'), 'offer_amount' => $number('অফার|offer'), 'pieces' => $number('স্টক|stock'), 'category' => $in['id'] ?? null]];
+            }
+        }
+        if (($tool = PracticeTools::for($low, $without, $facts)) !== null) {
+            return [['do' => 'section_add', 'kind' => 'tool'] + $tool];
+        }
         if (($facts['photo_came_with_it'] ?? false) === true) {
             $steps[] = ['do' => 'photo'];
         }

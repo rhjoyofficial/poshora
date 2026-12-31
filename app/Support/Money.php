@@ -19,6 +19,12 @@ final class Money
         return ($poisha < 0 ? '-' : '').$text.($rest === 0 ? '' : '.'.str_pad((string) $rest, 2, '0', STR_PAD_LEFT));
     }
 
+    /** "3700.50", as a form would send it. */
+    public static function plain(int $poisha): string
+    {
+        return intdiv($poisha, 100).'.'.str_pad((string) ($poisha % 100), 2, '0', STR_PAD_LEFT);
+    }
+
     /** Reads "3,700", "৩৭০০" or "3700.50". Null if it is not a clear amount, as "12,50" from another country. */
     public static function read(string|int|null $typed): ?int
     {

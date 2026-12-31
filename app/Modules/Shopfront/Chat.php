@@ -2,7 +2,10 @@
 
 namespace App\Modules\Shopfront;
 
+use App\Modules\Balance\Wallet;
+use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Credits;
+use App\Modules\Design\Models\Add;
 use App\Modules\Design\Models\Offer;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Shops\Enums\Permission;
@@ -34,15 +37,19 @@ final class Chat
         $offers = $reader->may(Permission::Products)
             ? Offer::query()->with(['product', 'variant'])->whereIn('turn_id', $turns->modelKeys())->orderBy('id')->get()->groupBy('turn_id')
             : new Collection;
+        $adds = $reader->may(Permission::Products) ? Add::query()->whereIn('turn_id', $turns->modelKeys())->orderBy('id')->get()->groupBy('turn_id') : new Collection;
 
         return [
-            'left' => $this->credits->balance(), 'most' => $this->credits->most(),
+            'left' => $this->credits->balance(), 'most' => $this->credits->most(), 'free' => $free = $this->credits->free(), 'price' => Wallet::price('wish'),
+            'until' => $free > 0 ? $this->credits->freeUntil() : null,
             'turns' => array_values($turns->map(fn (Turn $one) => [
                 'id' => $one->id, 'said' => (string) $one->said, 'by' => $one->user_id === $reader->user_id ? null : $one->by_name, 'at' => $one->created_at->toIso8601String(),
                 'photo' => $one->photo !== null, 'state' => ($one->answer[0]['say'] ?? '') === 'failed.stopped' ? 'stopped' : $one->state, 'used' => $one->used,
                 'lines' => array_map(fn (array $line) => $this->line($line, $reader), $one->answer),
                 'page' => $this->page($one->answer, $reader, $shop),
+                'tool' => $one->state === 'done' && array_any($one->answer, fn (array $line) => in_array($line['say'], ['section_add', 'section_change'], true) && ($line['with']['kind'] ?? null) === 'tool'),
                 'offers' => $this->offers($offers->get($one->id)),
+                'adds' => $this->adds($adds->get($one->id), $one->photo),
             ])->all()),
         ];
     }
@@ -73,6 +80,28 @@ final class Chat
         }
 
         return null;
+    }
+
+    /**
+     * @param  Collection<int, Add>|null  $adds
+     * @param  array{path: string, width: int, height: int}|null  $photo
+     * @return array{state: string, rows: list<array<string, mixed>>}|null
+     */
+    private function adds(?Collection $adds, ?array $photo): ?array
+    {
+        $first = $adds?->first();
+        if ($adds === null || $first === null) {
+            return null;
+        }
+
+        return [
+            'state' => $first->state === 'open' && $first->isOld() ? 'old' : $first->state,
+            'rows' => array_values($adds->map(fn (Add $one) => [
+                'id' => $one->id, 'kind' => $one->kind, 'name' => $one->name, 'text' => $one->text, 'category' => $one->category,
+                'price' => $one->price, 'offer' => $one->offer_price, 'pieces' => $one->pieces, 'product' => $one->product_id,
+                'photo' => $one->with_photo && $one->state === 'open' && $photo !== null ? PhotoStore::url($photo['path'], 320) : null,
+            ])->all()),
+        ];
     }
 
     /**

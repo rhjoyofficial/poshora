@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messages\Http;
 
+use App\Modules\Balance\Wallet;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Letters;
 use App\Modules\Messages\Models\SentMessage;
@@ -21,13 +22,14 @@ final class NewsBox
         if ($news === null || $letter === null || $letter->why === 'step') {
             return null;
         }
+        $why = $letter->why ?? ($letter->size->parts > (Wallet::enoughFor('sms') ?? $letter->size->parts) ? 'money' : null);
         $last = SentMessage::query()->where('order_id', $order->id)->where('news', $news)
             // A clear "no" does not undo that an earlier one may have arrived.
             ->orderByRaw("state = 'failed'")->orderByDesc('id')->first();
 
         return [
             'news' => $news->value, 'text' => $letter->text, 'parts' => $letter->size->parts, 'signs' => $letter->size->signs,
-            'why' => $letter->why === null || $letter->why === 'told' ? null : __("messages.why.$letter->why"),
+            'why' => $why === null || $why === 'told' ? null : __("messages.why.$why"),
             'last' => $last === null ? null : ['state' => $last->state, 'at' => ($last->sent_at ?? $last->created_at)->toIso8601String()],
         ];
     }

@@ -3,6 +3,7 @@
 return [
     'changed' => 'Something has changed since you opened this page. Look at the sum again.',
     'paid' => 'Paid. Thank you, your plan runs.',
+    'paid_in' => 'Paid. The money is in your balance.',
     'left' => 'You have not paid yet. No money left your bKash.',
     'not_paid' => 'bKash did not take the money. You can try again.',
     'refused' => [

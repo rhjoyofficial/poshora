@@ -12,6 +12,7 @@ use App\Modules\Design\Models\OwnPage;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Orders\Basket;
+use App\Modules\Shopfront\Http\ShopPageRules;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
 use Illuminate\Http\Request;
@@ -100,6 +101,12 @@ final class ShopPage
     public function basket(): Basket
     {
         return Basket::read($this->request->cookies->get(self::BASKET));
+    }
+
+    /** Only a page with a tool may have a frame in it. */
+    public function hasTools(): void
+    {
+        $this->request->attributes->set(ShopPageRules::TOOLS, true);
     }
 
     private AdsOnPage|false|null $ads = false;

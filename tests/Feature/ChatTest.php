@@ -151,7 +151,14 @@ final class ChatTest extends TestCase
         return $this->inShop(fn () => app(LiveDesign::class)->now()->sign());
     }
 
+    /** Of the free ones. */
     private function left(): int
+    {
+        return $this->inShop(fn () => app(Credits::class)->free());
+    }
+
+    /** With the money of the shop. */
+    private function inAll(): int
     {
         return $this->inShop(fn () => app(Credits::class)->balance());
     }
@@ -211,7 +218,7 @@ final class ChatTest extends TestCase
     {
         $this->say('make it green', [['do' => 'colour', 'colour' => '#1f6b3b']]);
         $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $page) => $page
-            ->where('chat.left', 299)->where('chat.most', 6)->where('chat.turns.0.said', 'make it green')
+            ->where('chat.left', 309)->where('chat.most', 6)->where('chat.turns.0.said', 'make it green')
             ->where('chat.turns.0.lines', ['রং বদলে দিয়েছি।'])->where('chat.turns.0.used', 1)->where('chat.turns.0.by', null)->where('draft.busy', false));
 
         $this->app->instance(Writer::class, new NoWriter);
@@ -364,12 +371,18 @@ final class ChatTest extends TestCase
         $turn = $this->say('three things', [
             ['do' => 'colour', 'colour' => '#1f6b3b'], ['do' => 'words', 'headline' => 'Sarees'], ['do' => 'words', 'intro' => 'From Tangail'],
         ]);
-        $this->assertSame([2, 0], [$turn->used, $this->left()]);
+        // The two free ones go first, then the ten taka that the shop has to try things.
+        $this->assertSame([3, 0, 9], [$turn->used, $this->left(), $this->inAll()]);
+        foreach ([['#a3271f', 'Panjabi', 6], ['#1f3b6b', 'Shoes', 3], ['#6b1f3b', 'Bags', 0]] as [$colour, $word, $left]) {
+            $turn = $this->say($word, [['do' => 'colour', 'colour' => $colour], ['do' => 'words', 'headline' => $word], ['do' => 'words', 'intro' => "From Dhaka, $word"]]);
+            $this->assertSame([3, $left], [$turn->used, $this->inAll()]);
+        }
 
         $this->post('/s/rongdhonu/look/say', ['seen' => $turn->id, 'said' => 'one more'])->assertSessionHasErrors(['said' => __('design.refused.no_credits', locale: 'bn')]);
         $this->post('/s/rongdhonu/look/say', ['seen' => $turn->id, 'said' => 'আজ কত বিক্রি হলো?'])->assertSessionHasNoErrors();
         $this->post('/s/rongdhonu/look/step', ['seen' => $turn->id, 'step' => '{"do":"colour","colour":"#a3271f"}'])->assertSessionHasNoErrors();
-        $this->assertSame(0, $this->left());
+        $this->assertSame(0, $this->inAll());
+        $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $page) => $page->where('chat.most', 0)->where('chat.free', 0)->where('chat.price', 100)->where('chat.until', null));
     }
 
     public function test_one_wish_at_a_time_and_on_the_draft_that_was_seen(): void

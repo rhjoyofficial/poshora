@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class Drafts
 {
-    public function __construct(private readonly LiveDesign $live, private readonly Steps $steps) {}
+    public function __construct(private readonly LiveDesign $live, private readonly Steps $steps, private readonly Adds $adds) {}
 
     /** The draft, or what is live when there is none. */
     public function now(): Design
@@ -49,13 +49,16 @@ final class Drafts
 
     public function undo(int $seen): void
     {
-        DB::transaction(function () use ($seen): void {
+        $spare = DB::transaction(function () use ($seen): ?string {
             $this->alone($seen);
             $turn = Turn::withDraft() ?? throw new DesignRefused('no_draft');
             $turn->update(['state' => 'undone']);
-            // A price that was asked for in the same sentence is taken back with it.
+            // A price or a product that was asked for in the same sentence is taken back with it.
             Offer::query()->where('turn_id', $turn->id)->where('state', 'open')->update(['state' => 'left']);
+
+            return $this->adds->left($turn);
         });
+        $this->adds->drop($spare);
     }
 
     /**

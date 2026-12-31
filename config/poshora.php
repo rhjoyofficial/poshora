@@ -79,6 +79,9 @@ return [
         'most' => (int) env('DESIGN_MOST_CREDITS', 6),
     ],
 
+    // Small tools that a shop has made in the chat. Off: nobody sees one and none is made.
+    'tools' => (bool) env('TOOLS_ON', true),
+
     // The hours in which we answer sellers, Dhaka time, 0 to 23. They stand on the help page.
     'help' => ['from' => (int) env('HELP_FROM', 10), 'to' => (int) env('HELP_TO', 20)],
 
@@ -91,7 +94,7 @@ return [
     // people behind one address. "all" protects the SMS balance, and is twenty times
     // as high so that a few addresses cannot stop everybody else. "shop" is what one
     // shop may send its buyers in a day, counted in parts.
-    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 60), 'all' => (int) env('SMS_PER_HOUR', 1200), 'shop' => (int) env('SMS_PER_SHOP', 200)],
+    'sms_limits' => ['address' => (int) env('SMS_PER_ADDRESS', 60), 'all' => (int) env('SMS_PER_HOUR', 1200), 'shop' => (int) env('SMS_PER_SHOP', 200), 'asks' => (int) env('SMS_ASKS_PER_SHOP', 50)],
 
     // log = write messages to storage/logs/sms.log (local work only)
     'sms' => env('SMS_DRIVER', 'log'),

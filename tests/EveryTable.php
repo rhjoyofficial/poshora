@@ -28,6 +28,8 @@ use App\Modules\Inbox\Models\Chat;
 use App\Modules\Inbox\Models\ChatMessage;
 use App\Modules\Inbox\Models\InboxLine;
 use App\Modules\Leaving\Models\Export;
+use App\Modules\Messages\AutoNews;
+use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
@@ -123,12 +125,20 @@ trait EveryTable
             $paid->update(['state' => 'paying', 'payment_id' => 'y', 'tried_at' => now()]);
             $paid->update(['state' => 'paid', 'trx_id' => 'y', 'paid_at' => now()]);
             DB::select('select settle_bill(?)', [$paid->id]);
+            $top = Bill::query()->create(['once_key' => Str::uuid(), 'what' => 'balance', 'price' => 10000])->refresh();
+            $paid = PayTry::query()->create(['bill_id' => $top->id, 'invoice' => 'P3', 'once_key' => Str::uuid(), 'amount' => $top->amount]);
+            $paid->update(['state' => 'paying', 'payment_id' => 'z', 'tried_at' => now()]);
+            $paid->update(['state' => 'paid', 'trx_id' => 'z', 'paid_at' => now()]);
+            DB::select('select settle_bill(?)', [$paid->id]);
             DB::table('plan_warnings')->insert(['shop_id' => $bill->shop_id, 'kind' => 'over', 'about' => '2027-01']);
             PayBack::query()->create(['try_id' => $try->id, 'once_key' => Str::uuid(), 'amount' => 100]);
             Order::query()->update(['state' => 'confirmed']);
             Parcel::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'r']);
             MessageText::query()->create(['news' => 'sent', 'text' => 'x']);
             SentMessage::query()->create(['order_id' => Order::query()->value('id'), 'news' => 'confirmed', 'text' => 'x', 'parts' => 1]);
+            foreach (['confirmed', 'sent'] as $news) {
+                AutoNews::turn((int) DB::scalar('select current_shop()'), News::from($news), true);
+            }
             NoMessage::stop('+8801712000008', 'shop');
             AdAccount::query()->create(['place' => 'meta', 'code' => '123456789012345']);
             AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);
@@ -156,6 +166,8 @@ trait EveryTable
             Version::query()->create(['sign' => 'x', 'design' => []]);
             $turn = Turn::query()->create(['user_id' => DB::table('shop_members')->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
+            DB::table('design_tools')->insert(['shop_id' => $turn->shop_id, 'sign' => str_repeat('a', 32), 'html' => '<p>x</p>', 'css' => '', 'script' => '']);
+            DB::table('design_adds')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'category', 'name' => 'Shoes']);
             $sheet = Sheet::query()->create(['by_name' => 'Karim']);
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
             $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);

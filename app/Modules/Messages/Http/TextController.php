@@ -3,8 +3,10 @@
 namespace App\Modules\Messages\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Balance\Wallet;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Messages\Actions\SendNews;
+use App\Modules\Messages\AutoNews;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
@@ -37,7 +39,7 @@ final class TextController extends Controller
         $words = Wording::all();
 
         return Inertia::render('messages/texts', [
-            'words' => $words, 'seen' => self::sign($words), 'tries' => $this->tries($words, $shop, $request),
+            'words' => $words, 'auto' => $auto = AutoNews::all(), 'price' => Wallet::price('sms'), 'seen' => self::sign($words, $auto), 'tries' => $this->tries($words, $shop, $request),
             'places' => array_combine(array_column(News::cases(), 'value'), array_map(fn (News $news) => $news->places(), News::cases())),
             'usual' => array_combine(array_column(News::cases(), 'value'), array_map(Wording::usual(...), News::cases())),
             'silent' => NoMessage::query()->count(), 'left' => SendNews::left(),
@@ -53,6 +55,7 @@ final class TextController extends Controller
     public function save(Request $request, Shop $shop, AuditLog $audit): RedirectResponse
     {
         $words = $this->read($request);
+        $auto = array_map(boolval(...), $request->validate(['auto' => ['required', 'array:'.implode(',', array_column(News::cases(), 'value'))], 'auto.*' => ['boolean']])['auto']);
         $wrong = [];
         foreach (News::cases() as $news) {
             $why = Wording::wrong($news, $words[$news->value]);
@@ -64,10 +67,11 @@ final class TextController extends Controller
             throw ValidationException::withMessages($wrong);
         }
 
-        DB::transaction(function () use ($request, $shop, $words, $audit): void {
+        DB::transaction(function () use ($request, $shop, $words, $auto, $audit): void {
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["words $shop->id"]);
             $before = Wording::all();
-            if ($request->input('seen') !== self::sign($before)) {
+            $was = AutoNews::all();
+            if ($request->input('seen') !== self::sign($before, $was)) {
                 throw ValidationException::withMessages(['seen' => __('seller.changed_by_other')]);
             }
 
@@ -81,6 +85,11 @@ final class TextController extends Controller
             if ($changed !== []) {
                 $audit->write('messages.changed', null, array_intersect_key($before, array_flip($changed)), array_intersect_key($words, array_flip($changed)));
             }
+            $turned = array_diff_assoc($auto, $was);
+            foreach ($turned as $news => $on) {
+                AutoNews::turn($shop->id, News::from($news), $on);
+            }
+            $turned === [] ?: $audit->write('messages.auto', null, array_intersect_key($was, $turned), $turned);
         });
 
         return back()->with('note', __('messages.saved'));
@@ -149,9 +158,12 @@ final class TextController extends Controller
         };
     }
 
-    /** @param array<string, string> $words */
-    private static function sign(array $words): string
+    /**
+     * @param  array<string, string>  $words
+     * @param  array<string, bool>  $auto
+     */
+    private static function sign(array $words, array $auto): string
     {
-        return substr(sha1(json_encode($words, JSON_THROW_ON_ERROR)), 0, 16);
+        return substr(sha1(json_encode([$words, $auto], JSON_THROW_ON_ERROR)), 0, 16);
     }
 }

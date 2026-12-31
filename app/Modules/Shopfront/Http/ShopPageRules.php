@@ -17,6 +17,12 @@ final class ShopPageRules
 {
     public const LANGUAGES = ['bn', 'en'];
 
+    /** Set on a request whose answer brings rules of its own. */
+    public const OWN = 'own_rules';
+
+    /** Set on a request whose page has a tool in it. */
+    public const TOOLS = 'tools';
+
     public function handle(Request $request, Closure $next): Response
     {
         $language = $request->cookies->get('lang');
@@ -34,6 +40,9 @@ final class ShopPageRules
         abort_if($private && $request->isMethodSafe() && $for !== null && $for !== 'document', 403);
 
         $response = $next($request);
+        if ($request->attributes->has(self::OWN)) {
+            return $response;
+        }
 
         $photos = parse_url((string) config('filesystems.disks.photos.url'), PHP_URL_HOST);
         $images = "'self'".(is_string($photos) ? " https://$photos" : '');
@@ -58,6 +67,11 @@ final class ShopPageRules
             foreach ($ads->rules((string) Vite::cspNonce()) as $rule => $more) {
                 $rules[$rule] = [...$rules[$rule] ?? [], ...$more];
             }
+        }
+        if ($request->attributes->has(self::TOOLS)) {
+            // This also holds when a tool tries to lead its own frame somewhere else, with whatever a buyer put
+            // into it. So it comes last and alone: Tag Manager would open it to every address.
+            $rules['frame-src'] = [Hosts::url($request->getHost(), '/tool/')];
         }
 
         $headers = [

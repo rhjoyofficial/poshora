@@ -4,6 +4,7 @@ namespace App\Modules\Design;
 
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Jobs\WorkOnWish;
+use App\Modules\Design\Models\Add;
 use App\Modules\Design\Models\Offer;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Shops\Models\Member;
@@ -118,9 +119,12 @@ final class Wishes
                 return true;
             }
             $before = $this->drafts->now();
-            ['design' => $design, 'answer' => $answer, 'offers' => $offers, 'done' => $done] = $this->carry->out($before, $steps, $by, (string) $turn->said, $turn->photo);
+            ['design' => $design, 'answer' => $answer, 'offers' => $offers, 'adds' => $adds, 'done' => $done] = $this->carry->out($before, $steps, $by, (string) $turn->said, $turn->photo);
             foreach ($offers as $offer) {
                 Offer::query()->create($offer + ['turn_id' => $turn->id]);
+            }
+            foreach ($adds as $add) {
+                Add::query()->create($add + ['turn_id' => $turn->id]);
             }
             $changed = $design->sign() !== $before->sign();
             $now->update([
@@ -128,7 +132,7 @@ final class Wishes
                 'draft' => $changed ? $design->kept() : null, 'used' => $this->credits->settle($turn->id, $done),
             ]);
 
-            return $turn->photo !== null && ! str_contains((string) json_encode($design->kept()), $turn->photo['path']);
+            return $turn->photo !== null && ! in_array(true, array_column($adds, 'with_photo'), true) && ! str_contains((string) json_encode($design->kept()), $turn->photo['path']);
         });
         $unused && $this->dropPhoto($turn);
     }

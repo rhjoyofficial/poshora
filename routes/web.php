@@ -7,6 +7,7 @@ use App\Modules\Accounts\Http\SecurityController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Ads\Http\CampaignController;
+use App\Modules\Balance\Http\BalanceController;
 use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Bin\Http\BinController;
 use App\Modules\Buying\Http\PurchaseController;
@@ -321,6 +322,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/look/say', [ChatController::class, 'say'])->name('look.say');
                 Route::post('/look/stop/{turn}', [ChatController::class, 'stop'])->where('turn', '[0-9]{1,18}')->name('look.stop');
                 Route::post('/look/offers/{turn}/{answer}', [ChatController::class, 'offers'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.offers');
+                Route::post('/look/adds/{turn}/{answer}', [ChatController::class, 'adds'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.adds');
                 Route::post('/look/live', [LookController::class, 'live'])->name('look.live');
                 Route::post('/look/drop', [LookController::class, 'drop'])->name('look.drop');
                 Route::post('/look/back', [LookController::class, 'back'])->name('look.back');
@@ -359,6 +361,8 @@ Route::middleware('auth')->group(function () {
         Route::middleware('allow:billing')->group(function () {
             Route::get('/plan', [PlanController::class, 'show'])->name('plan');
             Route::post('/plan', [PlanController::class, 'pay'])->middleware('throttle:looks')->name('plan.pay');
+            Route::get('/balance', [BalanceController::class, 'show'])->name('balance');
+            Route::post('/balance', [BalanceController::class, 'pay'])->middleware('throttle:looks')->name('balance.pay');
             Route::get('/plan/back/{invoice}', [PlanController::class, 'back'])->where('invoice', 'P[A-Z0-9]{24}')->name('plan.back');
             Route::get('/plan/bills/{bill}', [PlanController::class, 'bill'])->where('bill', '[0-9]{1,18}')->name('plan.bill');
             Route::get('/pay', [PayController::class, 'show'])->name('pay');

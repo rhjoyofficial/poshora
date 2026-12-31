@@ -4,6 +4,7 @@ namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\PhotoStore;
+use App\Modules\Design\Adds;
 use App\Modules\Design\DesignRefused;
 use App\Modules\Design\Offers;
 use App\Modules\Design\Wishes;
@@ -60,6 +61,20 @@ final class ChatController extends Controller
         }
 
         return back()->with('note', __($answer === 'yes' ? 'design.offers_done' : 'design.offers_left'));
+    }
+
+    public function adds(Request $request, Shop $shop, int $turn, string $answer, Adds $adds): RedirectResponse
+    {
+        $member = $this->member($request);
+        abort_unless($member->may(Permission::Products), 403);
+
+        try {
+            $answer === 'yes' ? $adds->accept($turn, $member) : $adds->leave($turn);
+        } catch (DesignRefused $e) {
+            throw ValidationException::withMessages(['adds' => __("design.refused.$e->reason")]);
+        }
+
+        return back()->with('note', __($answer === 'yes' ? 'design.adds_done' : 'design.adds_left'));
     }
 
     private function member(Request $request): Member

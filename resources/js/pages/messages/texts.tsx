@@ -1,23 +1,24 @@
 import { Link, useForm, useHttp } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { Area, Button } from '@/kit/parts';
+import { Area, Button, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
-import { count } from '@/kit/shop';
+import { count, taka } from '@/kit/shop';
 
 const kinds = ['confirmed', 'sent', 'delivered', 'ask'] as const;
 type Kind = (typeof kinds)[number];
 type Try = { text: string; signs: number; parts: number; why: string | null };
 type Tries = Record<Kind, Try>;
 type Words = Record<Kind, string>;
-type Props = { words: Words; seen: string; tries: Tries; places: Record<Kind, string[]>; usual: Words; silent: number; left: number };
+type Auto = Record<Kind, boolean>;
+type Props = { words: Words; auto: Auto; price: number; seen: string; tries: Tries; places: Record<Kind, string[]>; usual: Words; silent: number; left: number };
 
 /** The seller's own words. Under each stands what a real buyer would get, and what it costs. */
-export default function Texts({ words, seen, tries, places, usual, silent, left }: Props) {
+export default function Texts({ words, auto, price, seen, tries, places, usual, silent, left }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/sms`;
-    const form = useForm({ words, seen });
+    const form = useForm({ words, auto, seen });
     const errors = form.errors as Record<string, string | undefined>;
     useFirstError(form.errors);
     const [shown, setShown] = useState(tries);
@@ -49,7 +50,7 @@ export default function Texts({ words, seen, tries, places, usual, silent, left 
     };
     const save = () => form.post(`${base}/texts`, {
         preserveScroll: true,
-        onSuccess: (page) => { const fresh = page.props as unknown as Props; form.setData({ words: fresh.words, seen: fresh.seen }); setShown(fresh.tries); asked.current = JSON.stringify(fresh.words); },
+        onSuccess: (page) => { const fresh = page.props as unknown as Props; form.setData({ words: fresh.words, auto: fresh.auto, seen: fresh.seen }); setShown(fresh.tries); asked.current = JSON.stringify(fresh.words); },
     });
 
     return (
@@ -75,6 +76,7 @@ export default function Texts({ words, seen, tries, places, usual, silent, left 
                                     <p className="wrap-anywhere">{now.text}</p>
                                     <p className="mt-1 text-small text-muted tabular-nums" aria-live="polite">{t('sms/size', { signs: count(now.signs), parts: count(now.parts) })}</p>
                                 </div>
+                                <div className="mt-3"><SwitchLine title={t('sms/auto')} hint={t(`sms/auto_when/${kind}`)} on={form.data.auto[kind]} onChange={(on) => form.setData('auto', { ...form.data.auto, [kind]: on })} />{form.data.auto[kind] && price > 0 && <p className="mt-1.5 text-small text-muted">{t('sms/auto_cost', { taka: taka(now.parts * price) })}</p>}</div>
                                 {now.why && !errors[`words.${kind}`] && <p className="mt-1.5 text-small text-warn">{now.why}</p>}
                             </div>
                         </section>
