@@ -5,6 +5,8 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Payments\Jobs\AskBack;
+use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Returns\PrivatePhotos;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Artisan;
@@ -56,6 +58,15 @@ Schedule::call(function (): void {
         CheckOneDomain::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// A payment without a clear answer is asked about until it has one.
+Schedule::call(function (): void {
+    foreach (DB::select('select * from payments_due(200)') as $row) {
+        $row->try_id !== null ? AskTry::dispatch((int) $row->shop_id, (int) $row->try_id) : AskBack::dispatch((int) $row->shop_id, (int) $row->back_id);
+    }
+})->name('ask-payments')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_old_pay_keys()'))->name('forget-old-pay-keys')->dailyAt('04:20')->onOneServer();
 
 // Chats that were silent for half a year. Their pictures follow, also those of a chat that somebody cleared.
 Schedule::call(fn () => DB::select('select forget_chats()'))->name('forget-chats')->dailyAt('04:10')->onOneServer();

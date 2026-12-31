@@ -31,6 +31,13 @@ return [
         'cash_fee' => (int) env('PAYOUT_CASH_FEE', 1),
     ],
 
+    'pay' => [
+        // practice = a payment page of our own without money (local work only), real = the shops' own bKash merchant accounts, off = not offered
+        'driver' => env('PAY_DRIVER', 'practice'),
+        // The live address comes from bKash together with the keys of a merchant.
+        'bkash' => env('BKASH_ADDRESS', ''),
+    ],
+
     'inbox' => [
         // practice = nothing leaves this computer (local work only), real = Messenger and WhatsApp through our own Meta app, off = no inbox
         'driver' => env('INBOX_DRIVER', 'practice'),

@@ -41,6 +41,9 @@ use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
+use App\Modules\Payments\Models\PayAccount;
+use App\Modules\Payments\Models\PayBack;
+use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payouts\Models\Payout;
 use App\Modules\Payouts\Models\PayoutAccept;
 use App\Modules\Payouts\Models\PayoutColumns;
@@ -159,6 +162,11 @@ final class ShopSeparationTest extends TestCase
                 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',
             ]);
             CourierMessage::query()->create(['account_id' => $account->id, 'key' => hash('sha256', 'm')]);
+            $pay = PayAccount::query()->create(['how' => 'bkash', 'keys' => ['app_key' => 'x'], 'key_end' => 'x']);
+            $try = PayTry::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $pay->id, 'invoice' => 'P1', 'once_key' => Str::uuid(), 'amount' => 100]);
+            $try->update(['state' => 'paying', 'payment_id' => 'x', 'tried_at' => now()]);
+            $try->update(['state' => 'paid', 'trx_id' => 'x', 'paid_at' => now()]);
+            PayBack::query()->create(['try_id' => $try->id, 'once_key' => Str::uuid(), 'amount' => 100]);
             Order::query()->update(['state' => 'confirmed']);
             Parcel::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'r']);
             MessageText::query()->create(['news' => 'sent', 'text' => 'x']);

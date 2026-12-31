@@ -18,6 +18,9 @@ use App\Modules\Inbox\Outside\PracticeMailbox;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Orders\Models\OrderEvent;
+use App\Modules\Payments\Contracts\PayDoor;
+use App\Modules\Payments\Outside\Bkash;
+use App\Modules\Payments\Outside\PracticePay;
 use App\Modules\Payouts\Charges;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Writing\NoWriter;
@@ -71,6 +74,12 @@ class AppServiceProvider extends ServiceProvider
             config('poshora.inbox.driver') === 'practice' && ! $this->app->isProduction() => new PracticeMailbox,
             config('poshora.inbox.driver') === 'real' => $this->app->make(MetaMailbox::class),
             default => throw new RuntimeException('No inbox is set up.'),
+        });
+
+        $this->app->bind(PayDoor::class, fn () => match (true) {
+            config('poshora.pay.driver') === 'practice' && ! $this->app->isProduction() => new PracticePay,
+            config('poshora.pay.driver') === 'real' && filled(config('poshora.pay.bkash')) => $this->app->make(Bkash::class),
+            default => throw new RuntimeException('No payment company is set up.'),
         });
 
         // Nobody is stopped if there is no writer, so this one never throws.

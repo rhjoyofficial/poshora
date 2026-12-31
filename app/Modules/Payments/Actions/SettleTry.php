@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Modules\Payments\Actions;
+
+use App\Modules\Orders\Actions\TakePayment;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\OrderRefused;
+use App\Modules\Payments\Models\PayTry;
+use App\Modules\Payments\PayFailed;
+use App\Modules\Payments\Told;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/** Writes down what became of a try. "Paid" and "not paid" are said only when it is sure. */
+final class SettleTry
+{
+    /** Minutes between two questions. After a day a person decides. */
+    public const WAITS = [1, 2, 5, 10, 30];
+
+    /** So long "not yet" may only mean that they are still at it. */
+    private const SURE_AFTER = 2;
+
+    public function __construct(private readonly TakePayment $take) {}
+
+    public function said(int $tryId, ?Told $told): void
+    {
+        try {
+            $paid = $this->open($tryId, fn (PayTry $try): bool => match (true) {
+                $told === null || ! $told->paid => $this->notPaid($try),
+                $told->invoice !== $try->invoice, $told->amount !== $try->amount, $told->currency !== 'BDT' => $this->differs($try),
+                default => $this->paid($try, $told),
+            });
+        } catch (QueryException $e) {
+            // Their number stands at another payment already.
+            if ($e->getCode() !== '23505') {
+                throw $e;
+            }
+            $paid = $this->open($tryId, $this->differs(...));
+        }
+
+        if ($paid === true) {
+            $this->place($tryId);
+        }
+    }
+
+    public function trouble(int $tryId, PayFailed $e): void
+    {
+        $this->open($tryId, function (PayTry $try) use ($e): bool {
+            // Before anybody was asked for the money these four mean that none moved. Later they say nothing about it.
+            $first = $try->state === 'paying' && $try->asked === 0;
+            $first && $e->why !== 'unsure' ? $this->failed($try, $e->why) : $this->later($try);
+
+            return false;
+        });
+        $e->why !== 'keys' ?: PayTry::query()->with('account')->find($tryId)?->account->turnedAway($e);
+    }
+
+    /** Writes the money on the order. If the order takes none any more it stays without a place, and a person decides. */
+    public function place(int $tryId): void
+    {
+        DB::transaction(function () use ($tryId): void {
+            $orderId = (int) PayTry::query()->whereKey($tryId)->valueOrFail('order_id');
+            Order::withBinned()->lockForUpdate()->find($orderId);
+            $try = PayTry::query()->lockForUpdate()->findOrFail($tryId);
+            if ($try->state !== 'paid' || $try->placed_at !== null) {
+                return;
+            }
+            try {
+                // A step of its own, so that a "no" of the database does not undo the rest.
+                DB::transaction(fn () => ($this->take)($try->order_id, $try->amount, 'bkash', $try->trx_id, $try->once_key, tryId: $try->id));
+                $try->update(['placed_at' => now(), 'reason' => null]);
+            } catch (OrderRefused) {
+                $try->update(['reason' => 'no_place']);
+            }
+        });
+    }
+
+    /** A person has looked in the account of the shop and the money is not there. */
+    public function never(int $tryId): bool
+    {
+        return $this->open($tryId, function (PayTry $try): bool {
+            if ($try->state !== 'unsure' || $try->next_ask_at !== null) {
+                return false;
+            }
+            $this->failed($try, 'person');
+
+            return true;
+        }) === true;
+    }
+
+    /**
+     * @param  Closure(PayTry): bool  $work
+     * @return bool|null null when it had an end already
+     */
+    private function open(int $tryId, Closure $work): ?bool
+    {
+        return DB::transaction(function () use ($tryId, $work): ?bool {
+            $try = PayTry::query()->lockForUpdate()->find($tryId);
+
+            return $try !== null && in_array($try->state, ['paying', 'unsure'], true) ? $work($try) : null;
+        });
+    }
+
+    private function paid(PayTry $try, Told $told): bool
+    {
+        $try->update([
+            'state' => 'paid', 'trx_id' => $told->trx, 'paid_at' => now(), 'credited' => $told->credited, 'fee' => $told->fee,
+            'may_go_back' => $told->mayGoBack === null ? null : min($told->mayGoBack, $try->amount), 'reason' => null,
+            // What they keep is told only when asked, so one question follows. It also finds a line that was not written on the order.
+            'asked' => 0, 'next_ask_at' => now()->addMinute(),
+        ]);
+
+        return true;
+    }
+
+    private function notPaid(PayTry $try): bool
+    {
+        $try->tried_at !== null && $try->tried_at->diffInMinutes(now()) >= self::SURE_AFTER ? $this->failed($try, 'refused') : $this->later($try);
+
+        return false;
+    }
+
+    /** Somebody paid something, but not this. No machine may decide what it is. */
+    private function differs(PayTry $try): bool
+    {
+        Log::error('A payment does not fit', ['try' => $try->id]);
+        $try->update(['state' => 'unsure', 'reason' => 'differs', 'next_ask_at' => null]);
+
+        return false;
+    }
+
+    private function failed(PayTry $try, string $why): void
+    {
+        $try->update(['state' => 'failed', 'reason' => $why, 'next_ask_at' => null]);
+    }
+
+    private function later(PayTry $try): void
+    {
+        $next = self::next($try->tried_at ?? $try->created_at, $try->asked);
+        $try->update(['state' => 'unsure', 'asked' => $try->asked + 1, 'next_ask_at' => $next, 'reason' => $next === null ? 'silent' : null]);
+    }
+
+    public static function next(Carbon $since, int $asked): ?Carbon
+    {
+        return $since->lt(now()->subDay()) ? null : now()->addMinutes(self::WAITS[min($asked, count(self::WAITS) - 1)]);
+    }
+}

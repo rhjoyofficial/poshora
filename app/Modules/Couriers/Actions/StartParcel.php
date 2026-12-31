@@ -9,6 +9,7 @@ use App\Modules\Couriers\ParcelRefused;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayBack;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -35,6 +36,10 @@ final class StartParcel
 
         return DB::transaction(function () use ($orderId, $seen, $account, $weight, $note, $area): Parcel {
             $order = $this->order($orderId, $seen, [OrderState::Confirmed, OrderState::Packed]);
+            // What the rider collects depends on whether that money really went.
+            if (PayBack::query()->whereIn('state', ['asking', 'unsure'])->whereHas('try', fn ($try) => $try->where('order_id', $order->id)->whereNotNull('placed_at'))->exists()) {
+                throw new ParcelRefused('going_back');
+            }
             // A rider collects whole taka. The rest would be missing in every payout.
             if ($order->toCollect() % 100 !== 0) {
                 throw new ParcelRefused('poisha');
