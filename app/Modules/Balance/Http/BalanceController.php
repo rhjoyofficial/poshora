@@ -33,7 +33,7 @@ final class BalanceController extends Controller
 
         return Inertia::render('balance/index', [
             'left' => Wallet::left(), 'sms' => Wallet::enoughFor('sms'), 'wishes' => Wallet::enoughFor('wish'), 'prices' => ['sms' => Wallet::price('sms'), 'wish' => Wallet::price('wish')],
-            'free' => $free = $credits->free(), 'free_until' => $free > 0 ? $credits->freeUntil()?->toIso8601String() : null,
+            'free' => $free = $credits->free(), 'free_until' => $free > 0 ? $credits->freeUntil() : null,
             'choices' => DB::table('top_up_choices')->orderBy('amount')->get(['amount', 'bonus']), 'ready' => Ours::ready(),
             'open' => $open === null ? null : ['amount' => $open->amount, 'asks' => $open->next_ask_at !== null],
             'moves' => $moves->items(), 'before' => $moves->previousPageUrl(), 'after' => $moves->nextPageUrl(),

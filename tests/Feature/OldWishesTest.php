@@ -6,6 +6,7 @@ use App\Modules\Balance\Wallet;
 use App\Modules\Design\Credits;
 use App\Modules\Design\DesignRefused;
 use App\Modules\Design\Drafts;
+use App\Modules\Design\Models\Add;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -59,6 +60,29 @@ final class OldWishesTest extends TestCase
         app(Tenant::class)->enter($new);
         // 294 free ones, and ten taka for as many more.
         $this->assertSame(['waiting', 304], [$kept->refresh()->state, app(Credits::class)->balance()]);
+    }
+
+    public function test_a_card_that_nobody_answered_is_closed_and_gives_its_photo_back(): void
+    {
+        $user = $this->person();
+        app(Tenant::class)->actAs($user->id);
+        $shop = $this->shop($user);
+        app(Tenant::class)->enter($shop);
+        $card = function (string $photo, int $hours, bool $shown = false): Add {
+            $turn = Turn::query()->create(['user_id' => Member::query()->value('user_id'), 'by_name' => 'Sabrina', 'way' => 'chat', 'said' => 'x', 'base' => 'x', 'state' => 'done', 'ended_at' => now(),
+                'photo' => ['path' => $photo, 'width' => 9, 'height' => 9], 'draft' => $shown ? ['photo' => ['path' => $photo]] : null]);
+            $add = Add::query()->create(['turn_id' => $turn->id, 'kind' => 'product', 'name' => 'Saree', 'price' => 100, 'with_photo' => true]);
+            DB::table('design_adds')->where('id', $add->id)->update(['created_at' => now()->subHours($hours)]);
+
+            return $add;
+        };
+        [$old, $new, $shown] = [$card('old', 25), $card('new', 23), $card('shown', 25, true)];
+
+        app(Tenant::class)->forget();
+        $this->assertSame(['old'], array_column(DB::select('select forget_adds(500) as path'), 'path'));
+        $this->assertSame([], DB::select('select forget_adds(500) as path'));
+        app(Tenant::class)->enter($shop);
+        $this->assertSame(['left', 'open', 'left'], [$old->refresh()->state, $new->refresh()->state, $shown->refresh()->state]);
     }
 
     public function test_free_credits_end_and_the_money_does_not(): void

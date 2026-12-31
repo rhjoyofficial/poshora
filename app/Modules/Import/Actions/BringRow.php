@@ -9,6 +9,7 @@ use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
 use App\Modules\Import\Questions;
 use App\Modules\Shops\Models\Member;
+use App\Support\Money;
 use App\Support\SiteFailed;
 use App\Support\StrangerSite;
 use Illuminate\Http\UploadedFile;
@@ -88,7 +89,7 @@ final class BringRow
             $seen[$code] = true;
             $kinds[] = [
                 'option1' => $kind['option1'], 'option2' => $kind['option2'], 'sku' => $free ? $kind['code'] : null,
-                'price' => self::taka($kind['price']), 'offer_price' => self::taka($kind['offer']), 'stock' => $kind['stock'] === null ? null : (string) $kind['stock'],
+                'price' => $kind['price'] === null ? null : Money::plain($kind['price']), 'offer_price' => $kind['offer'] === null ? null : Money::plain($kind['offer']), 'stock' => $kind['stock'] === null ? null : (string) $kind['stock'],
             ];
         }
 
@@ -100,11 +101,6 @@ final class BringRow
         $form->setContainer(app())->setRedirector(app('redirect'))->validateResolved();
 
         return $form;
-    }
-
-    private static function taka(?int $poisha): ?string
-    {
-        return $poisha === null ? null : intdiv($poisha, 100).'.'.str_pad((string) ($poisha % 100), 2, '0', STR_PAD_LEFT);
     }
 
     /**

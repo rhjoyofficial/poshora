@@ -2,6 +2,7 @@
 
 namespace App\Modules\Design;
 
+use App\Modules\Design\Models\Add;
 use App\Modules\Design\Models\Offer;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
@@ -53,8 +54,9 @@ final class Drafts
             $this->alone($seen);
             $turn = Turn::withDraft() ?? throw new DesignRefused('no_draft');
             $turn->update(['state' => 'undone']);
-            // A price that was asked for in the same sentence is taken back with it.
+            // A price or a product that was asked for in the same sentence is taken back with it.
             Offer::query()->where('turn_id', $turn->id)->where('state', 'open')->update(['state' => 'left']);
+            Add::query()->where('turn_id', $turn->id)->where('state', 'open')->update(['state' => 'left']);
         });
     }
 

@@ -4,6 +4,7 @@ namespace App\Modules\Design;
 
 use App\Modules\Balance\Wallet;
 use App\Modules\Design\Models\CreditMove;
+use App\Support\Day;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -33,12 +34,12 @@ final class Credits
         return is_numeric($left) ? (int) $left : (DB::scalar('select had_credits()') === true ? 0 : self::start());
     }
 
-    /** The day on which the free ones end. Null while they are not begun. */
-    public function freeUntil(): ?Carbon
+    /** The last day on which the free ones surely count: they end in the night after their time is over. Null while they are not begun. */
+    public function freeUntil(): ?string
     {
         $began = DB::table('credit_moves')->where('shop_id', $this->tenant->requireShopId())->where('kind', 'start')->value('created_at');
 
-        return is_string($began) ? Carbon::parse($began)->addDays(self::DAYS) : null;
+        return is_string($began) ? Day::first(Carbon::parse($began)->addDays(self::DAYS - 1)) : null;
     }
 
     /** The most that one wish can cost now. */

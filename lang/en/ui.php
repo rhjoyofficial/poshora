@@ -1257,6 +1257,7 @@ return [
             'with_photo' => 'With a photo', 'see_page' => 'Open the page', 'list' => 'What was said',
             'offers' => 'Before and after', 'yes' => 'Yes, change it', 'no' => 'Leave it', 'was' => 'Now', 'will' => 'Then',
             'done' => 'Changed', 'left' => 'Left as it was', 'old' => 'Too old. Ask again.', 'no_offer' => 'none', 'shown' => 'In the shop', 'hidden' => 'Hidden',
+            'adds' => 'New in your shop', 'add_yes' => 'Yes, save it', 'add_no' => 'Do not save', 'add_done' => 'Saved', 'add_left' => 'Not saved', 'new_product' => 'New product', 'new_category' => 'New category', 'add_offer' => 'Offer price', 'add_stock' => 'Stock', 'add_stock_none' => 'not counted yet', 'add_draft' => 'It starts hidden. Sizes and more photos go on its own page.', 'add_open' => 'Open the product',
             'kind' => ['price' => 'Price', 'offer' => 'Offer price', 'show' => 'In the shop', 'stock' => 'Stock'], 'more' => ':count more',
         ],
         'draft_one' => '1 change in the draft.',

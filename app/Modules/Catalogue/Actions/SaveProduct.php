@@ -82,7 +82,7 @@ final class SaveProduct
         $product->fill([
             'name' => $about['name'], 'description' => $about['description'], 'status' => $about['status'],
             'option1_name' => $about['option1_name'], 'option2_name' => $about['option2_name'],
-            'category_id' => $about['category'] === null ? null : $this->category($about['category']),
+            'category_id' => $about['category'] === null ? null : Category::namedOrNew($about['category'])->id,
         ])->save();
 
         if ($before !== $product->status) {
@@ -117,26 +117,6 @@ final class SaveProduct
         }
 
         return Claims::all($now);
-    }
-
-    private function category(string $name): int
-    {
-        if (($found = $this->findCategory($name)) !== null) {
-            return $found;
-        }
-
-        try {
-            return DB::transaction(fn () => Category::query()->create(['name' => $name])->id);
-        } catch (QueryException $e) {
-            // Somebody added the same name at this very moment.
-            return $this->findCategory($name) ?? throw $e;
-        }
-    }
-
-    /** @phpstan-impure */
-    private function findCategory(string $name): ?int
-    {
-        return Category::query()->whereRaw('lower(name) = lower(?)', [$name])->first()?->id;
     }
 
     private function variants(Product $product, ProductForm $form, Member $by): void

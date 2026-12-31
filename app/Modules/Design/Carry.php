@@ -14,6 +14,7 @@ use App\Support\Words;
  *
  * @phpstan-import-type Photo from Design
  * @phpstan-import-type Line from Answers
+ * @phpstan-import-type Card from Adds
  */
 final class Carry
 {
@@ -28,17 +29,17 @@ final class Carry
 
     private const TEXTS = ['headline', 'intro', 'title', 'text'];
 
-    public function __construct(private readonly Steps $steps, private readonly Offers $offers, private readonly Answers $answers) {}
+    public function __construct(private readonly Steps $steps, private readonly Offers $offers, private readonly Answers $answers, private readonly Adds $adds) {}
 
     /**
      * @param  array<mixed>  $steps
      * @param  Photo|null  $photo
-     * @return array{design: Design, answer: list<Line>, offers: list<array<string, mixed>>, done: int}
+     * @return array{design: Design, answer: list<Line>, offers: list<array<string, mixed>>, adds: list<array<string, mixed>>, done: int}
      */
     public function out(Design $design, array $steps, Member $by, string $said, ?array $photo): array
     {
         $amounts = new Amounts($said);
-        $lines = $offers = [];
+        $lines = $offers = $adds = [];
         $done = 0;
         // Which lines each step about prices or stock brought.
         $asked = [];
@@ -58,6 +59,11 @@ final class Carry
                     $new = $this->offers->plan($step, $amounts, $offers);
                     $offers = [...$offers, ...$new];
                     $asked[] = $new;
+                } elseif ($do === 'product_add' || $do === 'category_add') {
+                    $by->may(Permission::Products) || throw new DesignRefused('no_right');
+                    [$step, $cut] = $this->texts($step, $said, $design);
+                    $adds[] = $this->adds->plan($step, $amounts, $said, $adds);
+                    $cut && $lines[] = ['say' => 'left_out'];
                 } else {
                     [$step, $cut] = $this->texts($step, $said, $design);
                     $after = $this->steps->take($design, $step, $photo);
@@ -86,8 +92,18 @@ final class Carry
             }
         }
 
+        if ($adds !== []) {
+            $goods = array_keys(array_filter($adds, fn (array $one) => $one['kind'] === 'product'));
+            // One photo and three products: nobody knows whose it is.
+            $whose = $photo !== null && count($goods) === 1 ? $goods[0] : null;
+            $photo !== null && count($goods) > 1 && $lines[] = ['say' => 'add_photo'];
+            $adds = array_map(fn (array $one, int $at) => $one + ['with_photo' => $at === $whose], $adds, array_keys($adds));
+            $lines[] = ['say' => 'add', 'needs' => Permission::Products->value];
+            $done += count($adds);
+        }
+
         return [
-            'design' => $design, 'offers' => array_values($offers), 'done' => $done,
+            'design' => $design, 'offers' => array_values($offers), 'adds' => $adds, 'done' => $done,
             // The same "no" twice helps nobody.
             'answer' => $lines === [] ? [['say' => 'not_understood']] : array_values(array_column(array_map(fn (array $line) => [json_encode($line), $line], $lines), 1, 0)),
         ];

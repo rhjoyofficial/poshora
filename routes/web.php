@@ -322,6 +322,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('/look/say', [ChatController::class, 'say'])->name('look.say');
                 Route::post('/look/stop/{turn}', [ChatController::class, 'stop'])->where('turn', '[0-9]{1,18}')->name('look.stop');
                 Route::post('/look/offers/{turn}/{answer}', [ChatController::class, 'offers'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.offers');
+                Route::post('/look/adds/{turn}/{answer}', [ChatController::class, 'adds'])->where(['turn' => '[0-9]{1,18}', 'answer' => 'yes|no'])->name('look.adds');
                 Route::post('/look/live', [LookController::class, 'live'])->name('look.live');
                 Route::post('/look/drop', [LookController::class, 'drop'])->name('look.drop');
                 Route::post('/look/back', [LookController::class, 'back'])->name('look.back');
