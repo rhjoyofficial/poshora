@@ -17,12 +17,13 @@ use Illuminate\Support\Carbon;
  * @property numeric-string $rate what one dollar costs the shop, with card fee and tax
  * @property 'new'|'ok'|'refused'|'money' $state
  * @property Carbon|null $read_at
+ * @property string|null $told_from the first day since when it was read without a hole
  */
 class SpendAccount extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['place', 'code', 'secret', 'key_end', 'rate', 'state', 'read_at', 'next_at'];
+    protected $fillable = ['place', 'code', 'secret', 'key_end', 'rate', 'state', 'read_at', 'told_from', 'next_at'];
 
     protected $hidden = ['secret'];
 
@@ -39,8 +40,7 @@ class SpendAccount extends Model
             return null;
         }
         $last = $this->read_at->copy()->setTimezone('Asia/Dhaka')->format('Y-m-d');
-        $first = AdDay::query()->where('how', 'read')->whereIn('campaign_id', Campaign::query()->where('place', $this->place)->select('id'))->min('day');
 
-        return [is_string($first) ? substr($first, 0, 10) : $last, in_array($this->state, ['new', 'ok'], true) ? '9999-12-31' : $last];
+        return [$this->told_from ?? $last, in_array($this->state, ['new', 'ok'], true) ? '9999-12-31' : $last];
     }
 }

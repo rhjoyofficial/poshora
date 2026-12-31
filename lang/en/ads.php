@@ -17,6 +17,7 @@ return [
         'from_link' => 'A campaign with this name came in through a link. If it is yours, choose it from the list. If not, take another name.',
         'replaced' => 'The ৳ :amount that stood there for these days is replaced.',
         'dropped' => 'Taken away.',
+        'moved' => 'The number changed meanwhile. Look at it again.',
         'renamed' => 'The name is changed.',
         'saved' => 'Written down.',
         'key' => 'Paste the key.',

@@ -116,7 +116,7 @@ final class StockController extends Controller
                 // A count of the whole shelf that is going on takes the same number, or it would put the same difference right once more.
                 $sheet = Sheet::query()->where('state', 'open')->sharedLock()->first();
                 $book->count($row->id, $seen, $found, Kind::from($data['why'] ?? 'corrected'));
-                if ($sheet !== null && $sheet->sizes()->whereKey($row->id)->exists()) {
+                if ($sheet !== null && ($sheet->sizes()->whereKey($row->id)->exists() || $sheet->counts()->where('variant_id', $row->id)->exists())) {
                     $write->instead($sheet, (string) str()->uuid(), $row->id, $found);
                 }
             }, 3);

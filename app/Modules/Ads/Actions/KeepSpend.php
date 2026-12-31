@@ -36,7 +36,11 @@ final class KeepSpend
             throw new AdFailed('money');
         }
 
-        DB::transaction(function () use ($rows, $account, $from, $to): void {
+        DB::transaction(function () use ($rows, $account, $from, $to, $last): void {
+            if ($account->told_from === null || $last === null || $from > $last->format('Y-m-d')) {
+                // The days before were not read by this connection, so a person can type them.
+                SpendAccount::query()->whereKey($account->id)->toBase()->update(['told_from' => $from]);
+            }
             $campaigns = [];
             foreach ($rows as $row) {
                 $campaigns[$row['id']] ??= Campaign::known($account->place, $row['id'], $row['name'], true)?->id;
@@ -60,7 +64,8 @@ final class KeepSpend
         return DB::transaction(function () use ($campaign, $from, $to, $amount): ?int {
             $mine = AdDay::query()->where('campaign_id', $campaign->id)->whereBetween('day', [$from, $to]);
             $told = AdDay::query()->where('campaign_id', $campaign->id)->where('how', 'read')->exists() ? SpendAccount::query()->where('place', $campaign->place)->first()?->tells() : null;
-            if ($told !== null && $to >= $told[0] && $from <= $told[1]) {
+            // Also what an earlier connection read is not written over.
+            if ($told !== null && (($to >= $told[0] && $from <= $told[1]) || $mine->clone()->where('how', 'read')->exists())) {
                 return null;
             }
             $before = (int) $mine->clone()->sum('amount');
@@ -77,11 +82,13 @@ final class KeepSpend
         });
     }
 
-    /** The owner looked at the bill of the card again: the dollars of the last days were dearer or cheaper than said. */
-    public function rate(string $place, string $rate): void
+    /** The owner looked at the bill of the card again: the dollars of the last days were dearer or cheaper than said. Soon after the first reading that means all it read, so no old day keeps a slip. */
+    public function rate(SpendAccount $account, string $rate): void
     {
-        AdDay::query()->where('how', 'read')->where('currency', 'USD')->where('day', '>=', now('Asia/Dhaka')->subDays(self::FIRST_DAYS)->format('Y-m-d'))
-            ->whereIn('campaign_id', Campaign::query()->where('place', $place)->select('id'))->toBase()->update(['rate' => $rate]);
+        $today = now('Asia/Dhaka');
+        $first = $account->told_from !== null && $account->told_from >= $today->copy()->subDays(2 * self::FIRST_DAYS)->format('Y-m-d') ? $account->told_from : $today->copy()->subDays(self::FIRST_DAYS)->format('Y-m-d');
+        AdDay::query()->where('how', 'read')->where('currency', 'USD')->where('day', '>=', $first)
+            ->whereIn('campaign_id', Campaign::query()->where('place', $account->place)->select('id'))->toBase()->update(['rate' => $rate]);
     }
 
     private function put(int $campaign, string $day, string $spend, string $currency, string $rate, string $how, ?string $by = null): void

@@ -25,6 +25,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -214,13 +215,17 @@ final class ReviewTest extends TestCase
     public function test_what_is_missing_or_dangerous_is_said(): void
     {
         $order = $this->order();
-        $numbers = ['Call 01819 336 200', '০১৮১৯৩৩৬২০০', "0\u{200B}1\u{200B}8\u{200B}1\u{200B}9336200", '0,1,8,1,9,3,3,6,2,0,0', '０１８１９３３６２００', '٠١٨١٩٣٣٦٢٠٠'];
+        $numbers = ['Call 01819 336 200', '০১৮১৯৩৩৬২০০', "0\u{200B}1\u{200B}8\u{200B}1\u{200B}9336200", '0,1,8,1,9,3,3,6,2,0,0', '０１８１９３３６２００', '٠١٨١٩٣٣٦٢٠٠',
+            '017.....12345678', '017x12345678', '017     12345678', '+880 1819-336200', '88 01819 336200', '1819336200', '02-9123456', '+91 98765 43210'];
         foreach ([['stars' => '0'], ['stars' => ['5']], ['stars' => '6'], ['name' => ' '], ['name' => $numbers[0]], ...array_map(fn (string $text) => ['body' => $text], $numbers), ['photos' => [UploadedFile::fake()->create('a.pdf', 10)]], ['photos' => array_fill(0, 4, UploadedFile::fake()->image('a.jpg'))]] as $i => $bad) {
             $this->say($order, $bad)->assertStatus(422);
+            // So many tries in a row would be stopped.
+            Cache::flush();
         }
         $this->assertSame(0, Review::query()->count());
         $this->assertSame([], Storage::disk('private_photos')->allFiles());
-        foreach (['Ordered 28-12-2026, 3 pieces, all good', 'Paid 1500 + 120, size 38, 40, 42', 'অর্ডার 1/1/2027, পেলাম 3/1/2027'] as $fine) {
+        foreach (['Ordered 28-12-2026, 3 pieces, all good', 'Paid 1500 + 120, size 38, 40, 42', 'অর্ডার 1/1/2027, পেলাম 3/1/2027',
+            'Sizes 38 40 42 44 46', 'Order no 100234567', 'Paid 1200, 1500, 1350, 1600', 'Came 2026-12-28 14:30'] as $fine) {
             $this->say($this->order(), ['body' => $fine])->assertRedirect();
         }
         $this->say($order, ['body' => '<script>alert(1)</script> 100 taka, size 38, bought 2 of 3']);

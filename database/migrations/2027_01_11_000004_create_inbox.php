@@ -67,7 +67,7 @@ return new class extends Migration
             $table->string('fault', 20)->nullable();
             $table->boolean('charged')->nullable();
             // The buyer wrote it again in other words.
-            $table->timestampTz('edited_at')->nullable();
+            $table->timestampTz('edited_at', 6)->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->foreign(['shop_id', 'chat_id'])->references(['shop_id', 'id'])->on('chats')->cascadeOnDelete();
         });
@@ -82,7 +82,7 @@ return new class extends Migration
             $table->unsignedBigInteger('shop_id');
             $table->unsignedBigInteger('line_id');
             $table->char('person_sign', 64);
-            $table->timestampTz('gone_at');
+            $table->timestampTz('gone_at', 6);
             $table->primary(['line_id', 'person_sign']);
         });
 
@@ -94,7 +94,7 @@ return new class extends Migration
             $table->string('who', 200)->nullable();
             $table->string('number', 20)->nullable();
             $table->text('words')->nullable();
-            $table->timestampTz('said_at');
+            $table->timestampTz('said_at', 6);
             $table->timestampTz('created_at')->useCurrent();
             $table->primary(['line_id', 'outside_id']);
             $table->foreign(['shop_id', 'line_id'])->references(['shop_id', 'id'])->on('inbox_lines')->cascadeOnDelete();
@@ -122,6 +122,8 @@ return new class extends Migration
                 AND (kind <> 'text' OR body IS NOT NULL) AND length(body) <= 5000
                 AND (from_us AND state IN ('sending','unsure','sent','delivered','read','failed') OR NOT from_us AND state = 'here'));
             CREATE UNIQUE INDEX chat_messages_once ON chat_messages (shop_id, outside_id) WHERE outside_id IS NOT NULL;
+            -- A picture belongs to one message, or the end of that message would take the picture of another one along.
+            CREATE UNIQUE INDEX chat_messages_photo ON chat_messages (photo) WHERE photo IS NOT NULL;
             CREATE UNIQUE INDEX chat_messages_key ON chat_messages (shop_id, once_key) WHERE once_key IS NOT NULL;
             CREATE INDEX chat_messages_talk ON chat_messages (chat_id, created_at, id);
             ALTER TABLE orders ADD CONSTRAINT orders_chat FOREIGN KEY (shop_id, chat_id) REFERENCES chats (shop_id, id) ON DELETE SET NULL (chat_id);
@@ -214,8 +216,8 @@ return new class extends Migration
                         found_one := true;
                         PERFORM apply_chat_change(one, words, said_at, true);
                     END LOOP;
-                    -- It can overtake its message. What belongs to a talk that the shop deleted is not kept.
-                    IF NOT found_one AND NOT EXISTS (SELECT 1 FROM gone_chats g WHERE g.line_id = line AND g.person_sign IN (encode(sha256(convert_to(who, 'UTF8')), 'hex'), encode(sha256(convert_to(number, 'UTF8')), 'hex'))) THEN
+                    -- It can overtake its message, or some pictures of it, so what was taken back is remembered either way. What belongs to a talk that the shop deleted is not kept.
+                    IF (NOT found_one OR words IS NULL) AND NOT EXISTS (SELECT 1 FROM gone_chats g WHERE g.line_id = line AND (words IS NOT NULL OR g.gone_at >= said_at) AND g.person_sign IN (encode(sha256(convert_to(who, 'UTF8')), 'hex'), encode(sha256(convert_to(number, 'UTF8')), 'hex'))) THEN
                         INSERT INTO early_changes AS e (shop_id, line_id, outside_id, who, number, words, said_at) VALUES (current_shop(), line, outside, who, number, words, said_at)
                         ON CONFLICT (line_id, outside_id) DO UPDATE SET who = excluded.who, number = excluded.number, words = excluded.words, said_at = excluded.said_at
                          WHERE e.words IS NOT NULL AND (excluded.words IS NULL OR excluded.said_at >= e.said_at);
@@ -231,6 +233,8 @@ return new class extends Migration
                                        AND (x.words IS NULL OR x.outside_id = NEW.outside_id);
                     IF e.line_id IS NOT NULL THEN
                         PERFORM apply_chat_change(NEW, e.words, e.said_at, false);
+                        -- Words have done their work and go. One that was taken back stays, because more pictures of it can follow.
+                        DELETE FROM early_changes x WHERE x.line_id = e.line_id AND x.outside_id = e.outside_id AND x.words IS NOT NULL;
                     END IF;
                     RETURN NULL;
                 END $$;
@@ -244,6 +248,7 @@ return new class extends Migration
                     SELECT OLD.shop_id, OLD.line_id, encode(sha256(convert_to(sign, 'UTF8')), 'hex'), clock_timestamp()
                       FROM (SELECT OLD.person AS sign UNION SELECT OLD.phone WHERE OLD.phone IS NOT NULL) signs
                     ON CONFLICT (line_id, person_sign) DO UPDATE SET gone_at = excluded.gone_at;
+                    DELETE FROM early_changes x WHERE x.line_id = OLD.line_id AND (x.who = OLD.person OR x.number IN (OLD.person, OLD.phone));
                     RETURN NULL;
                 END $$;
             CREATE TRIGGER gone AFTER DELETE ON chats FOR EACH ROW EXECUTE FUNCTION note_gone_chat();

@@ -3,11 +3,13 @@
 namespace App\Modules\Stock\Actions;
 
 use App\Modules\Orders\Actions\History;
+use App\Modules\Stock\Models\Level;
 use App\Modules\Stock\Models\Sheet;
 use App\Modules\Stock\Models\SheetCount;
 use App\Modules\Stock\SheetRefused;
 use App\Support\Tenancy\Tenant;
 use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -21,15 +23,21 @@ final class WriteCounts
 
     /**
      * @param  array<int, int>  $found  variant id => pieces this hand has found so far
-     * @param  list<int>  $anew  sizes whose number was typed, not scanned piece by piece: the person looked at the shelf of now
+     * @param  array<int, string>  $typed  variant id => sign of the number that was typed, not scanned piece by piece: the person looked at the shelf of now
+     * @return array<int, int> variant id => pieces: a typed number that cannot stand, because others counted this size too. This is what the hand had before
      *
      * @throws SheetRefused
      */
-    public function __invoke(Sheet $sheet, string $hand, array $found, array $anew = []): void
+    public function __invoke(Sheet $sheet, string $hand, array $found, array $typed = []): array
     {
-        $this->write(function () use ($sheet, $hand, $found, $anew): void {
-            $this->forget($sheet, $hand, array_intersect_key($found, array_flip($anew)));
-            $this->put($sheet, $hand, $found);
+        $typed = array_intersect_key($typed, $found);
+
+        return $this->write(function () use ($sheet, $hand, $found, $typed): array {
+            $this->alone($sheet, array_keys($typed));
+            $left = $this->begin($sheet, $hand, $typed);
+            $this->put($sheet, $hand, array_diff_key($found, $left), $typed);
+
+            return $left;
         });
     }
 
@@ -44,8 +52,11 @@ final class WriteCounts
     public function instead(Sheet $sheet, string $hand, int $variantId, ?int $pieces): void
     {
         $this->write(function () use ($sheet, $hand, $variantId, $pieces): void {
-            SheetCount::query()->where('sheet_id', $sheet->id)->where('variant_id', $variantId)->update(['before' => DB::raw('pieces'), 'off' => $pieces === null]);
-            $pieces === null ?: $this->put($sheet, $hand, [$variantId => $pieces], true);
+            $this->alone($sheet, [$variantId]);
+            $rows = SheetCount::query()->where('sheet_id', $sheet->id)->where('variant_id', $variantId);
+            $rows->clone()->where('whole', true)->delete();
+            $rows->clone()->update(['before' => DB::raw('pieces'), 'off' => $pieces === null]);
+            $pieces === null ?: $this->put($sheet, $hand, [$variantId => $pieces], whole: true);
         });
     }
 
@@ -59,41 +70,83 @@ final class WriteCounts
     }
 
     /**
-     * A typed number that nobody else has added to begins again, with the book of now.
+     * A typed number of a hand that counts a size alone begins again, with the book of now. It also takes the place of a
+     * number from "Look it over": the person stands at the shelf.
      *
-     * @param  array<int, int>  $typed
+     * @param  array<int, string>  $typed
+     * @return array<int, int>
      */
-    private function forget(Sheet $sheet, string $hand, array $typed): void
+    private function begin(Sheet $sheet, string $hand, array $typed): array
     {
-        foreach ($typed as $id => $pieces) {
-            $rows = SheetCount::query()->where('sheet_id', $sheet->id)->where('variant_id', $id)->get();
+        if ($typed === []) {
+            return [];
+        }
+        $left = [];
+        $all = SheetCount::query()->where('sheet_id', $sheet->id)->whereIn('variant_id', array_keys($typed))->get()->groupBy('variant_id');
+        $now = Level::query()->whereKey(array_keys($typed))->pluck('on_hand', 'variant_id');
+        foreach ($typed as $id => $sign) {
+            $rows = $all->get($id) ?? new Collection;
             $mine = $rows->firstWhere('hand', $hand);
-            // The same number once more is a message that came twice.
-            if ($mine !== null && $mine->pieces !== $pieces && $rows->where('hand', '<>', $hand)->where('off', false)->isEmpty()) {
-                $mine->delete();
+            if ($mine !== null && $mine->typed === $sign) {
+                // A message that came twice, or pieces scanned after the number was typed.
+                continue;
             }
+            $others = $rows->contains(fn (SheetCount $row) => $row->hand !== $hand && ! $row->whole && ! $row->off && $row->pieces > $row->before);
+            if ($others && $mine !== null && ! $mine->off) {
+                if ($mine->before > 0 || $mine->book !== $now->get($id)) {
+                    // Whose pieces left meanwhile, nobody knows.
+                    $left[$id] = $mine->pieces;
+                }
+
+                continue;
+            }
+            $mine?->delete();
+            $others ?: $rows->where('whole', true)->each(fn (SheetCount $row) => $row->delete());
+        }
+
+        return $left;
+    }
+
+    /**
+     * One after the other for the same size. Always in the same order, so two people cannot wait for each other.
+     *
+     * @param  list<int>  $ids
+     */
+    private function alone(Sheet $sheet, array $ids): void
+    {
+        sort($ids);
+        foreach ($ids as $id) {
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 13))', ["$sheet->id $id"]);
         }
     }
 
-    /** @param array<int, int> $found */
-    private function put(Sheet $sheet, string $hand, array $found, bool $whole = false): void
+    /**
+     * @param  array<int, int>  $found
+     * @param  array<int, string>  $typed
+     */
+    private function put(Sheet $sheet, string $hand, array $found, array $typed = [], bool $whole = false): void
     {
         ksort($found);
         foreach (array_chunk($found, 500, true) as $some) {
             SheetCount::query()->toBase()->upsert(array_map(fn (int $id, int $pieces) => [
-                'shop_id' => $this->tenant->requireShopId(), 'sheet_id' => $sheet->id, 'variant_id' => $id, 'hand' => $hand, 'pieces' => $pieces, 'whole' => $whole, 'by_name' => History::person(),
-            ], array_keys($some), $some), ['sheet_id', 'variant_id', 'hand'], ['pieces']);
+                'shop_id' => $this->tenant->requireShopId(), 'sheet_id' => $sheet->id, 'variant_id' => $id, 'hand' => $hand, 'pieces' => $pieces, 'whole' => $whole, 'typed' => $typed[$id] ?? null, 'by_name' => History::person(),
+            ], array_keys($some), $some), ['sheet_id', 'variant_id', 'hand'], ['pieces', 'typed' => DB::raw('coalesce(excluded.typed, stock_sheet_counts.typed)')]);
         }
         if (SheetCount::query()->where('sheet_id', $sheet->id)->distinct()->count('variant_id') > self::MOST) {
             throw new SheetRefused('many');
         }
     }
 
-    /** @param Closure(): mixed $work */
-    private function write(Closure $work): void
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    private function write(Closure $work): mixed
     {
         try {
-            DB::transaction($work);
+            return DB::transaction($work, 3);
         } catch (QueryException $e) {
             throw $e->getCode() === 'PS006' ? new SheetRefused('ended') : $e;
         }

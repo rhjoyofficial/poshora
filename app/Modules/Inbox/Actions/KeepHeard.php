@@ -76,6 +76,10 @@ final class KeepHeard
     /** Notes the ad, and says whether it is another one than before. Until its campaign is known, the old one must not get the orders. */
     private function fromAd(Chat $chat, string $ad, Carbon $at): bool
     {
+        if ($chat->ad_at !== null && $at->lt($chat->ad_at)) {
+            // An older post that comes late.
+            return false;
+        }
         $isOther = $ad !== $chat->ad_id;
         $chat->update(['ad_id' => $ad, 'ad_at' => $at, ...($isOther ? ['campaign_id' => null] : [])]);
 

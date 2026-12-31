@@ -10,8 +10,8 @@ import { count, latin } from '@/kit/shop';
 
 type Size = { id: number; name: string; label: string; photo: string | null; code: string | null; held?: number };
 type Mine = Size & { pieces: number };
-/** What this phone has found. "anew" are numbers that were typed: the person looked at the shelf of now. Kept on the phone, so a lost line or a closed page loses nothing. */
-type Kept = { hand: string; found: Mine[]; late: number[]; anew?: number[] };
+/** What this phone has found. "typed" are the signs of numbers that were typed: the person looked at the shelf of now. Kept on the phone, so a lost line or a closed page loses nothing. */
+type Kept = { hand: string; found: Mine[]; late: number[]; typed?: Record<number, string> };
 
 const read = (key: string): Kept => {
     try {
@@ -24,7 +24,7 @@ const read = (key: string): Kept => {
     return { hand: crypto.randomUUID(), found: [], late: [] };
 };
 
-export default function Scan({ sheet, done, all }: { sheet: { id: number; category: string | null }; done: number; all: number }) {
+export default function Scan({ sheet, done, sums, all }: { sheet: { id: number; category: string | null }; done: number; sums: Record<number, number>; all: number }) {
     const { shop } = useShared();
     const t = useText();
     const refused = useRefused();
@@ -38,17 +38,17 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
     const [ended, setEnded] = useState(false);
     const codes = useRef(new Map<string, Size | 'asked'>());
     const asks = useHttp<Record<string, never>, Size>({});
-    const sends = useHttp<{ hand: string; found: { id: number; pieces: number; anew: boolean }[] }, { all: { id: number; pieces: number }[] }>({ hand: '', found: [] });
+    const sends = useHttp<{ hand: string; found: { id: number; pieces: number; typed: string | null }[] }, { all: { id: number; pieces: number }[]; left: { id: number; pieces: number }[] }>({ hand: '', found: [] });
 
     useEffect(() => { try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* A private window keeps nothing; the server has it a second later. */ } }, [key, kept]);
 
     // What all phones have together, as the server last said it.
-    const [together, setTogether] = useState<Record<number, number>>({});
+    const [together, setTogether] = useState<Record<number, number>>(sums);
     const set = useCallback((size: Size, to: (now: number) => number, typed = false) => setKept((now) => {
         const old = now.found.find((one) => one.id === size.id);
         const pieces = Math.min(1_000_000, Math.max(0, to(old?.pieces ?? 0)));
 
-        return { ...now, found: [{ ...size, pieces }, ...now.found.filter((one) => one.id !== size.id)], late: [...now.late.filter((id) => id !== size.id), size.id], anew: typed ? [...(now.anew ?? []).filter((id) => id !== size.id), size.id] : now.anew ?? [] };
+        return { ...now, found: [{ ...size, pieces }, ...now.found.filter((one) => one.id !== size.id)], late: [...now.late.filter((id) => id !== size.id), size.id], typed: typed ? { ...now.typed, [size.id]: crypto.randomUUID() } : now.typed ?? {} };
     }), []);
 
     // The numbers go up a moment after the last scan, and again and again until they have arrived.
@@ -61,8 +61,8 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
     useEffect(() => {
         if (!waiting || sends.processing || ended) return;
         const timer = setTimeout(() => {
-            const { hand, found: all, late: open, anew = [] } = newest.current;
-            const going = all.filter((one) => open.includes(one.id)).slice(0, 200).map(({ id, pieces }) => ({ id, pieces, anew: anew.includes(id) }));
+            const { hand, found: all, late: open, typed: signs = {} } = newest.current;
+            const going = all.filter((one) => open.includes(one.id)).slice(0, 200).map(({ id, pieces }) => ({ id, pieces, typed: signs[id] ?? null }));
             sends.transform(() => ({ hand, found: going }));
             sends.post(`${base}/counts`, {
                 onSuccess: (answer) => {
@@ -72,8 +72,12 @@ export default function Scan({ sheet, done, all }: { sheet: { id: number; catego
                     setKept((now) => {
                         const there = (id: number) => going.some((one) => one.id === id && now.found.find((mine) => mine.id === id)?.pieces === one.pieces);
 
-                        return { ...now, late: now.late.filter((id) => !there(id)), anew: (now.anew ?? []).filter((id) => !there(id)) };
+                        const back = new Map(answer.left.filter((one) => there(one.id)).map((one) => [one.id, one.pieces]));
+
+                        return { ...now, found: now.found.map((one) => ({ ...one, pieces: back.get(one.id) ?? one.pieces })), late: now.late.filter((id) => !there(id)), typed: Object.fromEntries(Object.entries(now.typed ?? {}).filter(([id]) => !there(Number(id)))) };
                     });
+                    const other = all.find((one) => one.id === answer.left[0]?.id);
+                    if (other) setNote({ text: t('count/others', { name: [other.name, other.label].filter(Boolean).join(', ') }) });
                 },
                 onHttpException: (answer) => { if (answer.status === 409) setEnded(true); setLost(answer.status === 409 ? t('count/ended') : refused(answer)); },
                 onNetworkError: () => setLost(t('count/late')),
