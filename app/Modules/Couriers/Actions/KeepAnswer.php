@@ -36,8 +36,8 @@ final class KeepAnswer
             }
 
             $isNew = $parcel->state !== 'booked';
-            // "Returned" after "partly delivered" is said of the rest. A person says what stayed.
-            $phase = $parcel->phase === Phase::Part && in_array($said->phase, [Phase::Back, Phase::Delivered], true) ? Phase::Part : $said->phase;
+            // Whatever follows "partly delivered" is said of the rest. A person says what stayed.
+            $phase = $parcel->state === 'booked' && $parcel->phase === Phase::Part ? Phase::Part : $said->phase;
             $before = [$parcel->phase, $parcel->reason];
             $parcel->fill([
                 'state' => 'booked', 'outside_id' => $parcel->outside_id ?? $said->outsideId, 'code' => $parcel->code ?? $said->code,

@@ -516,8 +516,9 @@ final class PartTest extends TestCase
     {
         $order = $this->sent(parcel: 'A8');
         $parcel = Parcel::query()->where('order_id', $order->id)->sole();
-        foreach ([['partial', Phase::Part], ['returned', Phase::Back], ['delivered', Phase::Delivered]] as [$word, $phase]) {
-            app(KeepAnswer::class)->said($parcel->id, new Said($word, $phase), now()->addSecond());
+        $words = [['partial', Phase::Part], ['on its way', Phase::Moving], ['returned', Phase::Back], ['on hold', Phase::Held], ['delivered', Phase::Delivered], ['hm', Phase::Unknown], ['returned', Phase::Back]];
+        foreach ($words as $i => [$word, $phase]) {
+            app(KeepAnswer::class)->said($parcel->id, new Said($word, $phase), now()->addSeconds($i + 1));
             $this->assertSame([Phase::Part, OrderState::Sent, $word], [$parcel->refresh()->phase, $order->refresh()->state, $parcel->said]);
         }
         $order = $this->part($order, [$this->saree => 2], 232000);
