@@ -239,6 +239,7 @@ return [
         'mark_hint' => ['no_answer' => 'Nobody picked up. Call again later.', 'busy' => 'The line was busy, or the buyer asked to be called later.', 'hold' => 'Do not pack it yet.', 'coming_back' => 'The courier is bringing the parcel back.', 'missing' => 'Nobody knows where the parcel is.', 'part' => 'The buyer kept some pieces and gave the rest back. This one does change stock and money.'],
         'part' => [
             'go' => 'Only a part was taken', 'told' => 'The courier says that the buyer took only a part.', 'title' => 'What came back?', 'of' => 'Sent: :count', 'took' => 'Money the rider took', 'took_hint' => 'The order asked for :amount.',
+            'too_much' => 'The buyer paid ৳ :amount more than what stays. Save first, then write what you give back with "Write a refund".', 'give_back' => 'The buyer paid ৳ :amount more than what stayed. When you give it back, write it with "Write a refund". Sale and profit go down with it.',
             'save' => 'Save', 'waits' => ':count pieces came back and nobody has looked at them yet.', 'open' => 'Open the parcel', 'done' => ':count pieces came back.', 'see' => 'See what was found', 'back' => ':count came back', 'untaken' => 'Goods that came back',
         ],
         'mark_title' => 'How it stands',
@@ -250,6 +251,7 @@ return [
         'whatsapp' => 'WhatsApp',
         'tags' => 'Tags',
         'around_phone' => ':count more from this number',
+        'around_many' => 'More than :count from this number', 'around_all' => 'All orders from this number',
         'around_address' => ':count more to this address',
         'same_address' => 'Same address',
         'tags_change' => 'Change tags',
@@ -604,6 +606,7 @@ return [
         ],
     ],
     'parcel' => [
+        'too_heavy' => 'All together weighs :sum kg. One parcel takes at most 30 kg, so 30 is filled in.',
         'no_weight' => 'No weight is saved for :names, so 0.5 kg is filled in. Correct it if you can.',
         'title' => 'Couriers',
         'tabs' => ['book' => 'To book', 'look' => 'Needs a look', 'away' => 'With couriers'],
@@ -728,7 +731,7 @@ return [
         'title' => 'Bin', 'open' => 'See the bin', 'put' => 'Put in the bin', 'lead' => 'Everything here is gone for good after 30 days. Until then you can bring it back.',
         'kind' => ['orders' => 'Orders', 'products' => 'Products', 'pages' => 'Offer pages'],
         'none' => 'The bin is empty', 'until' => 'Here until :day', 'back' => 'Bring back', 'drop' => 'Delete now',
-        'drop_sure' => 'Delete :name for good?', 'drop_hint' => 'It cannot be brought back.', 'drop_order' => 'If the buyer has no other order, their name and number go too.',
+        'drop_sure' => 'Delete :name for good?', 'drop_hint' => 'It cannot be brought back.', 'drop_product' => 'Its offer pages are deleted too.', 'drop_order' => 'If the buyer has no other order, their name and number go too.',
         'look' => 'Your shop\'s own pages do not come here. They are in the history of its look.', 'look_go' => 'See the history',
         'sure' => ['orders' => 'Put this order in the bin?', 'products' => 'Put this product in the bin?', 'pages' => 'Put this page in the bin?'],
         'sure_hint' => ['orders' => 'The order is cancelled and leaves every list. You can bring it back for 30 days.', 'products' => 'Buyers no longer see it. You can bring it back for 30 days.', 'pages' => 'Adverts with this link will lead nowhere. Orders that came from it stay. You can bring it back for 30 days.'],

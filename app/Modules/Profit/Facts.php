@@ -45,16 +45,19 @@ final class Facts
 
     private const KNOWN = <<<'SQL'
         , gone as materialized (
-            select m.ref_id as order_id, m.variant_id, sum(-m.change) as quantity, sum(round(-m.change * m.worth)) as cost, bool_or(m.worth is null) as unknown
+            select m.ref_id as order_id, m.variant_id, sum(-m.change) filter (where m.kind = 'sold') as quantity, sum(round(-m.change * m.worth)) filter (where m.kind = 'sold') as cost,
+                   bool_or(m.worth is null) filter (where m.kind = 'sold') as unknown, sum(m.total_cost) filter (where m.kind = 'returned') as came_in
               from stock_moves m
-             where m.shop_id = :shop3 and m.ref_type = 'order' and m.kind = 'sold' and m.ref_id in (select id from picked)
+             where m.shop_id = :shop3 and m.ref_type = 'order' and m.kind in ('sold','returned') and m.ref_id in (select id from picked)
              group by m.ref_id, m.variant_id
         ), pieces as (
-            select g.order_id, g.variant_id, g.unknown, g.cost - b.worth as cost, b.worth as back_cost, p.came_back is not null as part
+            -- Once somebody has looked at them, the pieces that came back are worth what the shelf got for them.
+            select g.order_id, g.variant_id, g.unknown, g.cost - b.worth as cost, b.worth as back_cost, p.came_back is not null as part, g.quantity > c.pieces as stayed
               from gone g join picked p on p.id = g.order_id
-              cross join lateral (select trunc(g.cost * coalesce((p.came_back->>g.variant_id::text)::int, 0) / g.quantity) as worth) b
+              cross join lateral (select coalesce((p.came_back->>g.variant_id::text)::int, 0) as pieces) c
+              cross join lateral (select case when c.pieces = 0 then 0 else coalesce(g.came_in, trunc(g.cost * c.pieces / g.quantity)) end as worth) b
         ), costs as (
-            select order_id, case when bool_or(unknown) then null else sum(cost) end as cost, sum(back_cost) as back_cost from pieces group by order_id
+            select order_id, case when bool_or(unknown and stayed) then null else coalesce(sum(cost), 0) end as cost, sum(back_cost) as back_cost from pieces group by order_id
         ), charges as (
             select c.order_id, max(c.amount) filter (where c.source = 'payout') as payout, max(c.amount) filter (where c.source = 'person') as person
               from order_costs c where c.shop_id = :shop4 and c.order_id in (select id from picked) group by c.order_id

@@ -60,7 +60,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        OlderVersion::refuseIfUsed(['product_tags']);
+        OlderVersion::refuseIfDailyTools();
 
         DB::unprepared(<<<'SQL'
             DROP TRIGGER first_live ON products;

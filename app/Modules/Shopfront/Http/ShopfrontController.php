@@ -43,8 +43,8 @@ final class ShopfrontController extends Controller
     {
         $words = Str::limit(Typed::text($request, 'q'), 60, '');
         $category = $page->shelf->categories()->firstWhere('id', $request->integer('category'));
-        $filters = $page->shelf->filters();
         $only = Typed::text($request, 'only');
+        $filters = $page->shelf->filters($only);
         $only = isset($filters[$only]) ? $only : null;
         $found = $page->shelf->search($words, $category?->id, $only);
         abort_if($found->isEmpty() && $found->currentPage() > 1, 404);

@@ -53,7 +53,7 @@ final class OrderList
     /**
      * Other orders that belong together with this one: the same number in either place, or the same address.
      *
-     * @return list<array{order: Order, why: 'phone'|'address'}> the newest first
+     * @return list<array{order: Order, why: 'phone'|'address'}> the newest first, one more than AROUND when there are more
      */
     public static function around(Order $order): array
     {

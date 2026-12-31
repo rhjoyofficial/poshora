@@ -38,7 +38,8 @@ final class ParcelView
         $weight = $free && $waits ? Weight::of([$order->id])[$order->id] : null;
 
         return [
-            'weight' => $weight['grams'] ?? null, 'no_weight' => $weight['missing'] ?? [],
+            'weight' => $weight['grams'] ?? null, // What a person wrote for an earlier try stands in the field, so then there is nothing to say about it.
+            'no_weight' => $parcel === null ? $weight['missing'] ?? [] : [], 'heavy' => $parcel === null ? $weight['over'] ?? null : null,
             'parcel' => $parcel === null ? null : self::one($parcel), 'accounts' => $free && $waits ? self::choices(app(CourierDesk::class)) : [],
             // One that was ended by hand can still be with the courier.
             'before' => $free && $waits && ($ended = Parcel::query()->ended()->where('order_id', $order->id)->latest('id')->first()) !== null ? self::why($ended) : null,

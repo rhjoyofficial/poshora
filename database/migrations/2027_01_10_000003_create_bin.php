@@ -164,7 +164,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        OlderVersion::refuseIfBinned();
+        OlderVersion::refuseIfDailyTools();
 
         DB::unprepared(<<<'SQL'
             DROP FUNCTION empty_from_bin(text, bigint), forget_binned(integer), drop_binned(text, bigint), in_no_book(bigint);

@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $phone2
  * @property Carbon|null $binned_at
  * @property array<int, int>|null $came_back variant id => pieces that the buyer gave back at the door
+ * @property int|null $took what the rider took, when only a part stayed
  * @property int $untaken
  * @property-read string|null $address_key
  * @property string $source
@@ -63,14 +64,14 @@ class Order extends Model
     protected $fillable = [
         'token', 'once_key', 'customer_id', 'name', 'phone', 'address', 'area', 'note',
         'subtotal', 'discount', 'delivery', 'total', 'coupon_id', 'coupon_code', 'source', 'landing_page_id',
-        'lowered', 'asked_advance', 'state', 'mark', 'phone2', 'came_back', 'untaken',
+        'lowered', 'asked_advance', 'state', 'mark', 'phone2', 'came_back', 'took',
     ];
 
     protected $casts = [
         'number' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer',
         'delivery' => 'integer', 'total' => 'integer', 'lowered' => 'integer', 'asked_advance' => 'integer',
         'paid' => 'integer', 'version' => 'integer', 'state' => OrderState::class, 'mark' => Mark::class,
-        'came_back' => 'array', 'untaken' => 'integer',
+        'came_back' => 'array', 'took' => 'integer', 'untaken' => 'integer',
         'confirmed_at' => 'datetime', 'sent_at' => 'datetime', 'delivered_at' => 'datetime', 'ended_at' => 'datetime',
     ];
 
@@ -125,6 +126,19 @@ class Order extends Model
     public function returned(): array
     {
         return $this->state === OrderState::Returned ? $this->pieces() : $this->came_back ?? [];
+    }
+
+    /**
+     * What the buyer has to pay when these pieces do not stay: their share of what was agreed for the
+     * goods, and the delivery. In whole taka.
+     *
+     * @param  array<int, int>  $back
+     */
+    public function dueWithout(array $back): int
+    {
+        $kept = $this->lines->sum(fn (OrderLine $line) => $line->price * ($line->quantity - ($back[$line->variant_id] ?? 0)));
+
+        return $this->subtotal === 0 ? $this->delivery : (int) round(($this->subtotal - $this->discount - $this->lowered) * $kept / $this->subtotal / 100) * 100 + $this->delivery;
     }
 
     /** What is still to be taken at the door. */

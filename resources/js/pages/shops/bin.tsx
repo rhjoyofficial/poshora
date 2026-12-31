@@ -62,7 +62,7 @@ export default function Bin({ kind, kinds, rows, may_empty: mayEmpty, may_look: 
                 box={sure} title={t('bin/drop_sure', { name: chosen ? called(chosen) : '' })} go={t('bin/drop')} danger
                 onGo={() => { sure.current?.close(); if (chosen) router.delete(`${base}/${kind}/${chosen.id}`, { preserveScroll: true }); }}
             >
-                <p className="text-muted">{t('bin/drop_hint')}{kind === 'orders' && ` ${t('bin/drop_order')}`}</p>
+                <p className="text-muted">{t('bin/drop_hint')}{kind === 'orders' && ` ${t('bin/drop_order')}`}{kind === 'products' && ` ${t('bin/drop_product')}`}</p>
             </Ask>
         </Shell>
     );

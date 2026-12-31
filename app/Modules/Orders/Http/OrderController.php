@@ -139,7 +139,8 @@ final class OrderController extends Controller
         $tags = $view->all() ? Tag::query()->where('kind', 'order')->orderByRaw('lower(name)')->get(['id', 'name']) : collect();
         $tag = $tags->firstWhere('id', (int) Typed::text($request, 'tag'));
         $mark = $view->all() ? Mark::tryFrom(Typed::text($request, 'mark')) : null;
-        $page = $list->page($search === '' ? [$tab] : $states, $search, $mark, $tag?->id);
+        // A tag is looked for like a word: in every state.
+        $page = $list->page($search === '' && $tag === null ? [$tab] : $states, $search, $mark, $tag?->id);
         $keep = array_filter(['tab' => $tab->value, 'q' => $search, 'mark' => $mark?->value, 'tag' => $tag?->id, 'page' => $page->currentPage() > 1 ? $page->currentPage() : null]);
         $page->setPath(route('orders', $shop, false))->appends(array_diff_key($keep, ['page' => 0]));
 

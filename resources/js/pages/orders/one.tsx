@@ -117,7 +117,7 @@ function Others({ order, base }: { order: Order; base: string }) {
     return (
         <details className="group border-y border-line">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold">
-                {[phone > 0 && t('order/around_phone', { count: count(phone) }), all.length > phone && t('order/around_address', { count: count(all.length - phone) })].filter(Boolean).join(', ')}
+                {[phone > 0 && t(order.around_more ? 'order/around_many' : 'order/around_phone', { count: count(phone) }), all.length > phone && t('order/around_address', { count: count(all.length - phone) })].filter(Boolean).join(', ')}
                 <CaretDownIcon size={18} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <ul className="pb-2">
@@ -128,6 +128,7 @@ function Others({ order, base }: { order: Order; base: string }) {
                     </li>
                 ))}
             </ul>
+            {order.around_more && <Link href={`${base}?q=${order.phone}`} className={`${quiet} mb-2`}>{t('order/around_all')}</Link>}
         </details>
     );
 }

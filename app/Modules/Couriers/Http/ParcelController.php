@@ -167,7 +167,7 @@ final class ParcelController extends Controller
         return array_map(fn (Order $order) => [
             'id' => $order->id, 'number' => $order->number, 'seen' => $order->version, 'name' => $order->name, 'address' => $order->address,
             'collect' => $order->toCollect(), 'packed' => $order->state === OrderState::Packed,
-            'weight' => $tried[$order->id]->weight ?? $weights[$order->id]['grams'], 'no_weight' => $weights[$order->id]['missing'], 'why' => isset($tried[$order->id]) ? ParcelView::why($tried[$order->id]) : null,
+            'weight' => $tried[$order->id]->weight ?? $weights[$order->id]['grams'], 'no_weight' => isset($tried[$order->id]) ? [] : $weights[$order->id]['missing'], 'heavy' => isset($tried[$order->id]) ? null : $weights[$order->id]['over'], 'why' => isset($tried[$order->id]) ? ParcelView::why($tried[$order->id]) : null,
         ], $orders);
     }
 

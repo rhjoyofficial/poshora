@@ -98,7 +98,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        OlderVersion::refuseIfUsed(['help_messages']);
+        OlderVersion::refuseIfDailyTools();
 
         DB::unprepared(<<<'SQL'
             DROP FUNCTION help_talks(integer);

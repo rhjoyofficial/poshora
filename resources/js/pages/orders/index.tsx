@@ -25,8 +25,9 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
     const base = `/s/${shop?.slug}/orders`;
     const writes = seat?.may.includes('orders') ?? false;
     const ever = Object.values(counts).some((number) => number > 0);
-    const tells = writes && !search && tab in newsOf && rows.length > 0;
-    const prints = !search && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
+    const wide = search !== '' || tag !== null;
+    const tells = writes && !wide && tab in newsOf && rows.length > 0;
+    const prints = !wide && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
 
     const actions = (
         <>
@@ -43,7 +44,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
     return (
         <Shell title={t('orders')} action={actions} bare={order !== null}>
             <div className={order ? 'hidden lg:block' : ''}>
-                <Tabs tab={search ? null : tab} counts={counts} unfinished={unfinished} asking={asking} base={base} />
+                <Tabs tab={wide ? null : tab} counts={counts} unfinished={unfinished} asking={asking} base={base} />
             </div>
             <div className="lg:grid lg:grid-cols-[minmax(20rem,5fr)_7fr]">
                 <section aria-label={t('orders')} className={`min-w-0 lg:border-r lg:border-line ${order ? 'hidden lg:block' : ''}`}>
@@ -56,7 +57,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
                     </ul>
                     <div className="lg:pr-4">
                         <Pages before={before} after={after} />
-                        {writes && !search && (tab === 'new' || tab === 'cancelled') && <BinLink kind="orders" />}
+                        {writes && !wide && (tab === 'new' || tab === 'cancelled') && <BinLink kind="orders" />}
                         {prints && <a href={`${base}/print?paper=label&ids=${rows.map((row) => row.id).join(',')}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><PrinterIcon size={20} aria-hidden />{t('order/print_page')}</a>}
                         {tells && <Link href={`/s/${shop?.slug}/sms?news=${newsOf[tab]}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><ChatTextIcon size={20} aria-hidden />{t('sms/page')}</Link>}
                     </div>

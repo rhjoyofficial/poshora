@@ -14,7 +14,7 @@ use Illuminate\Http\Client\PendingRequest;
 final class Steadfast implements Courier
 {
     private const FIELDS = [
-        'recipient_name' => 'name', 'recipient_phone' => 'phone', 'recipient_address' => 'address', 'cod_amount' => 'collect', 'note' => 'note',
+        'recipient_name' => 'name', 'recipient_phone' => 'phone', 'recipient_address' => 'address', 'cod_amount' => 'collect', 'note' => 'note', 'alternative_phone' => 'phone2',
     ];
 
     public function check(CourierAccount $account): array

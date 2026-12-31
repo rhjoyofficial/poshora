@@ -16,7 +16,7 @@ export type Parcel = {
     ref?: string; follow?: string | null; collect?: number; charge?: number | null; weight?: number; by_hand?: boolean; said_at?: string | null;
     why?: string | null; cancel?: 'here' | 'phone' | null; settle?: boolean; end?: boolean; recode?: boolean; look?: boolean;
 };
-export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean; before?: string | null; weight?: number | null; no_weight?: string[] };
+export type Box = { parcel: Parcel | null; accounts: Account[]; may_book?: boolean; may_type?: boolean; over?: boolean; before?: string | null; weight?: number | null; no_weight?: string[]; heavy?: number | null };
 
 export const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
@@ -104,7 +104,7 @@ export function CourierBox({ box, order, base }: { box: Box; order: { id: number
             <h3 className="border-b border-ink py-2 font-semibold">{t('parcel/title')}</h3>
             {parcel && <div className="pt-2.5"><ParcelLines parcel={parcel} base={base} over={box.over ?? false} /></div>}
             {box.before && <p className="mt-2.5 rounded-box bg-warn-soft px-3.5 py-2.5 text-small wrap-anywhere">{box.before}</p>}
-            {box.may_book && accounts.length > 0 && <BookOne key={order.version} accounts={accounts} order={order} base={base} weight={parcel?.weight ?? box.weight ?? 500} missing={box.no_weight ?? []} settings={seat?.may.includes('settings') ?? false} />}
+            {box.may_book && accounts.length > 0 && <BookOne key={order.version} accounts={accounts} order={order} base={base} weight={parcel?.weight ?? box.weight ?? 500} missing={box.no_weight ?? []} heavy={box.heavy ?? null} settings={seat?.may.includes('settings') ?? false} />}
             {box.may_book && accounts.length === 0 && (
                 <p className="flex flex-wrap items-center gap-x-2 pt-1 text-small text-muted">{t('parcel/no_account')} {seat?.may.includes('settings') ? <a href={`${base}/couriers/accounts`} className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">{t('parcel/accounts')}</a> : t('parcel/ask_owner')}</p>
             )}
@@ -113,7 +113,7 @@ export function CourierBox({ box, order, base }: { box: Box; order: { id: number
     );
 }
 
-function BookOne({ accounts, order, base, weight, missing, settings }: { accounts: Account[]; order: { id: number; version: number; collect: number }; base: string; weight: number; missing: string[]; settings: boolean }) {
+function BookOne({ accounts, order, base, weight, missing, heavy, settings }: { accounts: Account[]; order: { id: number; version: number; collect: number }; base: string; weight: number; missing: string[]; heavy: number | null; settings: boolean }) {
     const t = useText();
     const areas = useRef<HTMLDialogElement>(null);
     const [kilo, setKilo] = useState(kilos(weight));
@@ -141,6 +141,7 @@ function BookOne({ accounts, order, base, weight, missing, settings }: { account
                 <Field label={t('parcel/note')} placeholder={t('parcel/note_hint')} maxLength={200} autoComplete="off" error={errors.note} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} />
             </div>
             {missing.length > 0 && <p className="text-small text-muted wrap-anywhere">{t('parcel/no_weight', { names: missing.join(', ') })}</p>}
+            {heavy !== null && <p className="text-small text-warn">{t('parcel/too_heavy', { sum: kilos(heavy) })}</p>}
             {account.area && (
                 <p className="flex flex-wrap items-center gap-x-4">
                     <span>{t('parcel/area')}: {form.data.area?.name}</span>

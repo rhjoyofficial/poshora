@@ -1029,11 +1029,35 @@ final class CourierTest extends TestCase
         $mug = Variant::query()->create(['product_id' => Product::query()->create(['name' => 'Mug', 'status' => 'live'])->id, 'price' => 30000]);
         app(StockBook::class)->move($mug->id, Kind::Opening, 5);
         $two = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14, Road 3', 'dhaka'), Basket::of([$this->sari->id => 2, $mug->id => 1]), null, 0, 237000), 'hand', (string) Str::uuid());
-        $this->assertSame(['grams' => 500, 'missing' => ['Mug']], Weight::of([$two->id])[$two->id]);
+        $this->assertSame(['grams' => 500, 'over' => null, 'missing' => ['Mug']], Weight::of([$two->id])[$two->id]);
         $mug->update(['grams' => 300]);
-        $this->assertSame(['grams' => 1800, 'missing' => []], Weight::of([$two->id])[$two->id]);
+        $this->assertSame(['grams' => 1800, 'over' => null, 'missing' => []], Weight::of([$two->id])[$two->id]);
         // More than a courier takes stays inside what the form allows.
         $mug->update(['grams' => 30000]);
         $this->assertSame(30000, Weight::of([$two->id])[$two->id]['grams']);
+    }
+
+    public function test_a_refused_second_number_is_named(): void
+    {
+        foreach ([[CourierName::Steadfast, 'alternative_phone', 'phone2'], [CourierName::Pathao, 'recipient_secondary_phone', 'phone2'], [CourierName::Redx, 'instruction', 'note_phone2']] as [$courier, $field, $says]) {
+            Http::swap(new Factory);
+            Http::preventStrayRequests();
+            Http::fake(['*token*' => Http::response(['access_token' => 'jwt', 'expires_in' => 3600]), '*' => Http::response(['errors' => [$field => ['is wrong']], 'validation_errors' => [$field => ['is wrong']]], 422)]);
+            $new = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14, Road 3', 'dhaka', null, '+8801912345678'), Basket::of([$this->sari->id => 1]), null, 0, 107000), 'hand', (string) Str::uuid());
+            $new = app(MoveOrder::class)($new->id, OrderState::Confirmed, $new->version, true);
+            $this->send(app(StartParcel::class)($new->id, $new->version, $this->account($courier), area: ['id' => '1', 'name' => 'Dhanmondi']));
+            $this->assertStringContainsString((string) __("couriers.fields.$says"), (string) ParcelView::why(Parcel::query()->where('order_id', $new->id)->latest('id')->firstOrFail()), $courier->value);
+        }
+    }
+
+    public function test_goods_heavier_than_a_parcel_are_said_and_an_earlier_try_keeps_its_own_weight(): void
+    {
+        $order = app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14, Road 3', 'dhaka'), Basket::of([$this->sari->id => 8]), null, 0, 807000), 'hand', (string) Str::uuid());
+        $order = app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->version, true);
+        $this->account();
+        $this->sari->update(['grams' => 5000]);
+        $this->assertSame(['grams' => 30000, 'over' => 40000, 'missing' => []], Weight::of([$order->id])[$order->id]);
+        $box = $this->actingAs($this->owner)->get("/s/rongdhonu/orders/$order->id")->assertOk()->inertiaProps('courier');
+        $this->assertSame([30000, 40000], [$box['weight'], $box['heavy']]);
     }
 }

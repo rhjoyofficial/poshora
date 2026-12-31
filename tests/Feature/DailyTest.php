@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Modules\Accounts\Models\User;
+use App\Modules\Catalogue\Claims;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Orders\Actions\MoveOrder;
@@ -23,6 +24,7 @@ use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
@@ -201,6 +203,12 @@ final class DailyTest extends TestCase
         $this->assertSame([$two->id, $one->id], array_column($this->shown("/orders?tag=$id")['rows'], 'id'));
         $tag($two, [])->assertSessionHasNoErrors();
         $this->assertSame([$one->id], array_column($this->shown("/orders?tag=$id")['rows'], 'id'));
+        // What lies in the bin is on no list, so the settings do not count it.
+        $used = fn (): int => $this->shown('/settings/daily')['tags'][1]['used'];
+        $before = $used();
+        $this->inShop(fn () => Order::query()->whereKey($one->id)->update(['state' => 'cancelled', 'binned_at' => now()]));
+        $this->assertSame($before - 1, $used());
+        $this->inShop(fn () => Order::withBinned()->whereKey($one->id)->update(['binned_at' => null, 'state' => 'new']));
         // A tag that is not there means no filter, never an error.
         $this->assertCount(2, $this->shown('/orders?tag=999999')['rows']);
         $this->assertCount(2, $this->shown('/orders?tag[]=1&mark[]=x')['rows']);
@@ -417,5 +425,74 @@ final class DailyTest extends TestCase
 
         $this->as(Role::OrderStaff);
         $this->post(self::AT.'/settings/menu', ['off' => ['stock']])->assertForbidden();
+    }
+
+    public function test_a_tag_is_looked_for_in_every_state(): void
+    {
+        $sent = $this->order(['confirmed', 'packed', 'sent']);
+        $new = $this->order();
+        foreach ([$sent, $new] as $order) {
+            $this->post(self::AT."/orders/$order->id/tags", ['names' => ['Gift']])->assertSessionHasNoErrors();
+        }
+        $id = $this->getJson(self::AT.'/find?q=gift')->assertOk()->json('tag.id');
+        $this->assertSame([$new->id, $sent->id], array_column($this->shown("/orders?tag=$id")['rows'], 'id'));
+    }
+
+    public function test_more_orders_than_fit_are_said_as_more(): void
+    {
+        foreach (range(1, 21) as $i) {
+            $this->order();
+        }
+        $last = $this->order();
+        $seen = $this->shown("/orders/$last->id")['order'];
+        $this->assertCount(20, $seen['around']);
+        $this->assertTrue($seen['around_more']);
+        $this->inShop(fn () => Order::query()->orderBy('id')->limit(1)->update(['binned_at' => now(), 'state' => 'cancelled']));
+        $seen = $this->shown("/orders/$last->id")['order'];
+        $this->assertCount(20, $seen['around']);
+        $this->assertFalse($seen['around_more']);
+    }
+
+    public function test_letters_that_the_database_sees_as_the_same_are_one_tag(): void
+    {
+        $order = $this->order();
+        $this->post(self::AT."/orders/$order->id/tags", ['names' => ['ΟΔΟΣ', 'οδοσ']])->assertSessionHasNoErrors();
+        $this->assertCount(1, $this->now($order)->tags);
+    }
+
+    public function test_a_refusal_speaks_the_language_of_the_page_and_names_no_field_of_ours(): void
+    {
+        $order = $this->order();
+        $tag = $this->inShop(fn () => Tag::query()->create(['kind' => 'product', 'name' => 'Eid'])->id);
+        $product = $this->sari->product_id;
+        $tries = [
+            ['POST', "/orders/$order->id/later", ['day' => '']], ['POST', "/orders/$order->id/tags", ['names' => array_map(fn (int $i) => "T$i", range(1, 11))]],
+            ['POST', "/products/$product", ['name' => 'Saree', 'status' => 'live', 'tags' => array_map(fn (int $i) => "T$i", range(1, 11)), 'variants' => [['price' => '10', 'grams' => '40']]]],
+            ['PATCH', "/settings/tags/$tag", ['name' => '']], ['POST', "/orders/$order->id/part", ['seen' => 1, 'took' => '1', 'back' => [1 => '5000']]],
+        ];
+        foreach (['bn', 'en'] as $locale) {
+            $this->owner->update(['locale' => $locale]);
+            foreach ($tries as [$how, $path, $data]) {
+                $said = Arr::flatten($this->actingAs($this->owner->refresh())->json($how, self::AT.$path, $data)->assertUnprocessable()->json('errors'));
+                $this->assertNotSame([], $said, $path);
+                foreach ($said as $one) {
+                    $this->assertDoesNotMatchRegularExpression('/\.\d|\bgrams\b|\bnames\b|variants|validation\./', $one);
+                    $locale === 'en' ? $this->assertDoesNotMatchRegularExpression('/\p{Bengali}|the the/iu', $one) : $this->assertMatchesRegularExpression('/^[^A-Za-z]+$/', $one);
+                }
+            }
+        }
+    }
+
+    public function test_a_tag_that_names_an_illness_is_not_shown_to_buyers(): void
+    {
+        foreach (['For diabetes', 'ডায়াবেটিস রোগীর জন্য', 'ব্যথার জন্য', 'গ্যাস্ট্রিক', 'Immunity', 'Cures cough'] as $name) {
+            $this->assertNotSame([], Claims::inTag($name), $name);
+        }
+        foreach (['Eid', 'নতুন', 'Cotton', 'Heart shape', 'Pressure cooker', 'Diabetes machine', 'বাচ্চাদের', 'Kidney beans', 'Winter', 'লাল'] as $name) {
+            $this->assertSame([], Claims::inTag($name), $name);
+        }
+        $id = $this->inShop(fn () => Tag::query()->create(['kind' => 'product', 'name' => 'For diabetes'])->id);
+        $this->patch(self::AT."/settings/tags/$id", ['shown' => true])->assertSessionHasErrors();
+        $this->assertFalse($this->inShop(fn () => Tag::query()->findOrFail($id)->shown));
     }
 }

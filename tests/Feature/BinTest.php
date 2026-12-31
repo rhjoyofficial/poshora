@@ -364,4 +364,25 @@ final class BinTest extends TestCase
 
         return 'none';
     }
+
+    public function test_the_code_of_a_product_that_only_the_books_need_is_free_again(): void
+    {
+        $code = (string) $this->sari->sku;
+        $id = $this->sari->product_id;
+        $new = fn (string $name) => $this->post(self::AT.'/products', ['name' => $name, 'status' => 'draft', 'variants' => [['price' => '10', 'sku' => $code]], 'version' => null]);
+        $this->inShop(fn () => app(StockBook::class)->move($this->sari->id, Kind::Damaged, -5));
+        $this->bin(BinKind::Products, $id, $this->inShop(fn () => Product::query()->findOrFail($id)->version));
+        $new('Too early')->assertSessionHasErrors(['variants.0.sku' => __('products.code_in_bin')]);
+        $this->since('products', $id, '31 days');
+        $this->clock();
+        $new('In time')->assertSessionHasNoErrors();
+
+        // The same when the owner does not wait.
+        $shawl = $this->inShop(fn () => $this->thing('Shawl', 1));
+        $code = (string) $shawl->sku;
+        $this->inShop(fn () => app(StockBook::class)->move($shawl->id, Kind::Damaged, -1));
+        $this->bin(BinKind::Products, $shawl->product_id, $this->inShop(fn () => Product::query()->findOrFail($shawl->product_id)->version));
+        $this->delete(self::AT."/bin/products/$shawl->product_id")->assertSessionHas('note', __('bin.stays'));
+        $this->post(self::AT.'/products', ['name' => 'Again', 'status' => 'draft', 'variants' => [['price' => '10', 'sku' => $code]], 'version' => null])->assertSessionHasNoErrors();
+    }
 }

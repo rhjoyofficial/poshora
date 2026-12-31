@@ -1,5 +1,6 @@
 @extends('shopfront.shop', ['hidden' => $hidden || $words !== '' || ($category && $only)])
 
+@php($to = fn (array $keep) => '/products'.(($keep = http_build_query(array_filter($keep + ['q' => $words], fn ($one) => $one !== null && $one !== ''))) === '' ? '' : "?$keep"))
 @php($heading = $category->name ?? $filters[$only ?? ''] ?? __('shopfront.all_products'))
 @section('title', $heading.' | '.$shop->name)
 
@@ -15,9 +16,9 @@
     </form>
     @if ($categories->count() > 1)
         <nav aria-label="{{ __('shopfront.kinds') }}" class="-mx-4 mt-4 flex gap-x-5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-            <a href="/products" @if (! $category) aria-current="page" @endif class="flex min-h-11 items-center whitespace-nowrap aria-[current]:font-semibold aria-[current]:underline aria-[current]:decoration-2 aria-[current]:underline-offset-8">{{ __('shopfront.all') }}</a>
+            <a href="{{ $to(['only' => $only]) }}" @if (! $category) aria-current="page" @endif class="flex min-h-11 items-center whitespace-nowrap aria-[current]:font-semibold aria-[current]:underline aria-[current]:decoration-2 aria-[current]:underline-offset-8">{{ __('shopfront.all') }}</a>
             @foreach ($categories as $kind)
-                <a href="/products?category={{ $kind->id }}" @if ($category?->id === $kind->id) aria-current="page" @endif class="flex min-h-11 items-center whitespace-nowrap aria-[current]:font-semibold aria-[current]:underline aria-[current]:decoration-2 aria-[current]:underline-offset-8">{{ $kind->name }}</a>
+                <a href="{{ $to(['category' => $kind->id, 'only' => $only]) }}" @if ($category?->id === $kind->id) aria-current="page" @endif class="flex min-h-11 items-center whitespace-nowrap aria-[current]:font-semibold aria-[current]:underline aria-[current]:decoration-2 aria-[current]:underline-offset-8">{{ $kind->name }}</a>
             @endforeach
         </nav>
     @endif
@@ -25,7 +26,7 @@
         {{-- A second tap takes the choice away again. --}}
         <nav aria-label="{{ __('shopfront.only') }}" class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
             @foreach ($filters as $one => $name)
-                <a href="/products{{ ($to = http_build_query(array_filter(['category' => $category?->id, 'only' => (string) $one === $only ? null : $one]))) === '' ? '' : "?$to" }}" @if ((string) $one === $only) aria-current="true" @endif class="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-box border border-line px-3.5 text-small aria-[current]:border-current aria-[current]:font-semibold">{{ $name }}@if ((string) $one === $only)<span class="sr-only">{{ __('shopfront.only_off') }}</span><span class="[&_svg]:size-4">@include('icons.close')</span>@endif</a>
+                <a href="{{ $to(['category' => $category?->id, 'only' => (string) $one === $only ? null : $one]) }}" @if ((string) $one === $only) aria-current="true" @endif class="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-box border border-line px-3.5 text-small aria-[current]:border-current aria-[current]:font-semibold">{{ $name }}@if ((string) $one === $only)<span class="sr-only">{{ __('shopfront.only_off') }}</span><span class="[&_svg]:size-4">@include('icons.close')</span>@endif</a>
             @endforeach
         </nav>
     @endif

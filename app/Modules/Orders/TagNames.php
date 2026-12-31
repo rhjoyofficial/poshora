@@ -5,6 +5,8 @@ namespace App\Modules\Orders;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Support\Words;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** Turns typed words into tags of the shop. A word that is new becomes one. */
@@ -39,9 +41,19 @@ final class TagNames
             throw ValidationException::withMessages([$field => __('orders.tags_most', ['most' => Tag::MOST])]);
         }
         foreach ($new as $low => $name) {
-            $have->put($low, Tag::query()->create(['kind' => $kind, 'name' => $name]));
+            $have->put($low, self::make($kind, $name));
         }
 
-        return array_map(fn (int|string $low) => $have->get((string) $low)->id ?? 0, array_keys($wanted));
+        return array_values(array_unique(array_map(fn (int|string $low) => $have->get((string) $low)->id ?? 0, array_keys($wanted))));
+    }
+
+    /** The database has its own idea of small letters. Where it sees a word that is here already, that one is meant. */
+    private static function make(string $kind, string $name): Tag
+    {
+        try {
+            return DB::transaction(fn () => Tag::query()->create(['kind' => $kind, 'name' => $name]));
+        } catch (UniqueConstraintViolationException) {
+            return Tag::query()->where('kind', $kind)->whereRaw('lower(name) = lower(?)', [$name])->firstOrFail();
+        }
     }
 }

@@ -37,7 +37,7 @@ final class Redx implements Courier
             'cash_collection_amount' => (string) $booking->taka(), 'parcel_weight' => $booking->weight, 'value' => intdiv($booking->worth, 100),
             // They have no place for a second number.
             'instruction' => trim(($booking->phone2 === null ? '' : "Phone 2: $booking->phone2. ").$booking->note) ?: null, 'pickup_store_id' => $account->place === null ? null : (int) $account->place,
-        ], fn ($value) => $value !== null)), takes: true, names: self::FIELDS);
+        ], fn ($value) => $value !== null)), takes: true, names: ($booking->phone2 === null ? [] : ['instruction' => 'note_phone2']) + self::FIELDS);
 
         $data = is_array($body['data'] ?? null) ? $body['data'] : [];
         $id = Line::sign($body['tracking_id'] ?? $body['tracking_number'] ?? $data['tracking_id'] ?? null) ?? throw new CourierFailed('unsure');

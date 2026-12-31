@@ -6,6 +6,7 @@ use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Enums\Phase;
 use App\Modules\Couriers\Models\Parcel;
+use App\Modules\Orders\Actions\TakePart;
 use App\Modules\Orders\Advance;
 use App\Modules\Orders\BuyerHistory;
 use App\Modules\Orders\Enums\Mark;
@@ -102,7 +103,7 @@ final class OrderView
         return Parcel::query()->alive()->where('order_id', $order->id)->where('phase', Phase::Part)->exists();
     }
 
-    /** @return array{may: bool, told: bool, pieces: int, waits: bool, opens: bool}|null */
+    /** @return array{may: bool, told: bool, pieces: int, waits: bool, opens: bool, asked: int, over: int}|null */
     private function part(Order $order): ?array
     {
         $may = $this->mayPart($order);
@@ -112,6 +113,8 @@ final class OrderView
 
         return [
             'may' => $may, 'told' => $may && self::courierSaysPart($order), 'pieces' => array_sum($order->came_back ?? []),
+            // For the question what the rider was sent for, and afterwards what the buyer gave too much.
+            'asked' => $may ? TakePart::asked($order) : 0, 'over' => $order->came_back === null ? 0 : max(0, $order->total - $order->dueWithout($order->came_back)),
             'waits' => $order->came_back !== null && ReturnCheck::query()->where('order_id', $order->id)->doesntExist(), 'opens' => $this->member->may(Permission::Packing),
         ];
     }
@@ -156,6 +159,7 @@ final class OrderView
         $waits = in_array($order->state, [OrderState::New, OrderState::Confirmed, OrderState::Packed], true);
         $free = $order->state === OrderState::New ? $this->free($order) : [];
         $history = $this->known([$order->phone])[$order->phone];
+        $around = OrderList::around($order);
         $ask = Advance::due($order, $this->front(), $history);
 
         return [
@@ -182,7 +186,8 @@ final class OrderView
             'around' => array_map(fn (array $one) => [
                 'id' => $one['order']->id, 'number' => $one['order']->number, 'name' => $one['order']->name, 'state' => $one['order']->state->value,
                 'at' => $one['order']->created_at->toIso8601String(), 'total' => $one['order']->total, 'why' => $one['why'],
-            ], OrderList::around($order)),
+            ], array_slice($around, 0, OrderList::AROUND)),
+            'around_more' => count($around) > OrderList::AROUND,
             'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,
             'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),

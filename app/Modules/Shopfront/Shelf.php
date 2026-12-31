@@ -92,9 +92,10 @@ final class Shelf
     /**
      * What a buyer can narrow the list to. Two of them look after themselves, the rest are tags the seller shows.
      *
+     * @param  string|null  $only  what is chosen now: it is there also when it is one too many for the line
      * @return array<string, string> the name of each, by what stands in the address
      */
-    public function filters(): array
+    public function filters(?string $only = null): array
     {
         $shop = app(Tenant::class)->requireShopId();
         $since = now()->subDays(self::NEW_DAYS);
@@ -107,7 +108,7 @@ final class Shelf
         $tags = Tag::query()->where('kind', 'product')->where('shown', true)
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('product_tags as pt')->join('products as p', 'p.id', '=', 'pt.product_id')
                 ->where('pt.shop_id', $shop)->whereColumn('pt.tag_id', 'tags.id')->where('p.status', 'live'))
-            ->orderByRaw('lower(name)')->limit(30)->pluck('name', 'id')->all();
+            ->when($only !== null && ctype_digit($only), fn ($query) => $query->orderByRaw('id = ? desc', [(int) $only]))->orderByRaw('lower(name)')->limit(30)->pluck('name', 'id')->all();
 
         return ($has->offer ? ['offer' => __('shopfront.on_offer')] : []) + ($has->fresh ? ['new' => __('shopfront.new_here')] : []) + $tags;
     }
