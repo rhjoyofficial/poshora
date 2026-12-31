@@ -287,6 +287,31 @@ final class LeavingTest extends TestCase
         $shop->update(['status' => 'paused']);
     }
 
+    public function test_a_picture_of_another_shop_stays_whatever_was_typed(): void
+    {
+        [$typed, $held, $own] = [str_repeat('a', 32), str_repeat('b', 32), str_repeat('c', 32)];
+        foreach ([$typed, $held, $own] as $name) {
+            Storage::disk('photos')->put("$name-1200.webp", 'x');
+        }
+        $photo = fn (string $name): array => ['path' => $name, 'width' => 10, 'height' => 10];
+        // Its name stands in the address of every picture, so anybody can type it as a title.
+        $sections = json_encode([['id' => 'x', 'kind' => 'text', 'title' => $typed, 'text' => "\"$typed\""], ['id' => 'y', 'kind' => 'picture', 'photo' => $photo($held), 'text' => ''], ['id' => 'z', 'kind' => 'picture', 'photo' => $photo($own), 'text' => '']], JSON_THROW_ON_ERROR);
+        DB::table('shop_fronts')->updateOrInsert(['shop_id' => $this->shop->id], ['sections' => $sections]);
+        app(Tenant::class)->run($this->other, fn () => DB::table('shop_fronts')->updateOrInsert(['shop_id' => $this->other->id], ['sections' => json_encode([['id' => 'q', 'kind' => 'picture', 'photo' => $photo($held), 'text' => '']], JSON_THROW_ON_ERROR)]));
+        $this->assertArrayHasKey("photos/$own.webp", $this->packed());
+
+        DB::table('pay_backs')->update(['next_ask_at' => null]);
+        $this->closedFor(31);
+        (new ForgetShop($this->shop->id))->handle(app(Tenant::class));
+        $names = DB::table('lost_photos')->pluck('name');
+        $this->assertContains($own, $names);
+        $this->assertNotContains($typed, $names);
+        $this->assertNotContains($held, $names);
+        app(PrivatePhotos::class)->dropLost();
+        Storage::disk('photos')->assertExists(["$typed-1200.webp", "$held-1200.webp"]);
+        Storage::disk('photos')->assertMissing("$own-1200.webp");
+    }
+
     public function test_the_owner_is_reminded_once(): void
     {
         $tell = function (): void {

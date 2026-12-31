@@ -113,7 +113,8 @@ final class PackEverything
         $names = fn (string $question): array => array_values(array_map(fn (stdClass $row) => (string) $row->name, DB::select($question)));
 
         return [
-            'open' => $names('select path as name from product_photos where shop_id = current_shop() union select picture from shop_fronts where shop_id = current_shop() and picture is not null order by 1'),
+            'open' => $names('select path as name from product_photos where shop_id = current_shop() union select picture from shop_fronts where shop_id = current_shop() and picture is not null
+                union select jsonb_path_query(sections, \'$[*].photo.path\') #>> \'{}\' from shop_fronts where shop_id = current_shop() order by 1'),
             'private' => $names('select name from return_photos where shop_id = current_shop() union select photo from chat_messages where shop_id = current_shop() and photo is not null
                 union select photo from help_messages where shop_id = current_shop() and photo is not null union select jsonb_array_elements_text(photos) from reviews where shop_id = current_shop() order by 1'),
         ];

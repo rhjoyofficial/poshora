@@ -112,16 +112,25 @@ return new class extends Migration
                         RETURN false;
                     END IF;
 
+                    -- A name is taken from the place where only we write it, never from words that a seller typed.
+                    -- And what another shop shows is not touched, whoever says that it is theirs.
+                    WITH open_ones AS (
+                        SELECT p.shop_id, p.path AS name FROM public.product_photos p
+                        UNION ALL SELECT l.shop_id, l.photo FROM public.order_lines l
+                        UNION ALL SELECT f.shop_id, f.picture FROM public.shop_fronts f
+                        UNION ALL SELECT f.shop_id, jsonb_path_query(f.sections, '$[*].photo.path') #>> '{}' FROM public.shop_fronts f
+                        UNION ALL SELECT v.shop_id, jsonb_path_query(v.design, '$.photo.path') #>> '{}' FROM public.design_versions v
+                        UNION ALL SELECT v.shop_id, jsonb_path_query(v.design, '$.sections[*].photo.path') #>> '{}' FROM public.design_versions v
+                        UNION ALL SELECT t.shop_id, t.photo ->> 'path' FROM public.design_turns t
+                        UNION ALL SELECT t.shop_id, jsonb_path_query(t.draft, '$.photo.path') #>> '{}' FROM public.design_turns t
+                        UNION ALL SELECT t.shop_id, jsonb_path_query(t.draft, '$.sections[*].photo.path') #>> '{}' FROM public.design_turns t
+                    ), going AS (
+                        SELECT o.name, true AS open FROM open_ones o WHERE o.shop_id = which
+                        EXCEPT SELECT o.name, true FROM open_ones o WHERE o.shop_id <> which
+                    )
                     INSERT INTO public.lost_photos (name, open)
                         SELECT x.name, bool_or(x.open) FROM (
-                            SELECT p.path AS name, true AS open FROM public.product_photos p WHERE p.shop_id = which
-                            UNION ALL SELECT l.photo, true FROM public.order_lines l WHERE l.shop_id = which
-                            UNION ALL SELECT f.picture, true FROM public.shop_fronts f WHERE f.shop_id = which
-                            UNION ALL SELECT m[1], true FROM (
-                                SELECT f.sections::text AS words FROM public.shop_fronts f WHERE f.shop_id = which
-                                UNION ALL SELECT v.design::text FROM public.design_versions v WHERE v.shop_id = which
-                                UNION ALL SELECT concat(t.photo, t.draft) FROM public.design_turns t WHERE t.shop_id = which) d,
-                                LATERAL regexp_matches(d.words, '"([a-z0-9]{32})"', 'g') m
+                            SELECT g.name, g.open FROM going g
                             UNION ALL SELECT r.name, false FROM public.return_photos r WHERE r.shop_id = which
                             UNION ALL SELECT h.photo, false FROM public.help_messages h WHERE h.shop_id = which
                             UNION ALL SELECT jsonb_array_elements_text(v.photos), false FROM public.reviews v WHERE v.shop_id = which
