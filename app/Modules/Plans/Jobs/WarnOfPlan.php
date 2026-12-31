@@ -52,13 +52,23 @@ final class WarnOfPlan implements ShouldQueue
     {
         $room = Room::now();
         $state = $room->state();
+        $month = now('Asia/Dhaka')->format('Y-m ').$room->plan;
+        $said = fn (string $kind): bool => DB::table('plan_warnings')->where('shop_id', $this->shopId)->where('kind', $kind)->where('about', $month)->exists();
+        if ($room->overAt === null && $said('over')) {
+            // Put right after we told. If it happens again in this month there is one more word and one more week, and no third.
+            $this->first('under', $month);
+        }
         if (! in_array($state, ['ending', 'over', 'stopped'], true)) {
             return null;
         }
-        $about = $state === 'ending' ? (string) $room->untilDay : now('Asia/Dhaka')->format('Y-m ').$room->plan;
-        $new = DB::table('plan_warnings')->insertOrIgnore(['shop_id' => $this->shopId, 'kind' => $state, 'about' => $about, 'created_at' => now()]) === 1;
+        $new = $this->first($state, $state === 'ending' ? (string) $room->untilDay : $month.($said('under') ? ' 2' : ''));
         $day = $state === 'ending' ? Carbon::parse((string) $room->untilDay) : $room->stopsAt()?->copy()->setTimezone('Asia/Dhaka');
 
         return $new ? ["sms.plan_$state", ['day' => $day?->format('j/n') ?? '', 'used' => $room->used, 'most' => $room->most ?? 0]] : null;
+    }
+
+    private function first(string $kind, string $about): bool
+    {
+        return DB::table('plan_warnings')->insertOrIgnore(['shop_id' => $this->shopId, 'kind' => $kind, 'about' => $about, 'created_at' => now()]) === 1;
     }
 }

@@ -103,19 +103,49 @@ final class PlanTest extends PlanCase
         $this->assertSame(OrderState::Cancelled, $one->refresh()->state);
     }
 
-    public function test_who_was_back_under_the_number_is_not_stopped_the_same_day(): void
+    public function test_who_was_really_back_under_the_number_gets_one_more_week(): void
     {
-        $this->orders(4, '2027-03-03');
-        Carbon::setTestNow('2027-03-04 04:00:00');
+        $look = function (string $at): void {
+            Carbon::setTestNow($at);
+            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+            $this->enter();
+        };
+        $stops = fn (): ?string => Room::now()->stopsAt()?->setTimezone('Asia/Dhaka')->format('Y-m-d');
+        $cancel = fn (int $many) => Order::query()->where('state', 'new')->orderBy('id')->limit($many)->get()->each(fn (Order $order) => app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version));
+
+        $this->orders(4, '2027-03-02');
+        $look('2027-03-03 04:00:00');
+        $this->assertSame(['over', '2027-03-09', 1], [Room::now()->state(), $stops(), count($this->sms->sent)]);
+        $cancel(2);
+        $look('2027-03-04 04:00:00');
+        $this->orders(2, '2027-03-12');
+        $look('2027-03-12 08:00:00');
+        $this->assertSame(['over', '2027-03-19', 2], [Room::now()->state(), $stops(), count($this->sms->sent)]);
+        // Once in a month. The third time counts from the second word.
+        $cancel(2);
+        $look('2027-03-13 04:00:00');
+        $this->orders(2, '2027-03-24');
+        $look('2027-03-24 08:00:00');
+        $this->assertSame('stopped', Room::now()->state());
+    }
+
+    public function test_opening_orders_anew_wins_no_time_while_there_are_too_many(): void
+    {
+        $this->orders(4, '2027-03-05');
+        Carbon::setTestNow('2027-03-05 08:00:00');
         (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
         $this->enter();
-        foreach (Order::query()->orderBy('id')->limit(2)->get() as $order) {
-            app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version);
+        // New ones every day, so that a young order can stand where the number ends.
+        $this->orders(3, '2027-03-11');
+        Carbon::setTestNow('2027-03-12 03:00:00');
+        $old = Order::query()->orderBy('id')->limit(3)->get();
+        $old->each(fn (Order $order) => app(MoveOrder::class)($order->id, OrderState::Cancelled, $order->version));
+        $this->assertSame(['over', 4], [Room::now()->state(), Room::now()->used]);
+        foreach ($old as $order) {
+            app(MoveOrder::class)($order->id, OrderState::New, $order->refresh()->version);
+            $this->stamp($order, now()->toIso8601String());
         }
-        $this->orders(2, '2027-03-25');
-        Carbon::setTestNow('2027-03-25 08:00:00');
-        $this->assertSame(['over', '2027-03-27'], [Room::now()->state(), Room::now()->stopsAt()?->setTimezone('Asia/Dhaka')->format('Y-m-d')]);
-        Carbon::setTestNow('2027-03-28 08:00:00');
+        Carbon::setTestNow('2027-03-12 11:00:00');
         $this->assertSame('stopped', Room::now()->state());
     }
 
