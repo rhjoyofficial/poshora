@@ -14,12 +14,12 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-/** Finds out what a new buyer is called and which campaign brought them. Nice to have, so it is never tried again. */
+/** Finds out what a new buyer is called and which campaign brought them. The name is nice to have; the campaign is asked for again, because orders are counted for it. */
 final class KnowChat implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 1;
+    public int $tries = 4;
 
     public int $timeout = 90;
 
@@ -64,7 +64,9 @@ final class KnowChat implements ShouldQueue
         }
         try {
             $found = $ads->campaignOf($account, (string) $chat->ad_id);
-        } catch (AdFailed) {
+        } catch (AdFailed $e) {
+            $e->why !== 'away' || $this->attempts() >= $this->tries ?: $this->release([60, 600, 3600][$this->attempts() - 1] ?? 3600);
+
             return;
         }
         $campaign = $found === null ? null : Campaign::known('meta', $found['id'], $found['name'], true);

@@ -15,7 +15,7 @@ final class InboxFailed extends RuntimeException
      * away: not reached or too busy; nothing was taken
      * unsure: it was sent and no clear answer came, so it may have gone
      *
-     * @param  'keys'|'closed'|'money'|'refused'|'away'|'unsure'  $why
+     * @param  'keys'|'closed'|'money'|'refused'|'gone'|'away'|'unsure'  $why
      */
     public function __construct(public readonly string $why)
     {

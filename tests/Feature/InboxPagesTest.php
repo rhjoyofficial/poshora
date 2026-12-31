@@ -200,7 +200,7 @@ final class InboxPagesTest extends TestCase
     {
         $chat = $this->chat('Labonee');
         $this->inShop(function () use ($chat): void {
-            foreach (['fresh' => 1, 'stuck' => 4] as $text => $minutes) {
+            foreach (['fresh' => 1, 'stuck' => 6] as $text => $minutes) {
                 ChatMessage::query()->create(['chat_id' => $chat->id, 'once_key' => (string) Str::uuid(), 'from_us' => true, 'kind' => 'text', 'body' => $text, 'state' => 'sending', 'created_at' => now()->subMinutes($minutes)]);
             }
         });
@@ -255,7 +255,7 @@ final class InboxPagesTest extends TestCase
         });
         $chat = $this->chat('Labonee', ['Labonee Akter', '01819336200', 'House 14, Dhanmondi, Dhaka', '2 ta Red saree'], '+8801819336200');
         $this->inShop(function () use ($chat, $campaign): void {
-            $chat->update(['campaign_id' => $campaign?->id]);
+            $chat->update(['campaign_id' => $campaign?->id, 'ad_at' => now()]);
             ChatMessage::query()->create(['chat_id' => $chat->id, 'outside_id' => 'old', 'from_us' => false, 'kind' => 'text', 'body' => 'an older order', 'state' => 'here', 'created_at' => now()->subDays(4)]);
             ChatMessage::query()->create(['chat_id' => $chat->id, 'outside_id' => 'us', 'from_us' => true, 'kind' => 'text', 'body' => 'our words', 'state' => 'sent', 'created_at' => now()]);
         });

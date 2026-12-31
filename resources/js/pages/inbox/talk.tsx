@@ -9,12 +9,12 @@ import { count, taka } from '@/kit/shop';
 import { type State, tones } from '../orders/kinds';
 
 type Message = {
-    id: number; from_us: boolean; by: string | null; here: boolean; kind: string; body: string | null; photo: string | null; coming: boolean;
+    id: number; from_us: boolean; by: string | null; here: boolean; kind: string; body: string | null; edited: boolean; photo: string | null; coming: boolean;
     state: string; fault: string | null; charged: boolean; at: string;
 };
 export type TalkOf = { messages: Message[]; older: number | null; newest: boolean };
 export type About = {
-    id: number; name: string; phone: string; place: 'messenger' | 'whatsapp'; line: string; open_until: string | null; line_ok: boolean; sent: number | null; free: number; stopped: boolean;
+    id: number; name: string; phone: string; place: 'messenger' | 'whatsapp'; line: string; open_until: string | null; line_ok: boolean; sent: number | null; free: number; over: number; stopped: boolean;
     orders: { id: number; number: number; state: State; total: number }[] | null;
 };
 const PARTS = ['chats', 'chat', 'talk', 'seat'];
@@ -89,7 +89,7 @@ function Bubble({ one, place, locale }: { one: Message; place: string; locale: '
                 {one.body && <p className="whitespace-pre-line wrap-anywhere">{one.body}</p>}
             </div>
             <p className={`text-small text-muted ${one.from_us ? 'text-right' : ''}`}>
-                {[one.from_us && (one.here ? one.by : t('inbox/in_app', { place })), when(one.at, locale), one.from_us && !wrong && t(`inbox/state/${one.state}`), one.charged && t('inbox/charged')].filter(Boolean).join(', ')}
+                {[one.from_us && (one.here ? one.by : t('inbox/in_app', { place })), when(one.at, locale), one.edited && t('inbox/edited'), one.from_us && !wrong && t(`inbox/state/${one.state}`), one.charged && t('inbox/charged')].filter(Boolean).join(', ')}
             </p>
             {wrong && <p className={`text-small text-right ${one.state === 'failed' ? 'text-bad' : 'text-warn'}`}>{t(`inbox/state/${one.state}`, { place })}{one.state === 'failed' && one.fault && ` ${t(`inbox/fault/${one.fault}`)}`}</p>}
         </li>
@@ -114,7 +114,9 @@ function Answer({ at, base, chat, maySet }: { at: string; base: string; chat: Ab
     const send = () => {
         const sent = form.data.body;
         // Somebody may write the next line while this one is on its way.
-        form.post(at, { preserveScroll: true, onSuccess: () => form.setData((now) => ({ body: now.body === sent ? '' : now.body, key: crypto.randomUUID() })) });
+        form.post(at, { preserveScroll: true, onSuccess: () => form.setData((now) => ({ body: now.body.startsWith(sent) ? now.body.slice(sent.length).trimStart() : now.body, key: crypto.randomUUID() })),
+            // What was refused is a new answer when it is sent again.
+            onError: () => form.setData('key', crypto.randomUUID()) });
     };
 
     return (
@@ -132,7 +134,7 @@ function Answer({ at, base, chat, maySet }: { at: string; base: string; chat: Ab
                 <form onSubmit={(event) => { event.preventDefault(); send(); }}>
                     <Area label={t('inbox/answer')} rows={2} maxLength={2000} error={form.errors.body ?? form.errors.key} value={form.data.body} onChange={(event) => form.setData('body', event.target.value)} />
                     <div className="mt-2 flex items-center gap-3">
-                        <p className="min-w-0 text-small text-muted">{chat.open_until && t('inbox/closes', { at: when(chat.open_until, locale) })}{chat.sent !== null && ` ${t('inbox/used', { count: count(chat.sent), free: count(chat.free) })}`}</p>
+                        <p className="min-w-0 text-small text-muted">{chat.open_until && t('inbox/closes', { at: when(chat.open_until, locale) })}{chat.sent !== null && ` ${t(chat.over > 0 ? 'inbox/used_over' : 'inbox/used', { count: count(chat.sent), free: count(chat.free), over: count(chat.over) })}`}</p>
                         <Button busy={form.processing} disabled={form.data.body.trim() === ''} className="ml-auto shrink-0"><PaperPlaneRightIcon size={20} aria-hidden />{t(form.processing ? 'inbox/sending' : 'inbox/send')}</Button>
                     </div>
                 </form>

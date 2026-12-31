@@ -36,6 +36,7 @@ return new class extends Migration
             $table->string('name', 120)->nullable();
             $table->string('phone', 20)->nullable();
             $table->string('ad_id', 30)->nullable();
+            $table->timestampTz('ad_at')->nullable();
             $table->unsignedBigInteger('campaign_id')->nullable();
             $table->unsignedInteger('unread')->default(0);
             $table->timestampTz('last_in')->nullable();
@@ -65,6 +66,8 @@ return new class extends Migration
             $table->string('state', 10);
             $table->string('fault', 20)->nullable();
             $table->boolean('charged')->nullable();
+            // The buyer wrote it again in other words.
+            $table->boolean('edited')->default(false);
             $table->timestampTz('created_at')->useCurrent();
             $table->foreign(['shop_id', 'chat_id'])->references(['shop_id', 'id'])->on('chats')->cascadeOnDelete();
         });
@@ -74,13 +77,21 @@ return new class extends Migration
             $table->string('name', 40)->primary();
         });
 
-        // How many answers of a number went out in a month. On its own, so that it stays when a chat or the whole number is taken off.
+        // A talk that was deleted stays deleted, also when they post the same thing again. Only a sign of the person is kept, and not for long.
+        Schema::create('gone_chats', function (Blueprint $table) {
+            $table->unsignedBigInteger('shop_id');
+            $table->unsignedBigInteger('line_id');
+            $table->char('person_sign', 64);
+            $table->timestampTz('gone_at');
+            $table->primary(['line_id', 'person_sign']);
+        });
+
+        // How many answers of a number went out in a month. It belongs to the number and to no shop: the number can be taken off and put into another one.
         Schema::create('inbox_sent', function (Blueprint $table) {
-            $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
             $table->string('number', 30);
             $table->date('month');
             $table->integer('sent')->default(0);
-            $table->primary(['shop_id', 'number', 'month']);
+            $table->primary(['number', 'month']);
         });
 
         Schema::table('orders', fn (Blueprint $table) => $table->unsignedBigInteger('chat_id')->nullable());
@@ -93,7 +104,7 @@ return new class extends Migration
             CREATE INDEX chats_phone ON chats (shop_id, phone) WHERE phone IS NOT NULL;
             CREATE INDEX chats_old ON chats (last_at);
             ALTER TABLE chat_messages ADD CONSTRAINT chat_messages_known CHECK (
-                kind IN ('text','photo','voice','video','file','sticker','place','other')
+                kind IN ('text','photo','voice','video','file','sticker','place','other','gone')
                 AND (kind <> 'text' OR body IS NOT NULL) AND length(body) <= 5000
                 AND (from_us AND state IN ('sending','unsure','sent','delivered','read','failed') OR NOT from_us AND state = 'here'));
             CREATE UNIQUE INDEX chat_messages_once ON chat_messages (shop_id, outside_id) WHERE outside_id IS NOT NULL;
@@ -120,7 +131,11 @@ return new class extends Migration
                         last_at = CASE WHEN last_kind IS NULL THEN NEW.created_at ELSE greatest(last_at, NEW.created_at) END,
                         last_kind = CASE WHEN last_kind IS NULL OR NEW.created_at >= last_at THEN NEW.kind ELSE last_kind END,
                         last_in = CASE WHEN NEW.from_us THEN last_in ELSE greatest(last_in, NEW.created_at) END,
-                        unread = CASE WHEN NOT NEW.from_us THEN unread + 1 WHEN last_in IS NULL OR NEW.created_at >= last_in THEN 0 ELSE unread END
+                        -- Somebody who answers has read it, also when the question reaches us after the answer. An automatic greeting comes back within seconds, and nobody has read anything then.
+                        unread = CASE WHEN NOT NEW.from_us AND last_from_us AND last_kind IS NOT NULL AND last_at >= NEW.created_at + interval '15 seconds' THEN unread
+                                      WHEN NOT NEW.from_us THEN unread + 1
+                                      WHEN last_in IS NULL OR NEW.created_at >= last_in + CASE WHEN NEW.once_key IS NULL THEN interval '15 seconds' ELSE interval '0' END THEN 0
+                                      ELSE unread END
                      WHERE id = NEW.chat_id AND shop_id = NEW.shop_id;
                     RETURN NULL;
                 END $$;
@@ -129,15 +144,58 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION count_chat_answer() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    INSERT INTO inbox_sent AS s (shop_id, number, month, sent)
-                    SELECT l.shop_id, l.outside_id, date_trunc('month', NEW.created_at AT TIME ZONE 'Asia/Dhaka')::date, CASE WHEN NEW.state = 'failed' THEN -1 ELSE 1 END
+                    INSERT INTO inbox_sent AS s (number, month, sent)
+                    SELECT l.outside_id, date_trunc('month', NEW.created_at AT TIME ZONE 'Asia/Dhaka')::date, CASE WHEN NEW.state = 'failed' THEN -1 ELSE 1 END
                       FROM chats c JOIN inbox_lines l ON l.id = c.line_id
                      WHERE c.id = NEW.chat_id AND c.shop_id = NEW.shop_id AND l.place = 'whatsapp'
-                    ON CONFLICT (shop_id, number, month) DO UPDATE SET sent = s.sent + excluded.sent;
+                    ON CONFLICT (number, month) DO UPDATE SET sent = s.sent + excluded.sent;
                     RETURN NULL;
                 END $$;
             CREATE TRIGGER count AFTER INSERT ON chat_messages FOR EACH ROW WHEN (NEW.once_key IS NOT NULL AND NEW.state <> 'failed') EXECUTE FUNCTION count_chat_answer();
             CREATE TRIGGER uncount AFTER UPDATE OF state ON chat_messages FOR EACH ROW WHEN (NEW.once_key IS NOT NULL AND (OLD.state = 'failed') <> (NEW.state = 'failed')) EXECUTE FUNCTION count_chat_answer();
+
+            CREATE OR REPLACE FUNCTION guard_chat_state() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    -- What has arrived did not fail. Else the count of free answers could be turned back.
+                    IF OLD.state NOT IN ('sending','unsure','sent') OR NOT NEW.from_us THEN
+                        RAISE EXCEPTION 'This answer cannot fail any more' USING ERRCODE = 'PS006';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+            CREATE TRIGGER guard BEFORE UPDATE OF state ON chat_messages FOR EACH ROW WHEN (NEW.state = 'failed' AND OLD.state <> 'failed') EXECUTE FUNCTION guard_chat_state();
+
+            -- The website may not change a word that was said. Only this, and only for what the buyer wrote.
+            CREATE OR REPLACE FUNCTION change_chat_message(outside text, words text) RETURNS void
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ DECLARE one chat_messages; BEGIN
+                    SELECT * INTO one FROM chat_messages m WHERE m.shop_id = current_shop() AND m.outside_id = outside AND NOT m.from_us FOR UPDATE;
+                    IF one.id IS NULL OR one.kind = 'gone' OR (words IS NOT NULL AND words IS NOT DISTINCT FROM one.body) THEN
+                        RETURN;
+                    END IF;
+                    IF words IS NULL THEN
+                        INSERT INTO lost_photos (name) SELECT one.photo WHERE one.photo IS NOT NULL ON CONFLICT DO NOTHING;
+                        UPDATE chat_messages SET kind = 'gone', body = NULL, photo = NULL, photo_from = NULL WHERE id = one.id;
+                    ELSE
+                        UPDATE chat_messages SET body = words, edited = true WHERE id = one.id;
+                    END IF;
+                    -- "3 pieces" in place of "2 pieces" is news, also for somebody who has read the first.
+                    UPDATE chats SET unread = unread + CASE WHEN words IS NULL THEN 0 ELSE 1 END,
+                        last_text = CASE WHEN last_at = one.created_at AND NOT last_from_us THEN left(words, 160) ELSE last_text END,
+                        last_kind = CASE WHEN last_at = one.created_at AND NOT last_from_us AND words IS NULL THEN 'gone' ELSE last_kind END
+                     WHERE id = one.chat_id AND shop_id = one.shop_id;
+                END $$;
+
+            CREATE OR REPLACE FUNCTION note_gone_chat() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    INSERT INTO gone_chats AS g (shop_id, line_id, person_sign, gone_at)
+                    SELECT OLD.shop_id, OLD.line_id, encode(sha256(convert_to(sign, 'UTF8')), 'hex'), clock_timestamp()
+                      FROM (SELECT OLD.person AS sign UNION SELECT OLD.phone WHERE OLD.phone IS NOT NULL) signs
+                    ON CONFLICT (line_id, person_sign) DO UPDATE SET gone_at = excluded.gone_at;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER gone AFTER DELETE ON chats FOR EACH ROW EXECUTE FUNCTION note_gone_chat();
 
             CREATE OR REPLACE FUNCTION lose_chat_photo() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
@@ -153,9 +211,14 @@ return new class extends Migration
                 AS $$ SELECT l.shop_id, l.id FROM public.inbox_lines l WHERE l.place = at AND l.outside_id = outside $$;
             CREATE OR REPLACE FUNCTION forget_chats() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DELETE FROM public.chats WHERE last_at < now() - interval '180 days' $$;
-            REVOKE ALL ON FUNCTION time_chat_message(), add_chat_message(), count_chat_answer(), lose_chat_photo(), inbox_door(text, text), forget_chats() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION inbox_door(text, text), forget_chats() TO poshora_app;
+                AS $$
+                    DELETE FROM public.chats WHERE last_at < now() - interval '180 days';
+                    -- They try to deliver a post again for a few days, not longer.
+                    DELETE FROM public.gone_chats WHERE gone_at < now() - interval '14 days';
+                    DELETE FROM public.inbox_sent WHERE month < now() - interval '13 months';
+                $$;
+            REVOKE ALL ON FUNCTION time_chat_message(), add_chat_message(), count_chat_answer(), guard_chat_state(), change_chat_message(text, text), note_gone_chat(), lose_chat_photo(), inbox_door(text, text), forget_chats() FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION inbox_door(text, text), forget_chats(), change_chat_message(text, text) TO poshora_app;
 
             ALTER TABLE shops DROP CONSTRAINT shops_menus;
             ALTER TABLE shops ADD CONSTRAINT shops_menus CHECK (jsonb_typeof(menus_off) = 'array'
@@ -168,10 +231,14 @@ return new class extends Migration
             ALTER TABLE chat_messages ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON chat_messages USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             GRANT SELECT, INSERT, DELETE, UPDATE (name, secret, state, paid_ok, heard_at, updated_at) ON inbox_lines TO poshora_app;
-            GRANT SELECT, INSERT, DELETE, UPDATE (person, name, phone, ad_id, campaign_id, unread) ON chats TO poshora_app;
-            GRANT SELECT, INSERT, UPDATE (outside_id, state, fault, charged, photo, photo_from) ON chat_messages TO poshora_app;
+            -- When a buyer wrote last opens the window for answers, so only a message can say it.
+            GRANT SELECT, DELETE, INSERT (shop_id, line_id, person, name, phone, ad_id, ad_at, campaign_id, created_at), UPDATE (person, name, phone, ad_id, ad_at, campaign_id, unread) ON chats TO poshora_app;
+            GRANT SELECT, INSERT (shop_id, chat_id, outside_id, once_key, from_us, by_name, kind, body, photo_from, state, created_at), UPDATE (outside_id, state, fault, charged, photo, photo_from) ON chat_messages TO poshora_app;
+            ALTER TABLE gone_chats ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY own_shop ON gone_chats USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
+            GRANT SELECT ON gone_chats TO poshora_app;
             ALTER TABLE inbox_sent ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY own_shop ON inbox_sent USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
+            CREATE POLICY own_number ON inbox_sent USING (EXISTS (SELECT 1 FROM inbox_lines l WHERE l.outside_id = number AND l.place = 'whatsapp' AND l.shop_id = current_shop()));
             -- Only the counting function above writes here: nobody makes room for free answers by hand.
             GRANT SELECT ON inbox_sent TO poshora_app;
             GRANT SELECT, DELETE ON lost_photos TO poshora_app;
@@ -186,10 +253,10 @@ return new class extends Migration
 
         DB::unprepared('ALTER TABLE orders DROP CONSTRAINT orders_chat; DROP INDEX orders_chat;');
         Schema::table('orders', fn (Blueprint $table) => $table->dropColumn('chat_id'));
-        foreach (['chat_messages', 'chats', 'inbox_lines', 'inbox_sent', 'lost_photos'] as $table) {
+        foreach (['chat_messages', 'chats', 'inbox_lines', 'inbox_sent', 'gone_chats', 'lost_photos'] as $table) {
             Schema::dropIfExists($table);
         }
-        DB::unprepared('DROP FUNCTION time_chat_message(), add_chat_message(), count_chat_answer(), lose_chat_photo(), inbox_door(text, text), forget_chats();');
+        DB::unprepared('DROP FUNCTION time_chat_message(), add_chat_message(), count_chat_answer(), guard_chat_state(), change_chat_message(text, text), note_gone_chat(), lose_chat_photo(), inbox_door(text, text), forget_chats();');
         DB::unprepared(<<<'SQL'
             UPDATE shops SET menus_off = menus_off - 'inbox' WHERE menus_off @> '["inbox"]';
             ALTER TABLE shops DROP CONSTRAINT shops_menus;

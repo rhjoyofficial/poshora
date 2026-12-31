@@ -20,8 +20,11 @@ final class FromChat
         // From the newest back, so the address at the end is never the part that is cut.
         foreach (ChatMessage::query()->where('chat_id', $chat->id)->where('from_us', false)->whereNotNull('body')->where('created_at', '>', ($chat->last_in ?? now())->copy()->subDays(self::DAYS))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::MESSAGES)->pluck('body') as $body) {
+            $room = ReadMessage::LONGEST - $length;
             $length += mb_strlen($body) + 1;
-            if ($length > ReadMessage::LONGEST) {
+            if ($length > ReadMessage::LONGEST + 1) {
+                // One that is too long by itself is still better than nothing.
+                $all !== [] ?: $all = [mb_substr($body, 0, $room)];
                 break;
             }
             array_unshift($all, $body);

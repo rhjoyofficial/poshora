@@ -4,9 +4,12 @@ namespace App\Modules\Inbox\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Inbox\Actions\KeepHeard;
+use App\Modules\Inbox\Changed;
 use App\Modules\Inbox\Heard;
 use App\Modules\Inbox\MetaPost;
 use App\Modules\Inbox\Models\InboxLine;
+use App\Modules\Inbox\Pressed;
+use App\Modules\Inbox\Told;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\Request;
@@ -59,7 +62,7 @@ final class MetaDoorController extends Controller
         return response($again ? 'again' : 'ok', $again ? 500 : 200, ['Content-Type' => 'text/plain']);
     }
 
-    private function keep(KeepHeard $keep, ?InboxLine $line, mixed $one): void
+    private function keep(KeepHeard $keep, ?InboxLine $line, Heard|Told|Changed|Pressed $one): void
     {
         if ($line === null) {
             return;
@@ -67,6 +70,11 @@ final class MetaDoorController extends Controller
         if ($line->heard_at === null || $line->heard_at->diffInSeconds(now()) > 60) {
             InboxLine::query()->whereKey($line->id)->toBase()->update(['heard_at' => now()]);
         }
-        $one instanceof Heard ? $keep->message($line, $one) : $keep->told($line, $one);
+        match (true) {
+            $one instanceof Heard => $keep->message($line, $one),
+            $one instanceof Changed => $keep->changed($one),
+            $one instanceof Pressed => $keep->pressed($line, $one),
+            default => $keep->told($line, $one),
+        };
     }
 }

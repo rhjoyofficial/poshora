@@ -30,7 +30,8 @@ final class SendReply
             $line = InboxLine::query()->lockForUpdate()->findOrFail($chat->line_id);
             $before = ChatMessage::query()->where('once_key', $key)->where('chat_id', $chatId)->first();
             if ($before !== null) {
-                return $before;
+                // Sent before, but the page never heard of it. Other words are another answer, and the person has to see that.
+                return $before->body === $text ? $before : throw new ReplyRefused('twice');
             }
             if ($chat->openUntil() === null) {
                 throw new ReplyRefused('closed');
@@ -52,6 +53,6 @@ final class SendReply
     public static function sentThisMonth(InboxLine $line): int
     {
         // Kept by the database for the number. Counting the messages would forget those of a deleted chat.
-        return (int) DB::table('inbox_sent')->where('shop_id', $line->shop_id)->where('number', $line->outside_id)->where('month', Day::monthStart()->timezone('Asia/Dhaka')->toDateString())->value('sent');
+        return (int) DB::table('inbox_sent')->where('number', $line->outside_id)->where('month', Day::monthStart()->timezone('Asia/Dhaka')->toDateString())->value('sent');
     }
 }

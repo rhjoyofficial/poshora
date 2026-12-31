@@ -22,6 +22,9 @@ final class SendMessage implements ShouldQueue
 
     public int $timeout = 90;
 
+    /** After that the page says that nobody knows. Then it must not go any more: the seller may have written again. */
+    private const LATE_MINUTES = 3;
+
     public function __construct(public readonly int $shopId, public readonly int $messageId)
     {
         $this->onQueue('default');
@@ -48,6 +51,11 @@ final class SendMessage implements ShouldQueue
         $chat = $message === null ? null : Chat::query()->find($message->chat_id);
         $line = $chat === null ? null : InboxLine::query()->find($chat->line_id);
         if ($message === null || $chat === null || $line === null) {
+            return;
+        }
+        if ($message->created_at->diffInMinutes(now()) >= self::LATE_MINUTES) {
+            $this->mark('failed', 'late');
+
             return;
         }
         try {

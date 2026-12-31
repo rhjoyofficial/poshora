@@ -91,11 +91,15 @@ final class OrderFormController extends Controller
     {
         $typed = $this->typed($request);
         $data = $request->validate(['key' => ['required', 'uuid'], 'source' => ['required', Rule::in(['hand', 'message'])], 'chat' => ['nullable', 'integer']]);
-        $chat = $this->chat($request, (int) ($data['chat'] ?? 0));
+        $id = (int) ($data['chat'] ?? 0);
+        $member = $request->attributes->get('member');
+        $mayRead = $member instanceof Member && $member->may(Permission::Inbox);
 
-        return $this->saved($shop, fn () => DB::transaction(function () use ($write, $typed, $data, $chat): Order {
+        return $this->saved($shop, fn () => DB::transaction(function () use ($write, $typed, $data, $id, $mayRead): Order {
+            // The talk may have been deleted while the form was open. The order matters more than the link to it.
+            $chat = $id > 0 && $mayRead ? Chat::query()->sharedLock()->find($id) : null;
             $order = $write->take($typed, $data['source'] === 'message' ? 'message' : 'hand', $data['key']);
-            $chat === null || $order->chat_id !== null ?: $order->update(['chat_id' => $chat->id, 'campaign_id' => $order->campaign_id ?? $chat->campaign_id]);
+            $chat === null || $order->chat_id !== null ?: $order->update(['chat_id' => $chat->id, 'campaign_id' => $order->campaign_id ?? $chat->campaignNow()]);
 
             return $order;
         }), 'orders.taken');

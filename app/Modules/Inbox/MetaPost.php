@@ -19,13 +19,16 @@ final class MetaPost
 
     private const LONGEST = 5000;
 
+    /** Messenger lets a person send some thirty pictures at once. */
+    private const MOST_TOGETHER = 30;
+
     private const MESSENGER_KINDS = ['image' => 'photo', 'audio' => 'voice', 'video' => 'video', 'reel' => 'video', 'ig_reel' => 'video', 'file' => 'file', 'location' => 'place'];
 
     private const WHATSAPP_KINDS = ['image' => 'photo', 'audio' => 'voice', 'video' => 'video', 'document' => 'file', 'sticker' => 'sticker', 'location' => 'place'];
 
     /**
      * @param  array<mixed>  $post
-     * @return list<Heard|Told>
+     * @return list<Heard|Told|Changed|Pressed>
      */
     public static function read(array $post): array
     {
@@ -35,7 +38,7 @@ final class MetaPost
                 $page = self::text($entry, 'id');
                 // "standby" is the same talk while another program of the seller holds it.
                 foreach ([...self::rows($entry, 'messaging'), ...self::rows($entry, 'standby')] as $event) {
-                    $found[] = self::messenger($page, $event);
+                    array_push($found, ...self::messenger($page, $event));
                 }
             } elseif (($post['object'] ?? null) === 'whatsapp_business_account') {
                 foreach (self::rows($entry, 'changes') as $change) {
@@ -47,32 +50,63 @@ final class MetaPost
         return array_values(array_filter($found));
     }
 
-    /** @param array<mixed> $event */
-    private static function messenger(?string $page, array $event): Heard|Told|null
+    /**
+     * @param  array<mixed>  $event
+     * @return list<Heard|Told|Changed|Pressed>
+     */
+    private static function messenger(?string $page, array $event): array
     {
         $message = self::row($event, 'message');
         $fromUs = ($message['is_echo'] ?? false) === true;
         $person = self::text(self::row($event, $fromUs ? 'recipient' : 'sender'), 'id');
         if ($page === null || $person === null || $person === $page) {
-            return null;
+            return [];
         }
         foreach (['delivery' => 'delivered', 'read' => 'read'] as $name => $state) {
             $row = self::row($event, $name);
             if ($row !== []) {
                 $ids = array_values(array_filter(is_array($row['mids'] ?? null) ? $row['mids'] : [], is_string(...)));
 
-                return new Told('messenger', $page, $state, array_slice($ids, 0, 200), person: $person, upTo: self::time($row['watermark'] ?? null, 1000));
+                return [new Told('messenger', $page, $state, array_slice($ids, 0, 200), person: $person, upTo: self::time($row['watermark'] ?? null, 1000))];
             }
+        }
+        $at = self::time($event['timestamp'] ?? null, 1000) ?? now();
+        $edit = self::row($event, 'message_edit');
+        if ($edit !== []) {
+            [$id, $body] = [self::text($edit, 'mid'), self::words($edit['text'] ?? null)];
+
+            return $id === null || $body === null ? [] : [new Changed('messenger', $page, $id, $body)];
+        }
+        $ad = self::number(self::row($event, 'referral')['ad_id'] ?? null);
+        if ($message === [] && $ad !== null) {
+            return [new Pressed('messenger', $page, $person, $ad, $at)];
         }
         // A button that was pressed says its own words.
         $pressed = self::row($event, 'postback');
         $id = self::text($message, 'mid') ?? self::text($pressed, 'mid');
-        if ($id === null || strlen($id) > 300 || ($message['is_deleted'] ?? false) === true) {
-            return null;
+        // Room for a count behind it, see below.
+        if ($id === null || strlen($id) > 290) {
+            return [];
+        }
+        if (($message['is_deleted'] ?? false) === true) {
+            return $fromUs ? [] : [new Changed('messenger', $page, $id, null)];
         }
 
         $body = self::words($message['text'] ?? $pressed['title'] ?? null);
-        $attached = self::rows($message, 'attachments')[0] ?? [];
+        $found = [];
+        // Three pictures sent together are one message there and three lines here. The words stand with the first.
+        foreach (array_slice(self::rows($message, 'attachments'), 0, self::MOST_TOGETHER) ?: [[]] as $n => $attached) {
+            $found[] = self::part($page, $person, $n === 0 ? $id : "$id#$n", $fromUs, $at, $attached, $n === 0 ? $body : null,
+                $fromUs && $n === 0 ? self::key($message['metadata'] ?? null) : null,
+                self::number(self::row($message, 'referral')['ad_id'] ?? self::row($pressed, 'referral')['ad_id'] ?? null));
+        }
+
+        return $found;
+    }
+
+    /** @param array<mixed> $attached */
+    private static function part(string $page, string $person, string $id, bool $fromUs, Carbon $at, array $attached, ?string $body, ?string $key, ?string $ad): Heard
+    {
         $kind = $attached === [] ? 'text' : self::MESSENGER_KINDS[(string) self::text($attached, 'type')] ?? 'other';
         $payload = self::row($attached, 'payload');
         if ($kind === 'photo' && isset($payload['sticker_id'])) {
@@ -84,16 +118,13 @@ final class MetaPost
         }
 
         return new Heard(
-            'messenger', $page, $person, null, null, $id, $fromUs, self::time($event['timestamp'] ?? null, 1000) ?? now(), $kind, $body,
-            $kind === 'photo' ? self::address($payload['url'] ?? null) : null,
-            $fromUs ? self::key($message['metadata'] ?? null) : null,
-            self::number(self::row($message, 'referral')['ad_id'] ?? self::row($pressed, 'referral')['ad_id'] ?? null),
+            'messenger', $page, $person, null, null, $id, $fromUs, $at, $kind, $body, $kind === 'photo' ? self::address($payload['url'] ?? null) : null, $key, $ad,
         );
     }
 
     /**
      * @param  array<mixed>  $value
-     * @return list<Heard|Told|null>
+     * @return list<Heard|Told|Changed|null>
      */
     private static function whatsapp(string $field, array $value): array
     {
@@ -120,14 +151,22 @@ final class MetaPost
      * @param  array<mixed>  $message
      * @param  list<array<mixed>>  $contacts
      */
-    private static function whatsappMessage(string $line, array $message, bool $fromUs, array $contacts): ?Heard
+    private static function whatsappMessage(string $line, array $message, bool $fromUs, array $contacts): Heard|Changed|null
     {
         [$id, $type] = [self::text($message, 'id'), (string) self::text($message, 'type')];
         $person = self::text($message, $fromUs ? 'to_user_id' : 'from_user_id');
         $phone = self::phone($message[$fromUs ? 'to' : 'from'] ?? null);
         // A thumb on a message is no message, and a group is not a buyer.
-        if ($id === null || strlen($id) > 300 || ($person === null && $phone === null) || isset($message['group_id']) || in_array($type, ['reaction', 'system', 'revoke', 'edit'], true)) {
+        if ($id === null || strlen($id) > 300 || ($person === null && $phone === null) || isset($message['group_id']) || in_array($type, ['reaction', 'system'], true)) {
             return null;
+        }
+        if ($type === 'edit' || $type === 'revoke') {
+            $row = self::row($message, $type);
+            [$first, $now] = [self::text($row, 'original_message_id'), self::row($row, 'message')];
+            $part = self::row($now, (string) self::text($now, 'type'));
+            $body = $type === 'revoke' ? null : self::words($part['body'] ?? $part['caption'] ?? null);
+
+            return $fromUs || $first === null || ($type === 'edit' && $body === null) ? null : new Changed('whatsapp', $line, $first, $body);
         }
         $name = null;
         foreach ($contacts as $contact) {

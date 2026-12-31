@@ -24,6 +24,7 @@ final class Phone
 
     public static function local(?string $phone): string
     {
-        return $phone === null ? '' : substr($phone, 3);
+        // A buyer on WhatsApp can have a number from anywhere. That one is shown whole.
+        return $phone === null ? '' : (str_starts_with($phone, '+880') ? substr($phone, 3) : $phone);
     }
 }

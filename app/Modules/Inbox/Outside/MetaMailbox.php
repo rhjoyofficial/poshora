@@ -31,6 +31,9 @@ final class MetaMailbox implements Mailbox
 
     private const TOO_LATE = [2018278, 2534022, 2018065];
 
+    /** This one buyer takes nothing from the page, most often because they blocked it. The page itself is fine. */
+    private const GONE = [1545041, 2018108];
+
     private const BUSY = [4, 17, 32, 613, 80006, 80007, 130429, 131056];
 
     public function __construct(private readonly StrangerSite $site) {}
@@ -61,7 +64,7 @@ final class MetaMailbox implements Mailbox
                 throw new InboxFailed('away');
             }
 
-            return $page->isGood() ? $page->body : throw new InboxFailed('refused');
+            return $page->isGood() ? $page->body : throw new InboxFailed($page->status === 429 || $page->status >= 500 ? 'away' : 'refused');
         }
 
         $url = $this->answer(fn () => $this->to($line)->get("/$from", ['phone_number_id' => $line->outside_id]))['url'] ?? null;
@@ -112,12 +115,15 @@ final class MetaMailbox implements Mailbox
         }
         $error = is_array($body) && is_array($body['error'] ?? null) ? $body['error'] : [];
         $code = is_int($error['code'] ?? null) ? $error['code'] : 0;
+        $sub = $error['error_subcode'] ?? null;
 
         throw new InboxFailed(match (true) {
-            in_array($error['error_subcode'] ?? null, self::TOO_LATE, true), in_array($code, MetaPost::TOO_LATE, true) => 'closed',
+            in_array($sub, self::TOO_LATE, true), in_array($code, MetaPost::TOO_LATE, true) => 'closed',
+            $code === 551, in_array($sub, self::GONE, true) => 'gone',
             in_array($code, MetaPost::NO_MONEY, true) => 'money',
             in_array($code, self::BUSY, true), $answer->status() === 429 => 'away',
-            $code === 190, $answer->status() === 401, $code >= 200 && $code < 300 => 'keys',
+            // Only a bad key stops the whole line. The codes from 200 on mostly speak of one buyer or of our own app.
+            $code === 190, $answer->status() === 401 => 'keys',
             $answer->clientError() => 'refused',
             default => $takes ? 'unsure' : 'away',
         });

@@ -119,17 +119,20 @@ final class InboxController extends Controller
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::TALK + 1)->get();
         $shown = $found->take(self::TALK)->reverse()->values();
 
-        if ($from === null && $chat->unread > 0) {
+        $first = $shown->first();
+        if ($from === null && $chat->unread > 0 && $first !== null) {
             // Only what was read above: a message that comes at this moment is still new.
-            Chat::query()->whereKey($chat->id)->where('unread', $chat->unread)->update(['unread' => 0]);
+            Chat::query()->whereKey($chat->id)->where('unread', $chat->unread)
+                ->whereNotExists(ChatMessage::query()->where('chat_id', $chat->id)->where('id', '>', $shown->max('id'))->where('created_at', '>=', $first->getRawOriginal('created_at'))->toBase())
+                ->update(['unread' => 0]);
         }
 
         return [
             'messages' => array_values($shown->map(fn (ChatMessage $one) => [
-                'id' => $one->id, 'from_us' => $one->from_us, 'by' => $one->by_name, 'here' => $one->once_key !== null, 'kind' => $one->kind, 'body' => $one->body,
+                'id' => $one->id, 'from_us' => $one->from_us, 'by' => $one->by_name, 'here' => $one->once_key !== null, 'kind' => $one->kind, 'body' => $one->body, 'edited' => $one->edited,
                 'photo' => $one->photo === null ? null : route('inbox.photo', [$shop, $one->id], false), 'coming' => $one->photo_from !== null,
                 // A worker that died in the middle leaves it like this for good.
-                'state' => $one->state === 'sending' && $one->created_at->diffInMinutes(now()) > 3 ? 'unsure' : $one->state,
+                'state' => $one->state === 'sending' && $one->created_at->diffInMinutes(now()) > 5 ? 'unsure' : $one->state,
                 'fault' => $one->fault, 'charged' => $one->charged === true, 'at' => $one->created_at->toIso8601String(),
             ])->all()),
             'older' => $found->count() > self::TALK ? $shown->first()?->id : null, 'newest' => $from === null,
@@ -146,7 +149,7 @@ final class InboxController extends Controller
         return [
             'id' => $chat->id, 'name' => $chat->name ?? Phone::local($chat->phone), 'phone' => Phone::local($chat->phone), 'place' => $line->place, 'line' => $line->name,
             'open_until' => $chat->openUntil()?->toIso8601String(), 'line_ok' => $line->state === 'ok',
-            'sent' => $sent >= SendReply::TELL_FROM ? $sent : null, 'free' => SendReply::FREE, 'stopped' => $sent >= SendReply::FREE && ! $line->paid_ok,
+            'sent' => $sent >= SendReply::TELL_FROM ? min($sent, SendReply::FREE) : null, 'free' => SendReply::FREE, 'over' => max(0, $sent - SendReply::FREE), 'stopped' => $sent >= SendReply::FREE && ! $line->paid_ok,
             'orders' => ! $orders ? null : Order::query()->where(fn (Builder $either) => $either->where('chat_id', $chat->id)->when($chat->phone !== null, fn (Builder $q) => $q->orWhere('phone', $chat->phone)))
                 ->orderByDesc('id')->limit(5)->get()->map(fn (Order $order) => ['id' => $order->id, 'number' => $order->number, 'state' => $order->state->value, 'total' => $order->total])->all(),
         ];

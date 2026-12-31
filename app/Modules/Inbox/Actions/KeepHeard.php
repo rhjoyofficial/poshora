@@ -2,15 +2,19 @@
 
 namespace App\Modules\Inbox\Actions;
 
+use App\Modules\Inbox\Changed;
 use App\Modules\Inbox\Heard;
 use App\Modules\Inbox\Jobs\FetchPicture;
 use App\Modules\Inbox\Jobs\KnowChat;
 use App\Modules\Inbox\Models\Chat;
 use App\Modules\Inbox\Models\ChatMessage;
 use App\Modules\Inbox\Models\InboxLine;
+use App\Modules\Inbox\Pressed;
 use App\Modules\Inbox\Told;
 use App\Support\Words;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /** Writes down what came in. Meta sends the same thing again whenever it is not sure, so twice must be the same as once. */
@@ -34,7 +38,7 @@ final class KeepHeard
             if (ChatMessage::query()->where('outside_id', $heard->id)->exists()) {
                 return;
             }
-            $chat = $this->chat($line, $heard);
+            $chat = $this->isGone($line, $heard) ? null : $this->chat($line, $heard);
             if ($chat === null) {
                 return;
             }
@@ -49,12 +53,42 @@ final class KeepHeard
                 $id = (int) ChatMessage::query()->where('outside_id', $heard->id)->value('id');
                 FetchPicture::dispatch($line->shop_id, $id)->afterCommit();
             }
-            $ad = $heard->ad !== null && $heard->ad !== $chat->ad_id ? $heard->ad : null;
-            $ad === null ?: $chat->update(['ad_id' => $ad]);
-            if ($ad !== null || ($chat->wasRecentlyCreated && $chat->name === null)) {
+            $isOther = $heard->ad !== null && $this->fromAd($chat, $heard->ad, $heard->at);
+            if ($isOther || ($chat->wasRecentlyCreated && $chat->name === null)) {
                 KnowChat::dispatch($line->shop_id, $chat->id)->afterCommit();
             }
         });
+    }
+
+    public function changed(Changed $changed): void
+    {
+        DB::select('select change_chat_message(?, ?)', [$changed->id, $changed->body]);
+    }
+
+    public function pressed(InboxLine $line, Pressed $pressed): void
+    {
+        $chat = Chat::query()->where('line_id', $line->id)->where('person', $pressed->person)->first();
+        if ($chat !== null && $this->fromAd($chat, $pressed->ad, $pressed->at)) {
+            KnowChat::dispatch($line->shop_id, $chat->id)->afterCommit();
+        }
+    }
+
+    /** Notes the ad, and says whether it is another one than before. Until its campaign is known, the old one must not get the orders. */
+    private function fromAd(Chat $chat, string $ad, Carbon $at): bool
+    {
+        $isOther = $ad !== $chat->ad_id;
+        $chat->update(['ad_id' => $ad, 'ad_at' => $at, ...($isOther ? ['campaign_id' => null] : [])]);
+
+        return $isOther;
+    }
+
+    /** The shop deleted this talk, and this is still a part of it: a post that comes a second time, or our own answer coming back. */
+    private function isGone(InboxLine $line, Heard $heard): bool
+    {
+        $signs = array_map(fn (string $sign) => hash('sha256', $sign), array_values(array_filter([$heard->person, $heard->phone])));
+
+        return DB::table('gone_chats')->where('line_id', $line->id)->whereIn('person_sign', $signs)
+            ->when($heard->key === null, fn (Query $query) => $query->where('gone_at', '>=', $heard->at))->exists();
     }
 
     public function told(InboxLine $line, Told $told): void
@@ -67,7 +101,8 @@ final class KeepHeard
                 ->when($told->key !== null, fn (Builder $q) => $q->orWhere(fn (Builder $own) => $own->where('once_key', $told->key)->whereNull('outside_id')))),
             $told->upTo === null ? null : $mine()->where('created_at', '<=', $told->upTo)->whereIn('state', ['sent', 'delivered'])->where('created_at', '>', $told->upTo->copy()->subDays(30)),
         ]) as $found) {
-            $told->charged === null ?: (clone $found)->update(['charged' => $told->charged]);
+            // Once they said that it cost money, a late "no" from before that changes nothing.
+            $told->charged === null ?: (clone $found)->when(! $told->charged, fn (Builder $q) => $q->whereNull('charged'))->update(['charged' => $told->charged]);
             $found->whereIn('state', self::AFTER[$told->state])->update(['state' => $told->state, 'fault' => $told->fault]);
         }
     }
