@@ -15,7 +15,7 @@ final class Tidy
         .'(?<![\p{L}\p{M}\p{N}])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*(?:(?:\.|\[\.\]|\(\.\)| ?[\[(]dot[\])] ?)(?:(?:(?!\p{Bengali})\p{L}){2,}|বাংলা|কম(?![\p{L}\p{M}]| ?(?:দাম|খরচ|টাকা|মূল্য)))'
         // "Net" is also cloth: a polka dot net saree, net sleeves, or one of a list.
         .'|(?: ?[.·•] ?| dot )(?:com|org|xyz)(?![\p{L}\p{M}])|[·•](?:shop|info|link|bd|store|online|site)(?![\p{L}\p{M}])'
-        .'| ?\.net(?![\p{L}\p{M}])|(?:\. |(?<!polka) dot )net(?![\p{L}\p{M}])'.self::CLOTH.'| ?ডট ?কম(?![\p{L}\p{M}]| ?(?:দাম|খরচ|টাকা|মূল্য)))|'
+        .'| ?\.net(?![\p{L}\p{M}])|(?: ?\. |(?<!polka) dot )net(?![\p{L}\p{M}])'.self::CLOTH.'| ?ডট ?কম(?![\p{L}\p{M}]| ?(?:দাম|খরচ|টাকা|মূল্য)))|'
         .'(?<![\p{L}\p{M}\p{N}·•])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*[·•]net(?![\p{L}\p{M}]| ?[·•])|'
         // A mobile number however it is broken up, or with one sign in its middle, or without its zero.
         .'(?<!\d)(?:\+?8'.self::GAP.'8'.self::GAP.')?0'.self::GAP.'1'.self::GAP.'[3-9](?:'.self::GAP.'\d){8}|(?<!\d)01[3-9]\d\d ?[,:;+] ?\d(?:[ ,.-]?\d){5}(?!\d)|(?<!\d)(?<!\d\.)1[3-9]\d\d-?\d{6}(?!\d|\.\d)|'
