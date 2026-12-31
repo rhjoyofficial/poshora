@@ -135,6 +135,18 @@ final class WriteController extends Controller
         }
         // "Sizes 38 40 42 44", "paid 1200, 1500", a day and an order number are none. A long row of digits is, and so is a shorter one that begins like a number to call.
         $days = (string) preg_replace('#(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]20\d\d(?!\d)#', 'day', $plain);
+        // A digit written in front does not hide it: "5017-12345678". A row of years is none.
+        $glued = (string) preg_replace('#(?<!\d)(?:(?:19|20)\d\d[^\p{L}\d]+)+(?:19|20)\d\d(?!\d)#u', 'years', $days);
+        if (preg_match("/01[3-9](?:$gap\\p{Nd}){8}/u", $glued) !== 0) {
+            return true;
+        }
+        // Without its zero, "1712-345678". More than three gaps are a row of sizes: 14 16 18 20 22.
+        preg_match_all('/(?<!\p{Nd})1[3-9](?:[ .()-]{0,2}\p{Nd}){8}(?!\p{Nd})/u', $days, $found);
+        foreach ($found[0] as $one) {
+            if (preg_match_all('/[ .()-]+/', $one) <= 3) {
+                return true;
+            }
+        }
 
         return preg_match('/(?<!\p{Nd})\p{Nd}{10,}/u', $days) !== 0 || preg_match('/(?:\+|(?<!\p{Nd})(?:0|880))(?:[ .()-]?\p{Nd}){8,}/u', $days) !== 0;
     }
