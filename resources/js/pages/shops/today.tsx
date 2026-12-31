@@ -1,6 +1,7 @@
 import { Link, useForm } from '@inertiajs/react';
 import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CalendarCheckIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, MoneyIcon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
+import { Room } from '@/kit/room';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
@@ -17,13 +18,14 @@ export default function Today({ has_products: hasProducts, ready, work, fresh }:
     const live = shop?.status === 'live';
     // Once orders come in, the day starts with them and not with the list for a new shop.
     if (!seat?.may.includes('staff') || (live && work?.any)) {
-        return <Shell title={t('today')}>{work ? <Work work={work} base={base} /> : <p className="border-t border-line py-6 text-muted">{t('nothing_yet')}</p>}</Shell>;
+        return <Shell title={t('today')}><Room early />{work ? <Work work={work} base={base} /> : <p className="border-t border-line py-6 text-muted">{t('nothing_yet')}</p>}</Shell>;
     }
 
     const canOpen = ready.product && ready.delivery;
 
     return (
         <Shell title={t('today')}>
+            <Room early />
             <div className="max-w-xl">
                 {work?.any && <div className="mb-8"><Work work={work} base={base} /></div>}
                 <section className="rounded-box bg-brand p-4 text-on-brand">

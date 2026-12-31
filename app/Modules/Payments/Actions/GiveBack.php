@@ -38,10 +38,10 @@ final class GiveBack
 
         $try = PayTry::query()->with(['account', 'order' => fn ($order) => $order->withoutGlobalScope('bin')])->findOrFail($tryId);
         try {
-            $trx = $this->door->giveBack($try->account->words(), (string) $try->payment_id, (string) $try->trx_id, $amount, (string) $try->order->number);
+            $trx = $this->door->giveBack($try->words() ?? throw new PayFailed('keys'), (string) $try->payment_id, (string) $try->trx_id, $amount, (string) $try->order?->number);
         } catch (PayFailed $e) {
             $this->settle->trouble($back->id, $e);
-            $try->account->turnedAway($e);
+            $try->turnedAway($e);
 
             return $back->refresh();
         } catch (Throwable $e) {
@@ -70,7 +70,7 @@ final class GiveBack
                 $backs = $try->backs()->where('state', '<>', 'failed')->get();
                 $why = match (true) {
                     $try->state !== 'paid', $amount < 100, $amount > ($try->may_go_back ?? $try->amount) - $backs->sum('amount') => 'more',
-                    $try->account->keys === null => 'off',
+                    $try->words() === null => 'off',
                     $try->paid_at?->lt(now()->subDays(self::DAYS)) === true => 'late',
                     $backs->contains(fn (PayBack $one) => in_array($one->state, ['asking', 'unsure'], true)) => 'open',
                     $backs->count() >= self::PARTS => 'many',

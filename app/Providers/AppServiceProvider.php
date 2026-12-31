@@ -20,6 +20,7 @@ use App\Modules\Messages\Senders\LogSmsSender;
 use App\Modules\Orders\Models\OrderEvent;
 use App\Modules\Payments\Contracts\PayDoor;
 use App\Modules\Payments\Outside\Bkash;
+use App\Modules\Payments\Outside\NoPay;
 use App\Modules\Payments\Outside\PracticePay;
 use App\Modules\Payouts\Charges;
 use App\Modules\Shops\Models\Shop;
@@ -79,7 +80,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PayDoor::class, fn () => match (true) {
             config('poshora.pay.driver') === 'practice' && ! $this->app->isProduction() => new PracticePay,
             config('poshora.pay.driver') === 'real' && filled(config('poshora.pay.bkash')) => $this->app->make(Bkash::class),
-            default => throw new RuntimeException('No payment company is set up.'),
+            default => new NoPay,
         });
 
         // Nobody is stopped if there is no writer, so this one never throws.

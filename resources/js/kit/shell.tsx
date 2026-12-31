@@ -5,6 +5,7 @@ import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
 import { Losing } from './losing';
 import { Logo } from './parts';
+import { Room } from './room';
 import { useShared, useText } from './shared';
 import { count } from './shop';
 
@@ -153,7 +154,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                     {finds && !searches && <span className="lg:order-last"><FindButton box={find} /></span>}
                     <span className="flex flex-wrap items-center gap-2">{action}</span>
                 </header>
-                <main className="px-4 lg:px-8"><Losing />{children}</main>
+                <main className="px-4 lg:px-8"><Losing /><Room />{children}</main>
                 {!bare && <footer className="mt-10 flex flex-wrap justify-between px-2 lg:hidden">
                     <LanguageSwitch />
                     <Link href="/me/security" className="inline-flex min-h-11 items-center gap-2 px-2 text-small text-muted"><ShieldCheckIcon size={20} aria-hidden />{t('second/page')}</Link>

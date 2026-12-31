@@ -23,7 +23,7 @@
     --color-on-bar-muted: #a9b8b0;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
     :root {
         --color-bg: #121412;
         --color-surface: #1b1e1c;

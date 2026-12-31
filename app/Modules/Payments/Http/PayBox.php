@@ -37,7 +37,7 @@ final class PayBox
     private static function most(PayTry $try, Order $order): int
     {
         $backs = $try->backs->where('state', '<>', 'failed');
-        if ($try->state !== 'paid' || $try->account->keys === null || $try->paid_at?->lt(now()->subDays(GiveBack::DAYS)) === true || $backs->contains(fn (PayBack $back) => $back->state !== 'done')) {
+        if ($try->state !== 'paid' || $try->account?->keys === null || $try->paid_at?->lt(now()->subDays(GiveBack::DAYS)) === true || $backs->contains(fn (PayBack $back) => $back->state !== 'done')) {
             return 0;
         }
         $left = ($try->may_go_back ?? $try->amount) - (int) $backs->sum('amount');

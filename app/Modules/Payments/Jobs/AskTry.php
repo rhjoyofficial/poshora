@@ -52,16 +52,17 @@ final class AskTry implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
             return;
         }
-        if ($try->account->keys === null) {
+        $keys = $try->words();
+        if ($keys === null) {
             return;
         }
 
         try {
-            $told = $door->ask($try->account->words(), $try->payment_id);
+            $told = $door->ask($keys, $try->payment_id);
         } catch (PayFailed $e) {
             // A question takes no money, so whatever went wrong says nothing about the payment.
             $settle->trouble($try->id, new PayFailed('unsure', $e->number));
-            $try->account->turnedAway($e);
+            $try->turnedAway($e);
 
             return;
         }
@@ -73,16 +74,17 @@ final class AskTry implements ShouldBeUniqueUntilProcessing, ShouldQueue
     {
         $try->placed_at !== null || $try->reason !== null ?: $settle->place($try->id);
         $try->refresh();
-        if ($try->fee !== null || $try->account->keys === null) {
+        $keys = $try->words();
+        if ($try->fee !== null || $keys === null) {
             $try->update(['next_ask_at' => null]);
 
             return;
         }
 
         try {
-            $told = $door->ask($try->account->words(), (string) $try->payment_id);
+            $told = $door->ask($keys, (string) $try->payment_id);
         } catch (PayFailed $e) {
-            $try->account->turnedAway($e);
+            $try->turnedAway($e);
             $told = null;
         }
         // Without an answer the charge stays unknown. It is money of the shop's own books and stops nobody.

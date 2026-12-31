@@ -6,6 +6,7 @@ use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\SecondStep;
 use App\Modules\Help\Talk;
 use App\Modules\Inbox\Models\Chat;
+use App\Modules\Plans\Room;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -29,6 +30,7 @@ final class HandleInertiaRequests extends Middleware
             // Read late: the shop is opened after this middleware has started.
             'shop' => fn () => $this->shop($request->attributes->get('shop')),
             'seat' => fn () => $this->seat($request->attributes->get('member')),
+            'plan' => fn () => $request->attributes->get('member') instanceof Member ? Room::notice() : null,
         ];
     }
 

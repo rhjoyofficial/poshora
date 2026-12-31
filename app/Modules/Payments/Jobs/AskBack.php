@@ -53,15 +53,16 @@ final class AskBack implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
         $try = $back->try;
-        if ($try->account->keys === null) {
+        $keys = $try->words();
+        if ($keys === null) {
             return;
         }
 
         try {
-            $all = $door->gaveBack($try->account->words(), (string) $try->payment_id, (string) $try->trx_id);
+            $all = $door->gaveBack($keys, (string) $try->payment_id, (string) $try->trx_id);
         } catch (PayFailed $e) {
             $settle->trouble($back->id, new PayFailed('unsure', $e->number));
-            $try->account->turnedAway($e);
+            $try->turnedAway($e);
 
             return;
         }

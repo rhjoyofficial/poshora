@@ -3,12 +3,19 @@
 namespace App\Modules\Payments\Models;
 
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Contracts\PaidFor;
+use App\Modules\Payments\ForOrder;
+use App\Modules\Payments\PayFailed;
+use App\Modules\Payments\PayKeys;
+use App\Modules\Plans\ForBill;
+use App\Modules\Plans\Ours;
 use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 /**
  * One time that a buyer went to pay.
@@ -17,8 +24,9 @@ use Illuminate\Support\Carbon;
  * unsure: it was asked for and nobody knows yet. paid, failed: the end.
  *
  * @property int $id
- * @property int $order_id
- * @property int $account_id
+ * @property int|null $order_id
+ * @property int|null $bill_id a bill of ours, which the shop pays
+ * @property int|null $account_id
  * @property string $invoice
  * @property string $once_key
  * @property int $amount
@@ -36,8 +44,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $next_ask_at
  * @property int $asked
  * @property Carbon $created_at
- * @property-read PayAccount $account
- * @property-read Order $order
+ * @property-read PayAccount|null $account
+ * @property-read Order|null $order
  */
 class PayTry extends Model
 {
@@ -46,7 +54,7 @@ class PayTry extends Model
     public const UPDATED_AT = null;
 
     protected $fillable = [
-        'order_id', 'account_id', 'invoice', 'once_key', 'amount', 'state', 'payment_id', 'link', 'trx_id', 'credited', 'fee', 'may_go_back',
+        'order_id', 'bill_id', 'account_id', 'invoice', 'once_key', 'amount', 'state', 'payment_id', 'link', 'trx_id', 'credited', 'fee', 'may_go_back',
         'reason', 'tried_at', 'paid_at', 'placed_at', 'next_ask_at', 'asked',
     ];
 
@@ -64,7 +72,7 @@ class PayTry extends Model
      */
     public static function forAPerson(): Builder
     {
-        return self::query()->where(fn (Builder $some) => $some
+        return self::query()->whereNotNull('order_id')->where(fn (Builder $some) => $some
             ->where(fn (Builder $one) => $one->where('state', 'unsure')->whereNull('next_ask_at'))
             ->orWhereHas('backs', fn (Builder $back) => $back->where('state', 'unsure')->whereNull('next_ask_at'))
             ->orWhereIn('id', self::withoutPlace()->select('id')));
@@ -79,6 +87,29 @@ class PayTry extends Model
     {
         return self::query()->where('state', 'paid')->whereNull('placed_at')
             ->whereRaw("amount > (select coalesce(sum(b.amount), 0) from pay_backs b where b.try_id = pay_tries.id and b.state <> 'failed')");
+    }
+
+    public function paidFor(): PaidFor
+    {
+        return $this->bill_id !== null ? new ForBill($this->bill_id) : new ForOrder((int) $this->order_id);
+    }
+
+    /** The keys of the account that this payment went to. Null when they are gone. */
+    public function words(): ?PayKeys
+    {
+        return match (true) {
+            $this->bill_id !== null => Ours::keys(),
+            $this->account?->keys === null => null,
+            default => $this->account->words(),
+        };
+    }
+
+    public function turnedAway(PayFailed $e): void
+    {
+        $this->account?->turnedAway($e);
+        if ($this->bill_id !== null && $e->why === 'keys') {
+            Log::critical('bKash does not accept our own keys, so no shop can pay its bill.');
+        }
     }
 
     /** @return BelongsTo<PayAccount, $this> */

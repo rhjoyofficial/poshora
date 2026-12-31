@@ -12,6 +12,7 @@ use App\Modules\Orders\Models\OrderLine;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
+use App\Modules\Plans\Room;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
@@ -60,7 +61,7 @@ final class PlaceOrder
         $shop = Shop::query()->whereKey($this->tenant->requireShopId())->firstOrFail();
         $front = ShopFront::mine();
 
-        if ($shop->status !== 'live' || ! $front->delivers()) {
+        if ($shop->status !== 'live' || ! $front->delivers() || Room::shut()) {
             throw new OrderRefused('closed');
         }
 

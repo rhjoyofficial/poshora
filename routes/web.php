@@ -34,6 +34,7 @@ use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
 use App\Modules\Payments\Http\PayController;
 use App\Modules\Payouts\Http\PayoutController;
+use App\Modules\Plans\Http\PlanController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
@@ -76,6 +77,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/sign-out', [SignInController::class, 'out'])->name('sign-out');
 
     Route::get('/prove', [SecondStepController::class, 'ask'])->name('prove');
+    // Local work only: stands in for the page of the payment company.
+    Route::get('/practice-pay/{id}', [PlanController::class, 'practice'])->where('id', 'PR[A-Za-z0-9]{20}');
+    Route::post('/practice-pay/{id}', [PlanController::class, 'practiced'])->where('id', 'PR[A-Za-z0-9]{20}');
+
     Route::get('/me/security', [SecurityController::class, 'show'])->name('security');
     Route::middleware('throttle:writes')->group(function () {
         Route::post('/prove', [SecondStepController::class, 'prove'])->name('prove.check');
@@ -341,8 +346,12 @@ Route::middleware('auth')->group(function () {
             });
         });
 
-        // The account that the buyers' money goes to.
+        // The account that the buyers' money goes to, and what the shop pays us.
         Route::middleware('allow:billing')->group(function () {
+            Route::get('/plan', [PlanController::class, 'show'])->name('plan');
+            Route::post('/plan', [PlanController::class, 'pay'])->middleware('throttle:looks')->name('plan.pay');
+            Route::get('/plan/back/{invoice}', [PlanController::class, 'back'])->where('invoice', 'P[A-Z0-9]{24}')->name('plan.back');
+            Route::get('/plan/bills/{bill}', [PlanController::class, 'bill'])->where('bill', '[0-9]{1,18}')->name('plan.bill');
             Route::get('/pay', [PayController::class, 'show'])->name('pay');
             Route::middleware('proved:key,fresh')->group(function () {
                 Route::get('/pay/keys', [PayController::class, 'form'])->name('pay.keys');

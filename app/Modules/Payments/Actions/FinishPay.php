@@ -2,11 +2,9 @@
 
 namespace App\Modules\Payments\Actions;
 
-use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Contracts\PayDoor;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
-use App\Modules\Payments\Taking;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -28,7 +26,7 @@ final class FinishPay
         }
 
         try {
-            $told = $this->door->finish($try->account->words(), (string) $try->payment_id);
+            $told = $this->door->finish($try->words() ?? throw new PayFailed('keys'), (string) $try->payment_id);
         } catch (PayFailed $e) {
             $this->settle->trouble($try->id, $e);
 
@@ -49,13 +47,13 @@ final class FinishPay
     private function claim(PayTry $try): bool
     {
         return DB::transaction(function () use ($try): bool {
-            $order = Order::query()->lockForUpdate()->find($try->order_id);
+            $not = $try->paidFor()->not($try->amount);
             $now = PayTry::query()->lockForUpdate()->findOrFail($try->id);
             if ($now->state !== 'made' || $now->payment_id === null) {
                 return false;
             }
             // Things changed while the buyer was away. The money is not taken at all then.
-            $not = $now->created_at->lt(now()->subHours(23)) ? 'late' : Taking::not($order, $now->amount);
+            $not = $now->created_at->lt(now()->subHours(23)) ? 'late' : $not;
             if ($not !== null) {
                 $now->update(['state' => 'failed', 'reason' => $not]);
 

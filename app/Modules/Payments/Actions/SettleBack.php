@@ -74,7 +74,7 @@ final class SettleBack
             }
             if ($try->placed_at !== null && ! OrderPayment::query()->where('back_id', $back->id)->exists()) {
                 try {
-                    DB::transaction(fn () => ($this->take)($try->order_id, -$back->amount, 'bkash', $back->trx_id, $back->once_key, backId: $back->id));
+                    DB::transaction(fn () => ($this->take)((int) $try->order_id, -$back->amount, 'bkash', $back->trx_id, $back->once_key, backId: $back->id));
                 } catch (OrderRefused $e) {
                     // Cannot be while a parcel waits for it. If it is, the money has gone and the order does not say so.
                     Log::error('Money went back and the order does not know', ['back' => $back->id, 'why' => $e->reason]);

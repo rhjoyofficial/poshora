@@ -2,6 +2,9 @@
 
 return [
     'soon' => 'This shop is getting ready. Please come back in a few days.',
+    'shut' => 'This shop is not taking new orders now',
+    'shut_hint' => 'Your bag stays as it is. Please call the shop or come back later.',
+    'shut_back' => 'Back to the bag',
     'paused' => 'This shop is closed for a while. Please come back later.',
     'skip' => 'Skip to the main part',
     'kinds' => 'Kinds of products',

@@ -5,10 +5,16 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
+use App\Modules\Plans\Jobs\WarnOfPlan;
+use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Day;
 use App\Support\Phone;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -66,6 +72,13 @@ Schedule::call(function (): void {
     }
 })->name('ask-payments')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
+// In the morning, when somebody reads it.
+Schedule::call(function (): void {
+    foreach (Ours::ready() ? DB::select('select shops_to_warn() as id') : [] as $shop) {
+        WarnOfPlan::dispatch((int) $shop->id);
+    }
+})->name('warn-of-plans')->dailyAt('10:00')->timezone('Asia/Dhaka')->onOneServer();
+
 Schedule::call(fn () => DB::select('select forget_old_pay_keys()'))->name('forget-old-pay-keys')->dailyAt('04:20')->onOneServer();
 
 // Chats that were silent for half a year. Their pictures follow, also those of a chat that somebody cleared.
@@ -110,6 +123,46 @@ Artisan::command('tables:back {--sure : do not ask}', function (): int {
 
     return 0;
 })->purpose('Take the last tables back, all of them or none');
+
+// Only here: no page of the website can give a plan away.
+Artisan::command('plan:give {shop : the address of the shop} {plan} {until : last day, like 2027-03-31}', function (): int {
+    [$slug, $plan, $until] = array_map(fn (string $name): string => is_string($word = $this->argument($name)) ? $word : '', ['shop', 'plan', 'until']);
+    $owner = DB::connection('owner');
+    $id = $owner->table('shops')->where('slug', $slug)->value('id');
+    if ($id === null || Day::start($until) === null || ! $owner->table('plans')->where('code', $plan)->where('price', '>', 0)->exists()) {
+        $this->error('There is no such shop, plan or day.');
+
+        return 1;
+    }
+    $now = $owner->table('shop_plans')->where('shop_id', $id)->first();
+    if ($now !== null && $now->until_day >= now('Asia/Dhaka')->format('Y-m-d') && $owner->table('bills')->where('shop_id', $id)->where('state', 'paid')->whereNull('ended_on')->where('until_day', '>=', now('Asia/Dhaka')->format('Y-m-d'))->exists()) {
+        $this->error("This shop has paid for $now->plan until $now->until_day. Give it something after that.");
+
+        return 1;
+    }
+    $owner->table('shop_plans')->updateOrInsert(['shop_id' => $id], ['plan' => $plan, 'until_day' => $until, 'since' => now()]);
+    $this->line("$slug has $plan until $until.");
+
+    return 0;
+})->purpose('Give a shop a plan for nothing');
+
+Artisan::command('bills:look', function (): int {
+    $rows = DB::connection('owner')->table('pay_tries as t')->join('shops as s', 's.id', '=', 't.shop_id')->whereNotNull('t.bill_id')
+        ->where(fn ($some) => $some->where(fn ($one) => $one->where('t.state', 'unsure')->whereNull('t.next_ask_at'))->orWhere(fn ($one) => $one->where('t.state', 'paid')->whereNull('t.placed_at')))
+        ->orderBy('t.id')->get(['t.id', 's.slug', 't.invoice', 't.payment_id', 't.amount', 't.state', 't.reason', 't.tried_at']);
+    $this->table(['try', 'shop', 'invoice', 'bKash id', 'poisha', 'state', 'why', 'when'], $rows->map(fn (stdClass $row) => array_values((array) $row))->all());
+
+    return 0;
+})->purpose('Payments of bills that no machine could settle. Look for them in our bKash account');
+
+Artisan::command('bills:never {try}', function (Tenant $tenant, SettleTry $settle): int {
+    $id = (int) (is_string($typed = $this->argument('try')) ? $typed : 0);
+    $shop = Shop::query()->whereKey(DB::connection('owner')->table('pay_tries')->where('id', $id)->whereNotNull('bill_id')->value('shop_id'))->first();
+    $done = $shop !== null && $tenant->run($shop, fn () => $settle->never($id));
+    $this->line($done ? 'Written down as not paid. The shop can pay again.' : 'Nothing was changed: it is not a payment that waits for a person.');
+
+    return $done ? 0 : 1;
+})->purpose('A payment of a bill did not come, seen in our bKash account');
 
 // Only here: no page of the website can make somebody one of us.
 Artisan::command('help:person {phone} {--off : take the right away}', function (): int {

@@ -55,14 +55,20 @@ final class SettleTry
 
             return false;
         });
-        $e->why !== 'keys' ?: PayTry::query()->with('account')->find($tryId)?->account->turnedAway($e);
+        $e->why !== 'keys' ?: PayTry::query()->with('account')->find($tryId)?->turnedAway($e);
     }
 
     /** Writes the money on the order. If the order takes none any more it stays without a place, and a person decides. */
     public function place(int $tryId): void
     {
         DB::transaction(function () use ($tryId): void {
-            $orderId = (int) PayTry::query()->whereKey($tryId)->valueOrFail('order_id');
+            $orderId = PayTry::query()->whereKey($tryId)->valueOrFail('order_id');
+            if ($orderId === null) {
+                // A bill of ours. The database writes the bill and the paid days.
+                DB::select('select settle_bill(?)', [$tryId]);
+
+                return;
+            }
             Order::withBinned()->lockForUpdate()->find($orderId);
             $try = PayTry::query()->lockForUpdate()->findOrFail($tryId);
             if ($try->state !== 'paid' || $try->placed_at !== null) {
@@ -70,7 +76,7 @@ final class SettleTry
             }
             try {
                 // A step of its own, so that a "no" of the database does not undo the rest.
-                DB::transaction(fn () => ($this->take)($try->order_id, $try->amount, 'bkash', $try->trx_id, $try->once_key, tryId: $try->id));
+                DB::transaction(fn () => ($this->take)((int) $try->order_id, $try->amount, 'bkash', $try->trx_id, $try->once_key, tryId: $try->id));
                 $try->update(['placed_at' => now(), 'reason' => null]);
             } catch (OrderRefused) {
                 $try->update(['reason' => 'no_place']);

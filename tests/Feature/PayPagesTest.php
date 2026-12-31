@@ -154,7 +154,7 @@ final class PayPagesTest extends TestCase
         $late = PayTry::query()->where('state', 'unsure')->orderBy('id')->firstOrFail();
         (new AskTry($this->shop->id, $late->id))->handle(app(Tenant::class), app(PayDoor::class), app(SettleTry::class));
         $this->enter();
-        $this->assertSame(['paid', 107000, 1605], [$late->refresh()->state, $late->order->refresh()->paid, $late->fee]);
+        $this->assertSame(['paid', 107000, 1605], [$late->refresh()->state, $late->order?->refresh()->paid, $late->fee]);
     }
 
     public function test_what_does_not_fit_the_page_is_not_begun(): void

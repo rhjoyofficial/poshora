@@ -1,0 +1,176 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Messages\Contracts\SmsSender;
+use App\Modules\Orders\Actions\MoveOrder;
+use App\Modules\Orders\Enums\OrderState;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Plans\Jobs\WarnOfPlan;
+use App\Modules\Plans\Models\Bill;
+use App\Modules\Plans\Room;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Page;
+use Tests\PlanCase;
+
+/** What happens to a shop with more orders than its plan has. Runs as the owner of the tables, because only that role can put orders on another day. */
+final class PlanTest extends PlanCase
+{
+    /** @var list<string> */
+    protected array $connectionsToTransact = ['owner'];
+
+    protected function rights(): void
+    {
+        config(['database.default' => 'owner']);
+        DB::statement("update plans set orders = case code when 'start' then 3 when 'khata' then 6 when 'karbar' then 9 end");
+    }
+
+    public function test_one_order_too_many_stops_nothing_for_a_week(): void
+    {
+        $this->orders(2, '2027-03-05');
+        $this->assertSame('fine', Room::now()->state());
+        $this->orders(1, '2027-03-14');
+        $this->assertSame(['near', null], [Room::now()->state(), Room::now()->stopsAt()]);
+        $fourth = $this->fromThePage();
+        $this->at($fourth, '2027-03-14');
+        $room = Room::now();
+        $this->assertSame(['over', 4, 3, '2027-03-21T04:00:00+00:00'], [$room->state(), $room->used, $room->most, $room->stopsAt()?->utc()->toIso8601String()]);
+        $this->assertNull($this->refusal($this->fromThePage(...)));
+
+        // Day 8.
+        Carbon::setTestNow('2027-03-21 04:00:00');
+        $this->assertSame('stopped', Room::now()->state());
+        $this->assertSame('closed', $this->refusal($this->fromThePage(...)));
+        foreach (['hand', 'message'] as $source) {
+            $this->assertSame('plan', $this->refusal(fn () => $this->written($source)));
+        }
+        // What is there goes on.
+        $this->assertSame(OrderState::Confirmed, app(MoveOrder::class)($fourth->id, OrderState::Confirmed, $fourth->refresh()->version)->state);
+
+        // The next month begins with nothing.
+        Carbon::setTestNow('2027-03-31 18:00:00');
+        $this->assertSame([0, 'fine'], [Room::now()->used, Room::now()->state()]);
+        $this->assertNull($this->refusal($this->written(...)));
+    }
+
+    public function test_what_does_not_count(): void
+    {
+        $this->orders(5, '2027-03-01');
+        [$one, $two] = Order::query()->orderBy('id')->limit(2)->get()->all();
+        app(MoveOrder::class)($one->id, OrderState::Cancelled, $one->version);
+        $this->assertSame([4, 'stopped'], [Room::now()->used, Room::now()->state()]);
+        app(MoveOrder::class)($two->id, OrderState::Cancelled, $two->version);
+        $this->assertSame([3, 'near'], [Room::now()->used, Room::now()->state()]);
+        // Written in the last hour of February in Dhaka.
+        $this->at($this->written(), '2027-02-28');
+        $this->assertSame(3, Room::now()->used);
+    }
+
+    public function test_when_the_paid_time_ends_a_week_is_left(): void
+    {
+        $this->orders(5, '2027-03-02');
+        $this->has('khata', '2027-03-19');
+        $room = Room::now();
+        $this->assertSame(['start', 'over', '2027-03-26T18:00:00+00:00'], [$room->plan, $room->state(), $room->stopsAt()?->utc()->toIso8601String()]);
+        $this->has('khata', '2027-03-20');
+        $this->assertSame(['khata', 'ending'], [Room::now()->plan, Room::now()->state()]);
+        $this->has('khata', '2027-03-26');
+        $this->assertSame('near', Room::now()->state());
+        // A smaller plan taken today does not stop a shop for what it did under the bigger one.
+        DB::statement("update plans set orders = 4 where code = 'khata'");
+        $this->has('khata', '2027-06-01', '2027-03-20 06:00:00+00');
+        $this->assertSame(['over', '2027-03-27T06:00:00+00:00'], [Room::now()->state(), Room::now()->stopsAt()?->utc()->toIso8601String()]);
+        $this->has('boro', '2027-06-01');
+        $this->assertSame([null, 'fine'], [Room::now()->most, Room::now()->state()]);
+    }
+
+    public function test_nobody_is_stopped_while_nobody_can_pay(): void
+    {
+        $this->orders(5, '2027-03-01');
+        $this->assertTrue(Room::shut());
+        foreach (['real', 'off'] as $driver) {
+            config(['poshora.pay.driver' => $driver]);
+            $this->assertFalse(Room::shut());
+            $this->assertNull($this->refusal($this->fromThePage(...)));
+        }
+        $this->choose('khata', 1, 49900)->assertSessionHasErrors(['plan' => __('plans.refused.off')]);
+        $this->get('/s/rongdhonu/plan')->assertInertia(fn (Page $page) => $page->where('ready', false)->where('plan', null));
+    }
+
+    public function test_paying_opens_the_shop_at_once(): void
+    {
+        $this->orders(4, '2027-03-01');
+        $this->actingAs($this->owner)->get('/s/rongdhonu/orders')->assertInertia(fn (Page $page) => $page->where('plan.state', 'stopped'));
+        $this->enter();
+        $try = $this->pay('khata', 3, 149700);
+        $bill = Bill::query()->sole();
+        $this->assertSame(['paid', $try->id, 'Rongdhonu', 149700, 0], [$bill->state, $bill->try_id, $bill->to_name, $bill->amount, $bill->vat]);
+        $this->assertNotNull($try->placed_at);
+        $this->assertMatchesRegularExpression('/^P-20\d\d-00001$/D', (string) $bill->number);
+        // The days are counted by the clock of the database.
+        $first = Carbon::parse((string) DB::scalar("select (now() at time zone 'Asia/Dhaka')::date"));
+        $this->assertSame([$first->toDateString(), $first->copy()->addMonthsNoOverflow(3)->subDay()->toDateString()], [$bill->from_day, $bill->until_day]);
+        DB::statement('update shop_plans set until_day = ?', ['2027-06-19']);
+        $this->assertSame(['khata', 6], [Room::now()->plan, Room::now()->most]);
+        $this->assertFalse(Room::shut());
+        $this->assertNull($this->refusal($this->fromThePage(...)));
+        $this->get('/s/rongdhonu/plan')->assertInertia(fn (Page $page) => $page->where('now.plan', 'khata')->where('bills.0.number', $bill->number)->where('open', null)->count('terms', 12));
+        $this->get("/s/rongdhonu/plan/bills/$bill->id")->assertInertia(fn (Page $page) => $page->component('plans/bill')->where('bill.trx', $try->trx_id)->where('bill.amount', 149700));
+    }
+
+    public function test_days_that_were_a_gift_are_not_money(): void
+    {
+        $this->has('boro', '2099-01-01');
+        $this->assertSame(0, (int) DB::selectOne("select * from plan_terms('khata', 1)")->carried);
+        $this->pay('boro', 1, 249900);
+        $this->assertSame('2099-01-02', Bill::query()->sole()->from_day);
+    }
+
+    public function test_the_buyer_is_told_before_typing(): void
+    {
+        $this->orders(4, '2027-03-01');
+        $cookie = ['bag' => $this->saree->id.'x1'];
+        $this->withUnencryptedCookies($cookie)->get('http://rongdhonu.poshora.test/checkout')->assertOk()->assertSee(__('shopfront.shut', locale: 'bn'));
+        $this->get('http://rongdhonu.poshora.test/products')->assertOk()->assertDontSee(__('shopfront.shut', locale: 'bn'));
+        $this->enter();
+        $this->assertTrue(Room::shut());
+    }
+
+    public function test_the_owner_hears_of_it_once(): void
+    {
+        $sms = new class implements SmsSender
+        {
+            /** @var list<string> */
+            public array $sent = [];
+
+            public function send(string $phone, string $text): void
+            {
+                $this->sent[] = "$phone $text";
+            }
+        };
+        $warn = function () use ($sms): void {
+            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $sms);
+            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $sms);
+            $this->enter();
+        };
+        $warn();
+        $this->assertSame([], $sms->sent);
+        $this->has('khata', '2027-03-24');
+        $warn();
+        $this->assertCount(1, $sms->sent);
+        $this->assertStringContainsString('24/3', $sms->sent[0]);
+        $this->has('khata', '2027-03-01');
+        $this->orders(4, '2027-03-14');
+        $warn();
+        $this->assertCount(2, $sms->sent);
+        Carbon::setTestNow('2027-03-22 12:00:00');
+        $warn();
+        $this->assertCount(3, $sms->sent);
+        $this->assertStringContainsString($this->owner->phone, $sms->sent[2]);
+        $this->assertStringNotContainsString('sms.plan', implode($sms->sent));
+    }
+}

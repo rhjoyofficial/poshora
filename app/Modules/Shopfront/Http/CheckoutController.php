@@ -17,6 +17,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
 use App\Modules\Payments\Http\BuyerPay;
+use App\Modules\Plans\Room;
 use App\Modules\Returns\Actions\AskReturn;
 use App\Modules\Returns\Models\ReturnRequest;
 use App\Modules\Reviews\Review;
@@ -41,6 +42,11 @@ final class CheckoutController extends Controller
 
     public function show(ShopPage $page): Response|RedirectResponse
     {
+        // Said before the buyer types anything.
+        if (! $page->preview && Room::shut()) {
+            return $page->show('shut', ['hidden' => true]);
+        }
+
         // The bag says what is wrong when something was sold out or taken down.
         return Quote::make($page->basket(), $page->front)->hasProblem()
             ? redirect('/basket')

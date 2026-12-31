@@ -43,7 +43,7 @@ final class BuyerPayController extends Controller
     /** What stands in this address is no proof of anything. It only says when to ask. */
     public function back(Request $request, string $invoice, FinishPay $finish): RedirectResponse
     {
-        $try = PayTry::query()->with('account')->where('invoice', $invoice)->first() ?? abort(404);
+        $try = PayTry::query()->with('account')->whereNotNull('order_id')->where('invoice', $invoice)->first() ?? abort(404);
         $token = Order::withBinned()->whereKey($try->order_id)->value('token');
         // Another payment of theirs in our address means that somebody put it together.
         $theirs = Typed::text($request, 'paymentID');

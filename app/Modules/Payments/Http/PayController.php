@@ -71,7 +71,7 @@ final class PayController extends Controller
     public function look(Shop $shop): Response
     {
         return Inertia::render('payments/look', ['rows' => PayTry::forAPerson()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get()->map(fn (PayTry $try) => [
-            'id' => $try->id, 'order' => $try->order_id, 'number' => $try->order->number, 'name' => $try->order->name, 'amount' => $try->amount,
+            'id' => $try->id, 'order' => $try->order_id, 'number' => $try->order?->number, 'name' => $try->order?->name, 'amount' => $try->amount,
             'why' => match (true) {
                 $try->state === 'unsure' => $try->reason ?? 'silent',
                 $try->placed_at === null => 'no_place',

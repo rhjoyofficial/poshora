@@ -12,6 +12,7 @@ export type Shared = {
     person: { name: string | null; phone: string; losing: string | null } | null;
     shop: { name: string; slug: string; address: string; url: string; status: string; menus_off: string[] } | null;
     seat: { name: string | null; role: Role; may: string[]; news: boolean; chats: number } | null;
+    plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number; most: number | null; until: string | null; stops: string | null } | null;
 };
 
 export const useShared = () => usePage().props as unknown as Shared;
