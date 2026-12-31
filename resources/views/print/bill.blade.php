@@ -31,6 +31,7 @@
         @if ($order->discount > 0)<div><dt>{{ __('ui.order.coupon', ['code' => $order->coupon_code]) }}</dt><dd>- {{ Money::show($order->discount) }}</dd></div>@endif
         @if ($order->lowered > 0)<div><dt>{{ __('ui.order.bill_off') }}</dt><dd>- {{ Money::show($order->lowered) }}</dd></div>@endif
         <div><dt>{{ __('ui.order.delivery') }}</dt><dd>{{ Money::show($order->delivery) }}</dd></div>
+        @if ($order->untaken > 0)<div><dt>{{ __('shopfront.untaken') }}</dt><dd>- {{ Money::show($order->untaken) }}</dd></div>@endif
         <div class="total"><dt>{{ __('ui.order.total') }}</dt><dd>৳ {{ Money::show($order->total) }}</dd></div>
         @if ($order->paid > 0)
             <div><dt>{{ __('ui.order.paid') }}</dt><dd>- {{ Money::show($order->paid) }}</dd></div>

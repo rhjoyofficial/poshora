@@ -47,7 +47,7 @@ final class AccountsController extends Controller
     {
         $in = self::period($request);
         $found = $products->of($in);
-        $all = Product::query()->with('photos')->whereKey(array_keys($found['products']))->get()->keyBy('id');
+        $all = Product::withBinned()->with('photos')->whereKey(array_keys($found['products']))->get()->keyBy('id');
         $rows = [];
         foreach ($found['products'] as $id => $row) {
             $product = $all->findOrFail($id);

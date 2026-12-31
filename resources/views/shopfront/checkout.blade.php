@@ -36,6 +36,7 @@
         <div>
             @if ($front->keep_unfinished)<p id="keep" class="mb-3 text-small text-muted">{{ __('shopfront.keep_notice') }}</p>@endif
             @include('shopfront.parts.field', ['name' => 'phone', 'type' => 'tel', 'complete' => 'tel', 'most' => 30, 'keep' => $front->keep_unfinished])
+            @if ($front->ask_phone2) @include('shopfront.parts.field', ['name' => 'phone2', 'type' => 'tel', 'complete' => 'off', 'most' => 30]) @endif
         </div>
         @include('shopfront.parts.field', ['name' => 'address', 'complete' => 'street-address', 'most' => 300, 'help' => __('shopfront.address_help')])
         <fieldset @isset($problems['area']) aria-describedby="area-problem" @endisset>

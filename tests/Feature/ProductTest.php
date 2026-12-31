@@ -8,6 +8,7 @@ use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\PhotoStore;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
@@ -408,6 +409,56 @@ final class ProductTest extends TestCase
         $this->get('/s/rongdhonu/products?q=shirt')->assertInertia(fn (Page $page) => $page->has('products', 0));
     }
 
+    public function test_a_product_gets_tags_and_loses_them_again(): void
+    {
+        $this->post('/s/rongdhonu/products', $this->form(['tags' => ['Eid', 'eid', 'Cotton']]))->assertSessionHasNoErrors();
+        $product = $this->product();
+        $names = fn () => $this->inShop(fn () => $product->tags()->pluck('name')->all());
+        $this->assertSame(['Cotton', 'Eid'], $names());
+        $this->get('/s/rongdhonu/products?q=cott')->assertInertia(fn (Page $page) => $page->has('products', 1));
+        $this->get("/s/rongdhonu/products/$product->id")->assertInertia(fn (Page $page) => $page->where('product.tags', ['Cotton', 'Eid'])->where('tags', ['Cotton', 'Eid']));
+
+        $sizes = $this->inShop(fn () => $product->variants()->get()->map(fn (Variant $v) => ['id' => $v->id, 'price' => '1850'])->all());
+        $this->post("/s/rongdhonu/products/$product->id", $this->form(['variants' => $sizes, 'tags' => ['EID']]))->assertSessionHasNoErrors();
+        $this->assertSame(['Eid'], $names());
+        $this->post("/s/rongdhonu/products/$product->id", $this->form(['variants' => $sizes, 'tags' => array_map(fn (int $n) => "t$n", range(1, 11))]))->assertSessionHasErrors('tags');
+        $this->post("/s/rongdhonu/products/$product->id", $this->form(['variants' => $sizes, 'tags' => [str_repeat('x', 31)]]))->assertSessionHasErrors('tags.0');
+        $this->assertSame(['Eid'], $names());
+
+        // The words of orders and of products are two lists.
+        $this->inShop(function (): void {
+            Tag::query()->where('kind', 'product')->where('name', 'Cotton')->delete();
+            foreach (range(1, Tag::MOST) as $n) {
+                Tag::query()->create(['kind' => 'order', 'name' => "o$n"]);
+            }
+        });
+        $this->post("/s/rongdhonu/products/$product->id", $this->form(['variants' => $sizes, 'tags' => ['Winter']]))->assertSessionHasNoErrors();
+        $this->assertSame(['Winter'], $names());
+    }
+
+    public function test_buyers_see_a_tag_only_when_it_is_shown_and_promises_nothing(): void
+    {
+        [$eid, $cure, $gift] = $this->inShop(fn () => [
+            Tag::query()->create(['kind' => 'product', 'name' => 'Eid'])->id, Tag::query()->create(['kind' => 'product', 'name' => 'Cures diabetes'])->id,
+            Tag::query()->create(['kind' => 'order', 'name' => 'Gift'])->id,
+        ]);
+        $shown = fn (int $id) => $this->inShop(fn () => Tag::query()->findOrFail($id)->shown);
+        $at = '/s/rongdhonu/settings/tags';
+
+        $this->patch("$at/$eid", ['shown' => true])->assertSessionHasNoErrors();
+        $this->assertTrue($shown($eid));
+        $this->patch("$at/$cure", ['shown' => true])->assertSessionHasErrors('name');
+        $this->patch("$at/$gift", ['shown' => true])->assertSessionHasNoErrors();
+        $this->assertFalse($shown($cure) || $shown($gift));
+        // A shown one cannot become a promise later, and a new name leaves it shown.
+        $this->patch("$at/$eid", ['name' => 'Cures cancer'])->assertSessionHasErrors('name');
+        $this->patch("$at/$eid", ['name' => 'Eid 2027'])->assertSessionHasNoErrors();
+        $this->assertTrue($shown($eid));
+        $this->patch("$at/$eid", [])->assertSessionHasErrors('name');
+        $this->patch("$at/$eid", ['shown' => false])->assertSessionHasNoErrors();
+        $this->assertFalse($shown($eid));
+    }
+
     public function test_the_tabs_and_the_search_find_the_right_products(): void
     {
         $add = fn (string $name, string $stock, string $status = 'live', string $code = '') => $this->post('/s/rongdhonu/products', $this->form(['name' => $name, 'status' => $status, 'variants' => [['price' => '10', 'stock' => $stock, 'sku' => $code]]]))->assertSessionHasNoErrors();
@@ -539,5 +590,19 @@ final class ProductTest extends TestCase
         $head = 'IHDR'.pack('NNCCCCC', 50000, 50000, 8, 2, 0, 0, 0);
 
         return "\x89PNG\r\n\x1a\n".pack('N', 13).$head.pack('N', crc32($head));
+    }
+
+    public function test_a_size_keeps_what_it_weighs(): void
+    {
+        $this->post('/s/rongdhonu/products', $this->form(['variants' => [['price' => '1850', 'stock' => '3', 'grams' => 750]]]))->assertSessionHasNoErrors();
+        $kept = $this->product();
+        $this->assertSame(750, $kept->variants[0]->grams);
+        $this->assertSame(750, $this->get("/s/rongdhonu/products/$kept->id")->inertiaProps('product.variants.0.grams'));
+
+        foreach ([0, -5, 30001, '1.5', 'x'] as $wrong) {
+            $this->post("/s/rongdhonu/products/$kept->id", $this->form(['variants' => [['id' => $kept->variants[0]->id, 'price' => '1850', 'grams' => $wrong]]]))->assertSessionHasErrors('variants.0.grams');
+        }
+        $this->post("/s/rongdhonu/products/$kept->id", $this->form(['variants' => [['id' => $kept->variants[0]->id, 'price' => '1850', 'grams' => null]]]))->assertSessionHasNoErrors();
+        $this->assertNull($this->product()->variants[0]->grams);
     }
 }

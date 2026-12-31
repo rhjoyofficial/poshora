@@ -34,6 +34,46 @@ final class OlderVersion
         }
     }
 
+    /** Tags, follow-ups and what was written on orders in the same version. */
+    public static function refuseIfDaily(): void
+    {
+        self::refuseIfUsed(['tags', 'followups']);
+
+        if (Schema::hasColumn('orders', 'phone2') && DB::table('orders')->whereRaw('num_nonnulls(mark, phone2) > 0')->exists()) {
+            throw new RuntimeException('Orders have a second phone or a mark. Go back with the code only and leave the columns.');
+        }
+        if (Schema::hasColumn('variants', 'grams') && DB::table('variants')->whereNotNull('grams')->exists()) {
+            throw new RuntimeException('Products have a weight. Go back with the code only and leave the columns.');
+        }
+    }
+
+    /** Older code would show what lies in a bin as hidden, off or cancelled, and never empty it. */
+    public static function refuseIfBinned(): void
+    {
+        foreach (['products', 'landing_pages', 'orders'] as $table) {
+            if (Schema::hasColumn($table, 'binned_at') && DB::table($table)->whereNotNull('binned_at')->exists()) {
+                throw new RuntimeException('Shops have things in their bin. Go back with the code only and leave the columns.');
+            }
+        }
+    }
+
+    /** Older code would count pieces that came back as sold. */
+    public static function refuseIfPart(): void
+    {
+        if (Schema::hasColumn('orders', 'came_back') && DB::table('orders')->whereNotNull('came_back')->exists()) {
+            throw new RuntimeException('Buyers have taken orders in part. Go back with the code only and leave the columns.');
+        }
+    }
+
+    /** Everything of the daily tools came in one version, so each step back asks for all of it. */
+    public static function refuseIfDailyTools(): void
+    {
+        self::refuseIfPart();
+        self::refuseIfUsed(['help_messages', 'support_people', 'product_tags']);
+        self::refuseIfBinned();
+        self::refuseIfDaily();
+    }
+
     /** Purchases, costs and what goods were worth came together. */
     public static function refuseIfProfit(): void
     {

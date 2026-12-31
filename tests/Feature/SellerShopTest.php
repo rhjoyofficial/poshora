@@ -450,8 +450,8 @@ final class SellerShopTest extends TestCase
         $this->post($path, [...$page, 'seen' => $seen])->assertSessionHasErrors('seen');
         $this->get('/s/rongdhonu/offers')->assertInertia(fn (Page $view) => $view->where('pages.0.state', 'off')->where('pages.0.orders', 0));
 
-        $this->delete($path)->assertRedirect('/s/rongdhonu/offers');
-        $this->delete($path)->assertNotFound();
+        $this->post("/s/rongdhonu/bin/pages/$made->id")->assertRedirect('/s/rongdhonu/offers');
+        $this->get($path)->assertNotFound();
         $this->assertSame(0, $this->inShop(fn () => LandingPage::query()->count()));
     }
 
@@ -479,7 +479,7 @@ final class SellerShopTest extends TestCase
         $this->get("/s/rongdhonu/offers/coupon/$coupon->id")->assertNotFound();
         $this->post("/s/rongdhonu/offers/coupon/$coupon->id", $this->coupon(['seen' => 'x']))->assertNotFound();
         $this->get("/s/rongdhonu/offers/page/$page->id")->assertNotFound();
-        $this->delete("/s/rongdhonu/offers/page/$page->id")->assertNotFound();
+        $this->post("/s/rongdhonu/bin/pages/$page->id")->assertNotFound();
         $answer = $this->post('/s/rongdhonu/offers/page', ['product_id' => $theirs->id, 'headline' => 'Mine now', 'slug' => 'eid', 'live' => true]);
         $answer->assertSessionHasErrors('product_id');
         $this->get('/s/rongdhonu/offers/page/new')->assertInertia(fn (Page $view) => $view->where('products', []));

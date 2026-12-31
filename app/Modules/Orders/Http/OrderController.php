@@ -11,9 +11,11 @@ use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Advance;
 use App\Modules\Orders\BuyerHistory;
+use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\OrderRefused;
@@ -77,7 +79,7 @@ final class OrderController extends Controller
             throw ValidationException::withMessages([$e->reason === 'old_page' || $e->reason === 'step' ? 'seen' : 'order' => Refusal::text($e, $order)]);
         }
 
-        return $this->backTo($request, $shop, $moved)->with('note', __("orders.moved.$to->value", ['number' => $moved->number]));
+        return self::backTo($request, $shop, $moved)->with('note', __("orders.moved.$to->value", ['number' => $moved->number]));
     }
 
     /** Things that happened around an order and change nothing in it. */
@@ -95,11 +97,15 @@ final class OrderController extends Controller
                 $found->update(['asked_advance' => $due]);
             }
             History::add($found, $what);
+            // A shop that sorts its calls by it gets the mark with the same tap.
+            if ($what === 'no_answer' && $found->mark === null && Mark::NoAnswer->fits($found->state) && in_array($what, ShopFront::mine()->marks, true)) {
+                $found->update(['mark' => Mark::NoAnswer]);
+            }
 
             return $found;
         });
 
-        return $this->backTo($request, $shop, $found);
+        return self::backTo($request, $shop, $found);
     }
 
     public function pay(Request $request, Shop $shop, int $order, TakePayment $take): RedirectResponse
@@ -119,7 +125,7 @@ final class OrderController extends Controller
             throw ValidationException::withMessages(['amount' => Refusal::text($e)]);
         }
 
-        return $this->backTo($request, $shop, $paid)->with('note', __('orders.payment_saved'));
+        return self::backTo($request, $shop, $paid)->with('note', __('orders.payment_saved'));
     }
 
     private function page(Request $request, Shop $shop, OrderList $list, ?Order $order): Response
@@ -130,13 +136,22 @@ final class OrderController extends Controller
         $tab = OrderState::tryFrom(Typed::text($request, 'tab')) ?? $order?->state;
         $tab = $tab !== null && in_array($tab, $states, true) ? $tab : $states[0];
 
-        $page = $list->page($search === '' ? [$tab] : $states, $search);
-        $keep = array_filter(['tab' => $tab->value, 'q' => $search, 'page' => $page->currentPage() > 1 ? $page->currentPage() : null]);
+        $tags = $view->all() ? Tag::query()->where('kind', 'order')->orderByRaw('lower(name)')->get(['id', 'name']) : collect();
+        $tag = $tags->firstWhere('id', (int) Typed::text($request, 'tag'));
+        $mark = $view->all() ? Mark::tryFrom(Typed::text($request, 'mark')) : null;
+        // A tag is looked for like a word: in every state.
+        $page = $list->page($search === '' && $tag === null ? [$tab] : $states, $search, $mark, $tag?->id);
+        $keep = array_filter(['tab' => $tab->value, 'q' => $search, 'mark' => $mark?->value, 'tag' => $tag?->id, 'page' => $page->currentPage() > 1 ? $page->currentPage() : null]);
         $page->setPath(route('orders', $shop, false))->appends(array_diff_key($keep, ['page' => 0]));
+
+        // One that was switched off still finds the orders that have it.
+        $marks = $view->all() ? [...$view->front()->marks, ...Order::query()->whereNotNull('mark')->distinct()->toBase()->pluck('mark')->all(), ...($tab === OrderState::Delivered && Order::query()->whereNotNull('came_back')->exists() ? [Mark::Part->value] : [])] : [];
 
         return Inertia::render('orders/index', [
             'tab' => $tab->value, 'search' => $search, 'keep' => http_build_query($keep),
             'counts' => array_intersect_key($list->counts(), array_flip(array_map(fn (OrderState $state) => $state->value, $states))),
+            'marks' => $view->all() ? array_values(array_filter(Mark::values(), fn (string $one) => Mark::from($one)->fits($tab) && (in_array($one, $marks, true) || $one === $mark?->value))) : [],
+            'mark' => $mark?->value, 'tags' => $tags->map(fn (Tag $one) => ['id' => $one->id, 'name' => $one->name])->all(), 'tag' => $tag?->id,
             'unfinished' => $view->all() ? UnfinishedOrder::query()->count() : null,
             'rows' => $view->rows(array_values($page->items())),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
@@ -149,12 +164,12 @@ final class OrderController extends Controller
         ]);
     }
 
-    private function backTo(Request $request, Shop $shop, Order $order): RedirectResponse
+    public static function backTo(Request $request, Shop $shop, Order $order): RedirectResponse
     {
         // The list beside the order stays where it was.
         parse_str(Typed::text($request, 'keep'), $keep);
 
-        return redirect()->route('orders.show', ['shop' => $shop, 'order' => $order->id, ...array_filter(array_intersect_key($keep, ['tab' => 0, 'q' => 0, 'page' => 0]), is_string(...))]);
+        return redirect()->route('orders.show', ['shop' => $shop, 'order' => $order->id, ...array_filter(array_intersect_key($keep, ['tab' => 0, 'q' => 0, 'page' => 0, 'mark' => 0, 'tag' => 0]), is_string(...))]);
     }
 
     /** Somebody who only packs does not learn that other orders exist. */

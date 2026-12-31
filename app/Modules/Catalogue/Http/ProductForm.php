@@ -3,6 +3,9 @@
 namespace App\Modules\Catalogue\Http;
 
 use App\Modules\Catalogue\Claims;
+use App\Modules\Couriers\Weight;
+use App\Modules\Orders\Models\Tag;
+use App\Modules\Orders\TagNames;
 use App\Support\Money;
 use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
@@ -43,6 +46,9 @@ final class ProductForm extends FormRequest
             'variants.*.cost' => ['nullable', 'string', 'max:20'],
             'variants.*.cost_was' => ['nullable', 'integer'],
             'variants.*.stock' => ['nullable', 'string', 'max:12'],
+            'variants.*.grams' => ['nullable', 'integer', 'min:1', 'max:'.Weight::MOST],
+            'tags' => ['array', 'list', 'max:'.TagNames::MOST],
+            'tags.*' => ['string', 'max:'.Tag::LONGEST],
             'photos' => ['array', 'list', 'max:'.self::MOST_PHOTOS],
             // An id of a photo that is there, or "new0" for the first new file.
             'photos.*' => ['string', 'regex:/^(?:[1-9][0-9]{0,17}|new(?:0|[1-9][0-9]?))$/D', 'distinct'],
@@ -123,6 +129,12 @@ final class ProductForm extends FormRequest
         ];
     }
 
+    /** @return list<string> */
+    public function tags(): array
+    {
+        return array_values(array_filter((array) $this->input('tags', []), is_string(...)));
+    }
+
     /** @return array<string, list<string>> what the texts claim, by sentence */
     public function claims(): array
     {
@@ -132,7 +144,7 @@ final class ProductForm extends FormRequest
         return Claims::in($about['name'], $about['description'], $about['category'], $about['option1_name'], $about['option2_name'], ...array_values($kinds));
     }
 
-    /** @return list<array{id: int|null, option1: string, option2: string, sku: string|null, price: int, offer_price: int|null, cost: int|null, cost_was: int|null, stock: int|null}> */
+    /** @return list<array{id: int|null, option1: string, option2: string, sku: string|null, price: int, offer_price: int|null, cost: int|null, cost_was: int|null, stock: int|null, grams: int|null}> */
     public function variants(): array
     {
         return array_map(fn (array $row): array => [
@@ -145,6 +157,7 @@ final class ProductForm extends FormRequest
             'cost' => $row['cost'] === null ? null : Money::read($row['cost']),
             'cost_was' => $row['cost_was'] === null ? null : (int) $row['cost_was'],
             'stock' => $row['stock'] === null ? null : self::pieces($row['stock']),
+            'grams' => $row['grams'] === null ? null : (int) $row['grams'],
         ], $this->rows());
     }
 
@@ -169,7 +182,7 @@ final class ProductForm extends FormRequest
         return preg_match('/^\d{1,7}$/D', $text) === 1 && (int) $text <= 1_000_000 ? (int) $text : null;
     }
 
-    /** @return list<array{id: string|null, option1: string|null, option2: string|null, sku: string|null, price: string|null, offer_price: string|null, cost: string|null, cost_was: string|null, stock: string|null}> */
+    /** @return list<array{id: string|null, option1: string|null, option2: string|null, sku: string|null, price: string|null, offer_price: string|null, cost: string|null, cost_was: string|null, stock: string|null, grams: string|null}> */
     private function rows(): array
     {
         $rows = [];
@@ -179,7 +192,7 @@ final class ProductForm extends FormRequest
             $text = fn (string $key): ?string => isset($row[$key]) && is_scalar($row[$key]) && (string) $row[$key] !== '' ? (string) $row[$key] : null;
             $rows[] = [
                 'id' => $text('id'), 'option1' => $text('option1'), 'option2' => $text('option2'), 'sku' => $text('sku'), 'price' => $text('price'),
-                'offer_price' => $text('offer_price'), 'cost' => $text('cost'), 'cost_was' => $text('cost_was'), 'stock' => $text('stock'),
+                'offer_price' => $text('offer_price'), 'cost' => $text('cost'), 'cost_was' => $text('cost_was'), 'stock' => $text('stock'), 'grams' => $text('grams'),
             ];
         }
 

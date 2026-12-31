@@ -11,10 +11,16 @@ use Illuminate\Database\Eloquent\Builder;
 /** What stands still until somebody of the shop does something. */
 final class Waiting
 {
-    /** @return Builder<Order> parcels that came back and were not opened */
+    /** @return Builder<Order> parcels that came back, and those of which a part did */
+    public static function back(): Builder
+    {
+        return Order::query()->where(fn (Builder $either) => $either->where('state', OrderState::Returned)->orWhereNotNull('came_back'));
+    }
+
+    /** @return Builder<Order> those that were not opened */
     public static function toOpen(): Builder
     {
-        return Order::query()->where('state', OrderState::Returned)->whereNotIn('id', ReturnCheck::query()->select('order_id'));
+        return self::back()->whereNotIn('id', ReturnCheck::query()->select('order_id'));
     }
 
     /** @return Builder<ReturnRequest> buyers who got no answer */

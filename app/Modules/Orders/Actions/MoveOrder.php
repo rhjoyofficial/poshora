@@ -39,6 +39,10 @@ final class MoveOrder
                 throw new OrderRefused('step');
             }
 
+            if ($order->came_back !== null && $to === OrderState::Returned) {
+                throw new OrderRefused('part');
+            }
+
             $skipped = $to === OrderState::Confirmed && $from === OrderState::New && $this->advanceIsDue($order);
             if ($skipped && ! $withoutAdvance) {
                 throw new OrderRefused('advance');

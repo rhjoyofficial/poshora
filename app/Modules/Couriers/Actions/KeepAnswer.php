@@ -36,13 +36,15 @@ final class KeepAnswer
             }
 
             $isNew = $parcel->state !== 'booked';
+            // Whatever follows "partly delivered" is said of the rest. A person says what stayed.
+            $phase = $parcel->state === 'booked' && $parcel->phase === Phase::Part ? Phase::Part : $said->phase;
             $before = [$parcel->phase, $parcel->reason];
             $parcel->fill([
                 'state' => 'booked', 'outside_id' => $parcel->outside_id ?? $said->outsideId, 'code' => $parcel->code ?? $said->code,
-                'charge' => $said->charge ?? $parcel->charge, 'said' => $said->word, 'phase' => $said->phase, 'said_at' => $askedAt,
+                'charge' => $said->charge ?? $parcel->charge, 'said' => $said->word, 'phase' => $phase, 'said_at' => $askedAt,
                 'reason' => null,
                 // Spread out, so that a thousand parcels do not all ask in one minute.
-                'next_ask_at' => $said->phase->isLast() ? null : now()->addMinutes(random_int(170, 190)),
+                'next_ask_at' => $phase->isLast() ? null : now()->addMinutes(random_int(170, 190)),
             ]);
             if ($isNew) {
                 History::add($order, 'booked', trim($parcel->courierLabel().' '.$parcel->code));

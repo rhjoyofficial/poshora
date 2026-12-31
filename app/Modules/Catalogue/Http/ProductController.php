@@ -9,6 +9,7 @@ use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\ProductList;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
@@ -56,7 +57,7 @@ final class ProductController extends Controller
 
     public function edit(Request $request, Shop $shop, int $product): Response
     {
-        return $this->form($request, Product::query()->with(['photos', 'variants.level', 'category'])->findOrFail($product));
+        return $this->form($request, Product::query()->with(['photos', 'variants.level', 'category', 'tags'])->findOrFail($product));
     }
 
     public function store(ProductForm $form, Shop $shop, SaveProduct $save): RedirectResponse
@@ -82,6 +83,7 @@ final class ProductController extends Controller
 
         return Inertia::render('catalogue/product', [
             'categories' => Category::query()->orderBy('name')->pluck('name'),
+            'tags' => Tag::query()->where('kind', 'product')->orderByRaw('lower(name)')->pluck('name'),
             'isOwner' => $member->role === Role::Owner,
             // How many texts are left today. Null = there is no writer.
             'writer' => $this->writer->isThere() ? $this->book->left() : null,
@@ -90,6 +92,7 @@ final class ProductController extends Controller
                 'name' => $product->name,
                 'description' => $product->description,
                 'category' => $product->category?->name,
+                'tags' => $product->tags->pluck('name'),
                 'status' => $product->status,
                 'version' => $product->version,
                 'claims' => $product->openClaims(),
@@ -99,7 +102,7 @@ final class ProductController extends Controller
                 'photos' => $product->photos->map(fn (Photo $photo) => ['id' => $photo->id, 'url' => $photo->url(320)]),
                 'variants' => $product->variants->map(fn (Variant $v) => [
                     'id' => $v->id, 'option1' => $v->option1, 'option2' => $v->option2, 'sku' => $v->sku,
-                    'price' => $v->price, 'offer_price' => $v->offer_price,
+                    'price' => $v->price, 'offer_price' => $v->offer_price, 'grams' => $v->grams,
                     'on_hand' => $v->level->on_hand, 'counted' => $v->level->counted,
                     ...($costs ? ['cost' => $v->level->cost()] : []),
                 ]),

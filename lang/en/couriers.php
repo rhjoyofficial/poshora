@@ -53,6 +53,6 @@ return [
         'unknown' => 'The courier reported a state that we do not know. Look at their page.',
     ],
     'fields' => [
-        'name' => 'name', 'phone' => 'phone number', 'address' => 'address', 'collect' => 'amount', 'weight' => 'weight', 'note' => 'note', 'place' => 'pickup place', 'area' => 'area', 'ref' => 'order number',
+        'name' => 'name', 'phone' => 'phone number', 'phone2' => 'the other phone number', 'note_phone2' => 'note or the other phone number', 'address' => 'address', 'collect' => 'amount', 'weight' => 'weight', 'note' => 'note', 'place' => 'pickup place', 'area' => 'area', 'ref' => 'order number',
     ],
 ];

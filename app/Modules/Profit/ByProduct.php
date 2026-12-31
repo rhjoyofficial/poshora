@@ -19,7 +19,7 @@ final class ByProduct
         $rows = $this->facts->lines($in, <<<'SQL'
             select product_id, case when sold then to_char(delivered_at at time zone 'Asia/Dhaka', 'YYYY-MM-DD') end as day,
                    coalesce(sum(quantity) filter (where sold), 0) as pieces,
-                   coalesce(sum(quantity) filter (where back or refused), 0) as back,
+                   coalesce(sum(quantity) filter (where back or refused), 0) + coalesce(sum(back_pieces) filter (where sold), 0) as back,
                    coalesce(sum(sale) filter (where sold), 0) as sold_for,
                    coalesce(sum(sale) filter (where back), 0) - coalesce(sum(sale) filter (where refused), 0) as sale_back,
                    coalesce(sum(cost) filter (where sold), 0) - coalesce(sum(cost) filter (where back), 0) as goods,

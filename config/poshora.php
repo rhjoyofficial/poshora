@@ -52,6 +52,9 @@ return [
         'most' => (int) env('DESIGN_MOST_CREDITS', 6),
     ],
 
+    // The hours in which we answer sellers, Dhaka time, 0 to 23. They stand on the help page.
+    'help' => ['from' => (int) env('HELP_FROM', 10), 'to' => (int) env('HELP_TO', 20)],
+
     'shops_per_person' => 10,
 
     // Addresses of our own proxy, comma separated. Empty means none is trusted.

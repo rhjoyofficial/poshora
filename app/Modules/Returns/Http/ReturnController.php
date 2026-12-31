@@ -5,7 +5,6 @@ namespace App\Modules\Returns\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Models\Parcel;
-use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderLine;
 use App\Modules\Profit\Facts;
@@ -53,7 +52,7 @@ final class ReturnController extends Controller
             'tab' => $done ? 'done' : 'wait', 'waiting' => $waiting->count(), 'asking' => self::may($request, Permission::Orders) ? Waiting::toAnswer()->count() : null,
             'rows' => array_map(fn (Order $order) => [
                 'id' => $order->id, 'number' => $order->number, 'name' => $order->name, 'at' => $order->ended_at?->toIso8601String(),
-                'goods' => $order->lines->map(fn (OrderLine $line) => trim("$line->name $line->label"))->values(), 'pieces' => (int) $order->lines->sum('quantity'),
+                'goods' => $order->lines->filter(fn (OrderLine $line) => isset($order->returned()[$line->variant_id]))->map(fn (OrderLine $line) => trim("$line->name $line->label"))->values(), 'pieces' => array_sum($order->returned()),
                 'bad' => $done ? (int) $checks->get($order->id)?->sum(fn (ReturnCheck $check) => $check->damaged + $check->missing + $check->wrong) : 0,
             ], $orders),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
@@ -107,8 +106,9 @@ final class ReturnController extends Controller
             'courier' => $parcel?->courierLabel(), 'code' => $parcel?->code,
             'opens' => self::may($request, Permission::Orders),
             'photos' => ReturnPhoto::query()->where('order_id', $found->id)->whereNull('request_id')->orderBy('id')->pluck('id'),
-            'lines' => $found->lines->map(fn (OrderLine $line) => [
-                'id' => $line->variant_id, 'name' => $line->name, 'label' => $line->label, 'pieces' => $line->quantity,
+            'part' => $found->came_back !== null,
+            'lines' => $found->lines->filter(fn (OrderLine $line) => isset($found->returned()[$line->variant_id]))->map(fn (OrderLine $line) => [
+                'id' => $line->variant_id, 'name' => $line->name, 'label' => $line->label, 'pieces' => $found->returned()[$line->variant_id],
                 'photo' => $line->photo === null ? null : PhotoStore::url($line->photo, 320),
                 'found' => $checks->get($line->variant_id)?->only(self::ANSWERS),
                 // Only for those who may see what goods cost.
@@ -144,7 +144,7 @@ final class ReturnController extends Controller
     /** @return Builder<Order> */
     private static function back(): Builder
     {
-        return Order::query()->where('state', OrderState::Returned);
+        return Waiting::back();
     }
 
     private static function may(Request $request, Permission $what): bool

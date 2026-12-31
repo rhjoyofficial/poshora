@@ -9,6 +9,7 @@ return [
     'option_twice' => 'The same size or colour is here twice.',
     'code_twice' => 'The same code is here twice.',
     'code_taken' => 'Another product has this code.',
+    'code_in_bin' => 'A product in the bin has this code.',
     'photo_wrong' => 'One photo could not be opened. Use JPG, PNG or WebP, and make a very large photo smaller.',
     'still_stock' => ':name is still in stock or held for an order. Set its stock to 0 first, then remove it.',
     'changed_elsewhere' => 'Somebody else removed this in the meantime. Open the page again.',

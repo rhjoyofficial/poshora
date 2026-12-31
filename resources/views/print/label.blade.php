@@ -11,6 +11,7 @@
     <div class="to">
         <p class="name">{{ $order->name }}</p>
         <p class="phone">{{ Phone::local($order->phone) }}</p>
+        @if ($order->phone2)<p class="address">{{ __('ui.order.phone2_short') }}: {{ Phone::local($order->phone2) }}</p>@endif
         <p class="address">{{ $order->address }}</p>
     </div>
     <div class="take">

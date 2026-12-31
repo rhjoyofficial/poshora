@@ -9,6 +9,7 @@ use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\PhotoStore;
+use App\Modules\Orders\TagNames;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
@@ -37,7 +38,9 @@ final class SaveProduct
 
         try {
             [$product, $gone] = DB::transaction(function () use ($form, $by, $id, $photos): array {
+                $tags = TagNames::ids('product', $form->tags(), 'tags');
                 $product = $this->about($form, $id);
+                $product->tags()->sync($tags);
                 $this->variants($product, $form, $by);
                 $gone = $this->photos($product, $photos);
                 // Two sizes with one name, or a code used twice, show up now.
@@ -164,7 +167,7 @@ final class SaveProduct
             $variant->sell_without_stock = $freeNow;
             $variant->fill([
                 'option1' => $row['option1'], 'option2' => $row['option2'], 'sku' => $row['sku'],
-                'price' => $row['price'], 'offer_price' => $row['offer_price'], 'position' => $i,
+                'price' => $row['price'], 'offer_price' => $row['offer_price'], 'grams' => $row['grams'], 'position' => $i,
             ]);
 
             $variant->save();
@@ -283,10 +286,10 @@ final class SaveProduct
 
         $wrong = [];
         foreach ($form->variants() as $i => $row) {
-            $taken = $row['sku'] !== null && Variant::query()->whereRaw('lower(sku) = lower(?)', [$row['sku']])
-                ->where('active', true)->when($row['id'], fn ($query, int $id) => $query->whereKeyNot($id))->exists();
-            if ($taken) {
-                $wrong["variants.$i.sku"] = __('products.code_taken');
+            $taken = $row['sku'] === null ? null : Variant::query()->whereRaw('lower(sku) = lower(?)', [$row['sku']])
+                ->where('active', true)->when($row['id'], fn ($query, int $id) => $query->whereKeyNot($id))->with('product')->first();
+            if ($taken instanceof Variant) {
+                $wrong["variants.$i.sku"] = __($taken->product->binned_at === null ? 'products.code_taken' : 'products.code_in_bin');
             }
         }
 

@@ -5,19 +5,26 @@ use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Beginning\Http\BeginController;
+use App\Modules\Bin\Http\BinController;
 use App\Modules\Buying\Http\PurchaseController;
 use App\Modules\Buying\Http\SupplierController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
+use App\Modules\Help\Http\DeskController;
+use App\Modules\Help\Http\HelpController;
 use App\Modules\Import\Http\ImportController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
+use App\Modules\Orders\Http\AroundController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
+use App\Modules\Orders\Http\DailyController;
+use App\Modules\Orders\Http\FindController;
 use App\Modules\Orders\Http\OrderController;
 use App\Modules\Orders\Http\OrderFormController;
+use App\Modules\Orders\Http\PartController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
 use App\Modules\Payouts\Http\PayoutController;
@@ -68,6 +75,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/start/address', [ShopController::class, 'open'])->name('start.open');
     });
 
+    Route::pattern('message', '[0-9]{1,18}');
+    Route::prefix('/help-desk')->middleware('support')->group(function () {
+        Route::get('/', [DeskController::class, 'index'])->name('desk');
+        Route::get('/{shop}', [DeskController::class, 'show'])->name('desk.talk');
+        Route::get('/{shop}/photo/{message}', [DeskController::class, 'photo'])->name('desk.photo');
+        Route::post('/{shop}', [DeskController::class, 'say'])->middleware('throttle:help')->name('desk.say');
+        Route::post('/{shop}/done', [DeskController::class, 'done'])->middleware('throttle:writes')->name('desk.done');
+    });
+
     Route::prefix('/s/{shop}')->middleware('in.shop')->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
 
@@ -82,6 +98,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/orders/print', PrintController::class)->name('orders.print');
             Route::post('/orders/{order}/move', [OrderController::class, 'move'])->middleware('throttle:writes')->name('orders.move');
+        });
+
+        // The talk with us can be about money and staff, so it is for those who run the shop.
+        Route::middleware('allow:settings')->group(function () {
+            Route::get('/help', [HelpController::class, 'index'])->name('help');
+            Route::get('/help/photo/{message}', [HelpController::class, 'photo'])->name('help.photo');
+            Route::post('/help', [HelpController::class, 'say'])->middleware('throttle:help')->name('help.say');
         });
 
         // Money that couriers hold.
@@ -116,6 +139,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
+            Route::get('/find', FindController::class)->middleware('throttle:typing')->name('find');
+            Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
             Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
             Route::get('/sms', [NewsController::class, 'index'])->name('sms');
@@ -125,7 +150,12 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
                 Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
+                Route::post('/orders/{order}/mark', [AroundController::class, 'mark'])->name('orders.mark');
+                Route::post('/orders/{order}/tags', [AroundController::class, 'tags'])->name('orders.tags');
+                Route::post('/orders/{order}/later', [AroundController::class, 'later'])->name('orders.later.set');
+                Route::delete('/orders/{order}/later', [AroundController::class, 'done'])->name('orders.later.done');
                 Route::post('/orders/{order}/return/{ask}', [RequestController::class, 'answer'])->where('ask', '[0-9]{1,18}')->name('orders.return');
+                Route::post('/orders/{order}/part', PartController::class)->name('orders.part');
                 Route::post('/orders/{order}/pay', [OrderController::class, 'pay'])->name('orders.pay');
                 Route::delete('/orders/unfinished/{left}', [UnfinishedController::class, 'remove'])->name('orders.unfinished.remove');
             });
@@ -226,6 +256,14 @@ Route::middleware('auth')->group(function () {
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
+            Route::pattern('tag', '[0-9]{1,18}');
+            Route::get('/settings/daily', [DailyController::class, 'show'])->name('daily');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/settings/daily', [DailyController::class, 'save'])->name('daily.save');
+                Route::post('/settings/menu', [DailyController::class, 'menu'])->name('daily.menu');
+                Route::patch('/settings/tags/{tag}', [DailyController::class, 'change'])->name('tags.change');
+                Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
+            });
             Route::get('/ads', [AdController::class, 'show'])->name('ads');
             Route::post('/ads', [AdController::class, 'save'])->middleware('throttle:writes')->name('ads.save');
             Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');
@@ -249,6 +287,16 @@ Route::middleware('auth')->group(function () {
             Route::post('/pause', [SettingsController::class, 'pause'])->name('shop.pause');
         });
 
+        // Which of the two a thing needs depends on what it is.
+        Route::middleware('allow:orders,products')->group(function () {
+            Route::get('/bin', [BinController::class, 'index'])->name('bin');
+            Route::middleware('throttle:writes')->where(['id' => '[0-9]{1,18}'])->group(function () {
+                Route::post('/bin/{kind}/{id}', [BinController::class, 'put'])->name('bin.put');
+                Route::post('/bin/{kind}/{id}/back', [BinController::class, 'back'])->name('bin.back');
+                Route::delete('/bin/{kind}/{id}', [BinController::class, 'drop'])->name('bin.drop');
+            });
+        });
+
         Route::middleware('allow:products')->group(function () {
             Route::pattern('coupon', '[0-9]{1,18}');
             Route::pattern('landing', '[0-9]{1,18}');
@@ -262,7 +310,6 @@ Route::middleware('auth')->group(function () {
                 Route::post('/offers/coupon/{coupon}', [CouponController::class, 'update'])->name('coupons.update');
                 Route::post('/offers/page', [LandingController::class, 'store'])->name('landing.store');
                 Route::post('/offers/page/{landing}', [LandingController::class, 'update'])->name('landing.update');
-                Route::delete('/offers/page/{landing}', [LandingController::class, 'remove'])->name('landing.remove');
             });
         });
 

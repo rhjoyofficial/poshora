@@ -62,18 +62,6 @@ final class LandingController extends Controller
         })), $shop);
     }
 
-    /** Orders that came through it stay; only their link to the page is cleared. */
-    public function remove(Shop $shop, int $landing, AuditLog $audit): RedirectResponse
-    {
-        DB::transaction(function () use ($landing, $audit): void {
-            $page = LandingPage::query()->lockForUpdate()->findOrFail($landing);
-            $audit->write('landing.removed', $page, $page->only(['slug', 'headline']));
-            $page->delete();
-        });
-
-        return redirect()->route('offers', $shop)->with('note', __('seller.page_removed'));
-    }
-
     private function form(Shop $shop, ?LandingPage $page): Response
     {
         $products = Product::query()->where('status', 'live')->orderBy('name')->limit(self::MOST_PRODUCTS)->get(['id', 'name']);

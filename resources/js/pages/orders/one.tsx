@@ -1,16 +1,19 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeftIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, CaretDownIcon, ChatTextIcon, CopyIcon, PencilSimpleIcon, PhoneIcon, PrinterIcon, WarningIcon } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
+import { ToBin } from '@/kit/bin';
 import { Badge, Thumb } from '@/kit/lists';
 import { Area, Button, Choice, Field, buttonClass } from '@/kit/parts';
-import { useShared, useText, when } from '@/kit/shared';
+import { day, useShared, useText, when } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
 import { type NewsBox, NewsLine } from '../messages/box';
 import { type Earned, EarnedBox } from '../profit/earned';
 import { type Asked, AskedBox } from '../returns/asked';
+import { Around, Reach } from './around';
+import { CameBack, TakePart } from './part';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
 const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
@@ -39,6 +42,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                     </div>
                     <span className="mt-1.5 shrink-0"><Badge tone={tones[order.state]}>{t(`order/tabs/${order.state}`)}</Badge></span>
                 </div>
+                {!all && order.mark && <p><Badge tone="warn">{t(`order/mark/${order.mark}`)}</Badge></p>}
 
                 <div className="grid grid-cols-2 gap-2.5 lg:flex lg:items-center lg:gap-5">
                     <a href={`tel:${tel}`} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-box bg-bar px-5 font-semibold text-on-bar tabular-nums lg:bg-transparent lg:px-0 lg:text-h3 lg:text-ink">
@@ -49,6 +53,8 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                     {order.open && <Link href={`${here}/change`} className={`${quiet} max-lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
                 </div>
 
+                <Reach order={order} />
+                {all && <Around key={order.version} order={order} here={here} keep={keep} />}
                 {order.history && <Before said={order.history} {...(order.customer_id ? { href: `/s/${shop?.slug}/customers/${order.customer_id}` } : {})} />}
                 {(order.twins?.length ?? 0) > 0 && (
                     <p className="flex items-start gap-3 rounded-box bg-sunken px-3.5 py-3">
@@ -57,7 +63,9 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                     </p>
                 )}
 
+                {(order.around?.length ?? 0) > 0 && <Others order={order} base={base} />}
                 <AskedBox asked={asked} order={order.id} base={`/s/${shop?.slug}`} />
+                <CameBack order={order} base={`/s/${shop?.slug}`} />
                 <Goods lines={order.lines} />
                 <div className="grid gap-5 lg:grid-cols-2 lg:gap-12">
                     <div className="grid content-start gap-4 lg:order-none">
@@ -71,6 +79,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                 {sms && <NewsLine box={sms} order={order.id} base={`/s/${shop?.slug}`} />}
                 {all && <Story order={order} />}
                 {order.open && <Link href={`${here}/change`} className={`${quiet} justify-self-start lg:hidden`}><PencilSimpleIcon size={18} aria-hidden />{t('order/change')}</Link>}
+                {order.may_bin && <ToBin key={order.version} kind="orders" id={order.id} seen={order.version} />}
             </div>
             <Steps order={order} here={here} keep={keep} />
         </article>
@@ -95,6 +104,32 @@ export function Before({ said, href }: { said: Said; href?: string }) {
             </p>
             {more}
         </div>
+    );
+}
+
+/** Other orders from the same number or to the same address. An address is no person, so it is said as what it is. */
+function Others({ order, base }: { order: Order; base: string }) {
+    const { locale } = useShared();
+    const t = useText();
+    const all = order.around ?? [];
+    const phone = all.filter((one) => one.why === 'phone').length;
+
+    return (
+        <details className="group border-y border-line">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                {[phone > 0 && t(order.around_more ? 'order/around_many' : 'order/around_phone', { count: count(phone) }), all.length > phone && t('order/around_address', { count: count(all.length - phone) })].filter(Boolean).join(', ')}
+                <CaretDownIcon size={18} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <ul className="pb-2">
+                {all.map((one) => (
+                    <li key={one.id} className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line py-1.5">
+                        <span className="min-w-0"><Link href={`${base}/${one.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('order/number', { number: one.number })}</Link> <span className="text-small text-muted wrap-anywhere">{[one.why === 'address' && `${t('order/same_address')}, ${one.name}`, when(one.at, locale)].filter(Boolean).join(', ')}</span></span>
+                        <span className="flex items-center gap-3"><Badge tone={tones[one.state]}>{t(`order/tabs/${one.state}`)}</Badge><b className="font-semibold tabular-nums">{taka(one.total)}</b></span>
+                    </li>
+                ))}
+            </ul>
+            {order.around_more && <Link href={`${base}?q=${order.phone}`} className={`${quiet} mb-2`}>{t('order/around_all')}</Link>}
+        </details>
     );
 }
 
@@ -124,6 +159,7 @@ function Goods({ lines }: { lines: Line[] }) {
                             <span className="min-w-0 flex-1">
                                 <b className="block font-semibold wrap-anywhere">{line.name}</b>
                                 <span className="text-small text-muted">{line.label}<span className="lg:hidden">{line.label && ', '}{t('order/pieces_of', { count: count(line.quantity) })}</span></span>
+                                {(line.back ?? 0) > 0 && <span className="block text-small text-warn">{t('order/part/back', { count: count(line.back ?? 0) })}</span>}
                                 {free !== null && <span className={`block text-small ${short ? 'font-semibold text-bad' : 'text-good lg:hidden'}`}>{t(short ? 'order/short' : 'order/free', { count: count(free) })}</span>}
                             </span>
                             {stock && <span aria-hidden className={`${figure} ${short ? 'font-semibold text-bad' : ''}`}>{free !== null && count(free)}</span>}
@@ -147,8 +183,9 @@ function Sums({ order }: { order: Order }) {
             {(order.discount ?? 0) > 0 && line(t('order/coupon', { code: order.coupon ?? '' }), order.discount ?? 0, true)}
             {(order.lowered ?? 0) > 0 && line(t('order/lowered'), order.lowered ?? 0, true)}
             {order.delivery !== undefined && line(t(`order/delivery_in/${order.area}`), order.delivery)}
+            {(order.untaken ?? 0) > 0 && line(t('order/part/untaken'), order.untaken ?? 0, true)}
             {(order.paid ?? 0) > 0 && line(t('order/paid'), order.paid ?? 0, true)}
-            <div className="flex items-baseline justify-between gap-3 border-t border-ink pt-2.5 text-h3 font-semibold"><dt>{t('order/collect')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(order.collect)}</dd></div>
+            <div className="flex items-baseline justify-between gap-3 border-t border-ink pt-2.5 text-h3 font-semibold"><dt>{t((order.part?.pieces ?? 0) > 0 ? 'order/part/took' : 'order/collect')}</dt><dd className="whitespace-nowrap tabular-nums">৳ {taka(order.collect)}</dd></div>
         </dl>
     );
 }
@@ -199,7 +236,7 @@ function Story({ order }: { order: Order }) {
             <ol>
                 {order.events?.map((event, i) => (
                     <li key={event.id} className="flex flex-wrap justify-between gap-x-4 border-b border-line py-2">
-                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}</span>}</span>
+                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.kind === 'later' ? [day(event.note.slice(0, 10), locale), event.note.slice(11)].filter(Boolean).join(', ') : event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}</span>}</span>
                         <span className="text-small text-muted">{[event.by, when(event.at, locale)].filter(Boolean).join(', ')}</span>
                     </li>
                 ))}
@@ -246,6 +283,7 @@ function Steps({ order, here, keep }: { order: Order; here: string; keep: string
                 {order.state === 'new' && order.total !== undefined && <Button type="button" look="plain" onClick={() => tell('no_answer')} className="flex-1 lg:flex-none">{t('order/no_answer')}</Button>}
                 {order.state === 'packed' && small('confirmed', t('order/unpack'), 'plain', () => go('confirmed'))}
                 {(order.state === 'delivered' || order.state === 'returned') && small('sent', t('order/correct'), 'plain', () => go('sent'))}
+                {order.part?.may && <TakePart order={order} here={here} keep={keep} />}
                 {small('returned', t('order/go/returned'), 'plain', () => comeBack.current?.showModal())}
                 {small('cancelled', t('order/go/cancelled'), 'danger', () => cancel.current?.showModal())}
             </div>

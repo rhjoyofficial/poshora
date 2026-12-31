@@ -74,7 +74,7 @@ final class PurchaseController extends Controller
         $like = '%'.addcslashes(ProductController::searched($request), '%_\\').'%';
         $costs = self::mayCosts($request);
 
-        return response()->json($this->variants()->where('active', true)
+        return response()->json($this->variants()->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'))
             ->where(fn (Builder $either) => $either->where('sku', 'ilike', $like)
                 ->orWhereRaw("concat_ws(' ', (select p.name from products p where p.id = variants.product_id), option1, option2) ilike ?", [$like]))
             ->orderByDesc('product_id')->orderBy('position')->limit(20)->get()->map(fn (Variant $variant) => self::good($variant, $costs)));

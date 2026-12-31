@@ -17,19 +17,23 @@ use App\Modules\Design\Models\OwnPage;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Help\HelpMessage;
 use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\PlaceOrder;
+use App\Modules\Orders\Actions\TagOrder;
 use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\CustomerNote;
+use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Payouts\Models\Payout;
 use App\Modules\Payouts\Models\PayoutAccept;
@@ -120,6 +124,7 @@ final class ShopSeparationTest extends TestCase
             app(StockBook::class)->move($variant->id, Kind::Opening, 2);
             app(StockBook::class)->hold(['order', 1], [$variant->id => 1]);
 
+            $product->tags()->attach(Tag::query()->create(['kind' => 'product', 'name' => 'Eid'])->id);
             $product->update(['status' => 'live']);
             LandingPage::query()->create(['product_id' => $product->id, 'slug' => 'shirt', 'headline' => 'Shirt']);
             Coupon::query()->create(['code' => 'ABC', 'kind' => 'taka', 'value' => 100]);
@@ -132,6 +137,11 @@ final class ShopSeparationTest extends TestCase
             new Buyer('Rahim', '+8801712000008', 'Road 1', 'dhaka'), (string) Str::uuid(), 100,
         ));
         $tenant->run($other, function (): void {
+            app(TagOrder::class)((int) Order::query()->value('id'), ['Gift']);
+            FollowUp::query()->create(['order_id' => Order::query()->value('id'), 'due_on' => now()->format('Y-m-d')]);
+            app(Tenant::class)->actAs((int) Member::query()->value('user_id'));
+            HelpMessage::query()->create(['from_us' => false, 'body' => 'How do I print a bill?']);
+            app(Tenant::class)->actAs(null);
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 

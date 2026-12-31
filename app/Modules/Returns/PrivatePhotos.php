@@ -10,8 +10,9 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Photos of parcels. They can show a home or a name, so no address on the web leads to
- * them: only our own page hands them out, to people of the shop.
+ * Photos of parcels, and pictures in the help chat. They can show a home or a name, so no address on the web leads to
+ * them: only our own page hands them out, to people of the shop
+ * and, for the help chat, to our own people who answer there.
  */
 final class PrivatePhotos
 {
@@ -63,6 +64,11 @@ final class PrivatePhotos
 
     public function bytes(ReturnPhoto $photo): ?string
     {
-        return Storage::disk('private_photos')->get("$photo->name.webp");
+        return $this->read($photo->name);
+    }
+
+    public function read(string $name): ?string
+    {
+        return Storage::disk('private_photos')->get("$name.webp");
     }
 }

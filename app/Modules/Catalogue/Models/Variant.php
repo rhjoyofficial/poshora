@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $price
  * @property int|null $offer_price
  * @property int|null $low_at
+ * @property int|null $grams
  * @property bool $sell_without_stock
  * @property bool $active
  * @property int $position
@@ -31,11 +32,11 @@ class Variant extends Model
 
     protected $fillable = [
         'product_id', 'option1', 'option2', 'sku', 'price', 'offer_price',
-        'low_at', 'sell_without_stock', 'active', 'position',
+        'low_at', 'grams', 'sell_without_stock', 'active', 'position',
     ];
 
     protected $casts = [
-        'price' => 'integer', 'offer_price' => 'integer', 'low_at' => 'integer',
+        'price' => 'integer', 'offer_price' => 'integer', 'low_at' => 'integer', 'grams' => 'integer',
         'sell_without_stock' => 'boolean', 'active' => 'boolean',
     ];
 
@@ -64,9 +65,9 @@ class Variant extends Model
         return $this->hasOne(Level::class);
     }
 
-    /** @return BelongsTo<Product, $this> */
+    /** @return BelongsTo<Product, $this> also one in the bin: old orders and costs still name it */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withoutGlobalScope('bin');
     }
 }

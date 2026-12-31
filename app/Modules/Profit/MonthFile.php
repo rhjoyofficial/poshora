@@ -84,7 +84,7 @@ final class MonthFile
         $this->sheet('products');
         $this->head('product', 'pieces', 'back', 'sales', 'goods', 'courier', 'ads', 'left');
         $found = $this->products->of($in);
-        $names = Product::query()->whereKey(array_keys($found['products']))->pluck('name', 'id');
+        $names = Product::withBinned()->whereKey(array_keys($found['products']))->pluck('name', 'id');
         foreach ($found['products'] as $id => $row) {
             $this->line((string) $names[$id], $row['pieces'], $row['back'], $row['sales'] / 100.0, $row['goods'] / 100.0, $row['courier'] / 100.0, $row['ads'] / 100.0, $row['left'] / 100.0);
         }

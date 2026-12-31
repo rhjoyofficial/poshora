@@ -8,6 +8,7 @@ use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -491,6 +492,57 @@ final class ShopPagesTest extends TestCase
             }
         });
         $this->assertLessThanOrEqual($few, $asked('/products'));
+    }
+
+    public function test_a_buyer_narrows_the_list_by_offer_new_and_the_tags_that_are_shown(): void
+    {
+        $this->look('/products')->assertDontSee('only=');
+        $tags = $this->inShop(function (): array {
+            $this->sari->product()->update(['first_live_at' => now()->subDays(31)]);
+            $this->thing('Red shawl')->update(['offer_price' => 150000]);
+            $this->thing('Hidden thing', status: 'draft')->update(['offer_price' => 100000]);
+            $tags = [];
+            foreach (['Eid' => true, 'Secret' => false, 'Empty' => true, 'Draft only' => true] as $name => $shown) {
+                $tags[$name] = Tag::query()->create(['kind' => 'product', 'name' => $name, 'shown' => $shown]);
+            }
+            Product::query()->where('name', 'Blue sari')->firstOrFail()->tags()->attach([$tags['Eid']->id, $tags['Secret']->id]);
+            Product::query()->where('name', 'Hidden thing')->firstOrFail()->tags()->attach($tags['Draft only']->id);
+
+            return array_map(fn (Tag $tag) => $tag->id, $tags);
+        });
+
+        $this->look('/products')->assertSee('only=offer', false)->assertSee('only=new', false)->assertSee("only={$tags['Eid']}", false)->assertDontSee('Secret')->assertDontSee('Empty')->assertDontSee('Draft only');
+        $this->look('/products?only=offer')->assertSee('Red shawl')->assertDontSee('Blue sari')->assertDontSee('Hidden thing')->assertSee('/products?only=offer">', false);
+        $this->look('/products?only=new')->assertSee('Red shawl')->assertDontSee('Blue sari');
+        $this->look("/products?only={$tags['Eid']}")->assertSee('Blue sari')->assertDontSee('Red shawl');
+        // What was chosen and typed goes along to the next choice.
+        $this->look('/products?only=offer&q=shawl')->assertSee("only={$tags['Eid']}&amp;q=shawl", false)->assertSee('/products?q=shawl"', false);
+        $this->inShop(function (): void {
+            foreach (range(10, 45) as $i) {
+                $this->sari->product->tags()->attach(Tag::query()->create(['kind' => 'product', 'name' => "A$i", 'shown' => true])->id);
+            }
+        });
+        $this->look("/products?only={$tags['Eid']}")->assertSee('Blue sari')->assertDontSee('Red shawl');
+        // One that is not shown is as unknown as any other word.
+        foreach ([$tags['Secret'], 'x', '0', '99999999999999999999'] as $odd) {
+            $this->look("/products?only=$odd")->assertOk()->assertSee('Blue sari')->assertSee('Red shawl');
+        }
+        $this->look('/products?only[]=offer')->assertOk();
+        $this->look('/product/'.$this->sari->product_id)->assertSee('Eid')->assertDontSee('Secret');
+    }
+
+    public function test_a_product_is_new_once(): void
+    {
+        $this->inShop(function (): void {
+            $product = Product::query()->create(['name' => 'Shawl', 'status' => 'draft'])->refresh();
+            $this->assertNull($product->first_live_at);
+            $product->update(['status' => 'live']);
+            $first = $product->refresh()->first_live_at;
+            $this->assertNotNull($first);
+            $product->update(['status' => 'draft']);
+            $product->update(['status' => 'live']);
+            $this->assertEquals($first, $product->refresh()->first_live_at);
+        });
     }
 
     #[DataProvider('oddRequests')]

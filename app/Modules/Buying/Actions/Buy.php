@@ -67,7 +67,7 @@ final class Buy
             throw new BuyingRefused('paid');
         }
         $supplier = $head['supplier_id'] === null ? null : Supplier::query()->findOrFail($head['supplier_id']);
-        $variants = Variant::query()->with('product')->where('active', true)->findOrFail(array_keys($lines))->keyBy('id');
+        $variants = Variant::query()->with('product')->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'))->findOrFail(array_keys($lines))->keyBy('id');
 
         $purchase = Purchase::query()->create([
             ...$head, 'once_key' => $onceKey, 'goods' => $goods,

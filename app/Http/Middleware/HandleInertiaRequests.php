@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Modules\Help\Talk;
+use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
@@ -27,11 +29,11 @@ final class HandleInertiaRequests extends Middleware
         ];
     }
 
-    /** @return array<string, string>|null */
+    /** @return array<string, string|list<string>>|null */
     private function shop(mixed $shop): ?array
     {
         return $shop instanceof Shop
-            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status]
+            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status, 'menus_off' => $shop->menus_off]
             : null;
     }
 
@@ -39,7 +41,7 @@ final class HandleInertiaRequests extends Middleware
     private function seat(mixed $member): ?array
     {
         return $member instanceof Member
-            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions()]
+            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->may(Permission::Settings) && Talk::hasNews()]
             : null;
     }
 }

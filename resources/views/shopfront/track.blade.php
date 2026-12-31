@@ -51,11 +51,12 @@
     @endif
     <ul class="mt-4">
         @foreach ($order->lines as $line)
-            <li class="flex justify-between gap-3 py-1"><span>{{ implode(', ', array_filter([$line->name, $line->label])) }} x {{ $line->quantity }}</span><span class="whitespace-nowrap">{{ Money::show($line->price * $line->quantity) }}</span></li>
+            <li class="flex justify-between gap-3 py-1"><span>{{ implode(', ', array_filter([$line->name, $line->label])) }} x {{ $line->quantity }}@if (isset($order->came_back[$line->variant_id])) <span class="block text-small text-muted">{{ __('shopfront.went_back', ['count' => $order->came_back[$line->variant_id]]) }}</span>@endif</span><span class="whitespace-nowrap">{{ Money::show($line->price * $line->quantity) }}</span></li>
         @endforeach
         @if ($order->discount > 0)<li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.discount', ['code' => $order->coupon_code]) }}</span><span class="whitespace-nowrap">- {{ Money::show($order->discount) }}</span></li>@endif
         @if ($order->lowered > 0)<li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.lowered') }}</span><span class="whitespace-nowrap">- {{ Money::show($order->lowered) }}</span></li>@endif
         <li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.delivery') }}</span><span class="whitespace-nowrap">{{ $order->delivery === 0 ? __('shopfront.free') : Money::show($order->delivery) }}</span></li>
+        @if ($order->untaken > 0)<li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.untaken') }}</span><span class="whitespace-nowrap">- {{ Money::show($order->untaken) }}</span></li>@endif
         <li class="flex justify-between gap-3 border-t border-line py-1 font-semibold"><span>{{ __('shopfront.total') }}</span><span class="whitespace-nowrap">{{ Money::show($order->total) }}</span></li>
         @if ($order->paid > 0)<li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.paid') }}</span><span class="whitespace-nowrap">- {{ Money::show($order->paid) }}</span></li>@endif
     </ul>

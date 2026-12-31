@@ -5,6 +5,8 @@ namespace App\Modules\Shopfront;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Design\Design;
+use App\Modules\Orders\Models\Tag;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,6 +20,9 @@ use Illuminate\Support\Facades\DB;
 final class Shelf
 {
     public const PER_PAGE = 24;
+
+    /** So long a product counts as new. */
+    public const NEW_DAYS = 30;
 
     /** How many of a group are looked through for the best ones to begin with. */
     public const LOOK_THROUGH = 30;
@@ -57,11 +62,14 @@ final class Shelf
 
     public function find(int $id): ?Product
     {
-        return $this->products()->with('category')->whereKey($id)->first();
+        return $this->products()->with(['category', 'tags' => fn ($tags) => $tags->where('shown', true)])->whereKey($id)->first();
     }
 
-    /** @return Paginator<int, Product> */
-    public function search(string $words, ?int $category): Paginator
+    /**
+     * @param  string|null  $only  'offer', 'new' or the number of a tag, one of filters()
+     * @return Paginator<int, Product>
+     */
+    public function search(string $words, ?int $category, ?string $only = null): Paginator
     {
         $query = $this->inOrder();
 
@@ -71,8 +79,38 @@ final class Shelf
         if ($category !== null) {
             $query->where('category_id', $category);
         }
+        match ($only) {
+            null => null,
+            'offer' => $query->whereHas('variants', fn (Builder $sizes) => $sizes->whereNotNull('offer_price')),
+            'new' => $query->where('first_live_at', '>', now()->subDays(self::NEW_DAYS)),
+            default => $query->whereHas('tags', fn (Builder $tag) => $tag->whereKey((int) $only)->where('shown', true)),
+        };
 
         return $query->simplePaginate(self::PER_PAGE)->withQueryString();
+    }
+
+    /**
+     * What a buyer can narrow the list to. Two of them look after themselves, the rest are tags the seller shows.
+     *
+     * @param  string|null  $only  what is chosen now: it is there also when it is one too many for the line
+     * @return array<string, string> the name of each, by what stands in the address
+     */
+    public function filters(?string $only = null): array
+    {
+        $shop = app(Tenant::class)->requireShopId();
+        $since = now()->subDays(self::NEW_DAYS);
+        // "New" says something only when not everything is new.
+        $has = DB::selectOne(<<<'SQL'
+            select exists (select 1 from variants v join products p on p.id = v.product_id and p.status = 'live'
+                    where v.shop_id = :shop1 and v.active and v.offer_price is not null) as offer,
+                (select min(first_live_at) <= :since1 and max(first_live_at) > :since2 from products where shop_id = :shop2 and status = 'live') as fresh
+            SQL, ['shop1' => $shop, 'shop2' => $shop, 'since1' => $since, 'since2' => $since]);
+        $tags = Tag::query()->where('kind', 'product')->where('shown', true)
+            ->whereExists(fn ($query) => $query->selectRaw('1')->from('product_tags as pt')->join('products as p', 'p.id', '=', 'pt.product_id')
+                ->where('pt.shop_id', $shop)->whereColumn('pt.tag_id', 'tags.id')->where('p.status', 'live'))
+            ->when($only !== null && ctype_digit($only), fn ($query) => $query->orderByRaw('id = ? desc', [(int) $only]))->orderByRaw('lower(name)')->limit(30)->pluck('name', 'id')->all();
+
+        return ($has->offer ? ['offer' => __('shopfront.on_offer')] : []) + ($has->fresh ? ['new' => __('shopfront.new_here')] : []) + $tags;
     }
 
     /** @return Collection<int, Category> only the ones with something to show */

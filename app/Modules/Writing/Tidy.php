@@ -15,7 +15,7 @@ final class Tidy
         .'(?<![\p{L}\p{M}\p{N}])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*(?:(?:\.|\[\.\]|\(\.\)| ?[\[(]dot[\])] ?)(?:(?:(?!\p{Bengali})\p{L}){2,}|বাংলা|কম(?![\p{L}\p{M}]| ?(?:দাম|খরচ|টাকা|মূল্য)))'
         // "Net" is also cloth: a polka dot net saree, net sleeves, or one of a list.
         .'|(?: ?[.·•] ?| dot )(?:com|org|xyz)(?![\p{L}\p{M}])|[·•](?:shop|info|link|bd|store|online|site)(?![\p{L}\p{M}])'
-        .'|(?: ?\. ?|(?<!polka) dot )net(?![\p{L}\p{M}])'.self::CLOTH.'| ?ডট ?কম(?![\p{L}\p{M}]| ?(?:দাম|খরচ|টাকা|মূল্য)))|'
+        .'| ?\.net(?![\p{L}\p{M}])|(?: ?\. |(?<!polka) dot )net(?![\p{L}\p{M}])'.self::CLOTH.'| ?ডট ?কম(?![\p{L}\p{M}]| ?(?:দাম|খরচ|টাকা|মূল্য)))|'
         .'(?<![\p{L}\p{M}\p{N}·•])[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]*[·•]net(?![\p{L}\p{M}]| ?[·•])|'
         // A mobile number however it is broken up, or with one sign in its middle, or without its zero.
         .'(?<!\d)(?:\+?8'.self::GAP.'8'.self::GAP.')?0'.self::GAP.'1'.self::GAP.'[3-9](?:'.self::GAP.'\d){8}|(?<!\d)01[3-9]\d\d ?[,:;+] ?\d(?:[ ,.-]?\d){5}(?!\d)|(?<!\d)(?<!\d\.)1[3-9]\d\d-?\d{6}(?!\d|\.\d)|'
@@ -35,7 +35,7 @@ final class Tidy
     public static function text(string $text, int $most, string $own = ''): string
     {
         // Between two numbers a long dash is a short one.
-        $text = (string) preg_replace(['/(?<=\p{Nd}) [\x{2013}\x{2014}] (?=\p{Nd})/u', '/(?<=\p{Nd})\x{2014}(?=\p{Nd})/u'], [' - ', '-'], $text);
+        $text = (string) preg_replace(['/(?<=\p{Nd}) [\x{2013}\x{2014}] (?=\p{Nd})/u', '/(?<=\p{Nd}) ?\x{2014} ?(?=\p{Nd})/u'], [' - ', '-'], $text);
         $text = Words::fromHtml(str_replace([" \u{2014} ", " \u{2013} ", "\u{2014}"], ', ', $text), $most, true);
         $typed = self::foreign($own);
         $kept = array_filter(self::sentences($text), fn (string $part) => array_diff(self::foreign($part), $typed) === []);
@@ -52,13 +52,13 @@ final class Tidy
     private static function foreign(string $text): array
     {
         // From one day to another is no number.
-        $text = (string) preg_replace('~(?<=[-/.](?:19|20)\d\d)-(?=\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d\d)~', ' to ', self::plain($text));
+        $text = (string) preg_replace('~(?<=(?:0[1-9]|1[0-2])[-/.](?:19|20)\d\d)-(?=(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:19|20)\d\d(?!\d))~', ' to ', self::plain($text));
         preg_match_all(self::NOT_OURS, $text, $found, PREG_OFFSET_CAPTURE);
         $all = [];
         foreach ($found[0] as [$one, $at]) {
             $isNumber = preg_match('~^[+\d ,:;._()/·•-]+$~u', $one) === 1;
-            // Only a day that stands alone. With more digits behind it, it could be the beginning of a number.
-            if ($isNumber && preg_match(self::DAY, $one) === 1 && preg_match('~^[ ._()/·•-]{0,3}\d{3}~u', substr($text, $at + strlen($one))) !== 1) {
+            // Only a day that stands alone. With more digits beside it, it could be a part of a number.
+            if ($isNumber && preg_match(self::DAY, $one) === 1 && preg_match('~(?:[\p{L}\p{N}/?=._-]|\d[ ._()/·•-]{1,3})$~u', substr($text, 0, $at)) !== 1 && preg_match('~^[ ._()/·•-]{0,3}\d{3}~u', substr($text, $at + strlen($one))) !== 1) {
                 continue;
             }
             $side = $isNumber ? '[+\d -]' : '\S';

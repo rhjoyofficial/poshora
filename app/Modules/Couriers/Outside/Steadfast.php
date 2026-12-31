@@ -14,7 +14,7 @@ use Illuminate\Http\Client\PendingRequest;
 final class Steadfast implements Courier
 {
     private const FIELDS = [
-        'recipient_name' => 'name', 'recipient_phone' => 'phone', 'recipient_address' => 'address', 'cod_amount' => 'collect', 'note' => 'note',
+        'recipient_name' => 'name', 'recipient_phone' => 'phone', 'recipient_address' => 'address', 'cod_amount' => 'collect', 'note' => 'note', 'alternative_phone' => 'phone2',
     ];
 
     public function check(CourierAccount $account): array
@@ -27,7 +27,7 @@ final class Steadfast implements Courier
     public function book(CourierAccount $account, Booking $booking): Said
     {
         $body = Line::answer(fn () => $this->line($account)->post('create_order', array_filter([
-            'invoice' => $booking->ref, 'recipient_name' => $booking->name, 'recipient_phone' => $booking->phone,
+            'invoice' => $booking->ref, 'recipient_name' => $booking->name, 'recipient_phone' => $booking->phone, 'alternative_phone' => $booking->phone2,
             'recipient_address' => $booking->address, 'cod_amount' => $booking->taka(), 'note' => $booking->note,
             'item_description' => $booking->goods, 'total_lot' => $booking->pieces, 'delivery_type' => 0,
         ], fn ($value) => $value !== null)), takes: true, names: self::FIELDS);

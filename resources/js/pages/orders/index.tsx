@@ -1,6 +1,7 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ChatTextIcon, PrinterIcon } from '@phosphor-icons/react';
 import { useEffect, useRef } from 'react';
+import { BinLink } from '@/kit/bin';
 import { Badge, Nothing, Pages, Search } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
 import { shortly, useShared, useText } from '@/kit/shared';
@@ -10,26 +11,27 @@ import type { Box } from '../couriers/parcel';
 import type { NewsBox } from '../messages/box';
 import type { Earned } from '../profit/earned';
 import type { Asked } from '../returns/asked';
-import { type Order, type Row, type State, tones } from './kinds';
+import { type Mark as Marked, type Order, type Row, type State, tones } from './kinds';
 import { OneOrder } from './one';
 
-type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null; earned: Earned | null; asked: Asked[]; asking: number };
+type Props = { tab: State; search: string; keep: string; counts: Partial<Record<State, number>>; unfinished: number | null; rows: Row[]; before: string | null; after: string | null; order: Order | null; courier: Box | null; sms: NewsBox | null; earned: Earned | null; asked: Asked[]; asking: number; marks: Marked[]; mark: Marked | null; tags: { id: number; name: string }[]; tag: number | null };
 
 const newsOf: Partial<Record<State, string>> = { confirmed: 'confirmed', packed: 'confirmed', sent: 'sent', delivered: 'delivered' };
 
 /** On a computer the list and one order stand side by side. On a phone they are two pages. */
-export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms, earned, asked, asking }: Props) {
+export default function Orders({ tab, search, keep, counts, unfinished, rows, before, after, order, courier, sms, earned, asked, asking, marks, mark, tags, tag }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/orders`;
     const writes = seat?.may.includes('orders') ?? false;
     const ever = Object.values(counts).some((number) => number > 0);
-    const tells = writes && !search && tab in newsOf && rows.length > 0;
-    const prints = !search && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
+    const wide = search !== '' || tag !== null;
+    const tells = writes && !wide && tab in newsOf && rows.length > 0;
+    const prints = !wide && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
 
     const actions = (
         <>
-            <Search key={tab} value={search} label={t('search')} hint={t('order/search_hint')} keep={{ tab }} />
+            <Search key={tab} value={search} label={t('search')} hint={t('order/search_hint')} keep={{ tab, ...(mark ? { mark } : {}), ...(tag ? { tag: String(tag) } : {}) }} />
             {writes && (
                 <div className="flex w-full gap-2.5 lg:w-auto lg:gap-3">
                     <Link href={`${base}/message`} className={`${buttonClass('plain')} flex-1 whitespace-nowrap max-lg:px-2! lg:flex-none`}>{t('order/from_message')}</Link>
@@ -42,11 +44,12 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
     return (
         <Shell title={t('orders')} action={actions} bare={order !== null}>
             <div className={order ? 'hidden lg:block' : ''}>
-                <Tabs tab={search ? null : tab} counts={counts} unfinished={unfinished} asking={asking} base={base} />
+                <Tabs tab={wide ? null : tab} counts={counts} unfinished={unfinished} asking={asking} base={base} />
             </div>
             <div className="lg:grid lg:grid-cols-[minmax(20rem,5fr)_7fr]">
                 <section aria-label={t('orders')} className={`min-w-0 lg:border-r lg:border-line ${order ? 'hidden lg:block' : ''}`}>
-                    {rows.length === 0 && (search
+                    {marks.length + tags.length > 0 && <Only marks={marks} tags={tags} chosen={mark ? `mark=${mark}` : tag ? `tag=${tag}` : ''} here={`${base}?tab=${tab}${search ? `&q=${encodeURIComponent(search)}` : ''}`} />}
+                    {rows.length === 0 && (search || mark || tag
                         ? <Nothing title={t('order/none_found')} />
                         : <Nothing title={t(ever ? 'order/none' : 'order/none_ever')} {...(ever ? {} : { hint: t('order/none_ever_hint') })} />)}
                     <ul>
@@ -54,6 +57,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
                     </ul>
                     <div className="lg:pr-4">
                         <Pages before={before} after={after} />
+                        {writes && !wide && (tab === 'new' || tab === 'cancelled') && <BinLink kind="orders" />}
                         {prints && <a href={`${base}/print?paper=label&ids=${rows.map((row) => row.id).join(',')}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><PrinterIcon size={20} aria-hidden />{t('order/print_page')}</a>}
                         {tells && <Link href={`/s/${shop?.slug}/sms?news=${newsOf[tab]}`} className="mt-3 mr-6 inline-flex min-h-12 items-center gap-2 font-semibold underline underline-offset-4"><ChatTextIcon size={20} aria-hidden />{t('sms/page')}</Link>}
                     </div>
@@ -79,9 +83,26 @@ function Tabs({ tab, counts, unfinished, asking, base }: { tab: State | null; co
             {(Object.keys(counts) as State[]).map((state) => (
                 <Link key={state} href={`${base}?tab=${state}`} aria-current={state === tab ? 'page' : undefined} className={look}>{t(`order/tabs/${state}`)} <span className="tabular-nums">{count(counts[state] ?? 0)}</span></Link>
             ))}
+            {unfinished !== null && <Link href={`${base}/later`} className={look}>{t('order/later_title_short')}</Link>}
             {unfinished !== null && unfinished > 0 && <Link href={`${base}/unfinished`} className={look}>{t('order/unfinished')} <span className="tabular-nums">{count(unfinished)}</span></Link>}
             {asking > 0 && <Link href={`${base.replace(/orders$/, 'returns')}?tab=asked`} className={look}>{t('returns/asked')} <span className="tabular-nums">{count(asking)}</span></Link>}
         </nav>
+    );
+}
+
+/** Only the orders with one mark or tag. */
+function Only({ marks, tags, chosen, here }: { marks: Marked[]; tags: { id: number; name: string }[]; chosen: string; here: string }) {
+    const t = useText();
+
+    return (
+        <label className="flex items-center gap-3 border-b border-line py-2 text-small lg:pr-3.5">
+            <span className="text-muted">{t('order/show_only')}</span>
+            <select value={chosen} onChange={(event) => router.get(event.target.value ? `${here}&${event.target.value}` : here, {}, { preserveScroll: true })} className="min-h-11 min-w-0 flex-1 rounded-box border border-line bg-surface px-3 font-semibold">
+                <option value="">{t('order/show_all')}</option>
+                {marks.length > 0 && <optgroup label={t('order/mark_title')}>{marks.map((one) => <option key={one} value={`mark=${one}`}>{t(`order/mark/${one}`)}</option>)}</optgroup>}
+                {tags.length > 0 && <optgroup label={t('order/tags')}>{tags.map((one) => <option key={one.id} value={`tag=${one.id}`}>{one.name}</option>)}</optgroup>}
+            </select>
+        </label>
     );
 }
 
@@ -112,6 +133,8 @@ function Mark({ row }: { row: Row }) {
     const t = useText();
     const waits = row.state === 'new' || row.state === 'confirmed';
 
+    // What a person wrote about it comes before what we counted.
+    if (row.mark) return <Badge tone="warn">{t(`order/mark/${row.mark}`)}</Badge>;
     if (waits && (row.returned ?? 0) > 1) return <Badge tone="warn">{t('order/returned_times', { count: row.returned ?? 0 })}</Badge>;
     if (waits && (row.twins ?? 0) > 0) return <Badge tone="quiet">{t('order/twice', { count: (row.twins ?? 0) + 1 })}</Badge>;
     if (waits && row.paid) return <Badge tone="good">{t('order/advance_given')}</Badge>;

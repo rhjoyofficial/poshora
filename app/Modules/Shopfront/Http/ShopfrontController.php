@@ -43,13 +43,16 @@ final class ShopfrontController extends Controller
     {
         $words = Str::limit(Typed::text($request, 'q'), 60, '');
         $category = $page->shelf->categories()->firstWhere('id', $request->integer('category'));
-        $found = $page->shelf->search($words, $category?->id);
+        $only = Typed::text($request, 'only');
+        $filters = $page->shelf->filters($only);
+        $only = isset($filters[$only]) ? $only : null;
+        $found = $page->shelf->search($words, $category?->id, $only);
         abort_if($found->isEmpty() && $found->currentPage() > 1, 404);
 
         return $page->show('products', [
-            'words' => $words, 'category' => $category, 'found' => $found,
-            // Its own address for search engines: each kind and each page, without anything else that was typed.
-            'query' => ($typed = http_build_query(array_filter(['category' => $category?->id, 'page' => $found->currentPage() > 1 ? $found->currentPage() : null]))) === '' ? '' : "?$typed",
+            'words' => $words, 'category' => $category, 'found' => $found, 'filters' => $filters, 'only' => $only,
+            // Its own address for search engines: each kind and each page, without anything else that was typed. Two choices at once are too many pages to be found.
+            'query' => ($typed = http_build_query(array_filter(['category' => $category?->id, 'only' => $category === null ? $only : null, 'page' => $found->currentPage() > 1 ? $found->currentPage() : null]))) === '' ? '' : "?$typed",
             'cards' => array_map(Card::of(...), $found->items()),
         ]);
     }

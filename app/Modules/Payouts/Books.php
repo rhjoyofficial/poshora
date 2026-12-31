@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 final class Books
 {
     /**
+     * collect    what the rider was to take, or what a person said that was taken for a part
      * agreed     what the courier was going to take: a person's word, else the courier's own at booking.
      *            A person speaks of the order, so of the parcel that went last
      * whole      a person said it
@@ -20,7 +21,7 @@ final class Books
      */
     private const PARCELS = <<<'SQL'
         select * from (
-        select p.id, p.courier, p.code, p.outside_id, p.ref, p.collect, p.state as parcel_state, o.id as order_id, o.number, o.name, o.state, o.delivered_at, o.ended_at,
+        select p.id, p.courier, p.code, p.outside_id, p.ref, case when p.state = 'booked' and o.took is not null then o.took else p.collect end as collect, p.state as parcel_state, o.id as order_id, o.number, o.name, o.state, o.delivered_at, o.ended_at,
                p.state = 'booked' and o.delivered_at is not null and o.state in ('delivered','returned') as reached,
                p.state = 'cancelled' or o.state = 'returned' and o.delivered_at is null as refused,
                coalesce(c.amount, p.charge) as agreed, c.amount is not null as whole,
