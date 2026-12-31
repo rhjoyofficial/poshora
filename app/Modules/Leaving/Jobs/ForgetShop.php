@@ -9,6 +9,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /** Thirty days after closing. The database decides whether it is time; here only the doors outside are closed. */
 final class ForgetShop implements ShouldQueue
@@ -31,10 +32,12 @@ final class ForgetShop implements ShouldQueue
             return;
         }
         $tenant->run($shop, fn () => DB::transaction(function (): void {
+            $files = DB::table('exports')->whereNotNull('name')->pluck('name')->all();
             $domains = Domain::query()->where('went_outside', true)->get(['outside_id', 'host']);
             if (DB::scalar('select forget_shop(?)', [$this->shopId]) !== true) {
                 return;
             }
+            DB::afterCommit(fn () => Storage::disk('exports')->delete(array_map(fn ($name) => "$name.zip", $files)));
             foreach ($domains as $domain) {
                 CloseOutside::dispatch($domain->outside_id, $domain->host)->afterCommit();
             }

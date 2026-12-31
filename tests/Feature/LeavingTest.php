@@ -5,16 +5,28 @@ namespace Tests\Feature;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Leaving\CloseShop;
 use App\Modules\Leaving\Everything;
 use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\MakeExport;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Leaving\Models\Export;
 use App\Modules\Leaving\PackEverything;
+use App\Modules\Messages\Jobs\SendText;
+use App\Modules\Messages\Models\SentMessage;
+use App\Modules\Orders\Actions\WriteOrder;
+use App\Modules\Orders\Basket;
+use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\CustomerNote;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\StaffOrder;
+use App\Modules\Payments\Http\BuyerPay;
 use App\Modules\Payments\Models\PayTry;
+use App\Modules\Payments\Taking;
 use App\Modules\Returns\PrivatePhotos;
+use App\Modules\Shopfront\Clock;
+use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -23,7 +35,9 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\EveryTable;
 use Tests\TestCase;
 use ZipArchive;
@@ -223,6 +237,106 @@ final class LeavingTest extends TestCase
         $shop = $this->shop->refresh();
         $this->assertSame(['paused', null], [$shop->status, $shop->closed_at]);
         $this->assertSame(2, DB::table('audit_entries')->where('shop_id', $shop->id)->whereIn('action', ['shop.closed', 'shop.came_back'])->count());
+    }
+
+    public function test_whoever_ordered_still_sees_the_order_of_a_closed_shop(): void
+    {
+        $host = 'http://karim-store.poshora.test';
+        $order = Order::query()->orderBy('id')->firstOrFail();
+        ShopFront::mine()->update(['return_days' => 7, 'phone' => '+8801712000002']);
+        $this->closedFor(10);
+        $last = Clock::day(now()->addDays(20)->subMinute());
+        $page = $this->get("$host/o/$order->token", ['Cookie' => 'lang=en'])->assertOk()->assertSee('id="closed"', false)->assertSee(__('shopfront.track.closed', locale: 'bn')[0]);
+        $this->assertStringNotContainsString('href="/', (string) $page->getContent());
+        $this->assertStringNotContainsString('/sms"', (string) $page->getContent());
+        $this->assertStringNotContainsString("/o/$order->token/", (string) $page->getContent());
+        $this->assertStringContainsString('noindex', (string) $page->getContent());
+        $this->assertStringContainsString((string) now()->addDays(20)->subMinute()->setTimezone('Asia/Dhaka')->day, $last);
+
+        foreach (['/', '/products', '/basket', '/checkout', "/o/$order->token/return", '/preview', '/robots.txt', '/thanks'] as $gone) {
+            $this->get($host.$gone)->assertNotFound();
+        }
+        foreach (["/o/$order->token/pay", "/o/$order->token/sms", "/o/$order->token/return", '/basket', '/checkout'] as $gone) {
+            $this->post($host.$gone)->assertNotFound();
+        }
+        $this->post("$host/language", ['language' => 'en', 'back' => "/o/$order->token"])->assertRedirect("$host/o/$order->token");
+        $this->get("$host/o/".str_repeat('0', 32))->assertNotFound();
+    }
+
+    public function test_a_buyer_who_comes_back_from_paying_loses_no_money_to_a_closed_shop(): void
+    {
+        app(Tenant::class)->enter($this->shop);
+        $order = Order::query()->where('state', 'new')->first() ?? Order::query()->orderBy('id')->firstOrFail();
+        $this->closedFor(1);
+        app(Tenant::class)->enter($this->shop);
+        $this->assertSame('closed', Taking::not($order, 1000));
+        $this->assertSame([], BuyerPay::sums($order));
+    }
+
+    public function test_no_message_goes_out_of_a_closed_shop(): void
+    {
+        $order = Order::query()->orderBy('id')->firstOrFail();
+        SentMessage::query()->delete();
+        $message = SentMessage::query()->create(['order_id' => $order->id, 'news' => 'confirmed', 'text' => 'x', 'parts' => 1])->refresh();
+        $this->closedFor(1);
+        (new SendText($this->shop->id, $message->id))->handle(app(Tenant::class), $this->sms);
+        app(Tenant::class)->enter($this->shop);
+        $this->assertSame(['stopped', []], [$message->refresh()->state, $this->sms->sent]);
+    }
+
+    public function test_a_deleted_shop_is_not_there_any_more(): void
+    {
+        Storage::disk('exports')->put('old.zip', 'x');
+        Export::query()->delete();
+        $export = Export::query()->create(['user_id' => $this->owner->id]);
+        DB::table('exports')->where('id', $export->id)->update(['name' => 'old', 'state' => 'ready']);
+        $before = $this->shop->refresh();
+        $this->closedFor(31);
+        (new ForgetShop($this->shop->id))->handle(app(Tenant::class));
+        $this->assertNotNull($this->shop->refresh()->forgotten_at);
+        $this->assertSame([], Storage::disk('exports')->allFiles());
+        // A page that was open all the time, and one that asks by its address.
+        foreach (['close', 'reopen'] as $what) {
+            try {
+                app(CloseShop::class)->{$what}($before);
+                $this->fail("A deleted shop did $what.");
+            } catch (NotFoundHttpException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->actingAs($this->owner)->get('/s/karim-store')->assertNotFound();
+        $this->get('http://karim-store.poshora.test/')->assertNotFound();
+        $this->assertNull((new Shop)->resolveRouteBinding('karim-store'));
+    }
+
+    public function test_every_picture_that_would_be_deleted_is_in_the_file(): void
+    {
+        foreach (['line', 'version', 'section', 'turn', 'draft'] as $name) {
+            Storage::disk('photos')->put("$name-1200.webp", $name);
+        }
+        // The picture of the day of the order. The product shows another one since.
+        $photo = DB::table('product_photos')->where('shop_id', $this->shop->id)->orderBy('id')->first() ?? $this->fail('No photo.');
+        $size = DB::table('variants')->where('product_id', $photo->product_id)->orderBy('id')->first() ?? $this->fail('No size.');
+        DB::table('product_photos')->where('id', $photo->id)->update(['path' => 'line']);
+        app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14', 'dhaka'), Basket::of([$size->id => 1]), 0, 0, $size->price), 'hand', (string) Str::uuid());
+        DB::table('product_photos')->where('id', $photo->id)->update(['path' => $photo->path]);
+        $this->assertSame(1, DB::table('order_lines')->where('photo', 'line')->count());
+        DB::table('design_versions')->where('shop_id', $this->shop->id)->update(['design' => json_encode(['photo' => ['path' => 'version'], 'sections' => [['photo' => ['path' => 'section']]]])]);
+        DB::table('design_turns')->where('shop_id', $this->shop->id)->update(['photo' => json_encode(['path' => 'turn']), 'draft' => json_encode(['photo' => ['path' => 'draft'], 'sections' => []])]);
+        $files = $this->packed();
+        foreach (['line', 'version', 'section', 'turn', 'draft'] as $name) {
+            $this->assertContains($name, $files);
+        }
+    }
+
+    public function test_a_cell_runs_nothing_in_excel(): void
+    {
+        foreach (['=1+1', ' =1', "\u{00A0}=1", "\u{200B}=1", "\u{FEFF}+1a", "\u{FF1D}1", "\t1", "\r=1", '@x', '-2+3', "\u{2009}\u{200D}-x"] as $bad) {
+            $this->assertSame("'$bad", Everything::harmless($bad));
+        }
+        foreach (['', 'Karim', '-20.50', '+8801712000002', '100', 'a=b', "\u{00A0}Karim", 'রঙ লাল'] as $good) {
+            $this->assertSame($good, Everything::harmless($good));
+        }
     }
 
     public function test_nothing_goes_before_its_time(): void

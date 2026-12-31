@@ -145,6 +145,16 @@ final class InboxTroubleTest extends TestCase
         $this->assertSame(['gone', 'ok'], [$one->fault, $line->state]);
     }
 
+    public function test_a_closed_shop_keeps_nothing_new(): void
+    {
+        $this->fromWhatsapp('wamid.before', '8801819336200', 'BD.1')->assertOk();
+        $this->assertSame(1, ChatMessage::query()->count());
+        $this->shop->refresh()->update(['status' => 'closed']);
+        // Meta hears "ok", so it does not send the same again for days.
+        $this->fromWhatsapp('wamid.after', '8801819336200', 'BD.1')->assertOk();
+        $this->assertSame(1, ChatMessage::query()->count());
+    }
+
     public function test_all_pictures_of_a_message_are_kept_or_named(): void
     {
         Queue::fake();

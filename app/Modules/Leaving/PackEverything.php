@@ -114,7 +114,13 @@ final class PackEverything
 
         return [
             'open' => $names('select path as name from product_photos where shop_id = current_shop() union select picture from shop_fronts where shop_id = current_shop() and picture is not null
-                union select jsonb_path_query(sections, \'$[*].photo.path\') #>> \'{}\' from shop_fronts where shop_id = current_shop() order by 1'),
+                union select jsonb_path_query(sections, \'$[*].photo.path\') #>> \'{}\' from shop_fronts where shop_id = current_shop()
+                union select photo from order_lines where shop_id = current_shop() and photo is not null
+                union select jsonb_path_query(design, \'$.photo.path\') #>> \'{}\' from design_versions where shop_id = current_shop()
+                union select jsonb_path_query(design, \'$.sections[*].photo.path\') #>> \'{}\' from design_versions where shop_id = current_shop()
+                union select photo ->> \'path\' from design_turns where shop_id = current_shop() and photo ->> \'path\' is not null
+                union select jsonb_path_query(draft, \'$.photo.path\') #>> \'{}\' from design_turns where shop_id = current_shop()
+                union select jsonb_path_query(draft, \'$.sections[*].photo.path\') #>> \'{}\' from design_turns where shop_id = current_shop() order by 1'),
             'private' => $names('select name from return_photos where shop_id = current_shop() union select photo from chat_messages where shop_id = current_shop() and photo is not null
                 union select photo from help_messages where shop_id = current_shop() and photo is not null union select jsonb_array_elements_text(photos) from reviews where shop_id = current_shop() order by 1'),
         ];

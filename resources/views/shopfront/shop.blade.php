@@ -6,6 +6,8 @@
     $about = trim($__env->yieldContent('about')) ?: e($front->intro ?: $shop->name);
     $other = app()->getLocale() === 'bn' ? 'en' : 'bn';
     $phone = $front->shown('phone');
+    // Its other pages are gone, so nothing leads there.
+    $closed = $shop->status === 'closed';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" data-look="{{ $front->look }}">
@@ -46,6 +48,9 @@
 @endif
 <header class="top">
     <div class="wide flex h-15 items-center gap-2 md:h-20 md:px-14">
+        @if ($closed)
+        <p class="mr-auto truncate text-h3 leading-11! font-semibold md:text-h2">{{ $shop->name }}</p>
+        @else
         <a href="/" class="mr-auto truncate text-h3 leading-11! font-semibold md:text-h2">{{ $shop->name }}</a>
         <nav aria-label="{{ __('shopfront.kinds') }}" class="hidden md:flex">
             @foreach ($categories->take(5) as $kind)
@@ -57,6 +62,7 @@
             @include('icons.bag')
             @if ($pieces > 0)<span aria-hidden="true" class="font-semibold">{{ $pieces }}</span>@endif
         </a>
+        @endif
     </div>
 </header>
 <main id="content" class="flex-1">
@@ -82,7 +88,7 @@
                 </form>
             @endisset
         </div>
-        @if ($foot !== [])
+        @if ($foot !== [] && ! $closed)
             <nav aria-label="{{ __('shopfront.own_pages') }}" class="flex flex-wrap gap-x-6 md:col-span-2">
                 @foreach ($foot as $one)
                     <a href="/page/{{ $one['address'] }}" class="inline-flex min-h-11 items-center underline">{{ $one['title'] }}</a>

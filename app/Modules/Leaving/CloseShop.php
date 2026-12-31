@@ -20,7 +20,7 @@ final class CloseShop
     public function close(Shop $shop): void
     {
         DB::transaction(function () use ($shop): void {
-            $now = Shop::query()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
+            $now = $this->there($shop);
             if ($now->status === 'closed') {
                 return;
             }
@@ -37,13 +37,19 @@ final class CloseShop
     public function reopen(Shop $shop): void
     {
         DB::transaction(function () use ($shop): void {
-            $now = Shop::query()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
+            $now = $this->there($shop);
             if ($now->status !== 'closed') {
                 return;
             }
             $now->update(['status' => 'paused']);
             $this->audit->write('shop.came_back', $now, ['status' => 'closed'], ['status' => 'paused']);
         });
+    }
+
+    /** Looked at again after waiting: in the same moment it may have been deleted. */
+    private function there(Shop $shop): Shop
+    {
+        return Shop::query()->whereKey($shop->id)->whereNull('forgotten_at')->lockForUpdate()->first() ?? abort(404);
     }
 
     /** @return array{orders: int, courier: int, paying: int, until: string|null} what is not finished yet; money in poisha */

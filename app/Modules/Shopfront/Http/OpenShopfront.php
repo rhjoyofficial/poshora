@@ -14,6 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
 /** Finds the shop from the name in the address bar and opens it for a buyer. */
 final class OpenShopfront
 {
+    /** What stays of a closed shop until it is deleted: whoever ordered, or was just paying, still sees the order. */
+    private const STAYS = ['o/{token}', 'pay/{invoice}', 'language'];
+
     public function __construct(private readonly Tenant $tenant) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -22,7 +25,7 @@ final class OpenShopfront
 
         $name = rtrim(strtolower($request->getHost()), '.');
         [$shop, $main] = $this->find($name);
-        abort_if($shop === null || $shop->status === 'closed', 404);
+        abort_if($shop === null || ($shop->status === 'closed' && ! in_array($request->route()?->uri(), self::STAYS, true)), 404);
 
         // Compared as it was typed: the same name with a dot at the end is a second address.
         if ($request->getHost() !== $main) {
@@ -45,7 +48,7 @@ final class OpenShopfront
         $ending = '.'.config('poshora.shop_domain');
 
         if (str_ends_with($name, $ending)) {
-            $shop = Shop::query()->where('slug', substr($name, 0, -strlen($ending)))->first();
+            $shop = Shop::query()->whereNull('forgotten_at')->where('slug', substr($name, 0, -strlen($ending)))->first();
             $this->tenant->enter($shop);
 
             $own = $shop === null ? null : Domain::query()->where('state', 'live')->first();

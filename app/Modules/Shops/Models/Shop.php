@@ -2,7 +2,9 @@
 
 namespace App\Modules\Shops\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
 
 /**
@@ -12,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property list<string> $menus_off
  * @property Carbon|null $closed_at
+ * @property Carbon|null $forgotten_at
  */
 class Shop extends Model
 {
@@ -23,13 +26,29 @@ class Shop extends Model
 
     protected $fillable = ['name', 'slug', 'status', 'menus_off'];
 
-    protected $casts = ['menus_off' => 'array', 'closed_at' => 'datetime'];
+    protected $casts = ['menus_off' => 'array', 'closed_at' => 'datetime', 'forgotten_at' => 'datetime'];
 
     protected $attributes = ['menus_off' => '[]'];
 
     public function getRouteKeyName(): string
     {
         return 'slug';
+    }
+
+    /**
+     * Of a deleted shop only our bills are left. For everybody else it is not there any more.
+     *
+     * @param  Builder<Shop>|Shop|Relation<Shop, Model, mixed>  $query
+     */
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return parent::resolveRouteBindingQuery($query, $value, $field)->whereNull('forgotten_at');
+    }
+
+    /** Until when a closed shop is still there. */
+    public function lastDay(): Carbon
+    {
+        return ($this->closed_at ?? now())->copy()->addDays(self::DAYS_TO_TURN_BACK);
     }
 
     public function address(): string

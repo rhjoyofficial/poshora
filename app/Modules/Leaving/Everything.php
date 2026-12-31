@@ -100,11 +100,11 @@ final class Everything
 
     public const STATES = ['orders' => [2, 'ui.order.tabs'], 'products' => [4, 'ui.state']];
 
-    /** Excel runs a cell that begins like a sum. A buyer can write one into a name. */
+    /** Excel runs a cell that begins like a sum, also behind signs that nobody sees. A buyer can write one into a name. */
     public static function harmless(?string $cell): string
     {
         $cell = (string) $cell;
 
-        return preg_match('/^\s*[=+\-@\t\r]/', $cell) === 1 && preg_match('/^[+-]?\d+(\.\d+)?$/D', $cell) !== 1 ? "'$cell" : $cell;
+        return preg_match('/^(?:[\p{Z}\p{C}]*[=+\-@＝＋－＠]|\s*[\t\r])/u', $cell) !== 0 && preg_match('/^[+-]?\d+(\.\d+)?$/D', $cell) !== 1 ? "'$cell" : $cell;
     }
 }
