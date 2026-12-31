@@ -43,6 +43,9 @@ final class HelpTest extends TestCase
         $this->beforeApplicationDestroyed($this->away(...));
         $this->assertSame(0, Artisan::call('help:person', ['phone' => '01712000050']));
         $this->us = User::query()->where('phone', self::US)->sole();
+        // Whoever sees the questions of all shops comes through both doors.
+        $this->actingAs($this->us)->get('/help-desk')->assertRedirect('/me/security');
+        $this->withKey($this->us);
         $this->actingAs($this->owner);
     }
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Modules\Accounts\Models\User;
+use App\Modules\Accounts\SecondStep;
 use App\Modules\Help\Talk;
 use App\Modules\Inbox\Models\Chat;
 use App\Modules\Shops\Enums\Permission;
@@ -23,11 +25,22 @@ final class HandleInertiaRequests extends Middleware
             'locale' => app()->getLocale(),
             'texts' => fn () => trans('ui'),
             'note' => fn () => $request->session()->get('note'),
-            'person' => fn () => $request->user()?->only('name', 'phone'),
+            'person' => fn () => $this->person($request->user()),
             // Read late: the shop is opened after this middleware has started.
             'shop' => fn () => $this->shop($request->attributes->get('shop')),
             'seat' => fn () => $this->seat($request->attributes->get('member')),
         ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function person(mixed $user): ?array
+    {
+        if (! $user instanceof User) {
+            return null;
+        }
+        $ends = app(SecondStep::class)->losesAt($user);
+
+        return ['name' => $user->name, 'phone' => $user->phone, 'losing' => $ends === null ? null : $ends->toIso8601String()];
     }
 
     /** @return array<string, string|list<string>>|null */

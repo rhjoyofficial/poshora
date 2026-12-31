@@ -2,6 +2,8 @@
 
 use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
+use App\Modules\Accounts\Http\SecondStepController;
+use App\Modules\Accounts\Http\SecurityController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Ads\Http\CampaignController;
@@ -55,10 +57,14 @@ Route::post('/language', LanguageController::class)->middleware('throttle:writes
 Route::middleware('guest')->group(function () {
     Route::get('/sign-in', [SignInController::class, 'phone'])->name('sign-in');
     Route::get('/sign-in/code', [SignInController::class, 'code'])->name('sign-in.code');
+    Route::get('/sign-in/second', [SecondStepController::class, 'show'])->name('sign-in.second');
 
     Route::middleware('throttle:sign-in')->group(function () {
         Route::post('/sign-in', [SignInController::class, 'send'])->name('sign-in.send');
         Route::post('/sign-in/code', [SignInController::class, 'check'])->name('sign-in.check');
+        Route::post('/sign-in/second', [SecondStepController::class, 'check'])->name('sign-in.second.check');
+        Route::post('/sign-in/second/lost', [SecondStepController::class, 'lost'])->name('sign-in.second.lost');
+        Route::post('/sign-in/second/without', [SecondStepController::class, 'without'])->name('sign-in.second.without');
         Route::get('/auth/google', [GoogleController::class, 'go'])->name('google');
         Route::get('/auth/google/back', [GoogleController::class, 'back']);
         Route::post('/auth/google/forget', [GoogleController::class, 'forget'])->name('google.forget');
@@ -67,6 +73,21 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/sign-out', [SignInController::class, 'out'])->name('sign-out');
+
+    Route::get('/prove', [SecondStepController::class, 'ask'])->name('prove');
+    Route::get('/me/security', [SecurityController::class, 'show'])->name('security');
+    Route::middleware('throttle:writes')->group(function () {
+        Route::post('/prove', [SecondStepController::class, 'prove'])->name('prove.check');
+        Route::post('/prove/send', [SecondStepController::class, 'send'])->name('prove.send');
+        // Also to turn it on: else a phone left on a table could be used to lock its owner out.
+        Route::post('/me/security/begin', [SecurityController::class, 'begin'])->middleware('proved:fresh')->name('security.begin');
+        Route::post('/me/security/on', [SecurityController::class, 'on'])->middleware('proved:fresh')->name('security.on');
+        Route::post('/me/security/codes', [SecurityController::class, 'codes'])->middleware('proved:key,fresh')->name('security.codes');
+        Route::post('/me/security/off', [SecurityController::class, 'off'])->middleware('proved:key,fresh')->name('security.off');
+        Route::post('/me/security/keep', [SecurityController::class, 'keep'])->name('security.keep');
+        Route::post('/me/security/others', [SecurityController::class, 'signOutOthers'])->name('security.others');
+    });
+
     Route::get('/auth/google/join', [GoogleController::class, 'ask'])->name('google.ask');
     Route::post('/auth/google/join', [GoogleController::class, 'answer'])->middleware('throttle:writes')->name('google.answer');
     Route::get('/shops', [ShopController::class, 'index'])->name('shops');
@@ -81,7 +102,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::pattern('message', '[0-9]{1,18}');
-    Route::prefix('/help-desk')->middleware('support')->group(function () {
+    Route::prefix('/help-desk')->middleware(['support', 'proved:key'])->group(function () {
         Route::get('/', [DeskController::class, 'index'])->name('desk');
         Route::get('/{shop}', [DeskController::class, 'show'])->name('desk.talk');
         Route::get('/{shop}/photo/{message}', [DeskController::class, 'photo'])->name('desk.photo');

@@ -68,9 +68,7 @@ final class GoogleController extends Controller
         $user = User::query()->where('google_id', $google->getId())->first();
 
         if ($user !== null) {
-            $signIn($user, $request, 'google');
-
-            return redirect()->intended(route('shops'));
+            return $signIn($user, $request, 'google') ? redirect()->intended(route('shops')) : to_route('sign-in.second');
         }
 
         // No account is made yet. It is made once the phone is proved, so every

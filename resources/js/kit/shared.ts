@@ -9,7 +9,7 @@ export type Shared = {
     locale: 'bn' | 'en';
     texts: Texts;
     note: string | null;
-    person: { name: string | null; phone: string } | null;
+    person: { name: string | null; phone: string; losing: string | null } | null;
     shop: { name: string; slug: string; address: string; url: string; status: string; menus_off: string[] } | null;
     seat: { name: string | null; role: Role; may: string[]; news: boolean; chats: number } | null;
 };

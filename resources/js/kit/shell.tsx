@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, ShieldCheckIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
+import { Losing } from './losing';
 import { Logo } from './parts';
 import { useShared, useText } from './shared';
 import { count } from './shop';
@@ -137,6 +138,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 </nav>
                 <div className="mt-auto px-2">
                     <LanguageSwitch onBar />
+                    <Link href="/me/security" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar"><ShieldCheckIcon size={20} aria-hidden />{t('second/page')}</Link>
                     <Link href="/sign-out" method="post" as="button" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar">
                         <SignOutIcon size={20} aria-hidden />{t('sign_out')}
                     </Link>
@@ -151,9 +153,10 @@ export function Shell({ title, action, bare = false, children }: { title: string
                     {finds && !searches && <span className="lg:order-last"><FindButton box={find} /></span>}
                     <span className="flex flex-wrap items-center gap-2">{action}</span>
                 </header>
-                <main className="px-4 lg:px-8">{children}</main>
-                {!bare && <footer className="mt-10 flex justify-between px-2 lg:hidden">
+                <main className="px-4 lg:px-8"><Losing />{children}</main>
+                {!bare && <footer className="mt-10 flex flex-wrap justify-between px-2 lg:hidden">
                     <LanguageSwitch />
+                    <Link href="/me/security" className="inline-flex min-h-11 items-center gap-2 px-2 text-small text-muted"><ShieldCheckIcon size={20} aria-hidden />{t('second/page')}</Link>
                     <Link href="/sign-out" method="post" as="button" className="inline-flex min-h-11 items-center gap-2 px-2 text-small text-muted">
                         <SignOutIcon size={20} aria-hidden />{t('sign_out')}
                     </Link>

@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { CaretRightIcon, StorefrontIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { Losing } from '@/kit/losing';
 import { Button, buttonClass, Logo, Step } from '@/kit/parts';
 import { type Role, useText } from '@/kit/shared';
 
@@ -20,6 +21,7 @@ export default function Choose({ shops, invites }: Props) {
             <Head title={title} />
             <Logo />
             <h1 className="mt-6 mb-4 text-h1 font-bold">{title}</h1>
+            <Losing />
             {invites.map((invite) => (
                 <section key={invite.id} className="mb-3 rounded-box bg-brand-soft p-4">
                     {shops.length > 0 && <p className="text-small text-muted">{t('invite_title')}</p>}
@@ -42,6 +44,7 @@ export default function Choose({ shops, invites }: Props) {
                     </li>
                 ))}
             </ul>
+            <Link href="/me/security" className="mt-4 inline-flex min-h-11 items-center text-small text-muted underline underline-offset-4">{t('second/page')}</Link>
         </Step>
     );
 }

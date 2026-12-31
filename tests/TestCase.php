@@ -3,12 +3,14 @@
 namespace Tests;
 
 use App\Modules\Accounts\Models\User;
+use App\Modules\Accounts\Models\UserKey;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Shops\Actions\CreateShop;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
+use App\Support\Totp;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
@@ -33,6 +35,16 @@ abstract class TestCase extends BaseTestCase
     protected function person(string $phone = '+8801712000001', ?string $name = 'Sabrina'): User
     {
         return User::query()->create(['phone' => $phone, 'name' => $name, 'locale' => 'bn'])->refresh();
+    }
+
+    /** Turns the second step on for this person and gives back the text the app would hold. */
+    protected function withKey(User $user): string
+    {
+        app(Tenant::class)->actAs($user->id);
+        $secret = Totp::newSecret();
+        UserKey::query()->create(['user_id' => $user->id, 'secret' => $secret])->update(['confirmed_at' => now()]);
+
+        return $secret;
     }
 
     protected function shop(User $owner, string $slug = 'rongdhonu'): Shop
