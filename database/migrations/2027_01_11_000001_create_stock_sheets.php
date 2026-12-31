@@ -43,8 +43,11 @@ return new class extends Migration
             $table->boolean('whole')->default(false);
             // Taken off the sheet. The phone still knows its old number, and only what it finds from here on counts.
             $table->boolean('off')->default(false);
+            // The sign of the number that was typed last. The same sign once more is the same number, sent twice.
+            $table->uuid('typed')->nullable();
             $table->string('by_name', 80)->nullable();
-            $table->timestampTz('created_at')->useCurrent();
+            // With parts of a second: who began first is asked by it.
+            $table->timestampTz('created_at', 6)->useCurrent();
             $table->foreign(['shop_id', 'sheet_id'])->references(['shop_id', 'id'])->on('stock_sheets')->cascadeOnDelete();
             $table->foreign(['shop_id', 'variant_id'])->references(['shop_id', 'id'])->on('variants')->cascadeOnDelete();
             $table->unique(['sheet_id', 'variant_id', 'hand']);
@@ -87,7 +90,8 @@ return new class extends Migration
                     IF TG_OP = 'UPDATE' AND OLD.off AND NEW.off AND NEW.pieces <> OLD.pieces THEN
                         NEW.off := false;
                     END IF;
-                    IF TG_OP = 'INSERT' OR (OLD.off AND NOT NEW.off) THEN
+                    -- A hand that had nothing of its own on the sheet, and finds something now, begins now.
+                    IF TG_OP = 'INSERT' OR (OLD.off AND NOT NEW.off) OR (OLD.pieces <= OLD.before AND NEW.pieces > NEW.before) THEN
                         SELECT l.on_hand INTO NEW.book FROM public.stock_levels l WHERE l.variant_id = NEW.variant_id AND l.shop_id = NEW.shop_id;
                         IF NOT FOUND THEN
                             RAISE EXCEPTION 'No such variant in this shop' USING ERRCODE = 'PS404';
@@ -109,14 +113,20 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER in_use BEFORE INSERT ON stock_moves FOR EACH ROW
                 WHEN (NEW.change > 0 AND NEW.kind IN ('opening','bought','corrected')) EXECUTE FUNCTION only_sizes_in_use();
-            REVOKE ALL ON FUNCTION end_stock_sheet(), write_stock_count(), only_sizes_in_use() FROM PUBLIC;
+            CREATE OR REPLACE FUNCTION lock_stock_levels(ids bigint[]) RETURNS void
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    PERFORM 1 FROM public.stock_levels l WHERE l.variant_id = ANY (ids) AND l.shop_id = public.current_shop() ORDER BY l.variant_id FOR UPDATE;
+                END $$;
+            REVOKE ALL ON FUNCTION end_stock_sheet(), write_stock_count(), only_sizes_in_use(), lock_stock_levels(bigint[]) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION lock_stock_levels(bigint[]) TO poshora_app;
 
             ALTER TABLE stock_sheets ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON stock_sheets USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             ALTER TABLE stock_sheet_counts ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON stock_sheet_counts USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             GRANT SELECT, INSERT, UPDATE (state) ON stock_sheets TO poshora_app;
-            GRANT SELECT, INSERT, DELETE, UPDATE (pieces, before, off) ON stock_sheet_counts TO poshora_app;
+            GRANT SELECT, INSERT, DELETE, UPDATE (pieces, before, off, typed) ON stock_sheet_counts TO poshora_app;
             GRANT USAGE ON SEQUENCE stock_sheets_id_seq, stock_sheet_counts_id_seq TO poshora_app;
             GRANT UPDATE (barcode) ON variants TO poshora_app;
         SQL);
@@ -129,7 +139,7 @@ return new class extends Migration
 
         Schema::dropIfExists('stock_sheet_counts');
         Schema::dropIfExists('stock_sheets');
-        DB::unprepared('DROP TRIGGER in_use ON stock_moves; DROP FUNCTION end_stock_sheet(), write_stock_count(), only_sizes_in_use();');
+        DB::unprepared('DROP TRIGGER in_use ON stock_moves; DROP FUNCTION end_stock_sheet(), write_stock_count(), only_sizes_in_use(), lock_stock_levels(bigint[]);');
         Schema::table('variants', fn (Blueprint $table) => $table->dropColumn('barcode'));
     }
 };

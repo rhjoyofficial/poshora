@@ -3,6 +3,7 @@
 namespace App\Modules\Catalogue\Http;
 
 use App\Modules\Catalogue\Claims;
+use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Couriers\Weight;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\TagNames;
@@ -10,6 +11,7 @@ use App\Support\Money;
 use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 
@@ -115,7 +117,28 @@ final class ProductForm extends FormRequest
                 $seen[] = $name;
                 $codes[] = $code;
             }
+
+            $this->notUnderOtherBars($check);
         }];
+    }
+
+    /** A scan of this code would find the other size. */
+    private function notUnderOtherBars(Validator $check): void
+    {
+        $rows = $this->rows();
+        $own = Variant::query()->whereKey(array_filter(array_map(fn (array $row) => (int) $row['id'], $rows)))->get(['id', 'product_id', 'sku'])->keyBy('id');
+        // One that stood here before stays: it must not hold up a new price.
+        $codes = array_filter(array_map(fn (array $row) => Str::upper($row['sku'] ?? ''), $rows), fn (string $code, int $i) => $code !== '' && $code !== Str::upper((string) $own->get((int) $rows[$i]['id'])?->sku), ARRAY_FILTER_USE_BOTH);
+        $bars = $codes === [] ? [] : Variant::query()->where('active', true)->whereHas('product', fn ($product) => $product->whereNull('binned_at'))
+
+            // A size that is left out of this form goes, and its bars with it.
+            ->where(fn ($one) => $one->whereNotIn('product_id', $own->pluck('product_id'))->orWhereIn('id', $own->keys()))
+            ->whereIn(DB::raw('upper(barcode)'), array_values($codes))->get(['id', 'barcode'])->mapWithKeys(fn (Variant $one) => [Str::upper((string) $one->barcode) => $one->id])->all();
+        foreach ($codes as $i => $code) {
+            if (isset($bars[$code]) && $bars[$code] !== (int) $rows[$i]['id']) {
+                $check->errors()->add("variants.$i.sku", __('products.code_taken'));
+            }
+        }
     }
 
     /** @return array{name: string, description: string|null, category: string|null, status: string, option1_name: string|null, option2_name: string|null} */

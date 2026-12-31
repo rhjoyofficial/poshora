@@ -33,6 +33,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\Client\Request as Sent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -227,11 +228,53 @@ final class CampaignTest extends TestCase
         $this->told([$this->row('10.00')]);
         $mine = Campaign::query()->whereNull('outside_id')->sole();
         $this->get(self::AT)->assertOk()->assertInertia(fn ($page) => $page->where('twice', [['id' => $mine->id, 'name' => 'Boost of Friday', 'amount' => 125000]]));
-        $this->delete(self::AT."/$mine->id/typed")->assertRedirect()->assertSessionHasNoErrors();
-        $this->delete(self::AT.'/'.Campaign::query()->whereNotNull('outside_id')->sole()->id.'/typed')->assertNotFound();
+        $seen = ['month' => substr($this->today(), 0, 7), 'amount' => 125000];
+        $this->delete(self::AT."/$mine->id/typed", ['amount' => 100000] + $seen)->assertSessionHasErrors('twice');
+        $this->delete(self::AT."/$mine->id/typed", $seen)->assertRedirect()->assertSessionHasNoErrors();
+        $this->delete(self::AT.'/'.Campaign::query()->whereNotNull('outside_id')->sole()->id.'/typed', $seen)->assertNotFound();
         $this->enter();
         $this->assertSame(125000, (int) AdDay::query()->sum('amount'));
         $this->assertSame(1, DB::table('audit_entries')->where('action', 'ads.typed_gone')->count());
+    }
+
+    public function test_only_the_month_on_the_page_is_taken_away(): void
+    {
+        foreach (['2026-10-20' => '9000', '2026-11-20' => '8000', '2026-12-20' => '1250'] as $day => $amount) {
+            $this->travelTo(Carbon::parse("$day 12:00", 'Asia/Dhaka'));
+            $this->told([$this->row('10.00', 5)]);
+            $this->type(['name' => 'Boosts', 'amount' => $amount]);
+        }
+        $id = Campaign::query()->whereNull('outside_id')->sole()->id;
+        $typed = fn () => (int) AdDay::query()->where('how', 'typed')->sum('amount');
+        $this->assertSame(1825000, $typed());
+        $this->delete(self::AT."/$id/typed", ['month' => '2026-12', 'amount' => 125000])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->assertSame(1700000, $typed());
+    }
+
+    public function test_days_that_no_connection_read_can_be_typed(): void
+    {
+        $this->travelTo(Carbon::parse('2026-10-20 12:00', 'Asia/Dhaka'));
+        $this->told([$this->row('10.00', 5)]);
+        $this->actingAs($this->owner)->delete(self::AT.'/account')->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->travelTo(Carbon::parse('2026-12-20 12:00', 'Asia/Dhaka'));
+        $this->told([$this->row('10.00', 5)]);
+        $id = Campaign::query()->sole()->id;
+        $this->type(['campaign' => $id, 'from' => '2026-11-01', 'to' => '2026-11-01', 'amount' => '5000']);
+        $this->assertSame(500000, (int) AdDay::query()->where('day', '2026-11-01')->sum('amount'));
+        // What the first connection read stays as it is.
+        $this->post(self::AT, ['campaign' => $id, 'from' => '2026-10-14', 'to' => '2026-10-16', 'amount' => '1'])->assertSessionHasErrors('amount');
+        $this->enter();
+        $this->assertSame(125000, (int) AdDay::query()->where('day', '2026-10-15')->sum('amount'));
+    }
+
+    public function test_a_name_from_a_link_can_be_chosen_also_when_many_are_newer(): void
+    {
+        Campaign::known('other', 'fb/eid', 'Eid');
+        DB::statement("insert into campaigns (shop_id, place, outside_id, name) select {$this->shop->id}, 'other', '/x'||g, 'x'||g from generate_series(1, 250) g");
+        $this->actingAs($this->owner)->post(self::AT, ['name' => 'Eid', 'place' => 'other', 'from' => $this->today(), 'to' => $this->today(), 'amount' => '5'])->assertSessionHasErrors('name');
+        $this->get(self::AT)->assertInertia(fn ($page) => $page->has('campaigns', 201)->where('campaigns.200.name', 'Eid'));
     }
 
     public function test_an_account_in_other_money_is_not_read_as_dollars(): void
@@ -253,6 +296,15 @@ final class CampaignTest extends TestCase
         $this->post(self::AT.'/account', ['again' => true] + $account)->assertRedirect()->assertSessionHasNoErrors();
         $this->enter();
         $this->assertSame(215000, (int) AdDay::query()->sum('amount'));
+    }
+
+    public function test_a_rate_put_right_in_the_first_month_leaves_no_old_day_behind(): void
+    {
+        $this->told(array_map(fn (int $before) => $this->row('10.00', $before), range(0, 31)));
+        $this->travel(5)->days();
+        $this->actingAs($this->owner)->post(self::AT.'/account', ['code' => '1234567', 'rate' => '130', 'again' => true])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->assertSame([32, 0], [AdDay::query()->count(), AdDay::query()->where('rate', '<>', '130')->count()]);
     }
 
     public function test_without_an_account_every_day_can_be_typed(): void

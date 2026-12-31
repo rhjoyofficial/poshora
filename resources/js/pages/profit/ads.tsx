@@ -20,7 +20,7 @@ export default function Ads({ rows, other_ads, today, lines, days, campaigns, ac
 
     return (
         <Accounts {...frame} tab="ads" action={<Spend today={today} month={frame.month} campaigns={campaigns} />}>
-            {twice.map((one) => <Twice key={one.id} {...one} />)}
+            {twice.map((one) => <Twice key={one.id} {...one} month={frame.month} />)}
             {!signed && <div className="max-w-3xl"><Nothing title={t('ads_by/none')} hint={t('ads_by/none_hint')} /></div>}
             {signed && (
                 <>
@@ -76,16 +76,18 @@ export default function Ads({ rows, other_ads, today, lines, days, campaigns, ac
 }
 
 /** Typed by a person, on days for which the ad account tells the cost of all its campaigns. */
-function Twice({ id, name, amount }: { id: number; name: string; amount: number }) {
+function Twice({ id, name, amount, month }: { id: number; name: string; amount: number; month: string }) {
     const { shop } = useShared();
     const t = useText();
-    const form = useForm({});
+    const form = useForm({ month, amount });
+    const moved = (form.errors as Record<string, string | undefined>).twice;
 
     return (
         <div className="mb-4 max-w-3xl rounded-box bg-warn-soft px-4 py-3">
             <b className="block font-semibold">{t('ads_by/twice')}</b>
             <p className="wrap-anywhere">{t('ads_by/twice_say', { amount: taka(amount).replace(/^৳\s*/, ''), name })}</p>
-            <div className="mt-2"><Button type="button" look="plain" busy={form.processing} onClick={() => form.delete(`/s/${shop?.slug}/accounts/ads/${id}/typed`, { preserveScroll: true })}>{t('ads_by/twice_go')}</Button></div>
+            {moved && <p role="alert" className="mt-1 text-small text-bad">{moved}</p>}
+            <div className="mt-2"><Button type="button" look="plain" busy={form.processing} onClick={() => { form.transform(() => ({ month, amount })); form.delete(`/s/${shop?.slug}/accounts/ads/${id}/typed`, { preserveScroll: true }); }}>{t('ads_by/twice_go')}</Button></div>
         </div>
     );
 }
@@ -171,7 +173,7 @@ function Connect({ account, may }: { account: Account | null; may: boolean }) {
                 <Field label={t('ads_by/code')} hint={t('ads_by/code_hint')} {...wrong('code')} maxLength={40} autoComplete="off" spellCheck={false} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} />
                 <Field label={t('ads_by/key')} hint={account ? t('ads_by/key_kept', { end: account.key_end }) : t('ads_by/key_hint')} {...wrong('keys.token')} type="password" maxLength={600} autoComplete="off" value={form.data.keys.token} onChange={(event) => form.setData('keys', { token: event.target.value })} />
                 <Field label={t('ads_by/rate')} hint={t('ads_by/rate_hint')} {...wrong('rate')} after={t('taka')} inputMode="decimal" maxLength={12} autoComplete="off" value={form.data.rate} onChange={(event) => form.setData('rate', event.target.value)} />
-                {account && account.read_at && account.rate !== form.data.rate && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-6 shrink-0 accent-good" checked={form.data.again} onChange={(event) => form.setData('again', event.target.checked)} />{t('ads_by/again')}</label>}
+                {account?.read_at && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-6 shrink-0 accent-good" checked={form.data.again} onChange={(event) => form.setData('again', event.target.checked)} />{t('ads_by/again')}</label>}
             </Ask>
             <Ask box={off} title={t('ads_by/off_sure')} go={t('ads_by/off')} danger onGo={() => router.delete(at, { preserveScroll: true, onFinish: () => off.current?.close() })}><p className="text-muted">{t('ads_by/off_hint')}</p></Ask>
         </section>

@@ -51,6 +51,8 @@ return new class extends Migration
             $table->decimal('rate', 10, 4);
             $table->string('state', 10)->default('new');
             $table->timestampTz('read_at')->nullable();
+            // Since this day every day was read, without a hole.
+            $table->date('told_from')->nullable();
             $table->timestampTz('next_at')->useCurrent();
             $table->timestampsTz();
             $table->unique(['shop_id', 'place']);

@@ -512,6 +512,67 @@ final class InboxTroubleTest extends TestCase
         $this->assertSame(3, DB::table('lost_photos')->count());
     }
 
+    /** A part of it can still be on its way when the buyer takes it back. */
+    public function test_pictures_that_come_after_the_others_were_taken_back_go_too(): void
+    {
+        $this->messenger(['message' => ['mid' => 'm1', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://scontent.test/a.jpg']]]]]);
+        $this->messenger(['message' => ['mid' => 'm1', 'is_deleted' => true]]);
+        $one = ChatMessage::query()->sole();
+        ChatMessage::query()->insert(['shop_id' => $this->shop->id, 'chat_id' => $one->chat_id, 'outside_id' => 'm1#1', 'from_us' => false, 'kind' => 'photo', 'body' => 'late', 'state' => 'here']);
+        $this->assertSame(['gone', 'gone'], ChatMessage::query()->pluck('kind')->all());
+        Chat::query()->delete();
+        $this->assertSame(0, DB::table('early_changes')->count());
+    }
+
+    public function test_words_of_an_early_change_are_kept_nowhere_once_the_message_is_here(): void
+    {
+        $this->messenger(['message_edit' => ['mid' => 'm1', 'text' => 'my address', 'num_edit' => 1]]);
+        $this->assertSame(1, DB::table('early_changes')->count());
+        $this->messenger(['message' => ['mid' => 'm1', 'text' => 'adress']]);
+        $this->assertSame(['my address', 0], [ChatMessage::query()->sole()->body, DB::table('early_changes')->count()]);
+        // One whose message never comes goes with the talk.
+        $this->messenger(['message_edit' => ['mid' => 'm2', 'text' => 'my number', 'num_edit' => 1]]);
+        Chat::query()->delete();
+        $this->assertSame(0, DB::table('early_changes')->count());
+    }
+
+    public function test_a_message_of_a_new_talk_that_was_taken_back_before_it_came_is_not_shown(): void
+    {
+        $this->messenger(['message' => ['mid' => 'm1', 'text' => 'hi']]);
+        Chat::query()->delete();
+        $this->travel(5)->seconds();
+        $this->messenger(['message' => ['mid' => 'm2', 'is_deleted' => true]]);
+        $this->messenger(['message' => ['mid' => 'm2', 'text' => 'my secret']]);
+        $this->assertSame(['gone'], ChatMessage::query()->pluck('kind')->all());
+    }
+
+    public function test_two_changes_within_a_second_end_with_the_second(): void
+    {
+        $now = now()->getTimestampMs();
+        $this->messenger(['message' => ['mid' => 'm1', 'text' => 'one']], at: $now);
+        foreach (['two' => 600, 'three' => 900] as $words => $later) {
+            $this->messenger(['message_edit' => ['mid' => 'm1', 'text' => $words, 'num_edit' => 1]], at: $now + $later);
+        }
+        $this->assertSame('three', ChatMessage::query()->sole()->body);
+    }
+
+    public function test_an_older_ad_does_not_take_the_place_of_a_newer_one(): void
+    {
+        $now = now()->getTimestampMs();
+        $this->messenger(['message' => ['mid' => 'm1', 'text' => 'hi', 'referral' => ['ad_id' => '120210000000066']]], at: $now);
+        $this->messenger(['message' => ['mid' => 'm0', 'text' => 'hello', 'referral' => ['ad_id' => '120210000000055']]], at: $now - 60000);
+        $this->assertSame('120210000000066', Chat::query()->sole()->ad_id);
+    }
+
+    public function test_every_kind_of_message_has_a_short_word(): void
+    {
+        foreach (['bn', 'en'] as $language) {
+            foreach (['photo', 'voice', 'video', 'file', 'sticker', 'place', 'other', 'gone'] as $kind) {
+                $this->assertNotSame("ui.inbox.short.$kind", __("ui.inbox.short.$kind", locale: $language));
+            }
+        }
+    }
+
     public function test_the_picture_of_a_message_that_was_taken_back_goes_too(): void
     {
         $this->messenger(['message' => ['mid' => 'm1', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://scontent.test/a.jpg']]]]]);

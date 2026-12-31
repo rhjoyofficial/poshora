@@ -38,7 +38,7 @@ final class SheetController extends Controller
         return Inertia::render('stock/sheets', [
             'open' => Sheet::query()->where('state', 'open')->first()?->only(['id', 'category', 'by_name']),
             'categories' => Category::query()->orderBy('position')->orderBy('id')->get(['id', 'name']),
-            'sheets' => Sheet::query()->where('state', 'closed')->orderByDesc('id')->limit(30)->withCount(['counts as sizes' => fn ($counts) => $counts->selectRaw('count(distinct variant_id)')])->get()
+            'sheets' => Sheet::query()->where('state', 'closed')->orderByDesc('id')->limit(30)->withCount(['counts as sizes' => fn ($counts) => $counts->where('off', false)->selectRaw('count(distinct variant_id)')])->get()
                 ->map(fn (Sheet $sheet) => ['id' => $sheet->id, 'category' => $sheet->category, 'by' => $sheet->by_name, 'at' => $sheet->ended_at?->toIso8601String(), 'sizes' => (int) $sheet->getAttribute('sizes')]),
         ]);
     }
@@ -64,7 +64,9 @@ final class SheetController extends Controller
             return redirect()->route('sheets.review', [$shop, $found->id]);
         }
 
-        return Inertia::render('stock/scan', ['sheet' => $found->only(['id', 'category']), 'done' => count(SheetSums::of($found)), 'all' => $found->sizes()->count()]);
+        $sums = SheetSums::of($found);
+
+        return Inertia::render('stock/scan', ['sheet' => $found->only(['id', 'category']), 'done' => count($sums), 'sums' => (object) array_map(fn (array $sum) => $sum['found'], $sums), 'all' => $found->sizes()->count()]);
     }
 
     public function code(Request $request, Shop $shop, int $sheet): JsonResponse
@@ -83,26 +85,26 @@ final class SheetController extends Controller
     {
         $data = $request->validate([
             'hand' => ['required', 'uuid'], 'found' => ['required', 'array', 'min:1', 'max:200'],
-            'found.*.id' => ['required', 'integer', 'min:1', 'distinct'], 'found.*.pieces' => ['required', 'integer', 'between:0,1000000'], 'found.*.anew' => ['nullable', 'boolean'],
+            'found.*.id' => ['required', 'integer', 'min:1', 'distinct'], 'found.*.pieces' => ['required', 'integer', 'between:0,1000000'], 'found.*.typed' => ['nullable', 'uuid'],
         ]);
         $row = Sheet::query()->findOrFail($sheet);
-        [$found, $anew] = [[], []];
+        [$found, $typed] = [[], []];
         foreach ($data['found'] as $one) {
             $found[(int) $one['id']] = (int) $one['pieces'];
-            if ($one['anew'] ?? false) {
-                $anew[] = (int) $one['id'];
+            if (isset($one['typed'])) {
+                $typed[(int) $one['id']] = (string) $one['typed'];
             }
         }
         abort_unless(Variant::query()->whereKey(array_keys($found))->count() === count($found), 404);
 
         try {
-            $write($row, $data['hand'], $found, $anew);
+            $left = $write($row, $data['hand'], $found, $typed);
         } catch (SheetRefused $e) {
             return response()->json(['message' => __("stock.refused.$e->reason")], 409);
         }
         $sums = array_intersect_key(SheetSums::of($row), $found);
 
-        return response()->json(['all' => array_map(fn (int $id, array $sum) => ['id' => $id, 'pieces' => $sum['found']], array_keys($sums), $sums)]);
+        return response()->json(['all' => array_map(fn (int $id, array $sum) => ['id' => $id, 'pieces' => $sum['found']], array_keys($sums), $sums), 'left' => array_map(fn (int $id, int $pieces) => ['id' => $id, 'pieces' => $pieces], array_keys($left), $left)]);
     }
 
     /** Everything that was found, the differences first, before it goes into the book. */

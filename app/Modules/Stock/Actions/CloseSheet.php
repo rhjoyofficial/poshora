@@ -41,6 +41,8 @@ final class CloseSheet
                 throw new SheetRefused('moved');
             }
 
+            // All of them in one order before anything is written, or an order of several sizes and this could wait for each other.
+            DB::select('select lock_stock_levels(?)', ['{'.implode(',', array_keys($sums)).'}']);
             $gaps = array_filter(array_map(fn (array $sum) => $sum['found'] - $sum['book'], $sums));
             // Even an equal number is written down, as proof of the look. Those are most of a sheet, so they go together.
             $this->stock->looked(array_keys(array_diff_key($sums, $gaps)), ['sheet', $sheet->id]);

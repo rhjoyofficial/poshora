@@ -43,7 +43,9 @@ final class CampaignController extends Controller
         return Inertia::render('profit/ads', [
             ...AccountsController::frame($in), ...$campaigns->of($in), 'today' => BuyingInput::today(), 'lines' => FromAd::LINES, 'days' => FromAd::DAYS,
             'told' => AdDay::query()->where('how', 'read')->distinct()->pluck('campaign_id'), 'twice' => $this->twice($account, $in),
-            'campaigns' => Campaign::query()->orderByDesc('id')->limit(200)->get(['id', 'name', 'place']),
+            // The newest, and those that somebody was just told to choose from.
+            'campaigns' => Campaign::query()->orderByDesc('id')->limit(200)->get(['id', 'name', 'place'])
+                ->concat(Campaign::query()->whereKey((array) $request->session()->get('ads_choose', []))->get(['id', 'name', 'place']))->unique('id')->values(),
             'mayConnect' => $request->attributes->get('member') instanceof Member && $request->attributes->get('member')->may(Permission::Settings),
             'account' => $account === null ? null : ['code' => $account->code, 'key_end' => $account->key_end, 'rate' => rtrim(rtrim($account->rate, '0'), '.'), 'state' => $account->state, 'read_at' => $account->read_at?->toIso8601String()],
         ]);
@@ -84,20 +86,27 @@ final class CampaignController extends Controller
         $told = AdDay::query()->where('how', 'read')->whereIn('campaign_id', $same->modelKeys())->distinct()->pluck('campaign_id')->all();
         $sure = $same->first(fn (Campaign $one) => $one->outside_id === null || in_array($one->id, $told, true));
         if ($sure === null && $same->isNotEmpty()) {
+            session()->flash('ads_choose', $same->modelKeys());
             throw ValidationException::withMessages(['name' => __('ads.spend.from_link')]);
         }
 
         return $sure ?? Campaign::query()->create(['place' => $place, 'name' => $name]);
     }
 
-    /** Typed for a campaign without their number, on days for which the ad account tells the cost of all its campaigns. */
-    public function drop(Shop $shop, int $campaign, AuditLog $audit): RedirectResponse
+    /** Typed for a campaign without their number, on days for which the ad account tells the cost of all its campaigns. Only the month that was on the page, and only what stood there. */
+    public function drop(Request $request, Shop $shop, int $campaign, AuditLog $audit): RedirectResponse
     {
         $found = Campaign::query()->whereNull('outside_id')->findOrFail($campaign);
         $told = SpendAccount::query()->where('place', $found->place)->first()?->tells() ?? abort(404);
-        DB::transaction(function () use ($found, $told, $audit): void {
-            $days = AdDay::query()->where('campaign_id', $found->id)->where('how', 'typed')->whereBetween('day', $told);
-            $audit->write('ads.typed_gone', $found, ['amount' => (int) $days->clone()->sum('amount'), 'from' => $days->clone()->min('day'), 'to' => $days->clone()->max('day')], []);
+        $in = Period::month((string) $request->validate(['month' => ['required', 'string', 'max:7'], 'amount' => ['required', 'integer']])['month']) ?? abort(404);
+        $seen = $request->integer('amount');
+        DB::transaction(function () use ($found, $told, $in, $seen, $audit): void {
+            $days = AdDay::query()->where('campaign_id', $found->id)->where('how', 'typed')->whereBetween('day', [max($told[0], $in->first), min($told[1], $in->last)]);
+            $amount = (int) $days->clone()->lockForUpdate()->get()->sum('amount');
+            if ($amount !== $seen) {
+                throw ValidationException::withMessages(['twice' => __('ads.spend.moved')]);
+            }
+            $audit->write('ads.typed_gone', $found, ['amount' => $amount, 'from' => $days->clone()->min('day'), 'to' => $days->clone()->max('day')], []);
             $days->delete();
         });
 
@@ -153,10 +162,10 @@ final class CampaignController extends Controller
 
         $new = ['code' => $code, 'rate' => bcdiv((string) $rate, '100', 2), 'state' => 'new', 'next_at' => now(), ...($key === '' ? [] : ['secret' => $key, 'key_end' => substr($key, -4)])];
         // Another account begins from the start.
-        $old !== null && $old->code !== $code && $new['read_at'] = null;
+        $old !== null && $old->code !== $code && $new += ['read_at' => null, 'told_from' => null];
         $old === null ? $old = SpendAccount::query()->create($new + ['place' => 'meta']) : $old->update($new);
         if ($data['again'] ?? false) {
-            $keep->rate('meta', $new['rate']);
+            $keep->rate($old, $new['rate']);
         }
         $audit->write('ads.spend_account', $old, [], ['code' => $code, 'rate' => $new['rate'], 'new_key' => $key !== '', 'days_too' => $data['again'] ?? false]);
 

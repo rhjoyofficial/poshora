@@ -194,8 +194,8 @@ final class SheetTest extends TestCase
         $this->assertSame('short', $this->refused(fn () => $this->close($sheet)));
         // One saree and three mugs lie there now. The mug is typed on the phone that counted it.
         $write->instead($sheet, (string) Str::uuid(), $this->saree, 1);
-        app(WriteCounts::class)($sheet, self::A, [$this->mug => 3], [$this->mug]);
-        app(WriteCounts::class)($sheet, self::A, [$this->mug => 3], [$this->mug]);
+        app(WriteCounts::class)($sheet, self::A, [$this->mug => 3], [$this->mug => self::B]);
+        app(WriteCounts::class)($sheet, self::A, [$this->mug => 3], [$this->mug => self::B]);
         $this->assertSame([$this->saree => ['found' => 1, 'book' => 1], $this->mug => ['found' => 3, 'book' => 3]], SheetSums::of($sheet));
         // The phones still know their own numbers. Only what they find from here on is added.
         $this->counts($sheet, [$this->saree => 5], self::B);
@@ -204,6 +204,218 @@ final class SheetTest extends TestCase
         $this->assertSame(2, SheetSums::of($sheet)[$this->saree]['found']);
         $this->assertSame(1, $this->close($sheet, Kind::Corrected));
         $this->assertSame([2, 3], [$this->here($this->saree), $this->here($this->mug)]);
+    }
+
+    /** @return array<int, int> what could not stand */
+    private function typed(Sheet $sheet, int $id, int $pieces, string $hand = self::A, ?string $sign = null): array
+    {
+        return app(WriteCounts::class)($sheet, $hand, [$id => $pieces], [$id => $sign ?? (string) Str::uuid()]);
+    }
+
+    /** One person, one phone: put right on "Look it over", and the phone still shows its old number. */
+    public function test_a_number_typed_on_the_phone_takes_the_place_of_one_put_right(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 5, $this->mug => 5]);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->saree, 10);
+        $this->assertSame([], $this->typed($sheet, $this->saree, 10, sign: self::B));
+        // The same message again, and then one more scanned, which goes up under the sign that is still there.
+        $this->typed($sheet, $this->saree, 10, sign: self::B);
+        $this->assertSame(10, SheetSums::of($sheet)[$this->saree]['found']);
+        $this->typed($sheet, $this->saree, 11, sign: self::B);
+        $this->assertSame(11, SheetSums::of($sheet)[$this->saree]['found']);
+
+        $this->actingAs($this->owner)->post("/s/rongdhonu/stock/$this->mug/count", ['found' => '4', 'seen' => 5, 'why' => 'lost', 'one' => true])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->typed($sheet, $this->mug, 4);
+        $this->close($sheet);
+        $this->assertSame([11, 4], [$this->here($this->saree), $this->here($this->mug)]);
+    }
+
+    public function test_taken_off_and_the_same_number_typed_again(): void
+    {
+        $sheet = $this->sheet();
+        $this->typed($sheet, $this->saree, 4);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->saree, null);
+        $this->typed($sheet, $this->saree, 4);
+        app(WriteCounts::class)->nothingElse($sheet, (string) Str::uuid());
+        $this->assertSame([4, 0], [SheetSums::of($sheet)[$this->saree]['found'], SheetSums::of($sheet)[$this->mug]['found']]);
+    }
+
+    public function test_the_book_is_that_of_the_hand_that_began_first_and_still_counts(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 2]);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->saree, null);
+        $this->counts($sheet, [$this->saree => 5], self::B);
+        app(StockBook::class)->move($this->saree, Kind::Sold, -3);
+        $this->counts($sheet, [$this->saree => 3]);
+        $this->close($sheet);
+        $this->assertSame(3, $this->here($this->saree));
+    }
+
+    public function test_a_typed_number_is_not_guessed_when_others_counted_too_and_the_stock_moved(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 5]);
+        $this->counts($sheet, [$this->saree => 4], self::B);
+        // A slip is put right as long as nothing moved.
+        $this->assertSame([], $this->typed($sheet, $this->saree, 5, self::B));
+        $this->assertSame(10, SheetSums::of($sheet)[$this->saree]['found']);
+        app(StockBook::class)->move($this->saree, Kind::Sold, -2);
+        $sent = ['hand' => self::A, 'found' => [['id' => $this->saree, 'pieces' => 3, 'typed' => (string) Str::uuid()]]];
+        $this->actingAs($this->owner)->postJson("/s/rongdhonu/stock/sheets/$sheet->id/counts", $sent)->assertOk()->assertJson(['left' => [['id' => $this->saree, 'pieces' => 5]], 'all' => [['id' => $this->saree, 'pieces' => 10]]]);
+        $this->enter();
+        $this->close($sheet);
+        $this->assertSame(8, $this->here($this->saree));
+    }
+
+    public function test_a_size_that_moved_to_another_category_is_counted_alone_once(): void
+    {
+        [$bags, $toys] = [Category::query()->create(['name' => 'Bags']), Category::query()->create(['name' => 'Toys'])];
+        $bag = $this->thing('Bag', 10, $bags->id);
+        $sheet = $this->sheet($bags->id);
+        $this->counts($sheet, [$bag => 9]);
+        Product::query()->whereKey(Variant::query()->findOrFail($bag)->product_id)->update(['category_id' => $toys->id]);
+        $this->actingAs($this->owner)->post("/s/rongdhonu/stock/$bag/count", ['found' => '9', 'seen' => 10, 'why' => 'lost', 'one' => true])->assertRedirect()->assertSessionHasNoErrors();
+        $this->enter();
+        $this->close($sheet);
+        $this->assertSame(9, $this->here($bag));
+    }
+
+    public function test_the_list_of_old_counts_leaves_out_what_was_taken_off(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 10, $this->mug => 5]);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->mug, null);
+        $this->close($sheet);
+        $this->actingAs($this->owner)->get('/s/rongdhonu/stock/sheets')->assertInertia(fn ($page) => $page->where('sheets.0.sizes', 1));
+    }
+
+    /** Two hands, sales, "Look it over" and typed numbers in any order: the book is what lies there. */
+    public function test_any_order_of_counting_and_selling_ends_with_the_shelf(): void
+    {
+        for ($round = 0; $round < 60; $round++) {
+            mt_srand($round);
+            $id = $this->thing("T$round", mt_rand(5, 20));
+            $sheet = $this->sheet();
+            $left = $shelf = mt_rand(3, 20);
+            $hands = [self::A => 0, self::B => 0];
+            $log = ["shelf $shelf, book {$this->here($id)}"];
+            for ($step = 0; $step < 10; $step++) {
+                $hand = array_rand($hands);
+                $do = mt_rand(0, 4);
+                if ($do < 2 && $left > 0) {
+                    $n = mt_rand(1, $left);
+                    $left -= $n;
+                    $this->counts($sheet, [$id => $hands[$hand] += $n], $hand);
+                    $log[] = "$hand[0] +$n";
+                } elseif ($do === 2 && $shelf > $left && $this->here($id) > 0) {
+                    app(StockBook::class)->move($id, Kind::Sold, -1);
+                    $shelf--;
+                    $log[] = 'sold';
+                } elseif ($do === 3) {
+                    app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $id, $shelf);
+                    $left = 0;
+                    $log[] = "looked $shelf";
+                } elseif ($do === 4 && $hands[$hand === self::A ? self::B : self::A] === 0) {
+                    // Nobody else has counted this size with a phone: what is typed is all that lies there.
+                    if ($this->typed($sheet, $id, $shelf, $hand) === []) {
+                        $hands[$hand] = $shelf;
+                    } else {
+                        // This phone never had the size, and somebody looked it over.
+                        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $id, $shelf);
+                    }
+                    $left = 0;
+                    $log[] = "$hand[0] typed $shelf";
+                }
+            }
+            app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $id, $shelf);
+            if ($left === 0 && $round % 2 === 0) {
+                $this->typed($sheet, $id, $shelf);
+            }
+            $this->close($sheet);
+            $this->assertSame($shelf, $this->here($id), implode(', ', $log));
+        }
+    }
+
+    /** Each has a pile, and a typed number is what lies in the own pile. One that is not taken sends the person to "Look it over". */
+    public function test_two_piles_in_any_order_end_with_the_shelf(): void
+    {
+        $refused = 0;
+        for ($round = 0; $round < 80; $round++) {
+            mt_srand($round);
+            $id = $this->thing("P$round", mt_rand(8, 20));
+            $sheet = $this->sheet();
+            $pile = $open = [self::A => mt_rand(1, 9), self::B => mt_rand(1, 9)];
+            $has = [self::A => 0, self::B => 0];
+            $log = [json_encode(array_values($pile))." book {$this->here($id)}"];
+            $look = function () use (&$open, &$pile, &$log, $sheet, $id): void {
+                app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $id, array_sum($pile));
+                $open = [self::A => 0, self::B => 0];
+                $log[] = 'looked '.array_sum($pile);
+            };
+            for ($step = 0; $step < 10; $step++) {
+                $hand = array_rand($pile);
+                $do = mt_rand(0, 5);
+                if ($do < 2 && $open[$hand] > 0) {
+                    $n = mt_rand(1, $open[$hand]);
+                    $open[$hand] -= $n;
+                    $this->counts($sheet, [$id => $has[$hand] += $n], $hand);
+                    $log[] = "$hand[0] +$n";
+                } elseif ($do === 2 && $pile[$hand] > $open[$hand] && $this->here($id) > 0) {
+                    app(StockBook::class)->move($id, Kind::Sold, -1);
+                    $pile[$hand]--;
+                    $log[] = "$hand[0] sold";
+                } elseif ($do === 3 || $do === 4) {
+                    $log[] = "$hand[0] typed $pile[$hand]";
+                    if ($this->typed($sheet, $id, $pile[$hand], $hand) === []) {
+                        $has[$hand] = $pile[$hand];
+                        $open[$hand] = 0;
+                    } else {
+                        $refused++;
+                        $look();
+                    }
+                } elseif ($do === 5) {
+                    $look();
+                }
+            }
+            if (array_sum($open) > 0 || SheetSums::of($sheet) === []) {
+                $look();
+            }
+            $this->close($sheet);
+            $this->assertSame(array_sum($pile), $this->here($id), implode(', ', $log));
+        }
+        $this->assertGreaterThan(5, $refused);
+    }
+
+    public function test_a_typed_number_after_look_it_over_never_throws_away_what_others_counted(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 5]);
+        $this->counts($sheet, [$this->saree => 4], self::B);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->saree, 10);
+        $this->assertSame([$this->saree => 5], $this->typed($sheet, $this->saree, 6));
+        // A phone that never saw this size, and one that has only a part of it.
+        $this->counts($sheet, [$this->mug => 3]);
+        app(WriteCounts::class)->instead($sheet, (string) Str::uuid(), $this->mug, 5);
+        $this->assertSame([$this->mug => 0], $this->typed($sheet, $this->mug, 2, self::B));
+        $this->assertSame([$this->mug => 3], $this->typed($sheet, $this->mug, 3));
+        $this->close($sheet);
+        $this->assertSame([10, 5], [$this->here($this->saree), $this->here($this->mug)]);
+    }
+
+    public function test_nobody_found_anything_and_the_stock_moved(): void
+    {
+        $sheet = $this->sheet();
+        $this->counts($sheet, [$this->saree => 1, $this->mug => 1]);
+        $this->counts($sheet, [$this->saree => 0, $this->mug => 0]);
+        app(StockBook::class)->move($this->saree, Kind::Bought, 5, 20000);
+        app(StockBook::class)->move($this->mug, Kind::Sold, -3);
+        $this->typed($sheet, $this->saree, 0, self::B);
+        $this->typed($sheet, $this->mug, 0, self::B);
+        $this->close($sheet);
+        $this->assertSame([0, 0], [$this->here($this->saree), $this->here($this->mug)]);
     }
 
     public function test_taken_off_and_found_again(): void
@@ -264,6 +476,27 @@ final class SheetTest extends TestCase
         Variant::query()->findOrFail($this->mug)->update(['sku' => 'MUG-1']);
         $this->assertFalse(Codes::give($new, 'mug-1'));
         $this->assertSame('222222', $new->refresh()->barcode);
+    }
+
+    public function test_an_own_code_that_stands_under_the_bars_of_another_size_is_not_taken(): void
+    {
+        $this->assertTrue(Codes::give(Variant::query()->findOrFail($this->mug), 's-100'));
+        $form = fn (int $id) => ['name' => 'Same', 'status' => 'live', 'variants' => [['id' => $id, 'price' => '500', 'sku' => 'S-100']], 'version' => null];
+        $of = fn (int $id) => '/s/rongdhonu/products/'.Variant::query()->findOrFail($id)->product_id;
+        [$saree, $mug] = [$of($this->saree), $of($this->mug)];
+        $this->actingAs($this->owner)->post($saree, $form($this->saree))->assertSessionHasErrors(['variants.0.sku' => __('products.code_taken')]);
+        $this->post($mug, $form($this->mug))->assertSessionDoesntHaveErrors('variants.0.sku');
+
+        // One that has such a code from before can still be saved.
+        $this->enter();
+        Variant::query()->whereKey($this->saree)->update(['sku' => 'S-100']);
+        $this->post($saree, $form($this->saree))->assertSessionDoesntHaveErrors('variants.0.sku');
+        // The size with the bars goes in the same form, and its code to another one.
+        $this->enter();
+        $shirt = Product::query()->create(['name' => 'Shirt', 'status' => 'live', 'option1_name' => 'Size']);
+        [$m, $l] = array_map(fn (string $size) => Variant::query()->create(['product_id' => $shirt->id, 'price' => 50000, 'option1' => $size]), ['M', 'L']);
+        $this->assertTrue(Codes::give($m, '8901234'));
+        $this->post("/s/rongdhonu/products/$shirt->id", ['name' => 'Shirt', 'status' => 'live', 'option1_name' => 'Size', 'variants' => [['id' => $l->id, 'price' => '500', 'option1' => 'L', 'sku' => '8901234']], 'version' => null])->assertSessionDoesntHaveErrors('variants.0.sku');
     }
 
     public function test_the_database_holds_the_rules_too(): void

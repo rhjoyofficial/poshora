@@ -5,6 +5,7 @@ namespace App\Modules\Import;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Import\Models\ImportRow;
+use Illuminate\Support\Facades\DB;
 
 /** What a person must settle about a row before it can become a product. */
 final class Questions
@@ -39,6 +40,12 @@ final class Questions
     {
         $codes = array_values(array_unique(array_filter(array_map(fn (array $kind) => mb_strtolower($kind['code'] ?? ''), $row->about['kinds']))));
 
-        return $codes === [] ? [] : array_values(Variant::query()->where('active', true)->whereIn(Variant::query()->raw('lower(sku)'), $codes)->pluck('sku')->map(fn (string $code) => mb_strtolower($code))->all());
+        if ($codes === []) {
+            return [];
+        }
+        // Also what stands under the bars of a size: a scan would find that one.
+        $found = Variant::query()->where('active', true)->where(fn ($either) => $either->whereIn(DB::raw('lower(sku)'), $codes)->orWhereIn(DB::raw('lower(barcode)'), $codes))->get(['id', 'sku', 'barcode']);
+
+        return array_values(array_intersect($codes, $found->flatMap(fn (Variant $one) => [mb_strtolower((string) $one->sku), mb_strtolower((string) $one->barcode)])->all()));
     }
 }
