@@ -13,6 +13,7 @@ use App\Modules\Buying\Models\Supplier;
 use App\Modules\Buying\SentBack;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Help\LookIn;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -37,7 +38,7 @@ final class PurchaseController extends Controller
     public function index(Request $request, Shop $shop): Response
     {
         $search = ProductController::searched($request);
-        $like = '%'.addcslashes($search, '%_\\').'%';
+        $like = LookIn::like($search);
 
         $page = Purchase::query()->with(['supplier', 'lines'])
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any->where('bill', 'ilike', $like)

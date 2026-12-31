@@ -4,9 +4,14 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Modules\Accounts\Models\User;
+use App\Modules\Buying\Actions\Buy;
 use App\Modules\Help\LookIn;
 use App\Modules\Help\SupportLook;
 use App\Modules\Leaving\CloseShop;
+use App\Modules\Orders\Actions\WriteOrder;
+use App\Modules\Orders\Basket;
+use App\Modules\Orders\Buyer;
+use App\Modules\Orders\StaffOrder;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
@@ -18,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\EveryTable;
@@ -206,7 +212,7 @@ final class SupportLookTest extends TestCase
         $order = DB::table('orders')->orderBy('id')->first(['number', 'phone', 'name']) ?? $this->fail('No order.');
         DB::table('suppliers')->update(['phone' => '+8801899777666']);
         $this->letIn();
-        $rows = fn (string $path): int => count($this->get($path, $this->asInertia())->assertOk()->json('props.rows'));
+        $rows = fn (string $path): int => count($this->get($path, $this->asInertia())->assertOk()->json('props.'.(['products' => 'products', 'stock' => 'variants'][Str::before(Str::after($path, 'rongdhonu/'), '?')] ?? 'rows')) ?? $this->fail("$path has no rows."));
 
         foreach (['/orders?all=1&q=' => $order->phone, '/customers?q=' => DB::table('customers')->value('phone'), '/purchases/suppliers?q=' => '+8801899777666'] as $path => $phone) {
             foreach ([substr($phone, -10), '0'.substr($phone, -10), $phone, substr($phone, 5, 6)] as $part) {
@@ -216,9 +222,29 @@ final class SupportLookTest extends TestCase
             $this->actingAs($this->owner);
             $this->assertGreaterThan(0, $rows("/s/rongdhonu$path".substr($phone, 5, 6)), $path);
         }
+        // The same when somebody typed it into a name or onto a bill. What is the same from end to end is found.
+        app(Tenant::class)->actAs($this->owner->id);
+        app(Tenant::class)->enter($this->shop);
+        $first = fn (string $table) => DB::table($table)->where('id', DB::table($table)->min('id'));
+        $size = DB::table('variants')->orderBy('id')->first(['id', 'price']) ?? $this->fail('No size.');
+        app(WriteOrder::class)->take(new StaffOrder(new Buyer('Labonee 01733-444555', '+8801819336200', 'House 14', 'dhaka'), Basket::of([$size->id => 1]), 0, 0, $size->price), 'hand', (string) Str::uuid());
+        $first('suppliers')->update(['name' => 'Karim 01733-444555']);
+        $first('customers')->update(['name' => 'Labonee 01733-444555']);
+        app(Buy::class)(['day' => now('Asia/Dhaka')->format('Y-m-d'), 'supplier_id' => (int) DB::table('suppliers')->min('id'), 'transport' => 0, 'paid' => 0, 'how' => null, 'bill' => 'B-01733-444555', 'note' => null], [(int) DB::table('variants')->min('id') => ['quantity' => 1, 'amount' => 100]], (string) Str::uuid());
+        $first('products')->update(['name' => 'Saree 01733-444555']);
+        $first('variants')->update(['sku' => 'S-01733-444555']);
+        foreach (['/orders?all=1' => 'e 0173', '/customers?' => 'e 0173', '/purchases/suppliers?' => 'm 0173', '/purchases?' => 'B-0173', '/products?' => 'e 0173', '/stock?' => 'S-0173'] as $path => $start) {
+            foreach ([$start, '01733', '33-4', '3', '০১৭৩৩', '１'] as $part) {
+                $this->actingAs($this->us);
+                $this->assertSame(0, $rows("/s/rongdhonu$path&q=".rawurlencode($part)), "$path $part");
+            }
+            $this->actingAs($this->owner);
+            $this->assertGreaterThan(0, $rows("/s/rongdhonu$path&q=".rawurlencode($start)), $path);
+        }
         $this->actingAs($this->us);
+        $this->assertSame([1, 1], [$rows('/s/rongdhonu/purchases?q=b-01733-444555'), $rows('/s/rongdhonu/stock?q=S-01733-444555')]);
         $this->assertSame(1, $rows("/s/rongdhonu/orders?all=1&q=$order->number"));
-        $this->assertGreaterThan(0, $rows('/s/rongdhonu/orders?all=1&q='.rawurlencode($order->name)));
+        $this->assertGreaterThan(0, $rows('/s/rongdhonu/orders?all=1&q=labon'));
     }
 
     public function test_the_shop_sees_what_was_opened_however_it_was_typed(): void
@@ -233,8 +259,39 @@ final class SupportLookTest extends TestCase
         $pages = DB::table('audit_entries')->where('action', 'support.looked')->orderBy('id')->pluck('after')->map(fn (string $after) => json_decode($after, true)['page'])->all();
         $this->assertCount(4, $pages);
         $this->assertSame('/orders?all=1&q=x', $pages[0]);
-        $this->assertSame($pages[1], $pages[2]);
+        $this->assertNotSame($pages[1], $pages[2]);
         $this->assertStringStartsWith('/settings?', $pages[3]);
+        // Nothing is cut off, and what is too long to be read is not opened.
+        $this->get('/s/rongdhonu/customers?'.str_repeat('a', 220).'=1&q=x')->assertOk();
+        $this->get('/s/rongdhonu/customers?'.str_repeat('a', 2000).'=1&q=x')->assertStatus(414);
+        app(Tenant::class)->enter($this->shop);
+        $this->assertStringEndsWith('&q=x', json_decode((string) DB::table('audit_entries')->where('action', 'support.looked')->orderByDesc('id')->value('after'), true)['page']);
+    }
+
+    public function test_every_visit_of_every_one_of_us_is_there_to_read(): void
+    {
+        $this->letIn();
+        app(Tenant::class)->enter($this->shop);
+        $look = SupportLook::query()->sole();
+        $tuhin = $this->person('+8801712000051', 'Tuhin');
+        $this->actingAs($this->us)->get('/s/rongdhonu/customers')->assertOk();
+        // The second person is a stand-in: the website may not make one of us.
+        $request = Request::create('/s/rongdhonu/customers');
+        $request->setRouteResolver(fn () => Route::getRoutes()->getByName('customers')?->bind($request));
+        $request->setUserResolver(fn () => $tuhin);
+        app(Tenant::class)->enter($this->shop);
+        foreach ([1, 2] as $_) {
+            app(Tenant::class)->actAs($tuhin->id);
+            app(LookIn::class)->pass($request, $this->shop, $tuhin, $look, fn () => redirect('/'));
+        }
+        $this->assertSame(2, DB::table('audit_entries')->where('action', 'support.looked')->count());
+
+        $this->actingAs($this->us);
+        for ($i = 0; $i < 51; $i++) {
+            $this->get("/s/rongdhonu/offers?n=$i")->assertOk();
+        }
+        $this->actingAs($this->owner)->get('/s/rongdhonu/help')->assertInertia(fn (Page $page) => $page->has('look.seen', 50)->where('look.parts', ['offers' => 51, 'customer/title' => 2])->where('look.before', null)->whereType('look.after', 'string'));
+        $this->get('/s/rongdhonu/help?seen=2')->assertInertia(fn (Page $page) => $page->has('look.seen', 3)->where('look.seen.2.part', 'customer/title')->where('look.after', null));
     }
 
     public function test_a_pass_for_the_shop_page_ends_with_the_look(): void
@@ -323,7 +380,21 @@ final class SupportLookTest extends TestCase
             $this->assertStringEndsWith(' now', $hidden);
             $this->assertSame(strlen('Call 01******* now') + strlen(mb_substr($number, -2)), strlen($hidden));
         }
-        foreach (['2026-12-31T20:15:00+06:00', 'Order 1001, 1850.00', 'INV-20261231-0042', '12345678901234567890'] as $other) {
+        // Every sign that somebody puts between the digits, the digits of every script, and numbers of other kinds.
+        foreach ([
+            '01712/345678', '01712,345678', '01712_345678', '01712*345678', '01712+345678', '01712·345678', '017:12345678', '[017]12345678', "01712\u{2013}345678", "01712\u{2011}345678",
+            "01712\u{200B}345678", "01712\u{200D}345678", '01712 - 345678', '01712%20345678', '0171234567801812345678', '０１７１２３４５６７８', '٠١٧١٢٣٤٥٦٧٨', '०१७१२३४५६७८',
+            '+971 50 123 4567', '00971501234567', '971501234567', '+91 98765 43210', '919876543210', '+44 20 7946 0958', '02-9876543', '031 2345678',
+        ] as $number) {
+            $hidden = LookIn::text("Call $number now 5");
+            $this->assertLessThanOrEqual(5, preg_match_all('/\p{Nd}/u', $hidden), "$number: $hidden");
+            $this->assertMatchesRegularExpression('/^Call .*\*{7}.* now 5$/u', $hidden);
+        }
+        $this->assertSame('Call 01*******78 or 01*******79', LookIn::text('Call 01712345678 or 01812345679'));
+        foreach ([
+            '2026-12-31T20:15:00+06:00', '2026-12-19 15:00:00+06', '2026-12-31 15:00:12.123456+06', '05/11/2026', '19.12.2026', '09:00 - 21:00', '10:00-20:00', 'Order 1001, 1850.00', '1,500.00 x 2 = 3,000.00',
+            'INV-20261231-0042', '12345678901234567890', '8941100500019', '/s/rongdhonu/orders/1024?all=1',
+        ] as $other) {
             $this->assertSame($other, LookIn::text($other));
         }
         $this->assertSame('https://a.example/o/', LookIn::text('https://a.example/o/'.str_repeat('aB3', 10).'xy'));

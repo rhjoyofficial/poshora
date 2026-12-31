@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use IntlChar;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -34,6 +35,14 @@ final class LookIn
     /** What buyers see as well, or will see. Nothing in it is hidden. */
     private const AS_BUYERS_SEE = ['look.frame', 'preview', 'reviews.photo'];
 
+    /** So long an address may be. The shop reads all of it, so nothing can stand behind the end of what is kept. */
+    private const LONGEST = 2000;
+
+    /** What people write between the digits of a number, also as it stands in a link. */
+    private const GAP = '(?:%[0-9A-Fa-f]{2}|[^\p{L}\p{N}]){0,3}';
+
+    private const DAYS = '(?<!\d)(?:(?:19|20)\d\d-[01]\d-[0-3]\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?: ?(?:[+-]\d\d(?::?\d\d)?|Z))?)?|\d{1,2}[\/.-]\d{1,2}[\/.-](?:19|20)\d\d)(?!\d)';
+
     private const DATA = '~(<script data-page="[^"]*" type="application/json">)(.*?)(</script>)~s';
 
     public function __construct(private readonly SecondStep $second, private readonly AuditLog $audit) {}
@@ -42,6 +51,17 @@ final class LookIn
     public static function runs(): bool
     {
         return request()->attributes->has('look');
+    }
+
+    /**
+     * What a name, a bill or a code is compared with. While one of us looks, words with a digit in them find
+     * only what is the same from end to end. A number that somebody typed into a name would come out piece by piece.
+     */
+    public static function like(string $search): string
+    {
+        $safe = addcslashes($search, '%_\\');
+
+        return self::runs() && preg_match('/\p{N}/u', $search) !== 0 ? $safe : "%$safe%";
     }
 
     /** Null for everybody who is not one of us, for us while the owner has not said yes, and in a closed shop. */
@@ -87,13 +107,14 @@ final class LookIn
         $asked = $request->query->all();
         ksort($asked);
         $full = Str::after(route($name, $where, false), '/s/'.($where['shop'] ?? '')).($asked === [] ? '' : '?'.http_build_query($asked));
+        abort_if(strlen($full) > self::LONGEST, 414);
         $sign = hash('sha256', "$name $full");
-        $last = DB::table('audit_entries')->where('action', 'support.looked')->orderByDesc('id')->first(['subject_id', 'after', 'created_at']);
+        $last = DB::table('audit_entries')->where('action', 'support.looked')->orderByDesc('id')->first(['subject_id', 'user_id', 'after', 'created_at']);
         $was = $last === null ? null : json_decode((string) $last->after, true);
-        if ($last !== null && $last->subject_id === $look->id && is_array($was) && ($was['sign'] ?? null) === $sign && now()->subMinute()->lt($last->created_at)) {
+        if ($last !== null && $last->subject_id === $look->id && $last->user_id === $request->user()?->getAuthIdentifier() && is_array($was) && ($was['sign'] ?? null) === $sign && now()->subMinute()->lt($last->created_at)) {
             return;
         }
-        $this->audit->write('support.looked', $look, null, ['page' => Str::limit($full, 200, ''), 'name' => $name, 'sign' => $sign]);
+        $this->audit->write('support.looked', $look, null, ['page' => $full, 'name' => $name, 'sign' => $sign]);
     }
 
     /** What we cannot read we do not show. */
@@ -140,14 +161,43 @@ final class LookIn
         return $value;
     }
 
-    /** A mobile number keeps its last two digits, so both sides can say which one they mean. A buyer's own page opens with its address alone. */
+    /** A phone number keeps its last two digits, so both sides can say which one they mean. A buyer's own page opens with its address alone. */
     public static function text(string $text): string
     {
         $text = preg_replace('~/o/[A-Za-z0-9]{32}~', '/o/', $text) ?? '';
+        $digits = preg_match_all('/\p{Nd}/u', $text);
+        if ($digits === false) {
+            return '';
+        }
+        if ($digits < 8) {
+            return $text;
+        }
 
-        return preg_replace_callback(
-            '/(?<![0-9০-৯])(?:(?:\+|00|০০)?[8৮][8৮][\s.()-]*)?(?:[0০][\s.()-]*)?[1১][\s.()-]*[3-9৩-৯](?:[\s.()-]*[0-9০-৯]){8}(?![0-9০-৯])/u',
-            fn (array $number) => '01*******'.mb_substr($number[0], -2), $text,
-        ) ?? '';
+        // The same text with the digits of every script as ours, sign for sign.
+        $plain = (string) preg_replace_callback('/[^\x00-\x7F]/u', fn (array $sign) => ($digit = IntlChar::charDigitValue($sign[0])) < 0 ? $sign[0] : (string) $digit, $text);
+        if (preg_match_all(self::numbers(), $plain, $found, PREG_OFFSET_CAPTURE) === false) {
+            return '';
+        }
+        foreach (array_reverse($found[0]) as [$number, $at]) {
+            [$at, $long] = [mb_strlen(substr($plain, 0, $at)), mb_strlen($number)];
+            preg_match_all('/\p{Nd}/u', mb_substr($text, $at, $long), $signs);
+            $mobile = preg_match('/^(?:(?:00)?88)?0?1[3-9]/', (string) preg_replace('/[^0-9]/', '', $number)) === 1;
+            $text = mb_substr($text, 0, $at).($mobile ? '01' : '').'*******'.implode('', array_slice($signs[0], -2)).mb_substr($text, $at + $long);
+        }
+
+        return $text;
+    }
+
+    /** Days are left alone. After them: our mobile numbers, longer ones that begin like it, numbers from abroad, and lines on a desk. */
+    private static function numbers(): string
+    {
+        [$gap, $line] = [self::GAP, '[\s.()\/-]{0,2}'];
+
+        return '~'.self::DAYS.'(*SKIP)(*FAIL)'
+            ."|(?<!\\d)(?:(?:(?:\\+|00)$gap)?88$gap)?(?:0$gap)?1{$gap}[3-9](?:$gap\\d){8}(?!\\d)"
+            .'|(?<!\d)(?:88)?01[3-9]\d{8,}'
+            ."|(?:\\+|(?<!\\d)00){$gap}[1-9](?:$gap\\d){7,13}(?!\\d)"
+            ."|(?<!\\d)(?:971{$gap}5(?:$gap\\d){8}|91{$gap}[6-9](?:$gap\\d){9})(?!\\d)"
+            ."|(?<!\\d)0{$line}[2-9](?:$line\\d){6,9}(?!\\d)~u";
     }
 }

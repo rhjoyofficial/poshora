@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Catalogue\Http\ProductForm;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Help\LookIn;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -33,7 +34,7 @@ final class StockController extends Controller
     public function index(Request $request): Response
     {
         $search = ProductController::searched($request);
-        $like = '%'.addcslashes($search, '%_\\').'%';
+        $like = LookIn::like($search);
 
         $page = $this->variants()
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('sku', 'ilike', $like)

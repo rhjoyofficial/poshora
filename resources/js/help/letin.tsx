@@ -1,9 +1,10 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { Pages } from '@/kit/lists';
 import { Button } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 
-export type Look = { until: string | null; seen: { id: number; at: string; by: string | null; page: string; part: string }[] };
+export type Look = { until: string | null; parts: Record<string, number>; seen: { id: number; at: string; by: string | null; page: string; part: string }[]; before: string | null; after: string | null };
 
 /** The owner opens the shop for us, ends it, and sees what we looked at. */
 export function LetIn({ look }: { look: Look }) {
@@ -36,6 +37,7 @@ export function LetIn({ look }: { look: Look }) {
                 <>
                     <h3 className="mt-6 font-semibold">{t('help/look/seen')}</h3>
                     {look.seen.length === 0 && <p className="mt-1 text-muted">{t('help/look/none')}</p>}
+                    {look.seen.length > 0 && <p className="mt-1 text-small text-muted">{t('help/look/sums')} {Object.entries(look.parts).map(([part, times]) => `${t(part)} ${times}`).join(', ')}</p>}
                     <ul>
                         {look.seen.map((one) => (
                             <li key={one.id} className="flex flex-wrap items-center justify-between gap-x-4 border-b border-line py-1">
@@ -44,6 +46,7 @@ export function LetIn({ look }: { look: Look }) {
                             </li>
                         ))}
                     </ul>
+                    <Pages before={look.before} after={look.after} />
                 </>
             )}
         </section>

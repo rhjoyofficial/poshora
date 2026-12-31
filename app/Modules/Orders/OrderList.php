@@ -112,6 +112,6 @@ final class OrderList
      */
     private static function named(Builder $query, string $search): Builder
     {
-        return $query->where('name', 'ilike', '%'.addcslashes($search, '%_\\').'%');
+        return $query->where('name', 'ilike', LookIn::like($search));
     }
 }

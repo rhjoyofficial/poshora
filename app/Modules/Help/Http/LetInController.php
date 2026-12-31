@@ -48,17 +48,36 @@ final class LetInController extends Controller
         return to_route('help', $shop)->with('note', __('help.look_ended'));
     }
 
-    /** @return array{until: string|null, seen: list<array{id: int, at: string, by: string|null, page: string, part: string}>} */
+    /** Lines on one page of the list. */
+    private const LINES = 50;
+
+    /** The sums stand first, so a page that was opened once is not lost among a thousand others. */
+    private const SUM_DAYS = 30;
+
+    /** @return array{until: string|null, parts: array<string, int>, seen: list<array{id: int, at: string, by: string|null, page: string, part: string}>, before: string|null, after: string|null} */
     public static function state(): array
     {
+        $lines = fn () => DB::table('audit_entries')->where('action', 'support.looked');
+        $page = $lines()->orderByDesc('id')->selectRaw("id, created_at as at, by_name as by, after->>'page' as page, after->>'name' as name")->simplePaginate(self::LINES, pageName: 'seen');
+        $parts = [];
+        foreach ($lines()->where('created_at', '>', now()->subDays(self::SUM_DAYS))->selectRaw("after->>'name' as name, count(*) as times")->groupBy('name')->get() as $row) {
+            $part = self::part((string) $row->name);
+            $parts[$part] = ($parts[$part] ?? 0) + (int) $row->times;
+        }
+        arsort($parts);
+
         return [
             'until' => SupportLook::current()?->until->toIso8601String(),
-            'seen' => array_values(DB::table('audit_entries')->where('action', 'support.looked')->orderByDesc('id')->limit(50)
-                ->selectRaw("id, created_at as at, by_name as by, after->>'page' as page, after->>'name' as name")->get()
-                ->map(fn (stdClass $row) => [
-                    'id' => (int) $row->id, 'at' => (string) $row->at, 'by' => $row->by, 'page' => (string) $row->page,
-                    'part' => self::PART[explode('.', (string) $row->name)[0]] ?? 'settings',
-                ])->all()),
+            'parts' => $parts,
+            'seen' => array_values(array_map(fn (stdClass $row) => [
+                'id' => (int) $row->id, 'at' => (string) $row->at, 'by' => $row->by, 'page' => (string) $row->page, 'part' => self::part((string) $row->name),
+            ], $page->items())),
+            'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
         ];
+    }
+
+    private static function part(string $name): string
+    {
+        return self::PART[explode('.', $name)[0]] ?? 'settings';
     }
 }
