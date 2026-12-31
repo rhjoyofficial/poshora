@@ -47,17 +47,7 @@ html, body { height: auto !important; min-height: 0 !important; }
 </head>
 <body>
 {!! $tool->html !!}
-<script>
-(() => {
-    // The one way to talk to a stranger that no rule of the page covers.
-    ['RTCPeerConnection', 'webkitRTCPeerConnection'].forEach((name) => delete window[name]);
-    const shop = window.parent;
-    const tell = () => shop.postMessage({ toolHeight: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
-    new ResizeObserver(tell).observe(document.body);
-})();
-</script>
-<script>
-{!! $tool->script !!}
-</script>
+{{-- Nothing may stand between the marks but the piece itself: its hash is in the rules. --}}
+<script>{!! $script !!}</script>
 </body>
 </html>

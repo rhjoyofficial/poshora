@@ -38,7 +38,7 @@ final readonly class ToolCode
     private const CSS_OUT = '/url\s*\(|@import|@font-face|image-set|src\s*\(|[\\\\<]/i';
 
     /** Ways out of the box, and ways to hide one. The box blocks them too, so a tool with these would not work. */
-    private const SCRIPT_OUT = '~\b(?:fetch|XMLHttpRequest|WebSocket\w*|WebTransport|EventSource|sendBeacon|navigator|location|postMessage|parent|opener|frames|frameElement|localStorage|sessionStorage|indexedDB|caches|cookieStore|Worker|SharedWorker|history|PaymentRequest|Notification|import|eval|Function|constructor|atob|srcdoc|Reflect|Proxy)\b'
+    private const SCRIPT_OUT = '~\b(?:fetch|XMLHttpRequest|WebSocket\w*|WebTransport|EventSource|sendBeacon|navigator|location|postMessage|parent|opener|frames|frameElement|localStorage|sessionStorage|indexedDB|caches|cookieStore|Worker|SharedWorker|history|PaymentRequest|Notification|import|eval|Function|constructor|atob|srcdoc|defaultView|Reflect|Proxy)\b'
         .'|\w*RTC\w+|fromC(?:har|odePoint)\w*|__\w+|\.\s*(?:cookie|src|href|srcset|action)\b|\bopen\s*\(|\b(?:window|self|globalThis)\s*\.\s*top\b|\btop\s*\.'
         .'|\b(?:window|self|globalThis|document|this)\s*\[|://|["\'`]\s*(?://|(?:data|blob|javascript|mailto|tel|sms|https?|wss?):)|\\\\[xu0-9]~';
 
@@ -62,7 +62,8 @@ final readonly class ToolCode
         self::script($script);
         [$html, $words] = self::html($html);
         self::must($words !== '', 'tool_empty');
-        self::words($words."\n".self::strings($script), $said);
+        // Words can also come out of the style (content), and in parts that the script puts together.
+        self::words($words."\n".self::strings($css)."\n".self::strings(self::joined($script)), $said);
 
         return new self($html, $css, $script);
     }
@@ -109,10 +110,11 @@ final readonly class ToolCode
         foreach ($one->attributes as $mark) {
             $name = strtolower($mark->name);
             self::must($name !== 'contenteditable', 'tool_asks');
-            if (str_starts_with($name, 'on')) {
-                self::script($mark->value);
-            } elseif ($name === 'style') {
+            // The box runs one script and nothing that stands in a mark.
+            self::must(! str_starts_with($name, 'on'), 'tool_broken');
+            if ($name === 'style') {
                 self::css($mark->value);
+                $words[] = self::strings($mark->value);
             } else {
                 self::must(preg_match(self::MARKS, $name) === 1, 'tool_broken');
                 // Also the name of a field tells what it is for.
@@ -128,8 +130,15 @@ final readonly class ToolCode
         self::must(preg_match(self::CSS_OUT, $css) === 0, 'tool_reaches');
     }
 
+    /** 'a' + 'b' as 'ab'. Whoever wants to hide a word can do it in other ways; then the box is what holds. */
+    private static function joined(string $script): string
+    {
+        return (string) preg_replace('/(["\'`])\s*\+\s*["\'`]/', '', $script);
+    }
+
     private static function script(string $script): void
     {
+        $script .= "\n".self::joined($script);
         self::must(preg_match(self::SCRIPT_OUT, $script) === 0, 'tool_reaches');
         self::must(preg_match(self::SCRIPT_BAD, $script) === 0, 'tool_broken');
         // Every field stands in the page, where it was looked at.

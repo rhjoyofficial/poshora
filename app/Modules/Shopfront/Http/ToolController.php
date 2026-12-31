@@ -21,6 +21,21 @@ final class ToolController extends Controller
 {
     private const LETTERS = ['bengali', 'latin'];
 
+    /**
+     * Runs before the script of the tool, in one piece with it. The page may run this piece and
+     * no other, known by its hash. So a frame that a tool makes in itself can run nothing new, and
+     * cannot get back what is taken away here: calls to other computers, which no rule covers.
+     */
+    private const BEFORE = <<<'JS'
+        (() => {
+            ['RTCPeerConnection', 'webkitRTCPeerConnection'].forEach((name) => delete window[name]);
+            const shop = window.parent;
+            const tell = () => shop.postMessage({ toolHeight: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
+            new ResizeObserver(tell).observe(document.body);
+        })();
+
+        JS;
+
     public function show(Request $request, string $sign): Response
     {
         // Only inside a page of the shop. Old browsers do not say what they fetch for.
@@ -31,10 +46,14 @@ final class ToolController extends Controller
         $colour = is_string($hex) && Colour::isOne("#$hex") ? Colour::on($look, "#$hex") : null;
         $fonts = Hosts::url($request->getHost(), '/tool-letters/');
 
+        // A browser reads every end of a line as this one before it counts the hash.
+        $script = str_replace(["\r\n", "\r"], "\n", self::BEFORE.$tool->script);
+        $hash = base64_encode(hash('sha256', $script, true));
+
         $request->attributes->set(ShopPageRules::OWN, true);
 
-        return response()->view('shopfront.tool', ['tool' => $tool, 'look' => $look, 'colour' => $colour, 'fonts' => $fonts])->withHeaders([
-            'Content-Security-Policy' => "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src $fonts; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+        return response()->view('shopfront.tool', ['tool' => $tool, 'script' => $script, 'look' => $look, 'colour' => $colour, 'fonts' => $fonts])->withHeaders([
+            'Content-Security-Policy' => "sandbox allow-scripts; default-src 'none'; script-src 'sha256-$hash'; style-src 'unsafe-inline'; img-src data:; font-src $fonts; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
             'X-Content-Type-Options' => 'nosniff', 'X-DNS-Prefetch-Control' => 'off', 'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), clipboard-read=()',
             // Another code has another address. What was kept for a frame is not shown as a page.

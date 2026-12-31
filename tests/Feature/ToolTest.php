@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Ads\Models\AdAccount;
 use App\Modules\Design\Brief;
 use App\Modules\Design\Design;
 use App\Modules\Design\DesignRefused;
@@ -10,6 +11,7 @@ use App\Modules\Design\LiveDesign;
 use App\Modules\Design\Models\Tool;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Tools;
+use App\Modules\Domains\Models\Domain;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -149,6 +151,11 @@ final class ToolTest extends TestCase
             $this->assertStringContainsString($rule, $rules);
         }
         $this->assertStringNotContainsString('allow-same-origin', $rules);
+        // One script and no other, so that a frame inside the box can run nothing of its own.
+        $this->assertSame(1, preg_match("/script-src 'sha256-([^']+)';/", $rules, $hash));
+        $this->assertSame(1, preg_match_all('~<script>(.*?)</script>~s', (string) $answer->getContent(), $scripts));
+        $this->assertSame($hash[1] ?? '', base64_encode(hash('sha256', $scripts[1][0], true)));
+        $this->assertStringContainsString('RTCPeerConnection', $scripts[1][0]);
         $this->assertSame([], $answer->headers->getCookies());
 
         // Not as a page of its own, not with something else in its address, and not in another shop.
@@ -164,6 +171,20 @@ final class ToolTest extends TestCase
         $this->assertStringNotContainsString('frame-src', (string) $this->visit('/')->headers->get('Content-Security-Policy'));
     }
 
+    public function test_an_ad_program_on_the_page_does_not_open_the_way_out_for_a_tool(): void
+    {
+        // Tag Manager only works on a domain of the shop itself.
+        $own = 'www.rongdhonu.com';
+        $this->inShop(fn () => Domain::query()->create(['host' => $own, 'state' => 'live', 'started_at' => now(), 'live_at' => now()]));
+        $this->inShop(fn () => AdAccount::query()->create(['place' => 'google', 'code' => 'GTM-AB12CD3']));
+        $this->assertStringContainsString('frame-src https:;', $this->visit('/', $own)->headers->get('Content-Security-Policy').';');
+        $this->say('Add a small quiz');
+        $this->live();
+        $rules = $this->visit('/', $own)->assertSee('data-tool', false)->headers->get('Content-Security-Policy').';';
+        $this->assertStringContainsString('googletagmanager.com', $rules);
+        $this->assertMatchesRegularExpression('~frame-src https?://www\.rongdhonu\.com/tool/;~', $rules);
+    }
+
     /** @return array<string, array{string, array<string, mixed>}> */
     public static function forbidden(): array
     {
@@ -171,12 +192,16 @@ final class ToolTest extends TestCase
         $html = fn (string $why, string ...$codes) => array_map(fn (string $code) => [$why, ['html' => self::HTML.$code]], $codes);
         $all = [
             ...$html('tool_asks', '<input id="x">', '<input type="tel">', '<input type="password">', '<INPUT TYPE=Text>', '<textarea></textarea>', '<input type="file">', '<div contenteditable>x</div>', '<label>আপনার ফোন নম্বর<input type="number"></label>', '<label>Mobile no<input type="number"></label>', '<input type="number" placeholder="bKash number">', '<input type="number" name="phone_number">', '<p>Type your password</p>', '<p>ঠিকানা লিখুন</p>', '<p>Enter PIN</p>'),
-            ...$html('tool_reaches', '<a href="/products">Go</a>', '<iframe src="/"></iframe>', '<img src="x">', '<link rel="dns-prefetch" href="//x.y">', '<meta http-equiv="refresh" content="0;url=/">', '<form><button>x</button></form>', '<base href="/">', '<p>Visit evil-shop.com</p>', '<p>Call 01811-223344</p>', '<button onclick="fetch(1)">x</button>', '<p style="background:url(x)">x</p>'),
-            ...$html('tool_broken', '<script>1</script>', '<style>p{}</style>', '<svg></svg>', '<marquee>x</marquee>', '<p foo="1">x</p>', '<button onclick="alert(1)">x</button>'),
+            ...$html('tool_reaches', '<a href="/products">Go</a>', '<iframe src="/"></iframe>', '<img src="x">', '<link rel="dns-prefetch" href="//x.y">', '<meta http-equiv="refresh" content="0;url=/">', '<form><button>x</button></form>', '<base href="/">', '<p>Visit evil-shop.com</p>', '<p>Call 01811-223344</p>', '<p style="background:url(x)">x</p>'),
+            ...$html('tool_broken', '<script>1</script>', '<style>p{}</style>', '<svg></svg>', '<marquee>x</marquee>', '<p foo="1">x</p>', '<button onclick="alert(1)">x</button>', '<button onclick="go()">x</button>', '<p ONFOCUS="x">x</p>'),
             ...$html('unproved', '<p>This oil cures diabetes</p>'),
             ...$script('tool_reaches', 'fetch("/x")', 'new XMLHttpRequest()', 'location = "x"', 'window["loc" + "ation"] = 1', 'document.cookie', 'localStorage.x', 'window.parent.x', 'parent.postMessage(1)', 'window.top', 'top.x', 'open("x")', 'new Image().src = "x"', 'x.href = 1', 'import("x")', 'eval("x")', 'new Function("x")', 'const u = "https://evil.com"', 'const u = "//evil.com"', 'x = "data:text"', '\\u0066etch(1)', 'new RTCPeerConnection()', 'new Worker("x")', 'navigator.sendBeacon("x")', '[].constructor', '"evil-shop.com"', '"call 01811223344"'),
             ...$script('tool_broken', 'x.innerHTML = "a"', 'x.insertAdjacentHTML("a", "b")', 'document.write("x")', 'alert(1)', 'prompt("x")', '"</script>"', 'x.setAttribute("onclick", "y")', 'x.setAttribute(name, "y")'),
             ...$script('tool_asks', 'document.createElement("input")', 'document.createElement("a")', 'document.createElement(name)', 'const f = document.createElement', 'x.type = "tel"', 'x.contentEditable = true', 'x.textContent = "Your mobile number"'),
+            ...$script('tool_reaches', 'document.defaultView', 'x["default" + "View"]', "x['par' + 'ent']", 'x.textContent = "Call 0181" + "1-223344"'),
+            ...$script('tool_asks', 'x.textContent = "Your mobile " + "number"'),
+            ...$script('unproved', 'x.textContent = "This oil cures " + "diabetes"'),
+            ['tool_reaches', ['css' => 'p::before{content:"Visit evil-shop.com"}']], ['tool_asks', ['css' => "p::before{content:'Your password'}"]], ['unproved', ['html' => self::HTML."<p style=\"content:'This oil cures diabetes'\">x</p>"]],
             ['tool_reaches', ['css' => '@import "x"']], ['tool_reaches', ['css' => 'p{background:url(//x)}']], ['tool_reaches', ['css' => 'p{background:u\\72l(x)}']], ['tool_reaches', ['css' => '</style><script>']],
             ['tool_empty', ['html' => '<div></div>']], ['tool_empty', ['html' => null]], ['step', ['html' => ['x']]], ['tool_heavy', ['script' => str_repeat('x', 41 * 1024)]],
         ];
@@ -204,9 +229,9 @@ final class ToolTest extends TestCase
     public function test_what_an_honest_tool_needs_is_let_through(): void
     {
         $sign = $this->keep([
-            'html' => '<!-- a remark --><h3 class="top">Pick</h3><label><input type="checkbox" checked>With a bag</label><button type="button" id="go" onclick="go()">Count</button><details open><summary>More</summary><p>We ship from 38 to 44, 5 < 6.</p></details><p id="out" aria-live="polite"></p>',
+            'html' => '<!-- a remark --><h3 class="top">Pick</h3><label><input type="checkbox" checked>With a bag</label><button type="button" id="go">Count</button><details open><summary>More</summary><p>We ship from 38 to 44, 5 < 6.</p></details><p id="out" aria-live="polite"></p>',
             'css' => '.top { margin-top: 0; color: var(--brand); } @media (max-width: 30rem) { p { top: 0; } }',
-            'script' => "const list = [1, 2];\nconst data = { data: 1, top: 2 };\nfunction go() { const p = document.createElement('p'); p.textContent = 'Total: ' + list.map((n) => n * 2).join(', '); p.style.top = 0; p.setAttribute('aria-label', 'x'); document.getElementById('out').append(p); for (let i = 0; i<list.length; i++) data.data++; }",
+            'script' => "const list = [1, 2];\nconst data = { data: 1, top: 2 };\nfunction go() { const p = document.createElement('p'); p.textContent = 'Total: ' + list.map((n) => n * 2).join(', '); p.style.top = 0; p.setAttribute('aria-label', 'x'); document.getElementById('out').append(p); for (let i = 0; i<list.length; i++) data.data++; }\ndocument.getElementById('go').addEventListener('click', go);",
         ]);
         $tool = $this->inShop(fn () => Tool::query()->where('sign', $sign)->firstOrFail());
         $this->assertStringNotContainsString('remark', $tool->html);

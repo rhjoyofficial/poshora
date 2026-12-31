@@ -54,10 +54,6 @@ final class ShopPageRules
         if (is_string($style)) {
             $rules['style-src'][] = "'sha256-".base64_encode(hash('sha256', $style, true))."'";
         }
-        if ($request->attributes->has(self::TOOLS)) {
-            // This also holds when a tool tries to lead its own frame somewhere else, with whatever a buyer put into it.
-            $rules['frame-src'] = [Hosts::url($request->getHost(), '/tool/')];
-        }
         $framed = $request->attributes->has(Preview::FRAME);
         if ($framed) {
             $rules['frame-ancestors'] = [rtrim(Hosts::url(Hosts::admin()), '/')];
@@ -71,6 +67,11 @@ final class ShopPageRules
             foreach ($ads->rules((string) Vite::cspNonce()) as $rule => $more) {
                 $rules[$rule] = [...$rules[$rule] ?? [], ...$more];
             }
+        }
+        if ($request->attributes->has(self::TOOLS)) {
+            // This also holds when a tool tries to lead its own frame somewhere else, with whatever a buyer put
+            // into it. So it comes last and alone: Tag Manager would open it to every address.
+            $rules['frame-src'] = [Hosts::url($request->getHost(), '/tool/')];
         }
 
         $headers = [
