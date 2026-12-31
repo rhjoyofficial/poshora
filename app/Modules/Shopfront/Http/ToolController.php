@@ -32,6 +32,9 @@ final class ToolController extends Controller
             // These reach out of the box: one moves the page around it, the other fills what the buyer had copied.
             Element.prototype.scrollIntoView = Element.prototype.scrollIntoViewIfNeeded = () => {};
             Document.prototype.execCommand = () => false;
+            // A field stays what it was when we looked at it.
+            const kind = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'type');
+            Object.defineProperty(HTMLInputElement.prototype, 'type', { get: kind.get, set: () => {}, configurable: false });
             const shop = window.parent;
             const tell = () => shop.postMessage({ toolHeight: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
             // Once it has come to rest, and when the shop page asks because it was not ready to hear it.

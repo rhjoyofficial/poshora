@@ -22,7 +22,7 @@ final readonly class ToolCode
     /** What may stand in a tool. */
     public const TAGS = [
         'div', 'span', 'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'button', 'label', 'input', 'select', 'optgroup', 'option', 'fieldset', 'legend', 'output',
-        'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'strong', 'em', 'b', 'i', 'small', 'br', 'hr', 'section', 'details', 'summary', 'progress', 'meter',
+        'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'strong', 'em', 'b', 'i', 'small', 'br', 'hr', 'section', 'header', 'h1', 'details', 'summary', 'progress', 'meter',
     ];
 
     private const OUTSIDE = ['a', 'area', 'link', 'meta', 'base', 'iframe', 'frame', 'object', 'embed', 'img', 'picture', 'source', 'video', 'audio', 'track', 'form'];
@@ -31,6 +31,12 @@ final readonly class ToolCode
     private const FIELDS = ['number', 'range', 'radio', 'checkbox', 'date'];
 
     private const MARKS = '/^(?:class|id|for|type|name|value|min|max|step|checked|selected|disabled|hidden|multiple|label|role|tabindex|lang|dir|title|colspan|rowspan|scope|open|start|inputmode|placeholder|style|low|high|optimum|(?:aria|data)-[a-z0-9-]+)$/D';
+
+    /** They do no harm and mean nothing where nothing is sent. */
+    private const IDLE = ['required', 'autocomplete', 'autofocus', 'novalidate'];
+
+    /** Bangla digits are often taken out of such a text. It is no number of a phone. */
+    private const DIGITS = ['0123456789', '০১২৩৪৫৬৭৮৯'];
 
     /** What a buyer must never be asked for in a tool. */
     private const PRIVATE = '/(?:ফোন|মোবাইল|হোয়াটসঅ্যাপ|বিকাশ|নগদ|রকেট|phone|mobile|cell|whats ?app|bkash|nagad|rocket|contact)(?:ের|র)?[ -]?(?:নম্বর|নাম্বার|নং|number|no\b|num\b)'
@@ -41,14 +47,16 @@ final readonly class ToolCode
      * What the field for a number must not be called. It is the only one in which somebody could type a phone number,
      * and a label says it in one word. The price or the size of a phone is something else.
      */
-    private const FIELD = '/(?:ফোন|মোবাইল|হোয়াটসঅ্যাপ|বিকাশ|\b(?:tele)?phone|\bmobile|whats ?app|bkash|nagad|\bcell\b|\btel\b|\bcontact)(?![\p{L}\p{M}]* ?(?:দাম|মূল্য|মডেল|সাইজ|price|model|cover|case|size|screen))'
-        .'|আপনার (?:নম্বর|নাম্বার)|your (?:number|no\b)|পিন(?![\p{L}\p{M}])|\bpin\b|একাউন্ট|অ্যাকাউন্ট|\baccount|verification|ভেরিফিকেশন|\btrx|\bcvc\b|(?:credit|debit) card|পরিচয়পত্র|national id'
+    private const FIELD = '/(?:ফোন|মোবাইল|হোয়াটসঅ্যাপ|বিকাশ|\b(?:tele)?phone|\bmobile|whats ?app|bkash|nagad|\bcell\b|\btel\b|\bcontact)(?![\p{L}\p{M}]* ?(?:দাম|মূল্য|মডেল|সাইজ|price|model|cover|case|size|screen|budget|length|width|height|count|lens|বাজেট))'
+        .'|আপনার (?:নম্বর|নাম্বার)|your (?:number|no\b)(?! of\b)|পিন(?![\p{L}\p{M}])|\bpin\b|একাউন্ট|অ্যাকাউন্ট|\baccount|verification|ভেরিফিকেশন|\btrx|\bcvc\b|(?:credit|debit) card|card expiry|passport|গোপন ?(?:নম্বর|নাম্বার|কোড)|(?:হিসাব|লেনদেন)(?:ের)? ?(?:নম্বর|নাম্বার|নং)|পরিচয়পত্র|national id'
         .'|ই[ -]?মে(?:ই)?ল|\be ?mail|(?:বাড়ি|বাসা)(?:র)? (?:নম্বর|নাম্বার|নং)|house n/iu';
 
     private const CSS_OUT = '/url\s*\(|@import|@font-face|image-set|src\s*\(|[\\\\<]/i';
 
     /** Ways out of the box, and ways to hide one. The box blocks them too, so a tool with these would not work. */
-    private const SCRIPT_OUT = '~\b(?:fetch|XMLHttpRequest|WebSocket\w*|WebTransport|EventSource|sendBeacon|navigator|location|postMessage|parent|opener|frames|frameElement|localStorage|sessionStorage|indexedDB|caches|cookieStore|Worker|SharedWorker|history|PaymentRequest|Notification|import|eval|Function|constructor|atob|srcdoc|defaultView|Reflect|Proxy)\b'
+    private const SCRIPT_OUT = '~\b(?:fetch|XMLHttpRequest|WebSocket\w*|WebTransport|EventSource|sendBeacon|navigator|location|postMessage|parent|opener|frames|frameElement|localStorage|sessionStorage|indexedDB|caches|cookieStore|Worker|SharedWorker|history|PaymentRequest|Notification|import|eval|Function|atob|srcdoc|defaultView|Reflect|Proxy)\b'
+        // A class of the tool may have one. Reached from something else it makes code out of a text.
+        .'|(?<![};{])\bconstructor\b|\bconstructor\b(?!\([\w$,=]*\)\{)'
         .'|\w*RTC\w+|fromC(?:har|odePoint)\w*|__\w+|\.(?:cookie|src|href|srcset|action)\b|\bopen\(|\b(?:window|self|globalThis)\.top\b|\btop\.'
         .'|\b(?:window|self|globalThis|document|this)\[~';
 
@@ -58,8 +66,6 @@ final readonly class ToolCode
     /** Code written into the page as text goes past every look at it. Windows with a question do not open in the box. */
     private const SCRIPT_BAD = '~innerHTML|outerHTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\.write|createElementNS|execCommand|scrollIntoView|\b(?:alert|confirm|prompt)\('
         // Never comes to an end, and on some phones the page of the shop stands still with it.
-        // What only finds a part of the page is no address. So nobody may give these names to something else.
-        .'|[.,{\[]"?(?:matches|closest|querySelector(?:All)?)"?\]?(?:[:=](?!=)|\([^()]*\)\{)'
         .'|\bwhile\((?:true|1|!0)\)|\bfor\(;;~';
 
     private function __construct(public string $html, public string $css, public string $script) {}
@@ -126,6 +132,9 @@ final readonly class ToolCode
         self::must($tag !== 'input' || in_array(strtolower((string) $one->getAttribute('type')), self::FIELDS, true), 'tool_asks');
 
         $words = [];
+        foreach (self::IDLE as $name) {
+            $one->removeAttribute($name);
+        }
         foreach ($one->attributes as $mark) {
             $name = strtolower($mark->name);
             self::must($name !== 'contenteditable', 'tool_asks');
@@ -188,12 +197,12 @@ final readonly class ToolCode
             self::must(preg_match(self::TEXT_OUT, $text) === 0, 'tool_reaches');
         }
         // Every field stands in the page, where it was looked at.
-        self::must(preg_match('/contenteditable|designMode|\.type=(?!=)/i', $code) === 0, 'tool_asks');
+        self::must(preg_match('/contenteditable|designMode|(?:\.type|\["type"\])=(?!=|"(?:button|submit|reset)"(?:[;}]|$))/i', $code) === 0, 'tool_asks');
         $may = implode('|', array_diff(self::TAGS, ['input']));
-        self::must(preg_match("/createElement(?!\\(\"(?:$may)\"\\))/", $code) === 0, 'tool_asks');
-        self::must(preg_match('/setAttribute(?!\("(?:aria-[a-z]+|data-[a-z-]+|class|hidden|role|title|value|max|disabled)")/', $code) === 0, 'tool_broken');
+        self::must(preg_match("/createElement(?!\\((?:[^()\",]*\\?\"(?:$may)\":)?\"(?:$may)\"\\))/", $code) === 0, 'tool_asks');
+        self::must(preg_match('/setAttribute(?!\("(?:aria-[a-z]+|data-[a-z-]+|class|hidden|role|title|value|max|disabled)"|\("type","(?:button|submit|reset)"\))/', $code) === 0, 'tool_broken');
 
-        return $texts;
+        return array_values(array_diff($texts, self::DIGITS));
     }
 
     /** @return list<string> what stands between quotes in a style, where no quote can be hidden */

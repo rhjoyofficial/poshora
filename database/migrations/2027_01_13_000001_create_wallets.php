@@ -88,6 +88,8 @@ return new class extends Migration
             $table->unsignedBigInteger('bill_id')->nullable();
             $table->unsignedBigInteger('message_id')->nullable();
             $table->unsignedBigInteger('turn_id')->nullable();
+            // For what came back: the move that had taken it. Messages and wishes are forgotten, this stays.
+            $table->unsignedBigInteger('of_move')->nullable()->unique();
             $table->foreignId('user_id')->nullable()->constrained()->restrictOnDelete();
             $table->timestampTz('created_at')->useCurrent();
             $table->foreign(['shop_id', 'bill_id'])->references(['shop_id', 'id'])->on('bills')->noActionOnDelete();
@@ -116,7 +118,7 @@ return new class extends Migration
                 WHEN 'bonus' THEN amount > 0 AND bill_id IS NOT NULL
                 WHEN 'held' THEN what IS NOT NULL AND units > 0 AND amount = -(units::bigint * price)
                 WHEN 'back' THEN what IS NOT NULL AND units > 0 AND amount = units::bigint * price
-                ELSE false END);
+                ELSE false END AND (kind = 'back') = (of_move IS NOT NULL));
             CREATE UNIQUE INDEX moves_start_once ON wallet_moves (shop_id) WHERE kind = 'start';
             CREATE UNIQUE INDEX moves_once_a_bill ON wallet_moves (bill_id, kind) WHERE bill_id IS NOT NULL;
             CREATE UNIQUE INDEX moves_once_a_message ON wallet_moves (message_id, kind) WHERE message_id IS NOT NULL;
@@ -148,7 +150,7 @@ return new class extends Migration
 
             -- The only place that writes a move. Not for the website.
             CREATE OR REPLACE FUNCTION move_money(of_shop bigint, which text, sum bigint, thing text DEFAULT NULL, many integer DEFAULT NULL, each integer DEFAULT NULL,
-                                                  bill bigint DEFAULT NULL, message bigint DEFAULT NULL, turn bigint DEFAULT NULL) RETURNS void
+                                                  bill bigint DEFAULT NULL, message bigint DEFAULT NULL, turn bigint DEFAULT NULL, taken bigint DEFAULT NULL) RETURNS void
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE rest bigint; first bigint;
                 BEGIN
@@ -168,8 +170,8 @@ return new class extends Migration
                     IF NOT FOUND THEN
                         RAISE EXCEPTION 'There is not enough money for it' USING ERRCODE = 'PS013';
                     END IF;
-                    INSERT INTO public.wallet_moves (shop_id, kind, what, units, price, amount, left_after, bill_id, message_id, turn_id, user_id, created_at)
-                        VALUES (of_shop, which, thing, many, each, sum, rest, bill, message, turn, public.current_person(), clock_timestamp());
+                    INSERT INTO public.wallet_moves (shop_id, kind, what, units, price, amount, left_after, bill_id, message_id, turn_id, of_move, user_id, created_at)
+                        VALUES (of_shop, which, thing, many, each, sum, rest, bill, message, turn, taken, public.current_person(), clock_timestamp());
                 END $$;
 
             -- What was held for a message or a wish comes back, all of it or all but what was used. At the price it was held for. Once.
@@ -178,8 +180,8 @@ return new class extends Migration
                 AS $$ DECLARE h public.wallet_moves;
                 BEGIN
                     SELECT * INTO h FROM public.wallet_moves m WHERE m.shop_id = of_shop AND m.kind = 'held' AND (m.message_id = message OR m.turn_id = turn) FOR UPDATE;
-                    IF FOUND AND h.units > used AND NOT EXISTS (SELECT FROM public.wallet_moves m WHERE m.kind = 'back' AND (m.message_id = message OR m.turn_id = turn)) THEN
-                        PERFORM public.move_money(of_shop, 'back', (h.units - used)::bigint * h.price, h.what, h.units - used, h.price, message => message, turn => turn);
+                    IF FOUND AND h.units > used AND NOT EXISTS (SELECT FROM public.wallet_moves m WHERE m.of_move = h.id) THEN
+                        PERFORM public.move_money(of_shop, 'back', (h.units - used)::bigint * h.price, h.what, h.units - used, h.price, message => message, turn => turn, taken => h.id);
                     END IF;
                 END $$;
 
@@ -240,7 +242,7 @@ return new class extends Migration
                 END $$;
 
             REVOKE ALL ON FUNCTION pay_back_dropped(), open_wallet(), use_price(text), start_money(bigint), wallet_left(), pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer),
-                move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint), pay_back(bigint, bigint, bigint, integer) FROM PUBLIC;
+                move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint, bigint), pay_back(bigint, bigint, bigint, integer) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION open_wallet(), use_price(text), wallet_left(), pay_for_wish(bigint, integer), settle_wish(bigint, integer) TO poshora_app;
             GRANT SELECT ON use_prices, top_up_choices, wallets, wallet_moves TO poshora_app;
             GRANT UPDATE (told) ON wallets TO poshora_app;
@@ -270,7 +272,7 @@ return new class extends Migration
             DROP TRIGGER pay ON sent_messages;
             DROP TRIGGER pay_dropped ON sent_messages;
             DROP FUNCTION pay_back_dropped(), open_wallet(), pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer), wallet_left(), start_money(bigint),
-                pay_back(bigint, bigint, bigint, integer), move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint), use_price(text);
+                pay_back(bigint, bigint, bigint, integer), move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint, bigint), use_price(text);
             DROP TABLE start_given, wallet_moves, wallets, top_up_choices, use_prices;
             ALTER TABLE sent_messages DROP CONSTRAINT messages_of_shop;
             ALTER TABLE bills DROP CONSTRAINT bills_paid;

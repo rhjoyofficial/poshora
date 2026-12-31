@@ -1248,7 +1248,7 @@ return [
     'design' => [
         'part' => ['look' => 'Look', 'colour' => 'Colour', 'first' => 'Headline and big picture', 'sections' => 'Sections of the first page', 'pages' => 'Pages of your own', 'history' => 'What was live before'],
         'kind' => ['main' => 'Headline and goods', 'goods' => 'Row of goods', 'text' => 'Text', 'picture' => 'Photo', 'notice' => 'Notice', 'tool' => 'Small tool'],
-        'tool_hint' => 'To change what it does, write it in the chat. To try it, open the preview in a new tab.',
+        'tool_hint' => 'To change what it does, write it in the chat and call it by its title. To try it, open the preview in a new tab.',
         'colours' => ['indigo' => 'Indigo', 'leaf' => 'Leaf green', 'brick' => 'Brick red', 'plum' => 'Plum', 'teal' => 'Teal', 'rose' => 'Rose', 'amber' => 'Amber', 'ink' => 'Black'],
         'chat' => [
             'tab' => 'Chat', 'by_hand' => 'By hand', 'way' => 'How you want to change it',

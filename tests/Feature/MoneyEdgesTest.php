@@ -6,6 +6,12 @@ use App\Modules\Balance\Wallet;
 use App\Modules\Design\Jobs\WorkOnWish;
 use App\Modules\Design\Wishes;
 use App\Modules\Leaving\CloseShop;
+use App\Modules\Messages\Actions\SendNews;
+use App\Modules\Messages\Enums\News;
+use App\Modules\Messages\Jobs\SendText;
+use App\Modules\Messages\Models\SentMessage;
+use App\Modules\Orders\Actions\MoveOrder;
+use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Contracts\PayDoor;
 use App\Modules\Payments\Jobs\AskTry;
@@ -64,6 +70,37 @@ final class MoneyEdgesTest extends PlanCase
         $this->assertSame(500, app(CloseShop::class)->open()['balance']);
         $this->gift(200);
         $this->assertSame(500, app(CloseShop::class)->open()['balance']);
+    }
+
+    public function test_own_money_stays_the_same_when_messages_are_forgotten(): void
+    {
+        $this->finish($this->open(10000));
+        $message = $this->message();
+        // Meanwhile the chat takes all that we gave.
+        DB::select("select move_money(?, 'held', -1000, 'wish', 10, 100)", [$this->shop->id]);
+        $message->become('sending');
+        $message->become('failed');
+        $sums = [Wallet::left(), Wallet::paidLeft()];
+        SentMessage::query()->delete();
+        $this->assertSame([10000, 10000, 10000, 10000], [...$sums, Wallet::left(), Wallet::paidLeft()]);
+    }
+
+    public function test_an_old_message_does_not_go_out_when_a_worker_wakes_up(): void
+    {
+        $message = $this->message();
+        DB::table('sent_messages')->update(['created_at' => DB::raw("created_at - interval '16 minutes'")]);
+        (new SendText($this->shop->id, $message->id))->handle(app(Tenant::class), $this->sms);
+        $this->enter();
+        $this->assertSame([[], 'failed', 1000], [$this->sms->sent, $message->refresh()->state, Wallet::left()]);
+    }
+
+    private function message(): SentMessage
+    {
+        $order = $this->written();
+        app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->version);
+        app(SendNews::class)($this->shop, [$order->id], News::Confirmed);
+
+        return SentMessage::query()->sole();
     }
 
     public function test_paid_after_the_shop_closed(): void

@@ -215,12 +215,25 @@ final class ToolTest extends TestCase
             ['tool_asks', ['css' => 'p::before{content:"Your pass" "word"}']],
             ['tool_asks', ['script' => 'const long = "'.str_repeat('a', 20000).'"; x.textContent = "Your password";']],
             // Where a browser reads something else than somebody who does not look closely.
-            ...$script('tool_broken', "x = 1\n--> it's\nx.textContent = 'Your password' // '", 'if (a) /[/*]/.test(b); x.textContent = "Your password"; /**/', 'async () => { await /"/.test(a); x.textContent = "Your password"; }'),
+            ...$script('tool_broken', "x = 1\n--> it's\nx.textContent = 'Your password' // '", 'async () => { await /"/.test(a); x.textContent = "Your password"; }'),
             ...$script('tool_asks', 'const a = [...typeof /"/]; x.textContent = "Your password"; // "', 'x.in /2; y.textContent = "Your password"; 3/1', 'y.querySelector("Your password"); y.textContent = "Your password"', 'y.closest("#your-password")'),
-            ...$script('tool_broken', 'x++ /"/; x.textContent = 1; "/1; y.textContent = "Your password"', 'y = ++/"/.lastIndex; x.textContent = "Your password"; // "', 'if (a)/${/.test("Your password"); /1/'),
+            ...$script('tool_broken', 'x++ /"/; x.textContent = 1; "/1; y.textContent = "Your password"', 'y = ++/"/.lastIndex; x.textContent = "Your password"; // "'),
+            ...$script('tool_asks', 'if (a) /[/*]/.test(b); x.textContent = "Your password"; /**/', 'if (a)/${/.test("Your password"); /1/', 'const o = { matches: (s) => { y.textContent = s; } }; o.matches("Your password")'),
+            ...$script('tool_reaches', "if (a) /b/\u{A0}/'/; x.textContent = 'Your password'; // '"),
+            ...$script('tool_reaches', 'const o = { closest: (s) => s }; x.textContent = o.closest("p.com")'),
             ...$script('tool_asks', 'y = a instanceof /"/; x.textContent = "Your password"; // "'),
             ...$script('tool_asks', ...array_map(fn (string $before) => "$before /2; x.textContent = 'Your password'; 1/3", ['0x1. in', '1n. in', '1e5. in', '.5. in', 'a?.in'])),
-            ...$script('tool_broken', '07.in /2; x.textContent = "Your password"; 1/3', "if (a) /b/\u{A0}/'/; x.textContent = 'Your password'; // '", "\u{E9}in /2; x.textContent = 'Your password'", 'const o = { matches: (s) => { y.textContent = s; } }; o.matches("Your password")', 'const o = { closest: (s) => s }; x.textContent = o.closest("p.com")'),
+            ...$script('tool_broken', '07.in /2; x.textContent = "Your password"; 1/3', "\u{E9}in /2; x.textContent = 'Your password'"),
+            // A name can end with its line, and then a pattern begins.
+            ...$script('tool_broken', ...array_map(fn (string $before) => "$before\n/\"/.test(b); x.textContent = 'Your password'; // \"", ['let a', 'var a', 'let b, a', 'for (;b;) { break a', 'for (;b;) { continue a', "let a // it's"])),
+            ...$script('tool_broken', "let a /*\n*/ /\"/.test(b); x.textContent = 'Your password'; // \""),
+            ...$script('tool_asks', ...array_map(fn (string $before) => "$before /\"/.test(b); x.textContent = 'Your password'; // \"", ['if (a)', 'while (a())', 'for (const c of (d))', 'do a(); while (b)'])),
+            ...$script('tool_asks', 'x.if(a) /2; x.textContent = "Your password"; 1/3', 'f((a)) /2; x.textContent = "Your password"; 1/3'),
+            ...$script('tool_reaches', ...array_map(fn (string $code) => "$code; o.matches('p.com'); o.closest('p.com'); o.querySelector('p.com')", ['const o = { matches(s) { y.textContent = s; } }', 'const o = { a: 1, matches }', 'class A { static matches(s) {} }', 'function matches(s) {}', 'o["mat" + "ches"] = f', 'Object.defineProperty(o, "matches", { value: f })', 'o.matches = f', 'o.matches ??= f', '({ matches: f })', 'const { closest } = o', 'let querySelector'])),
+            ...$script('tool_reaches', 'x.constructor("a")', 'x["constructor"]', 'x.constructor(a) \n{ b }', 'const { constructor } = x', 'x?.constructor'),
+            ...$script('tool_asks', 'x["type"] = "tel"', 'x.type = "button" && y', 'x.type = "te" + "l"', 'document.createElement(n, 0 ? "th" : "td")', 'document.createElement(n ? "th" : "input")'),
+            ...$script('tool_broken', 'x.setAttribute("type", "tel")'),
+            ...$html('tool_asks', ...array_map(fn (string $label) => "<label>$label<input type=\"number\"></label>", ['আপনার গোপন নম্বর', 'গোপন কোড', 'ব্যাংক হিসাব নম্বর', 'লেনদেন নম্বর', 'Passport number', 'Card expiry', 'Your number', 'Phone'])),
             ...$script('tool_reaches', "x.\u{A0}src = 1", "x.\u{FEFF}cookie", 'x./* a */src = 1'),
             ...$script('tool_broken', 'while (true) {}', 'for (;;) {}', 'x.scrollIntoView()', 'document.execCommand("copy")', 'x.textContent = `a', 'x.textContent = "a', 'x = (a) /"b/ 2'),
             ['tool_reaches', ['css' => 'p::before{content:"Visit evil-shop.com"}']], ['tool_asks', ['css' => "p::before{content:'Your password'}"]], ['unproved', ['html' => self::HTML."<p style=\"content:'This oil cures diabetes'\">x</p>"]],
@@ -273,6 +286,10 @@ final class ToolTest extends TestCase
             ['out.textContent = `Your size is ${row.name}`;'], ["out.textContent = 'A gift for a parent';"], ["const small = '<36'; out.textContent = small;"],
             ['const half = (total + 1) / 2; const part = half / 3; out.textContent = String(part);'], ["const clean = name.replace(/[\"']/g, ''); out.textContent = clean;"],
             ["// it's a remark\nout.textContent = 'Size M';"], ['out.textContent = more ? `with ${`a ${bag.name}`}` : "without";'], ['while (n > 0) { n--; }'],
+            ["out.textContent = Math.round(a * 10) / 10 + ' kg/m2';"], ["out.textContent = Math.round(k / 10 * 100) / 100 + ' টাকা / ১০০ গ্রাম';"],
+            ['out.textContent = `${Math.round(a * 10) / 10} to ${Math.round(b * 10) / 10} cm`;'], ["const half = (a + b) / 2; // half\nout.textContent = '1/2';"], ["const part = total\n    / 2;"],
+            ["out.textContent = String(n).replace(/\\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);"], ["button.type = 'button';\nbutton.textContent = 'Next';"], ["row.append(document.createElement(i === 0 ? 'th' : 'td'));"],
+            ['class Quiz { constructor(steps, out) { this.steps = steps; } }'], ["button.setAttribute('type', 'button');"], ["const matches = all.filter((one) => one.price < 5); let closest = null; out.hidden = matches.length === 0; list.querySelector('li.first').hidden = true;"], ["const near = list.closest('ul'); out.hidden = !near.matches('.open');"],
         ];
     }
 
@@ -280,6 +297,17 @@ final class ToolTest extends TestCase
     public function test_ordinary_code_is_not_taken_for_something_else(string $script): void
     {
         $this->assertSame(32, strlen($this->keep(['script' => $script])));
+    }
+
+    public function test_marks_that_mean_nothing_here_fall_away(): void
+    {
+        $sign = $this->keep(['html' => '<label>Your number of guests<input type="number" required autocomplete="off"></label><table><tfoot><tr><td>Sum</td></tr></tfoot></table>']);
+        $html = $this->inShop(fn () => Tool::query()->where('sign', $sign)->sole()->html);
+        $this->assertStringNotContainsString('required', $html);
+        $this->assertStringNotContainsString('autocomplete', $html);
+        foreach (['Phone length in mm', 'Mobile budget', 'মোবাইল বাজেট', 'Contact lens power', 'Cell count'] as $label) {
+            $this->assertSame(32, strlen($this->keep(['html' => "<label>$label<input type=\"number\"></label>"])));
+        }
     }
 
     public function test_the_price_of_a_phone_is_no_phone_number(): void

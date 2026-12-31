@@ -195,6 +195,36 @@ final class NewsEdgesTest extends PlanCase
         $this->assertSame(0, SentMessage::query()->count());
     }
 
+    public function test_a_wrong_delivered_does_not_swallow_the_news_that_it_was_sent(): void
+    {
+        DB::table('auto_news')->insert(['shop_id' => $this->shop->id, 'news' => 'sent', 'created_at' => DB::raw("clock_timestamp() - interval '1 minute'")]);
+        $order = $this->step($this->written(), OrderState::Confirmed, OrderState::Packed, OrderState::Sent, OrderState::Delivered);
+        // The clock comes by while it stands wrongly on "delivered", and the line goes.
+        $this->clock();
+        $this->assertSame([0, 0], [SentMessage::query()->count(), DB::table('news_due')->count()]);
+        $this->step($order, OrderState::Sent);
+        $this->clock();
+        $this->assertSame(News::Sent, SentMessage::query()->sole()->news);
+    }
+
+    public function test_an_ask_that_did_not_go_takes_no_place_of_the_day(): void
+    {
+        config(['poshora.sms_limits.asks' => 1]);
+        $this->on(News::Ask);
+        ShopFront::mine()->update(['phone' => '+8801712000001', 'show_phone' => true, 'delivery_dhaka' => 7000, 'delivery_outside' => 7000, 'advance_on' => true, 'advance_under' => 100, 'advance_after' => 1]);
+        $this->step($this->written(), OrderState::Confirmed, OrderState::Packed, OrderState::Sent, OrderState::Returned);
+        DB::table('news_due')->delete();
+        foreach ([1, 2] as $many) {
+            $this->written();
+            $this->clock();
+            $this->assertSame($many, SentMessage::query()->count());
+            SentMessage::query()->where('state', 'waiting')->sole()->become($many === 1 ? 'failed' : 'sending');
+        }
+        $this->written();
+        $this->clock();
+        $this->assertSame(2, SentMessage::query()->count(), 'one is on its way, and that is all for the day');
+    }
+
     public function test_a_refused_ask_counts_as_asked(): void
     {
         $this->on(News::Ask);
@@ -225,6 +255,8 @@ final class NewsEdgesTest extends PlanCase
         $answer = $this->actingAs($this->owner)->from('/s/rongdhonu/sms')->post('/s/rongdhonu/sms', ['news' => 'confirmed', 'orders' => array_map(fn ($o) => $o->id, $orders)]);
         SentMessage::flushEventListeners();
         $this->assertNotSame(500, $answer->getStatusCode());
+        $this->enter();
+        $this->assertSame(5, SentMessage::query()->count(), 'the second look finds what is left');
     }
 
     public function test_worker_that_comes_late_after_the_clock_gave_up(): void

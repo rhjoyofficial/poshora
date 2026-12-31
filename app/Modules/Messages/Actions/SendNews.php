@@ -28,8 +28,13 @@ final class SendNews
         try {
             [$told, $jobs] = $this->write($shop, $orderIds, $news, $byItself);
         } catch (QueryException $e) {
-            // The chat took the money in the same moment. Nothing was written.
-            return $e->getCode() === 'PS013' ? ['started' => 0, 'parts' => 0, 'not' => array_fill_keys($orderIds, 'money')] : throw $e;
+            // The chat took money in the same moment, and nothing was written. What is left may still be enough for most.
+            $e->getCode() === 'PS013' || throw $e;
+            try {
+                [$told, $jobs] = $this->write($shop, $orderIds, $news, $byItself);
+            } catch (QueryException $again) {
+                return $again->getCode() === 'PS013' ? ['started' => 0, 'parts' => 0, 'not' => array_fill_keys($orderIds, 'money')] : throw $again;
+            }
         }
 
         foreach ($jobs as $id) {
@@ -57,7 +62,7 @@ final class SendNews
             // Two shops may be about to ask the same number.
             $guard && DB::select("select pg_advisory_xact_lock(hashtextextended('asks', 0))");
             $asked = $guard ? self::askedToday($orders->pluck('phone')->all()) : [];
-            $asks = $guard ? (int) config('poshora.sms_limits.asks') - SentMessage::query()->where('news', News::Ask)->whereRaw("created_at > now() - interval '1 day'")->count() : 0;
+            $asks = $guard ? (int) config('poshora.sms_limits.asks') - SentMessage::query()->where('news', News::Ask)->whereNotIn('state', SentMessage::FREE)->whereRaw("created_at > now() - interval '1 day'")->count() : 0;
             $paying = $guard ? self::paying($orders->pluck('id')->all()) : [];
             $told = ['started' => 0, 'parts' => 0, 'not' => array_fill_keys(array_diff($orderIds, $orders->pluck('id')->all()), 'step')];
             $jobs = [];

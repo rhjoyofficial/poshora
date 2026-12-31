@@ -39,6 +39,11 @@ final class SendText implements ShouldQueue
 
     private function send(SmsSender $sms, bool $closed): void
     {
+        // After a standstill this worker may be the first to wake up, in the middle of the night. Old news goes back to a person.
+        if (SentMessage::query()->whereKey($this->messageId)->where('state', 'waiting')->whereRaw("created_at < now() - interval '15 minutes'")->update(['state' => 'failed']) === 1) {
+            return;
+        }
+
         // Whoever turns "waiting" into "sending" may send. Nobody else.
         $mine = SentMessage::query()->whereKey($this->messageId)->where('state', 'waiting')->update(['state' => 'sending']) === 1;
         $message = $mine ? SentMessage::query()->with('order')->find($this->messageId) : null;

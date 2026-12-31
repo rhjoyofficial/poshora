@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('auto_news', function (Blueprint $table) {
             $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
             $table->string('news', 10);
-            $table->timestampTz('created_at')->useCurrent();
+            $table->timestampTz('created_at')->default(DB::raw('clock_timestamp()'));
             $table->primary(['shop_id', 'news']);
         });
 
@@ -40,8 +40,10 @@ return new class extends Migration
                         WHEN 'new' THEN CASE WHEN TG_OP = 'INSERT' THEN 'ask' END
                         WHEN 'confirmed' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state = 'new' THEN 'confirmed' END
                         WHEN 'packed' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state = 'new' THEN 'confirmed' END
-                        -- Not when a wrong "delivered" is put right.
-                        WHEN 'sent' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state NOT IN ('delivered','returned') THEN 'sent' END
+                        -- When a wrong "delivered" is put right, only if it was sent today, and since the shop tells this by itself. Who was told is not told again.
+                        WHEN 'sent' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state NOT IN ('delivered','returned')
+                                                OR EXISTS (SELECT FROM public.order_events e JOIN public.auto_news a ON a.shop_id = e.shop_id AND a.news = 'sent'
+                                                            WHERE e.order_id = NEW.id AND e.kind = 'sent' AND e.created_at > greatest(a.created_at, clock_timestamp() - interval '1 day')) THEN 'sent' END
                         WHEN 'delivered' THEN 'delivered' END;
                 BEGIN
                     IF which IS NOT NULL AND EXISTS (SELECT FROM public.auto_news a WHERE a.shop_id = NEW.shop_id AND a.news = which) THEN
