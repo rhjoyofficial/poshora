@@ -30,7 +30,8 @@ final class ForBill implements PaidFor
             $bill === null, $bill->state !== 'open' => 'closed',
             // Being paid, or paid and not written on its bill yet.
             $this->tries()->where(fn (Builder $some) => $some->whereIn('state', ['paying', 'unsure'])->orWhere(fn (Builder $one) => $one->where('state', 'paid')->whereNull('placed_at')))->exists() => 'open',
-            $amount !== $bill->amount + $bill->vat => 'amount',
+            // An unpaid bill holds no price: it is paid at the price of the day or not at all.
+            $amount !== $bill->amount + $bill->vat, $bill->price !== (int) DB::table('plans')->where('code', $bill->plan)->value('price') => 'amount',
             default => null,
         };
     }

@@ -53,6 +53,9 @@ final class PlanController extends Controller
             'months' => ['required', 'integer', Rule::in(self::MONTHS)], 'seen' => ['required', 'integer'],
         ]);
         $key = strtolower($data['key']);
+        if ((int) DB::table('plans')->where('code', $data['plan'])->value('price') * (int) $data['months'] !== (int) $data['seen']) {
+            throw ValidationException::withMessages(['plan' => __('plans.changed')]);
+        }
         // A no of the database would end the transaction, so a second press waits for the first one.
         $bill = DB::transaction(function () use ($key, $data): Bill {
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["bill $key"]);
@@ -60,7 +63,7 @@ final class PlanController extends Controller
             return Bill::query()->where('once_key', $key)->first() ?? Bill::query()->create(['once_key' => $key, 'plan' => $data['plan'], 'months' => (int) $data['months']])->refresh();
         });
 
-        // The price has changed since the page was opened, or the form was used for something else.
+        // The form was used for something else before.
         if ($bill->amount + $bill->vat !== (int) $data['seen'] || $bill->plan !== $data['plan'] || $bill->months !== (int) $data['months']) {
             throw ValidationException::withMessages(['plan' => __('plans.changed')]);
         }

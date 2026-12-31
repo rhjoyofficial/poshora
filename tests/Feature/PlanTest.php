@@ -6,6 +6,7 @@ use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayTry;
 use App\Modules\Plans\Jobs\WarnOfPlan;
 use App\Modules\Plans\Models\Bill;
 use App\Modules\Plans\Room;
@@ -14,6 +15,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
 use Tests\PlanCase;
 
@@ -172,5 +174,25 @@ final class PlanTest extends PlanCase
         $this->assertCount(3, $sms->sent);
         $this->assertStringContainsString($this->owner->phone, $sms->sent[2]);
         $this->assertStringNotContainsString('sms.plan', implode($sms->sent));
+    }
+
+    public function test_an_old_bill_does_not_keep_an_old_price(): void
+    {
+        $key = (string) Str::uuid();
+        $link = (string) $this->choose('khata', 12, 598800, $key)->assertRedirectContains('/practice-pay/')->headers->get('Location');
+        $back = (string) $this->post($link, ['end' => 'paid'])->headers->get('Location');
+        $this->enter();
+        DB::table('plans')->where('code', 'khata')->update(['price' => 59900]);
+
+        // The page at bKash was open all the time. Nothing is taken.
+        $this->get($back)->assertRedirect('/s/rongdhonu/plan');
+        $this->enter();
+        $this->assertSame([0, 0], [PayTry::query()->whereIn('state', ['paid', 'paying', 'unsure'])->count(), DB::table('shop_plans')->count()]);
+        // The bill of that day is no way around the new price either, and a wrong sum leaves no bill behind.
+        $this->choose('khata', 12, 598800, $key)->assertSessionHasErrors(['plan' => __('plans.changed')]);
+        $bills = Bill::query()->count();
+        $this->choose('khata', 12, 598800)->assertSessionHasErrors(['plan' => __('plans.changed')]);
+        $this->assertSame($bills, Bill::query()->count());
+        $this->choose('khata', 12, 718800)->assertRedirectContains('/practice-pay/');
     }
 }
