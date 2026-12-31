@@ -1,4 +1,4 @@
-import { useForm, useHttp } from '@inertiajs/react';
+import { Link, useForm, useHttp } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
 import { Pick } from '@/kit/parts';
@@ -22,6 +22,7 @@ export function CameFrom({ order, here, keep, base }: { order: Order; here: stri
         <>
             <p className="flex flex-wrap items-center gap-x-4 text-small">
                 {order.campaign && <span className="wrap-anywhere">{t('ads_by/from_ad', { name: order.campaign })}</span>}
+                {order.chat && <Link href={base.replace(/orders$/, `inbox/${order.chat}`)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('inbox/open')}</Link>}
                 <button type="button" onClick={open} className="inline-flex min-h-11 min-w-11 items-center font-semibold underline underline-offset-4">{t(order.campaign ? 'ads_by/other_ad' : 'ads_by/say_ad')}</button>
             </p>
             <Ask box={box} title={t('ads_by/say_ad')} go={t('save')} busy={form.processing || all === null} onGo={() => { form.transform((data) => ({ ...data, campaign: data.campaign || null })); form.post(`${here}/campaign`, { preserveScroll: true, onSuccess: () => box.current?.close() }); }}>

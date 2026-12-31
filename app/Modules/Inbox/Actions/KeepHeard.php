@@ -95,6 +95,10 @@ final class KeepHeard
         if ($person === null) {
             return null;
         }
+        if ($heard->person !== null && $heard->phone !== null) {
+            // The number is with this person now. Whoever had it before is not called or shown the orders of it any more.
+            (clone $all)->where('phone', $heard->phone)->where('person', '<>', $heard->person)->whereColumn('person', '<>', 'phone')->update(['phone' => null]);
+        }
         if ($chat === null) {
             return Chat::query()->createOrFirst(['line_id' => $line->id, 'person' => $person], ['name' => $name, 'phone' => $heard->phone]);
         }

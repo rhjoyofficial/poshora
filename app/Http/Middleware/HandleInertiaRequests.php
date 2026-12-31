@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Modules\Help\Talk;
+use App\Modules\Inbox\Models\Chat;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
@@ -33,7 +34,7 @@ final class HandleInertiaRequests extends Middleware
     private function shop(mixed $shop): ?array
     {
         return $shop instanceof Shop
-            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status, 'menus_off' => $shop->menus_off]
+            ? ['name' => $shop->name, 'slug' => $shop->slug, 'address' => $shop->address(), 'url' => Hosts::url($shop->address()), 'status' => $shop->status, 'menus_off' => config('poshora.inbox.driver') === 'off' ? [...$shop->menus_off, 'inbox'] : $shop->menus_off]
             : null;
     }
 
@@ -41,7 +42,8 @@ final class HandleInertiaRequests extends Middleware
     private function seat(mixed $member): ?array
     {
         return $member instanceof Member
-            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->may(Permission::Settings) && Talk::hasNews()]
+            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->may(Permission::Settings) && Talk::hasNews(),
+                'chats' => $member->may(Permission::Inbox) ? Chat::query()->where('unread', '>', 0)->count() : 0]
             : null;
     }
 }

@@ -4,10 +4,12 @@ namespace App\Modules\Orders\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Inbox\Models\Chat;
 use App\Modules\Orders\Actions\WriteOrder;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
 use App\Modules\Orders\BuyerHistory;
+use App\Modules\Orders\FromChat;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\Order;
@@ -18,6 +20,8 @@ use App\Modules\Orders\Places;
 use App\Modules\Orders\ReadMessage;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Money;
 use App\Support\Phone;
@@ -27,6 +31,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -58,7 +63,15 @@ final class OrderFormController extends Controller
     {
         return $this->form($request, null, [
             'key' => '', 'name' => '', 'phone' => '', 'phone2' => '', 'address' => '', 'area' => '', 'note' => '', 'delivery' => '', 'lowered' => '',
-        ], [], true);
+        ], [], true, $this->chat($request, $request->integer('chat')));
+    }
+
+    /** The talk an order comes from. Only for somebody who may read it. */
+    private function chat(Request $request, int $id): ?Chat
+    {
+        $member = $request->attributes->get('member');
+
+        return $id > 0 && $member instanceof Member && $member->may(Permission::Inbox) ? Chat::query()->findOrFail($id) : null;
     }
 
     public function edit(Request $request, Shop $shop, int $order): Response|RedirectResponse
@@ -77,9 +90,15 @@ final class OrderFormController extends Controller
     public function store(Request $request, Shop $shop, WriteOrder $write): RedirectResponse
     {
         $typed = $this->typed($request);
-        $data = $request->validate(['key' => ['required', 'uuid'], 'source' => ['required', Rule::in(['hand', 'message'])]]);
+        $data = $request->validate(['key' => ['required', 'uuid'], 'source' => ['required', Rule::in(['hand', 'message'])], 'chat' => ['nullable', 'integer']]);
+        $chat = $this->chat($request, (int) ($data['chat'] ?? 0));
 
-        return $this->saved($shop, fn () => $write->take($typed, $data['source'] === 'message' ? 'message' : 'hand', $data['key']), 'orders.taken');
+        return $this->saved($shop, fn () => DB::transaction(function () use ($write, $typed, $data, $chat): Order {
+            $order = $write->take($typed, $data['source'] === 'message' ? 'message' : 'hand', $data['key']);
+            $chat === null || $order->chat_id !== null ?: $order->update(['chat_id' => $chat->id, 'campaign_id' => $order->campaign_id ?? $chat->campaign_id]);
+
+            return $order;
+        }), 'orders.taken');
     }
 
     public function update(Request $request, Shop $shop, int $order, WriteOrder $write): RedirectResponse
@@ -139,7 +158,7 @@ final class OrderFormController extends Controller
      * @param  array<string, string>  $values
      * @param  array<int, int>  $pieces
      */
-    private function form(Request $request, ?Order $order, array $values, array $pieces, bool $message = false): Response
+    private function form(Request $request, ?Order $order, array $values, array $pieces, bool $message = false, ?Chat $chat = null): Response
     {
         $front = ShopFront::mine();
         $goods = $this->variants()->whereKey(array_keys($pieces))->get()->keyBy('id');
@@ -161,6 +180,7 @@ final class OrderFormController extends Controller
 
         return Inertia::render('orders/form', [
             'values' => $values, 'lines' => $lines, 'fromMessage' => $message,
+            'chat' => $chat === null ? null : ['id' => $chat->id, 'name' => $chat->name, 'phone' => Phone::normalise((string) $chat->phone) === null ? '' : Phone::local($chat->phone), 'words' => FromChat::words($chat)],
             'order' => $order === null ? null : ['id' => $order->id, 'number' => $order->number, 'version' => $order->version, 'paid' => $order->paid],
             'coupon' => $coupon === null ? null : ['code' => $coupon->code, 'kind' => $coupon->kind, 'value' => $coupon->value, 'least' => $coupon->least_total],
             'charges' => ['dhaka' => $front->delivery_dhaka, 'outside' => $front->delivery_outside, 'free_from' => $front->free_from],

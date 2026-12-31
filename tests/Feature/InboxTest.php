@@ -321,12 +321,13 @@ class InboxTest extends TestCase
         $this->assertSame([self::SIGN, '+8801711223344', 3], [$chat->person, $chat->phone, $chat->unread]);
         $key = $this->reply($chat)->once_key;
         $this->enter();
-        Http::assertSent(fn (Sent $sent) => $sent['to'] === '8801711223344' && ! isset($sent['recipient']) && $sent['biz_opaque_callback_data'] === $key && $sent['text']['body'] === 'জি, আছে।');
+        Http::assertSent(fn (Sent $sent) => ($sent['recipient'] ?? null) === self::SIGN && ! isset($sent['to']) && $sent['biz_opaque_callback_data'] === $key && $sent['text']['body'] === 'জি, আছে।');
 
         // Another person got the number, and one hides it.
         $this->fromWhatsapp('w4', '8801711223344', 'BD.2');
         $this->fromWhatsapp('w5', null, 'BD.3');
         $this->assertSame(3, Chat::query()->count());
+        $this->assertSame([null, '+8801711223344'], [$chat->refresh()->phone, Chat::query()->where('person', 'BD.2')->sole()->phone]);
         $this->reply(Chat::query()->where('person', 'BD.3')->sole());
         $this->enter();
         Http::assertSent(fn (Sent $sent) => ($sent['recipient'] ?? null) === 'BD.3' && ! isset($sent['to']));

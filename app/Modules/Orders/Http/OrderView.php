@@ -190,6 +190,7 @@ final class OrderView
             ], array_slice($around, 0, OrderList::AROUND)),
             'around_more' => count($around) > OrderList::AROUND,
             'campaign' => $order->campaign_id === null ? null : Campaign::query()->whereKey($order->campaign_id)->value('name'),
+            'chat' => $this->member->may(Permission::Inbox) ? $order->chat_id : null,
             'track' => Hosts::url($shop->address(), "/o/$order->token"),
             'ask' => $ask,
             'ask_text' => $ask === 0 ? null : __('orders.ask_sms', ['shop' => $shop->name, 'number' => $order->number, 'amount' => Money::show($ask)]),

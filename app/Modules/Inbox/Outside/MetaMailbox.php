@@ -40,8 +40,8 @@ final class MetaMailbox implements Mailbox
         $body = $line->place === 'messenger'
             ? ['recipient' => ['id' => $chat->person], 'messaging_type' => 'RESPONSE', 'message' => ['text' => $text, 'metadata' => $key]]
             : ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'type' => 'text', 'text' => ['body' => $text, 'preview_url' => true], 'biz_opaque_callback_data' => $key,
-                // A buyer who hides the phone number is reached by their own sign. When both are there, they take "to".
-                ...($chat->phone === null ? ['recipient' => $chat->person] : ['to' => ltrim($chat->phone, '+')])];
+                // Their own sign first: a phone number can belong to somebody else by now. The number only when it is all we have.
+                ...(str_starts_with($chat->person, '+') ? ['to' => ltrim($chat->person, '+')] : ['recipient' => $chat->person])];
 
         $answer = $this->answer(fn () => $this->to($line)->post("/$line->outside_id/messages", $body), true);
         $id = $line->place === 'messenger' ? $answer['message_id'] ?? null : $answer['messages'][0]['id'] ?? null;

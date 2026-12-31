@@ -136,6 +136,10 @@ return new class extends Migration
             REVOKE ALL ON FUNCTION time_chat_message(), add_chat_message(), lose_chat_photo(), inbox_door(text, text), forget_chats() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION inbox_door(text, text), forget_chats() TO poshora_app;
 
+            ALTER TABLE shops DROP CONSTRAINT shops_menus;
+            ALTER TABLE shops ADD CONSTRAINT shops_menus CHECK (jsonb_typeof(menus_off) = 'array'
+                AND menus_off <@ '["inbox","products","stock","reviews","customers","couriers","returns","payouts","purchases","accounts","offers","look","staff"]'::jsonb);
+
             ALTER TABLE inbox_lines ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON inbox_lines USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             ALTER TABLE chats ENABLE ROW LEVEL SECURITY;
@@ -161,5 +165,11 @@ return new class extends Migration
             Schema::dropIfExists($table);
         }
         DB::unprepared('DROP FUNCTION time_chat_message(), add_chat_message(), lose_chat_photo(), inbox_door(text, text), forget_chats();');
+        DB::unprepared(<<<'SQL'
+            UPDATE shops SET menus_off = menus_off - 'inbox' WHERE menus_off @> '["inbox"]';
+            ALTER TABLE shops DROP CONSTRAINT shops_menus;
+            ALTER TABLE shops ADD CONSTRAINT shops_menus CHECK (jsonb_typeof(menus_off) = 'array'
+                AND menus_off <@ '["products","stock","reviews","customers","couriers","returns","payouts","purchases","accounts","offers","look","staff"]'::jsonb);
+        SQL);
     }
 };

@@ -16,6 +16,8 @@ use App\Modules\Domains\Http\DomainController;
 use App\Modules\Help\Http\DeskController;
 use App\Modules\Help\Http\HelpController;
 use App\Modules\Import\Http\ImportController;
+use App\Modules\Inbox\Http\InboxController;
+use App\Modules\Inbox\Http\LineController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\AroundController;
@@ -136,6 +138,23 @@ Route::middleware('auth')->group(function () {
             Route::get('/returns', [ReturnController::class, 'index'])->name('returns');
             Route::get('/returns/{order}', [ReturnController::class, 'show'])->name('returns.show');
             Route::post('/returns/{order}', [ReturnController::class, 'store'])->middleware('throttle:writes')->name('returns.check');
+        });
+
+        Route::middleware('allow:inbox')->group(function () {
+            Route::get('/inbox/lines', [LineController::class, 'index'])->middleware('allow:settings')->name('inbox.lines');
+            Route::get('/inbox/photo/{message}', [InboxController::class, 'photo'])->where('message', '[0-9]{1,18}')->name('inbox.photo');
+            Route::get('/inbox', [InboxController::class, 'index'])->name('inbox');
+            Route::get('/inbox/{chat}', [InboxController::class, 'index'])->where('chat', '[0-9]{1,18}')->name('inbox.chat');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/inbox/{chat}', [InboxController::class, 'reply'])->where('chat', '[0-9]{1,18}')->name('inbox.reply');
+                Route::middleware('allow:settings')->group(function () {
+                    Route::delete('/inbox/{chat}', [InboxController::class, 'clear'])->where('chat', '[0-9]{1,18}')->name('inbox.clear');
+                    Route::post('/inbox/lines', [LineController::class, 'practice'])->name('inbox.lines.practice');
+                    Route::post('/inbox/lines/{line}/buyer', [LineController::class, 'buyer'])->where('line', '[0-9]{1,18}')->name('inbox.lines.buyer');
+                    Route::post('/inbox/lines/{line}/paid', [LineController::class, 'paid'])->where('line', '[0-9]{1,18}')->middleware('allow:billing')->name('inbox.lines.paid');
+                    Route::delete('/inbox/lines/{line}', [LineController::class, 'drop'])->where('line', '[0-9]{1,18}')->name('inbox.lines.drop');
+                });
+            });
         });
 
         Route::middleware('allow:orders')->group(function () {
