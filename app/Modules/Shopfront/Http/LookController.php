@@ -15,6 +15,7 @@ use App\Modules\Design\LiveDesign;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Help\SupportLook;
 use App\Modules\Shopfront\Chat;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Preview;
@@ -127,9 +128,9 @@ final class LookController extends Controller
     }
 
     /** Where the frame on the page begins. The pass is made at this moment, so it is never an old one. */
-    public function frame(Shop $shop, string $shows, ?string $page = null): RedirectResponse
+    public function frame(Request $request, Shop $shop, string $shows, ?string $page = null): RedirectResponse
     {
-        return redirect()->away(Preview::frame($shop, $shows, $page));
+        return redirect()->away(Preview::frame($shop, $shows, $page, self::look($request)));
     }
 
     /** Opens the shop in a tab of its own. The pass lasts an hour and only works for this shop. */
@@ -142,7 +143,14 @@ final class LookController extends Controller
         // A new shop looks at the looks before it takes one.
         $look = array_find(ShopFront::LOOKS, fn (string $look) => $look === $request->query('look')) ?? Preview::LIVE;
 
-        return redirect()->away(Preview::link($shop, $turn === null ? $look : "draft-$turn->id", Typed::text($request, 'offer') ?: null));
+        return redirect()->away(Preview::link($shop, $turn === null ? $look : "draft-$turn->id", Typed::text($request, 'offer') ?: null, self::look($request)));
+    }
+
+    private static function look(Request $request): ?SupportLook
+    {
+        $look = $request->attributes->get('look');
+
+        return $look instanceof SupportLook ? $look : null;
     }
 
     private function member(Request $request): Member

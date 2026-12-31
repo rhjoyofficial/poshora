@@ -2,6 +2,8 @@
 
 use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
+use App\Modules\Accounts\Http\SecondStepController;
+use App\Modules\Accounts\Http\SecurityController;
 use App\Modules\Accounts\Http\SignInController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Ads\Http\CampaignController;
@@ -15,9 +17,11 @@ use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
 use App\Modules\Help\Http\DeskController;
 use App\Modules\Help\Http\HelpController;
+use App\Modules\Help\Http\LetInController;
 use App\Modules\Import\Http\ImportController;
 use App\Modules\Inbox\Http\InboxController;
 use App\Modules\Inbox\Http\LineController;
+use App\Modules\Leaving\Http\LeavingController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\AroundController;
@@ -30,7 +34,9 @@ use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PartController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
+use App\Modules\Payments\Http\PayController;
 use App\Modules\Payouts\Http\PayoutController;
+use App\Modules\Plans\Http\PlanController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
@@ -55,10 +61,14 @@ Route::post('/language', LanguageController::class)->middleware('throttle:writes
 Route::middleware('guest')->group(function () {
     Route::get('/sign-in', [SignInController::class, 'phone'])->name('sign-in');
     Route::get('/sign-in/code', [SignInController::class, 'code'])->name('sign-in.code');
+    Route::get('/sign-in/second', [SecondStepController::class, 'show'])->name('sign-in.second');
 
     Route::middleware('throttle:sign-in')->group(function () {
         Route::post('/sign-in', [SignInController::class, 'send'])->name('sign-in.send');
         Route::post('/sign-in/code', [SignInController::class, 'check'])->name('sign-in.check');
+        Route::post('/sign-in/second', [SecondStepController::class, 'check'])->name('sign-in.second.check');
+        Route::post('/sign-in/second/lost', [SecondStepController::class, 'lost'])->name('sign-in.second.lost');
+        Route::post('/sign-in/second/without', [SecondStepController::class, 'without'])->name('sign-in.second.without');
         Route::get('/auth/google', [GoogleController::class, 'go'])->name('google');
         Route::get('/auth/google/back', [GoogleController::class, 'back']);
         Route::post('/auth/google/forget', [GoogleController::class, 'forget'])->name('google.forget');
@@ -67,6 +77,25 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/sign-out', [SignInController::class, 'out'])->name('sign-out');
+
+    Route::get('/prove', [SecondStepController::class, 'ask'])->name('prove');
+    // Local work only: stands in for the page of the payment company.
+    Route::get('/practice-pay/{id}', [PlanController::class, 'practice'])->where('id', 'PR[A-Za-z0-9]{20}');
+    Route::post('/practice-pay/{id}', [PlanController::class, 'practiced'])->where('id', 'PR[A-Za-z0-9]{20}');
+
+    Route::get('/me/security', [SecurityController::class, 'show'])->name('security');
+    Route::middleware('throttle:writes')->group(function () {
+        Route::post('/prove', [SecondStepController::class, 'prove'])->name('prove.check');
+        Route::post('/prove/send', [SecondStepController::class, 'send'])->name('prove.send');
+        // Also to turn it on: else a phone left on a table could be used to lock its owner out.
+        Route::post('/me/security/begin', [SecurityController::class, 'begin'])->middleware('proved:fresh')->name('security.begin');
+        Route::post('/me/security/on', [SecurityController::class, 'on'])->middleware('proved:fresh')->name('security.on');
+        Route::post('/me/security/codes', [SecurityController::class, 'codes'])->middleware('proved:key,fresh')->name('security.codes');
+        Route::post('/me/security/off', [SecurityController::class, 'off'])->middleware('proved:key,fresh')->name('security.off');
+        Route::post('/me/security/keep', [SecurityController::class, 'keep'])->name('security.keep');
+        Route::post('/me/security/others', [SecurityController::class, 'signOutOthers'])->middleware('proved:fresh')->name('security.others');
+    });
+
     Route::get('/auth/google/join', [GoogleController::class, 'ask'])->name('google.ask');
     Route::post('/auth/google/join', [GoogleController::class, 'answer'])->middleware('throttle:writes')->name('google.answer');
     Route::get('/shops', [ShopController::class, 'index'])->name('shops');
@@ -81,7 +110,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::pattern('message', '[0-9]{1,18}');
-    Route::prefix('/help-desk')->middleware('support')->group(function () {
+    Route::prefix('/help-desk')->middleware(['support', 'proved:key'])->group(function () {
         Route::get('/', [DeskController::class, 'index'])->name('desk');
         Route::get('/{shop}', [DeskController::class, 'show'])->name('desk.talk');
         Route::get('/{shop}/photo/{message}', [DeskController::class, 'photo'])->name('desk.photo');
@@ -110,6 +139,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/help', [HelpController::class, 'index'])->name('help');
             Route::get('/help/photo/{message}', [HelpController::class, 'photo'])->name('help.photo');
             Route::post('/help', [HelpController::class, 'say'])->middleware('throttle:help')->name('help.say');
+            Route::middleware(['allow:staff', 'throttle:writes'])->group(function () {
+                Route::post('/help/look', [LetInController::class, 'open'])->middleware('proved:fresh')->name('help.look');
+                Route::delete('/help/look', [LetInController::class, 'end'])->name('help.look.end');
+            });
         });
 
         // Money that couriers hold.
@@ -164,6 +197,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/campaigns', [CampaignController::class, 'names'])->middleware('throttle:typing')->name('orders.campaigns');
             Route::get('/find', FindController::class)->middleware('throttle:typing')->name('find');
             Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
+            Route::get('/orders/payments', [PayController::class, 'look'])->name('orders.payments');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
             Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
             Route::get('/sms', [NewsController::class, 'index'])->name('sms');
@@ -172,6 +206,16 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders', [OrderFormController::class, 'store'])->name('orders.store');
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
+                Route::pattern('payment', '[0-9]{1,18}');
+                Route::post('/orders/{order}/payments/{payment}/place', [PayController::class, 'place'])->name('orders.payments.place');
+                Route::post('/orders/{order}/payments/{payment}/again', [PayController::class, 'again'])->name('orders.payments.again');
+                Route::post('/orders/{order}/payments/{payment}/backs/{back}/again', [PayController::class, 'againBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.again-back');
+                Route::middleware(['allow:billing', 'proved:key,fresh'])->group(function () {
+                    Route::post('/orders/{order}/payments/{payment}/settled', [PayController::class, 'settled'])->name('orders.payments.settled');
+                    Route::post('/orders/{order}/payments/{payment}/never', [PayController::class, 'never'])->name('orders.payments.never');
+                    Route::post('/orders/{order}/payments/{payment}/backs/{back}/never', [PayController::class, 'neverBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.never-back');
+                    Route::post('/orders/{order}/payments/{payment}/back', [PayController::class, 'giveBack'])->name('orders.payments.back');
+                });
                 Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
                 Route::post('/orders/{order}/mark', [AroundController::class, 'mark'])->name('orders.mark');
                 Route::post('/orders/{order}/tags', [AroundController::class, 'tags'])->name('orders.tags');
@@ -311,10 +355,31 @@ Route::middleware('auth')->group(function () {
             });
         });
 
+        // The account that the buyers' money goes to, and what the shop pays us.
+        Route::middleware('allow:billing')->group(function () {
+            Route::get('/plan', [PlanController::class, 'show'])->name('plan');
+            Route::post('/plan', [PlanController::class, 'pay'])->middleware('throttle:looks')->name('plan.pay');
+            Route::get('/plan/back/{invoice}', [PlanController::class, 'back'])->where('invoice', 'P[A-Z0-9]{24}')->name('plan.back');
+            Route::get('/plan/bills/{bill}', [PlanController::class, 'bill'])->where('bill', '[0-9]{1,18}')->name('plan.bill');
+            Route::get('/pay', [PayController::class, 'show'])->name('pay');
+            Route::middleware('proved:key,fresh')->group(function () {
+                Route::get('/pay/keys', [PayController::class, 'form'])->name('pay.keys');
+                Route::post('/pay/keys', [PayController::class, 'save'])->middleware('throttle:looks')->name('pay.save');
+                Route::delete('/pay/keys', [PayController::class, 'off'])->middleware('throttle:writes')->name('pay.off');
+            });
+        });
+
+        Route::get('/closed', [LeavingController::class, 'closed'])->name('closed');
+
         // Opening and closing the shop is for the owner alone.
         Route::middleware(['allow:close_shop', 'throttle:writes'])->group(function () {
             Route::post('/open', [SettingsController::class, 'open'])->name('shop.open');
             Route::post('/pause', [SettingsController::class, 'pause'])->name('shop.pause');
+            Route::get('/data', [LeavingController::class, 'show'])->name('data');
+            Route::post('/data', [LeavingController::class, 'ask'])->middleware('proved:key,fresh')->name('data.ask');
+            Route::get('/data/{export}', [LeavingController::class, 'take'])->middleware('proved:key,fresh')->where('export', '[0-9]{1,18}')->name('data.take');
+            Route::post('/close', [LeavingController::class, 'close'])->middleware('proved:fresh')->name('shop.close');
+            Route::post('/reopen', [LeavingController::class, 'reopen'])->name('shop.reopen');
         });
 
         // Which of the two a thing needs depends on what it is.

@@ -5,11 +5,23 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Leaving\Jobs\ForgetShop;
+use App\Modules\Leaving\Jobs\TellOwner;
+use App\Modules\Payments\Actions\SettleTry;
+use App\Modules\Payments\Jobs\AskBack;
+use App\Modules\Payments\Jobs\AskTry;
+use App\Modules\Plans\Jobs\WarnOfPlan;
+use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Day;
 use App\Support\Phone;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Storage;
 
 Schedule::call(fn () => DB::select('select wake_imports()'))->name('wake-imports')->everyFiveMinutes()->onOneServer();
 
@@ -57,10 +69,48 @@ Schedule::call(function (): void {
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
+// A payment without a clear answer is asked about until it has one.
+Schedule::call(function (): void {
+    foreach (DB::select('select * from payments_due(200)') as $row) {
+        $row->try_id !== null ? AskTry::dispatch((int) $row->shop_id, (int) $row->try_id) : AskBack::dispatch((int) $row->shop_id, (int) $row->back_id);
+    }
+})->name('ask-payments')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// In the morning, when somebody reads it.
+Schedule::call(function (): void {
+    foreach (Ours::ready() ? DB::select('select shops_to_warn() as id') : [] as $shop) {
+        WarnOfPlan::dispatch((int) $shop->id);
+    }
+})->name('warn-of-plans')->dailyAt('10:00')->timezone('Asia/Dhaka')->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_old_pay_keys()'))->name('forget-old-pay-keys')->dailyAt('04:20')->onOneServer();
+
 // Chats that were silent for half a year. Their pictures follow, also those of a chat that somebody cleared.
 Schedule::call(fn () => DB::select('select forget_chats()'))->name('forget-chats')->dailyAt('04:10')->onOneServer();
 
 Schedule::call(fn (PrivatePhotos $photos) => $photos->dropLost())->name('drop-lost-photos')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+
+// The rows say what is there. A file without a row, from work that broke, is found by its age.
+Schedule::call(function (): void {
+    DB::select('select forget_exports()');
+    foreach (Storage::disk('exports')->allFiles() as $file) {
+        Storage::disk('exports')->lastModified($file) > now()->subHours(25)->getTimestamp() || Storage::disk('exports')->delete($file);
+    }
+    // Sheets of a worker that was killed. The work itself has an end after 1000 seconds.
+    foreach (Storage::disk('exports')->directories() as $folder) {
+        $path = Storage::disk('exports')->path($folder);
+        filemtime($path) > now()->subMinutes(30)->getTimestamp() || File::deleteDirectory($path);
+    }
+})->name('forget-exports')->hourlyAt(35)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select shops_to_remind() as id') as $shop) {
+        TellOwner::dispatch((int) $shop->id, 'shop_closing');
+    }
+    foreach (DB::select('select shops_to_forget() as id') as $shop) {
+        ForgetShop::dispatch((int) $shop->id);
+    }
+})->name('forget-shops')->dailyAt('11:00')->timezone('Asia/Dhaka')->onOneServer();
 
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 
@@ -99,6 +149,62 @@ Artisan::command('tables:back {--sure : do not ask}', function (): int {
 
     return 0;
 })->purpose('Take the last tables back, all of them or none');
+
+// Only here: no page of the website can give a plan away.
+Artisan::command('plan:give {shop : the address of the shop} {plan} {until : last day, like 2027-03-31}', function (): int {
+    [$slug, $plan, $until] = array_map(fn (string $name): string => is_string($word = $this->argument($name)) ? $word : '', ['shop', 'plan', 'until']);
+    $owner = DB::connection('owner');
+    $id = $owner->table('shops')->where('slug', $slug)->value('id');
+    if ($id === null || Day::start($until) === null || ! $owner->table('plans')->where('code', $plan)->where('price', '>', 0)->exists()) {
+        $this->error('There is no such shop, plan or day.');
+
+        return 1;
+    }
+    $now = $owner->table('shop_plans')->where('shop_id', $id)->first();
+    if ($now !== null && $now->until_day >= now('Asia/Dhaka')->format('Y-m-d') && $owner->table('bills')->where('shop_id', $id)->where('state', 'paid')->whereNull('ended_on')->where('until_day', '>=', now('Asia/Dhaka')->format('Y-m-d'))->exists()) {
+        $this->error("This shop has paid for $now->plan until $now->until_day. Give it something after that.");
+
+        return 1;
+    }
+    $owner->table('shop_plans')->updateOrInsert(['shop_id' => $id], ['plan' => $plan, 'until_day' => $until, 'since' => now()]);
+    $this->line("$slug has $plan until $until.");
+
+    return 0;
+})->purpose('Give a shop a plan for nothing');
+
+Artisan::command('bills:look', function (): int {
+    $rows = DB::connection('owner')->table('pay_tries as t')->join('shops as s', 's.id', '=', 't.shop_id')->whereNotNull('t.bill_id')
+        ->where(fn ($some) => $some->where(fn ($one) => $one->where('t.state', 'unsure')->whereNull('t.next_ask_at'))->orWhere(fn ($one) => $one->where('t.state', 'paid')->whereNull('t.placed_at')))
+        ->orderBy('t.id')->get(['t.id', 's.slug', 't.invoice', 't.payment_id', 't.amount', 't.state', 't.reason', 't.tried_at']);
+    $this->table(['try', 'shop', 'invoice', 'bKash id', 'poisha', 'state', 'why', 'when'], $rows->map(fn (stdClass $row) => array_values((array) $row))->all());
+
+    return 0;
+})->purpose('Payments of bills that no machine could settle. Look for them in our bKash account');
+
+Artisan::command('bills:ask {try}', function (Tenant $tenant, SettleTry $settle): int {
+    $id = (int) (is_string($typed = $this->argument('try')) ? $typed : 0);
+    $row = fn (): ?stdClass => DB::connection('owner')->table('pay_tries')->where('id', $id)->whereNotNull('bill_id')->first(['shop_id', 'state', 'placed_at']);
+    $shop = Shop::query()->whereKey($row()?->shop_id)->first();
+    if ($shop === null || ! $tenant->run($shop, fn () => $settle->again($id))) {
+        $this->error('Nothing was asked: it is not a payment that waits for a person.');
+
+        return 1;
+    }
+    AskTry::dispatchSync($shop->id, $id);
+    $now = $row();
+    $this->line("bKash was asked. The payment is now: $now?->state".($now?->placed_at === null ? '' : ', and the bill is paid').'.');
+
+    return 0;
+})->purpose('Ask bKash once more what became of a payment of a bill');
+
+Artisan::command('bills:never {try}', function (Tenant $tenant, SettleTry $settle): int {
+    $id = (int) (is_string($typed = $this->argument('try')) ? $typed : 0);
+    $shop = Shop::query()->whereKey(DB::connection('owner')->table('pay_tries')->where('id', $id)->whereNotNull('bill_id')->value('shop_id'))->first();
+    $done = $shop !== null && $tenant->run($shop, fn () => $settle->never($id));
+    $this->line($done ? 'Written down as not paid. The shop can pay again.' : 'Nothing was changed: it is not a payment that waits for a person.');
+
+    return $done ? 0 : 1;
+})->purpose('A payment of a bill did not come, seen in our bKash account');
 
 // Only here: no page of the website can make somebody one of us.
 Artisan::command('help:person {phone} {--off : take the right away}', function (): int {

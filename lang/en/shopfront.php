@@ -2,6 +2,9 @@
 
 return [
     'soon' => 'This shop is getting ready. Please come back in a few days.',
+    'shut' => 'This shop is not taking new orders now',
+    'shut_hint' => 'Your bag stays as it is. Please call the shop or come back later.',
+    'shut_back' => 'Back to the bag',
     'paused' => 'This shop is closed for a while. Please come back later.',
     'skip' => 'Skip to the main part',
     'kinds' => 'Kinds of products',
@@ -121,6 +124,7 @@ return [
         'cancelled' => 'The order was cancelled',
     ],
     'track' => [
+        'closed' => ['This shop has closed', 'You can see your order here until :day.', 'For questions, call the shop.'],
         'titles' => [
             'new' => 'Your order has reached the shop',
             'confirmed' => 'Your order is confirmed',
@@ -145,6 +149,38 @@ return [
         'sms_off' => 'SMS from this shop is off.',
         'sms_stop' => 'I want no SMS',
         'sms_start' => 'Switch it on again',
+    ],
+    'bkash' => [
+        'go' => 'Pay with bKash now',
+        'go_asked' => 'Pay the advance with bKash',
+        'go_all' => 'Pay all of it with bKash',
+        'rest' => 'The rest you pay the rider.',
+        'or' => 'You can also pay the rider when the parcel comes.',
+        'asked' => 'The shop asks for BDT :amount before it sends the parcel.',
+        'again' => 'See if it is settled',
+        'amount' => 'BDT :amount',
+        'said' => [
+            'asking' => ['We are asking bKash about your BDT :amount', 'Please do not pay again now. This usually takes a few minutes.'],
+            'person' => ['The shop is looking for your BDT :amount', 'Please do not pay again. If the money left your bKash, call the shop and tell them the TrxID from your SMS.'],
+            'no_place' => ['Your BDT :amount has reached the shop', 'This order could not take it any more. The shop will send it back or call you.'],
+            'paid' => ['BDT :amount received', 'Thank you.'],
+            'back' => ['Your BDT :amount went back to your bKash', 'You will find it in your bKash app.'],
+            'left' => ['You have not paid yet', 'No money left your bKash. You can try again.'],
+            'refused' => ['bKash did not take the money', 'Look at your balance and try again, or pay the rider.'],
+            'away' => ['bKash does not answer now', 'No money left your bKash. Try again in a little while.'],
+            'many' => ['That was tried many times', 'Try again in an hour, or pay the rider.'],
+            'off' => ['bKash does not work at this shop now', 'You can pay the rider.'],
+            'changed' => ['Something about this order has changed', 'No money left your bKash. The page shows what is left to pay.'],
+        ],
+        'practice' => [
+            'title' => 'Practice page instead of bKash',
+            'lead' => 'No money moves here. Choose what should happen.',
+            'paid' => 'Pay',
+            'broke' => 'Not enough money',
+            'late' => 'Pay, but the answer gets lost',
+            'lost' => 'Do not pay, and the answer gets lost',
+            'leave' => 'Go back without paying',
+        ],
     ],
     'review' => [
         'title' => 'What buyers say',

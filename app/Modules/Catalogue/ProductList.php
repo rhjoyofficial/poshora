@@ -3,6 +3,7 @@
 namespace App\Modules\Catalogue;
 
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Help\LookIn;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,7 +40,7 @@ final class ProductList
             ->whereRaw(self::TABS[$tab]);
 
         if ($search !== '') {
-            $like = '%'.addcslashes($search, '%_\\').'%';
+            $like = LookIn::like($search);
             $query->where(fn (Builder $q) => $q->where('products.name', 'ilike', $like)
                 ->orWhereHas('variants', fn (Builder $v) => $v->where('sku', 'ilike', $like))
                 ->orWhereHas('tags', fn (Builder $tag) => $tag->where('name', 'ilike', $like)));

@@ -3,6 +3,7 @@
 namespace App\Modules\Profit;
 
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayTry;
 use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Stock\Models\Move;
 
@@ -12,7 +13,7 @@ final class Khata
     public function __construct(private readonly Facts $facts) {}
 
     /**
-     * @return array{delivered: int, sales: int, goods: int, courier: int, back_orders: int, back: int, refused_orders: int, refused: int, kept: int,
+     * @return array{delivered: int, sales: int, goods: int, courier: int, pay: int, back_orders: int, back: int, refused_orders: int, refused: int, kept: int,
      *     damaged: int, costs: array<value-of<CostEntry::KINDS>, int>, left: int, on_the_way: array{orders: int, total: int},
      *     missing: array{cost: int, charge: int, damaged: int}, unchecked: array{orders: int, worth: int}}
      */
@@ -23,6 +24,7 @@ final class Khata
                    coalesce(sum(total) filter (where counts and sold), 0) as sales,
                    coalesce(sum(cost) filter (where counts and sold), 0) as goods,
                    coalesce(sum(charge) filter (where counts and sold), 0) as courier,
+                   coalesce(sum(pay) filter (where counts and (sold or refused)), 0) as pay,
                    count(*) filter (where counts and back) as back_orders,
                    coalesce(sum(total - cost) filter (where counts and back), 0) as back,
                    count(*) filter (where counts and refused) as refused_orders,
@@ -39,6 +41,10 @@ final class Khata
         $spent = CostEntry::query()->toBase()->whereBetween('day', [$in->first, $in->last])->groupBy('kind')->selectRaw('kind, sum(amount) as amount')->pluck('amount', 'kind');
         $way = Order::query()->toBase()->whereIn('state', ['confirmed', 'packed', 'sent'])->selectRaw('count(*) as orders, coalesce(sum(total), 0) as total')->first();
 
+        // The company keeps its fee also when the order never left and all the money went back.
+        $lost = (int) PayTry::query()->toBase()->where('state', 'paid')->where('paid_at', '>=', $in->from)->where('paid_at', '<', $in->to)
+            ->whereIn('order_id', Order::withBinned()->where('state', 'cancelled')->select('id'))->selectRaw('coalesce(sum(amount - coalesce(credited, amount) + coalesce(fee, 0)), 0) as pay')->value('pay');
+
         $costs = [];
         foreach (CostEntry::KINDS as $kind) {
             $costs[$kind] = (int) ($spent[$kind] ?? 0);
@@ -47,10 +53,10 @@ final class Khata
         $damaged = (int) ($goods->gone ?? 0);
 
         return [
-            'delivered' => (int) $row->delivered, 'sales' => (int) $row->sales, 'goods' => (int) $row->goods, 'courier' => (int) $row->courier,
+            'delivered' => (int) $row->delivered, 'sales' => (int) $row->sales, 'goods' => (int) $row->goods, 'courier' => (int) $row->courier, 'pay' => (int) $row->pay + $lost,
             'back_orders' => (int) $row->back_orders, 'back' => (int) $row->back, 'refused_orders' => (int) $row->refused_orders, 'refused' => (int) $row->refused, 'kept' => (int) $row->kept,
             'damaged' => $damaged, 'costs' => $costs,
-            'left' => (int) $row->sales - (int) $row->goods - (int) $row->courier - (int) $row->back - (int) $row->refused + (int) $row->kept - $damaged - array_sum($costs),
+            'left' => (int) $row->sales - (int) $row->goods - (int) $row->courier - (int) $row->pay - $lost - (int) $row->back - (int) $row->refused + (int) $row->kept - $damaged - array_sum($costs),
             'on_the_way' => ['orders' => (int) ($way->orders ?? 0), 'total' => (int) ($way->total ?? 0)],
             'missing' => ['cost' => (int) $row->no_cost, 'charge' => (int) $row->no_charge, 'damaged' => (int) ($goods->unknown ?? 0)],
             // Counted as if they were all good, until somebody has opened the parcel.

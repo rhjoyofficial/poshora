@@ -77,9 +77,15 @@ final class SignInController extends Controller
         $user = User::query()->firstOrCreate(['phone' => $phone], ['locale' => app()->getLocale()]);
 
         $request->session()->forget('sign_in');
-        $signIn($user, $request, 'phone');
+        $isIn = $signIn($user, $request, 'phone');
         Cookie::queue(self::KNOWN, implode('.', array_slice(array_unique([self::mark($phone), ...self::marks($request)]), 0, 5)), 60 * 24 * 365);
 
+        return $isIn ? self::onward($request, $user) : to_route('sign-in.second');
+    }
+
+    /** Where a person goes who has just come in. */
+    public static function onward(Request $request, User $user): RedirectResponse
+    {
         if ($user->google_id === null && GoogleController::pending($request) !== null) {
             return to_route('google.ask');
         }

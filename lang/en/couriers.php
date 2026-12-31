@@ -12,6 +12,8 @@ return [
         'old_page' => 'The order changed after you opened this page, so nothing was booked. Look at it as it is now and try again.',
         'step' => 'The order is no longer at this step.',
         'has_one' => 'A parcel for this order is already booked.',
+        'paying' => 'A bKash payment of this buyer is not settled yet. Book the parcel when it is, so the rider collects the right amount.',
+        'going_back' => 'Money is on its way back to the buyer. Book the parcel when that is done, so the rider collects the right amount.',
         'poisha' => 'A rider cannot collect poisha. Change the order so that the total is in whole taka.',
         'keys' => 'The courier does not accept the keys. Change them on the courier page.',
         'place' => 'First choose where the courier picks up from.',

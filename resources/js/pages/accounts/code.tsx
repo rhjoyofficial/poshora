@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { CodeBoxes, digits } from '@/kit/code';
 import { Button, buttonClass, Field, Logo, Step } from '@/kit/parts';
 import { useText } from '@/kit/shared';
 
@@ -20,10 +21,7 @@ export default function Code({ phone, wait, long }: { phone: string; wait: numbe
 
     const submit = () => form.post('/sign-in/code', { onError: () => form.setData('code', '') });
     const again = () => router.post('/sign-in', { phone }, { onError: (errors) => setResendError(errors.phone), onSuccess: () => setResendError(undefined) });
-    const type = (text: string) => form.setData('code', text
-        .replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6))
-        .replace(/\D/g, '').slice(0, LENGTH));
-    const active = Math.min(form.data.code.length, LENGTH - 1);
+    const type = (text: string) => form.setData('code', digits(text).slice(0, LENGTH));
 
     return (
         <form noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
@@ -43,23 +41,7 @@ export default function Code({ phone, wait, long }: { phone: string; wait: numbe
                     </>
                 )}
 
-                {/* One real input lies over six drawn boxes, so paste and the phone's own code filling keep working. */}
-                {!long && <div className="relative">
-                    <input
-                        aria-label={t('code_label')} aria-invalid={!!form.errors.code} aria-describedby="code-error"
-                        autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12}
-                        value={form.data.code}
-                        onChange={(event) => type(event.target.value)}
-                        className="peer absolute inset-0 z-1 w-full opacity-0"
-                    />
-                    <div aria-hidden className="group grid grid-cols-6 gap-2">
-                        {Array.from({ length: LENGTH }, (_, index) => (
-                            <span key={index} className={`grid h-15 place-items-center rounded-box border bg-surface text-[1.625rem] font-semibold ${form.errors.code ? 'border-bad' : index === active ? 'border-ink ring-1 ring-ink' : 'border-line'}`}>
-                                {form.data.code[index]}
-                            </span>
-                        ))}
-                    </div>
-                </div>}
+                {!long && <CodeBoxes value={form.data.code} onChange={type} wrong={!!form.errors.code} label={t('code_label')} notes="code-error" />}
 
                 <p id="code-error" role="alert" className="mt-2 text-small text-bad">{form.errors.code ?? resendError}</p>
                 <p className="mt-2 text-small text-muted">

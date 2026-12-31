@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * @property string $how
  * @property string|null $reference
  * @property string|null $by_name
+ * @property int|null $try_id
+ * @property int|null $back_id
  * @property Carbon $created_at
  */
 class OrderPayment extends Model
@@ -26,7 +28,7 @@ class OrderPayment extends Model
 
     public const WAYS = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
 
-    protected $fillable = ['order_id', 'once_key', 'amount', 'how', 'reference', 'by_name'];
+    protected $fillable = ['order_id', 'once_key', 'amount', 'how', 'reference', 'by_name', 'try_id', 'back_id'];
 
     protected $casts = ['amount' => 'integer'];
 }

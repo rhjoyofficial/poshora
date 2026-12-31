@@ -29,7 +29,7 @@ final class ByCampaign
             select campaign_id, count(*) filter (where counts and sold) as delivered, count(*) filter (where counts and (back or refused)) as back,
                    coalesce(sum(total) filter (where counts and sold), 0) - coalesce(sum(total) filter (where counts and back), 0) + coalesce(sum(paid) filter (where counts and refused), 0) as sales,
                    coalesce(sum(cost) filter (where counts and sold), 0) - coalesce(sum(cost) filter (where counts and back), 0) as goods,
-                   coalesce(sum(charge) filter (where counts and (sold or refused)), 0) as courier,
+                   coalesce(sum(charge + pay) filter (where counts and (sold or refused)), 0) as courier,
                    count(*) filter (where not counts) as waits
               from known group by campaign_id
             SQL) as $found) {

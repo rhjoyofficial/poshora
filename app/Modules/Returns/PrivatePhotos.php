@@ -71,9 +71,12 @@ final class PrivatePhotos
     /** Files whose message is gone. The file goes first: if we stop in between, the name is still there for the next time. */
     public function dropLost(): void
     {
-        foreach (DB::table('lost_photos')->limit(500)->pluck('name') as $name) {
-            Storage::disk('private_photos')->delete("$name.webp");
-            DB::table('lost_photos')->where('name', $name)->delete();
+        // A shop that is gone leaves many at once, so more than one round, but not for ever.
+        for ($round = 0; $round < 20 && ($lost = DB::table('lost_photos')->limit(500)->get(['name', 'open']))->isNotEmpty(); $round++) {
+            foreach ($lost as $one) {
+                $one->open ? $this->photos->drop($one->name) : Storage::disk('private_photos')->delete("$one->name.webp");
+                DB::table('lost_photos')->where('name', $one->name)->delete();
+            }
         }
     }
 

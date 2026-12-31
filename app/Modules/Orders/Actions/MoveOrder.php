@@ -8,6 +8,7 @@ use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
+use App\Modules\Plans\Room;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Stock\StockBook;
 use App\Modules\Stock\StockRefused;
@@ -37,6 +38,11 @@ final class MoveOrder
             $from = $order->state;
             if (! in_array($to, $from->next(), true)) {
                 throw new OrderRefused('step');
+            }
+
+            // It takes a place in the plan, as a new one does.
+            if ($from === OrderState::Cancelled && Room::shut()) {
+                throw new OrderRefused('plan');
             }
 
             if ($order->came_back !== null && $to === OrderState::Returned) {

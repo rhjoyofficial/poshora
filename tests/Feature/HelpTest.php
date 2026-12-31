@@ -43,6 +43,9 @@ final class HelpTest extends TestCase
         $this->beforeApplicationDestroyed($this->away(...));
         $this->assertSame(0, Artisan::call('help:person', ['phone' => '01712000050']));
         $this->us = User::query()->where('phone', self::US)->sole();
+        // Whoever sees the questions of all shops comes through both doors.
+        $this->actingAs($this->us)->get('/help-desk')->assertRedirect('/me/security');
+        $this->withKey($this->us);
         $this->actingAs($this->owner);
     }
 
@@ -74,6 +77,8 @@ final class HelpTest extends TestCase
     public function test_thank_you_needs_no_answer(): void
     {
         $this->post(self::AT, ['body' => 'Thank you'])->assertSessionHasNoErrors();
+        // Times are kept in whole seconds, and the one who waits longest stands first.
+        DB::select('select pg_sleep(1.01)');
         $other = $this->person('+8801712000051', 'Karim');
         $this->shop($other, 'karim-store');
         $this->actingAs($other)->post('/s/karim-store/help', ['body' => 'My parcel']);

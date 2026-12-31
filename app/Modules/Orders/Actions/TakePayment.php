@@ -14,12 +14,14 @@ final class TakePayment
     /**
      * @param  int  $amount  poisha; under zero when it is given back
      * @param  value-of<OrderPayment::WAYS>  $how
+     * @param  int|null  $tryId  the payment page it came through
+     * @param  int|null  $backId  what was sent back the same way
      *
      * @throws OrderRefused
      */
-    public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey): Order
+    public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey, ?int $tryId = null, ?int $backId = null): Order
     {
-        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey): Order {
+        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey, $tryId, $backId): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($orderId);
 
             // The same form sent twice: the second one finds the line of the first.
@@ -34,7 +36,7 @@ final class TakePayment
 
             OrderPayment::query()->create([
                 'order_id' => $order->id, 'once_key' => $onceKey, 'amount' => $amount, 'how' => $how,
-                'reference' => $reference, 'by_name' => History::person(),
+                'reference' => $reference, 'by_name' => History::person(), 'try_id' => $tryId, 'back_id' => $backId,
             ]);
             History::add($order, $amount > 0 ? 'paid' : 'paid_back');
 

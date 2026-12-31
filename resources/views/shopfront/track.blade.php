@@ -8,6 +8,12 @@
     <h1 class="text-h1 font-bold">{{ __("shopfront.track.titles.{$order->state->value}") }}</h1>
     {{-- First name and area only: this link may be passed on. --}}
     <p class="mt-1 text-muted">{{ __('shopfront.track.for', ['number' => $order->number, 'name' => Str::before($order->name, ' '), 'area' => __("shopfront.area.$order->area")]) }}</p>
+    @if ($shop->status === 'closed')
+        <div id="closed" class="mt-5 rounded-box bg-tint px-4 py-4">
+            <p class="font-semibold">{{ __('shopfront.track.closed.0') }}</p>
+            <p class="mt-1">{{ __('shopfront.track.closed.1', ['day' => App\Modules\Shopfront\Clock::day($shop->lastDay())]) }}@if ($front->shown('phone')) {{ __('shopfront.track.closed.2') }}@endif</p>
+        </div>
+    @endif
     <ol class="mt-6 grid gap-5">
         @foreach ($steps as $step => $moment)
             <li class="flex gap-3.5">
@@ -15,7 +21,8 @@
                 <span><span class="block font-semibold">{{ __("shopfront.event.$step") }}</span><span class="block text-small text-muted">{{ App\Modules\Shopfront\Clock::show($moment) }}</span></span>
             </li>
         @endforeach
-        @if (Lang::has("shopfront.track.after.{$order->state->value}"))
+        {{-- A closed shop confirms and packs nothing more. What is with the courier still comes. --}}
+        @if (Lang::has("shopfront.track.after.{$order->state->value}") && ($shop->status !== 'closed' || $parcel))
             <li class="flex gap-3.5">
                 <span class="mt-1.5 size-7 shrink-0 rounded-box bg-tint"></span>
                 <span><span class="block text-muted">{{ __("shopfront.track.after.{$order->state->value}.0") }}</span><span class="block text-small text-muted">{{ __("shopfront.track.after.{$order->state->value}.1") }}</span></span>
@@ -55,7 +62,8 @@
             @endif
         </div>
     @endif
-    @if ($order->state->isUnderWay())
+    @if ($pay)@include('shopfront.parts.pay')@endif
+    @if ($order->state->isUnderWay() && ($pay['rider'] ?? true) && ($shop->status !== 'closed' || $parcel))
         <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
     @endif
     <ul class="mt-4">
@@ -69,11 +77,13 @@
         <li class="flex justify-between gap-3 border-t border-line py-1 font-semibold"><span>{{ __('shopfront.total') }}</span><span class="whitespace-nowrap">{{ Money::show($order->total) }}</span></li>
         @if ($order->paid > 0)<li class="flex justify-between gap-3 py-1"><span>{{ __('shopfront.paid') }}</span><span class="whitespace-nowrap">- {{ Money::show($order->paid) }}</span></li>@endif
     </ul>
+    @if ($shop->status !== 'closed')
     <p class="mt-4 text-small text-muted">{{ __('shopfront.track.link') }}</p>
     <form id="sms" method="post" action="/o/{{ $order->token }}/sms" class="mt-1 flex flex-wrap items-center gap-x-3 text-small text-muted">
         <span>{{ __($silent ? 'shopfront.track.sms_off' : 'shopfront.track.sms_on') }}</span>
         @if (! $silent || $undo)<button name="sms" value="{{ $silent ? 'on' : 'off' }}" class="min-h-11 cursor-pointer font-semibold text-ink underline underline-offset-4">{{ __($silent ? 'shopfront.track.sms_start' : 'shopfront.track.sms_stop') }}</button>@endif
     </form>
+    @endif
     @if ($front->shown('phone'))
         <p class="mt-6"><a href="tel:{{ $front->shown('phone') }}" class="button w-full md:w-auto">@include('icons.phone') {{ __('shopfront.call') }}</a></p>
     @endif

@@ -48,7 +48,7 @@ final class StaffController extends Controller
                 ]),
             'history' => DB::table('audit_entries')
                 // Whoever changed the keys of a courier belongs in the same list.
-                ->where(fn (Builder $query) => $query->where('action', 'like', 'staff.%')->orWhere('action', 'like', 'courier.%'))
+                ->where(fn (Builder $query) => $query->where('action', 'like', 'staff.%')->orWhere('action', 'like', 'courier.%')->orWhereIn('action', ['support.let_in', 'support.ended']))
                 ->orderByDesc('id')->limit(10)
                 ->selectRaw("id, action, created_at as at, coalesce(after->>'name', before->>'name') as who, by_name as by")
                 ->get(),

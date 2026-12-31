@@ -5,6 +5,7 @@ namespace App\Modules\Help\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Help\HelpMessage;
+use App\Modules\Help\SupportLook;
 use App\Modules\Help\Talk;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
@@ -17,7 +18,7 @@ use Inertia\Inertia;
 use Inertia\Response as Page;
 use stdClass;
 
-/** Our side. Nothing of a shop is read here but its name and its talk with us. */
+/** Our side. Nothing of a shop is read here but its name, its talk with us, and whether we may look. */
 final class DeskController extends Controller
 {
     private const MOST = 100;
@@ -37,6 +38,7 @@ final class DeskController extends Controller
         $page = $this->tenant->run($shop, fn () => [
             ...$this->talk->page($request, true, fn (HelpMessage $one) => route('desk.photo', [$shop, $one->id], false)),
             'waiting' => HelpMessage::query()->orderByDesc('id')->limit(1)->get()->contains(fn (HelpMessage $last) => ! $last->from_us && ! $last->done),
+            'look' => $shop->status === 'closed' ? null : SupportLook::current()?->until->toIso8601String(),
         ]);
 
         return Inertia::render('help/talk', ['of' => ['name' => $shop->name, 'slug' => $shop->slug], ...$page]);

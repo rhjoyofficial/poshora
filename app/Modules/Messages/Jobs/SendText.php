@@ -33,11 +33,11 @@ final class SendText implements ShouldQueue
         $shop = Shop::query()->find($this->shopId);
 
         if ($shop !== null) {
-            $tenant->run($shop, fn () => $this->send($sms));
+            $tenant->run($shop, fn () => $this->send($sms, $shop->status === 'closed'));
         }
     }
 
-    private function send(SmsSender $sms): void
+    private function send(SmsSender $sms, bool $closed): void
     {
         // Whoever turns "waiting" into "sending" may send. Nobody else.
         $mine = SentMessage::query()->whereKey($this->messageId)->where('state', 'waiting')->update(['state' => 'sending']) === 1;
@@ -47,8 +47,8 @@ final class SendText implements ShouldQueue
             return;
         }
 
-        // Between the tap and this moment the buyer may have said stop, the order may have moved on or got another phone.
-        if ($message->order->phone !== $message->phone || NoMessage::query()->where('phone', $message->phone)->exists() || ! in_array($message->order->state, $message->news->states(), true)) {
+        // Between the tap and this moment the shop may have closed, the buyer may have said stop, the order may have moved on or got another phone.
+        if ($closed || $message->order->phone !== $message->phone || NoMessage::query()->where('phone', $message->phone)->exists() || ! in_array($message->order->state, $message->news->states(), true)) {
             $message->become('stopped');
 
             return;

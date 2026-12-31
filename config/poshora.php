@@ -31,6 +31,24 @@ return [
         'cash_fee' => (int) env('PAYOUT_CASH_FEE', 1),
     ],
 
+    'pay' => [
+        // practice = a payment page of our own without money (local work only), real = the shops' own bKash merchant accounts, off = not offered
+        'driver' => env('PAY_DRIVER', 'practice'),
+        // The live address comes from bKash together with the keys of a merchant.
+        'bkash' => env('BKASH_ADDRESS', ''),
+    ],
+
+    // Where shops pay their plan: our own merchant account, with the same driver. Without all four keys every shop is free.
+    'bills' => [
+        'keys' => [
+            'username' => env('OUR_BKASH_USERNAME', ''), 'password' => env('OUR_BKASH_PASSWORD', ''),
+            'app_key' => env('OUR_BKASH_APP_KEY', ''), 'app_secret' => env('OUR_BKASH_APP_SECRET', ''),
+        ],
+    ],
+
+    // Stands on the bills.
+    'company' => ['name' => env('COMPANY_NAME', 'Poshora'), 'address' => env('COMPANY_ADDRESS', '')],
+
     'inbox' => [
         // practice = nothing leaves this computer (local work only), real = Messenger and WhatsApp through our own Meta app, off = no inbox
         'driver' => env('INBOX_DRIVER', 'practice'),

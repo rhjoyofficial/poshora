@@ -37,18 +37,19 @@ final class SendAdEvent implements ShouldQueue
         $shop = Shop::query()->find($this->shopId);
 
         if ($shop !== null) {
-            $tenant->run($shop, fn () => $this->send($desk));
+            $tenant->run($shop, fn () => $this->send($desk, $shop));
         }
     }
 
-    private function send(AdDesk $desk): void
+    private function send(AdDesk $desk, Shop $shop): void
     {
         $event = AdEvent::query()->with('order')->where('state', 'sending')->find($this->eventId);
         $account = $event === null ? null : AdAccount::query()->where('place', $event->place)->whereNotNull('secret')->first();
         if ($event === null) {
             return;
         }
-        if ($account === null) {
+        // Who closed the shop has no more use for it, and the buyer is not told to anybody for nothing.
+        if ($account === null || $shop->status === 'closed') {
             $event->done('failed');
 
             return;

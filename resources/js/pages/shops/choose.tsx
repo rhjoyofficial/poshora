@@ -1,11 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { CaretRightIcon, StorefrontIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { Losing } from '@/kit/losing';
 import { Button, buttonClass, Logo, Step } from '@/kit/parts';
 import { type Role, useText } from '@/kit/shared';
 
 type Props = {
-    shops: { name: string; slug: string; role: Role }[];
+    shops: { name: string; slug: string; status: string; role: Role }[];
     invites: { id: number; shop: string; role: Role }[];
 };
 
@@ -20,6 +21,7 @@ export default function Choose({ shops, invites }: Props) {
             <Head title={title} />
             <Logo />
             <h1 className="mt-6 mb-4 text-h1 font-bold">{title}</h1>
+            <Losing />
             {invites.map((invite) => (
                 <section key={invite.id} className="mb-3 rounded-box bg-brand-soft p-4">
                     {shops.length > 0 && <p className="text-small text-muted">{t('invite_title')}</p>}
@@ -36,12 +38,13 @@ export default function Choose({ shops, invites }: Props) {
                     <li key={shop.slug} className="border-b border-line">
                         <Link href={`/s/${shop.slug}`} className="flex min-h-18 items-center gap-3 py-2 hover:bg-sunken">
                             <StorefrontIcon size={24} aria-hidden />
-                            <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{shop.name}</b><span className="text-small text-muted">{t(`role/${shop.role}`)}</span></span>
+                            <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{shop.name}</b><span className="text-small text-muted">{t(`role/${shop.role}`)}{shop.status === 'closed' && `, ${t('leaving/closed_mark')}`}</span></span>
                             <CaretRightIcon size={20} aria-hidden />
                         </Link>
                     </li>
                 ))}
             </ul>
+            <Link href="/me/security" className="mt-4 inline-flex min-h-11 items-center text-small text-muted underline underline-offset-4">{t('second/page')}</Link>
         </Step>
     );
 }

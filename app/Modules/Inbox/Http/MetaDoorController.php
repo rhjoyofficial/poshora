@@ -49,8 +49,8 @@ final class MetaDoorController extends Controller
             try {
                 $door = DB::selectOne('select * from inbox_door(?, ?)', [$one->place, $one->line]);
                 $shop = $door === null ? null : Shop::query()->find((int) $door->shop_id);
-                // A page that was taken off. Meta may still talk about it for a while.
-                $shop === null ?: $tenant->run($shop, fn () => $this->keep($keep, InboxLine::query()->find((int) $door->id), $one));
+                // A page that was taken off, or a shop that has closed. Meta may still talk about it for a while.
+                $shop === null || $shop->status === 'closed' ?: $tenant->run($shop, fn () => $this->keep($keep, InboxLine::query()->find((int) $door->id), $one));
             } catch (Throwable $e) {
                 // One bad message does not hold up the others. No text of the error: it can hold what a buyer wrote.
                 Log::error('A message was not kept', ['fault' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);

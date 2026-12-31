@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Payments\Http\BuyerPayController;
 use App\Modules\Returns\Http\AskController;
 use App\Modules\Reviews\Http\WriteController;
 use App\Modules\Shopfront\Http\BasketController;
@@ -21,6 +22,10 @@ Route::post('/o/{token}/return', [AskController::class, 'send'])->where('token',
 Route::get('/o/{token}/review/{product}', [WriteController::class, 'show'])->where(['token' => '[0-9a-f]{32}', 'product' => '[0-9]{1,18}']);
 Route::post('/o/{token}/review/{product}', [WriteController::class, 'send'])->where(['token' => '[0-9a-f]{32}', 'product' => '[0-9]{1,18}']);
 Route::get('/review/{review}/{which}', [WriteController::class, 'photo'])->where(['review' => '[0-9]{1,18}', 'which' => '[0-2]']);
+Route::post('/o/{token}/pay', [BuyerPayController::class, 'begin'])->where('token', '[0-9a-f]{32}');
+Route::get('/pay/{invoice}', [BuyerPayController::class, 'back'])->where('invoice', 'P[0-9A-Z]{24}');
+Route::get('/practice-pay/{id}', [BuyerPayController::class, 'practice'])->where('id', 'PR[A-Za-z0-9]{20}');
+Route::post('/practice-pay/{id}', [BuyerPayController::class, 'practiced'])->where('id', 'PR[A-Za-z0-9]{20}');
 Route::post('/o/{token}/sms', [CheckoutController::class, 'sms'])->where('token', '[0-9a-f]{32}');
 
 Route::get('/draft/{pass}/{address?}', [ShopfrontController::class, 'draft'])->middleware(InFrame::class)

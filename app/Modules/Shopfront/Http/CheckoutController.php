@@ -16,6 +16,8 @@ use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
+use App\Modules\Payments\Http\BuyerPay;
+use App\Modules\Plans\Room;
 use App\Modules\Returns\Actions\AskReturn;
 use App\Modules\Returns\Models\ReturnRequest;
 use App\Modules\Reviews\Review;
@@ -40,6 +42,11 @@ final class CheckoutController extends Controller
 
     public function show(ShopPage $page): Response|RedirectResponse
     {
+        // Said before the buyer types anything.
+        if (! $page->preview && Room::shut()) {
+            return $page->show('shut', ['hidden' => true]);
+        }
+
         // The bag says what is wrong when something was sold out or taken down.
         return Quote::make($page->basket(), $page->front)->hasProblem()
             ? redirect('/basket')
@@ -134,13 +141,16 @@ final class CheckoutController extends Controller
         return response()->noContent();
     }
 
-    public function track(ShopPage $page, string $token): Response
+    public function track(Request $request, ShopPage $page, string $token): Response
     {
         $order = Order::withBinned()->with('lines')->where('token', $token)->first() ?? abort(404);
 
         $parcel = Parcel::query()->with('account')->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('code')->first();
 
-        return $page->show('track', ['order' => $order, 'to_review' => WriteReview::open($order), 'reviewed' => Review::query()->where('order_id', $order->id)->count(), 'asked' => ReturnRequest::query()->where('order_id', $order->id)->orderBy('id')->get(), 'may_ask' => AskReturn::may($order, $page->front), 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists(), 'undo' => NoMessage::justSaid($order->phone)->exists()]);
+        // Of a closed shop the order can be looked at. Nobody is there any more who would answer a wish.
+        $open = $page->shop->status !== 'closed';
+
+        return $page->show('track', ['order' => $order, 'pay' => BuyerPay::of($order, Typed::text($request, 'pay')), 'to_review' => $open ? WriteReview::open($order) : collect(), 'reviewed' => Review::query()->where('order_id', $order->id)->count(), 'asked' => ReturnRequest::query()->where('order_id', $order->id)->orderBy('id')->get(), 'may_ask' => $open && AskReturn::may($order, $page->front), 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists(), 'undo' => NoMessage::justSaid($order->phone)->exists()]);
     }
 
     /** The buyer says no to messages from this shop, or takes that back at once. */

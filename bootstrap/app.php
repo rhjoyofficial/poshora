@@ -8,6 +8,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
 use App\Http\Middleware\OnlySupport;
 use App\Http\Middleware\OwnReferer;
+use App\Http\Middleware\Proved;
 use App\Modules\Shopfront\Http\OpenShopfront;
 use App\Modules\Shopfront\Http\ShopPageRules;
 use App\Support\DatabaseFault;
@@ -48,7 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, KnowThePerson::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, HandleInertiaRequests::class);
         $middleware->group('shopfront', [OpenShopfront::class, ShopPageRules::class]);
-        $middleware->alias(['in.shop' => EnterShop::class, 'allow' => Allow::class, 'support' => OnlySupport::class]);
+        $middleware->alias(['in.shop' => EnterShop::class, 'allow' => Allow::class, 'support' => OnlySupport::class, 'proved' => Proved::class]);
         $middleware->redirectGuestsTo('/sign-in');
         $middleware->redirectUsersTo('/shops');
     })

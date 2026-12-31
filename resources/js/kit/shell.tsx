@@ -1,9 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, ShieldCheckIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
+import { Looking } from './looking';
+import { Losing } from './losing';
 import { Logo } from './parts';
+import { Room } from './room';
 import { useShared, useText } from './shared';
 import { count } from './shop';
 
@@ -105,7 +108,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
         { href: `${home}/look`, label: t('look'), Icon: StorefrontIcon, show: seat?.may.includes('design') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
         { href: `${home}/settings`, label: t('settings'), Icon: GearIcon, show: seat?.may.includes('settings') },
-        { href: `${home}/help`, label: t('help/title'), Icon: ChatCircleTextIcon, show: seat?.may.includes('settings') },
+        { href: `${home}/help`, label: t('help/title'), Icon: ChatCircleTextIcon, show: seat?.role !== 'support' && seat?.may.includes('settings') },
     // Hidden by the owner is not locked: the address still opens for who has the right.
     ].filter((link) => link.show && !shop?.menus_off.some((off) => link.href === `${home}/${off}`));
     // A page under a menu item keeps that item lit. The address belongs to the look of the shop.
@@ -116,7 +119,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
     const inbox = `${home}/inbox`;
     const more = useRef<HTMLDialogElement>(null);
     const find = useRef<HTMLDialogElement>(null);
-    const finds = seat?.may.includes('orders') ?? false;
+    const finds = seat?.role !== 'support' && (seat?.may.includes('orders') ?? false);
     // The page of orders has a search of its own.
     const searches = url === `${home}/orders` || /\/orders\/\d+$/.test(url);
 
@@ -137,6 +140,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 </nav>
                 <div className="mt-auto px-2">
                     <LanguageSwitch onBar />
+                    <Link href="/me/security" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar"><ShieldCheckIcon size={20} aria-hidden />{t('second/page')}</Link>
                     <Link href="/sign-out" method="post" as="button" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar">
                         <SignOutIcon size={20} aria-hidden />{t('sign_out')}
                     </Link>
@@ -151,9 +155,10 @@ export function Shell({ title, action, bare = false, children }: { title: string
                     {finds && !searches && <span className="lg:order-last"><FindButton box={find} /></span>}
                     <span className="flex flex-wrap items-center gap-2">{action}</span>
                 </header>
-                <main className="px-4 lg:px-8">{children}</main>
-                {!bare && <footer className="mt-10 flex justify-between px-2 lg:hidden">
+                <main className="px-4 lg:px-8"><Looking /><Losing /><Room />{children}</main>
+                {!bare && <footer className="mt-10 flex flex-wrap justify-between px-2 lg:hidden">
                     <LanguageSwitch />
+                    <Link href="/me/security" className="inline-flex min-h-11 items-center gap-2 px-2 text-small text-muted"><ShieldCheckIcon size={20} aria-hidden />{t('second/page')}</Link>
                     <Link href="/sign-out" method="post" as="button" className="inline-flex min-h-11 items-center gap-2 px-2 text-small text-muted">
                         <SignOutIcon size={20} aria-hidden />{t('sign_out')}
                     </Link>

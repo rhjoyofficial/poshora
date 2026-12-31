@@ -12,6 +12,7 @@ use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
 use App\Modules\Orders\StaffOrder;
+use App\Modules\Plans\Room;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Stock\StockBook;
 use App\Modules\Stock\StockRefused;
@@ -39,6 +40,10 @@ final class WriteOrder
             $before = Order::withBinned()->where('once_key', $onceKey)->first();
             if ($before !== null) {
                 return $this->isThis($before, $typed) ? $before : throw new OrderRefused('twice', number: $before->number);
+            }
+
+            if (Room::shut()) {
+                throw new OrderRefused('plan');
             }
 
             $variants = $this->variants($typed);

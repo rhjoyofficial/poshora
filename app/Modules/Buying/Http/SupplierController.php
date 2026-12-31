@@ -8,6 +8,7 @@ use App\Modules\Buying\BuyingRefused;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Buying\Models\SupplierMove;
 use App\Modules\Catalogue\Http\ProductController;
+use App\Modules\Help\LookIn;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Phone;
@@ -32,9 +33,9 @@ final class SupplierController extends Controller
     public function index(Request $request, Shop $shop): Response
     {
         $search = ProductController::searched($request);
-        $like = '%'.addcslashes($search, '%_\\').'%';
+        $like = LookIn::like($search);
         $page = Supplier::query()
-            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any->where('name', 'ilike', $like)->orWhere('phone', 'like', $like)))
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any->where('name', 'ilike', $like)->when(! LookIn::runs(), fn (Builder $or) => $or->orWhere('phone', 'like', $like))))
             // Whom the shop owes most comes first.
             ->orderByDesc('due')->orderBy('name')->orderBy('id')->simplePaginate(self::PER_PAGE)->withQueryString();
 

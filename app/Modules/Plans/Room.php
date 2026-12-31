@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Modules\Plans;
+
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * How much of its plan the open shop has used.
+ *
+ * With more orders than the plan has, everything goes on for a week. Then no new order can be
+ * made, on the shop page or by hand. Orders that are there can always be finished and read.
+ */
+final class Room
+{
+    public const WEEK = 7;
+
+    /** Warned in a page from here on, in percent. */
+    private const NEAR = 80;
+
+    /** Days before a paid time ends. */
+    public const SOON = 5;
+
+    private function __construct(
+        public readonly string $plan,
+        public readonly ?int $most,
+        public readonly int $used,
+        public readonly ?string $untilDay,
+        public readonly ?Carbon $overAt,
+    ) {}
+
+    public static function now(): self
+    {
+        /** @var object{plan: string, most: int|null, used: int, until_day: string|null, over_at: string|null} $use */
+        $use = DB::selectOne('select * from plan_use(?)', [now()->toIso8601String()]);
+
+        return new self($use->plan, $use->most, (int) $use->used, $use->until_day, $use->over_at === null ? null : Carbon::parse($use->over_at));
+    }
+
+    /** Whether no new order can be made in the open shop. */
+    public static function shut(): bool
+    {
+        return Ours::ready() && self::now()->state() === 'stopped';
+    }
+
+    public function stopsAt(): ?Carbon
+    {
+        return $this->overAt?->copy()->addDays(self::WEEK);
+    }
+
+    /** @return 'fine'|'near'|'ending'|'over'|'stopped' */
+    public function state(): string
+    {
+        $left = $this->untilDay === null ? null : (int) now('Asia/Dhaka')->startOfDay()->diffInDays(Carbon::parse($this->untilDay, 'Asia/Dhaka'));
+
+        return match (true) {
+            ! Ours::ready() => 'fine',
+            $this->stopsAt()?->lessThanOrEqualTo(now()) === true => 'stopped',
+            $this->overAt !== null => 'over',
+            $left !== null && $left >= 0 && $left <= self::SOON => 'ending',
+            $this->most !== null && $this->used * 100 >= $this->most * self::NEAR => 'near',
+            default => 'fine',
+        };
+    }
+
+    /** @return array{state: string, plan: string, used: int, most: int|null, until: string|null, stops: string|null}|null what the pages of the seller say, if anything */
+    public static function notice(): ?array
+    {
+        if (! Ours::ready()) {
+            return null;
+        }
+        $room = self::now();
+        $state = $room->state();
+
+        return $state === 'fine' ? null : [
+            'state' => $state, 'plan' => $room->plan, 'used' => $room->used, 'most' => $room->most, 'until' => $room->untilDay, 'stops' => $room->stopsAt()?->toIso8601String(),
+        ];
+    }
+}
