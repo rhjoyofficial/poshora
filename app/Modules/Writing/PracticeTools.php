@@ -19,7 +19,7 @@ final class PracticeTools
     {
         $which = array_find_key(self::WORDS, fn (string $words) => preg_match("/$words/u", $low) === 1);
         $bn = preg_match('/\p{Bengali}/u', $low) === 1;
-        preg_match_all('/\d{1,2}/', $typed, $numbers);
+        preg_match_all('/(?<!\d)\d{1,2}(?= ?(?:দিন|days?|din))/iu', $typed, $numbers);
 
         return match ($which) {
             'size' => self::size($bn),

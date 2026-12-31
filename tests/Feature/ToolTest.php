@@ -115,7 +115,11 @@ final class ToolTest extends TestCase
     /** @param array<string, mixed> $code */
     private function keep(array $code, string $said = ''): string
     {
-        return $this->inShop(fn () => app(Tools::class)->keep($code + ['html' => self::HTML, 'css' => '', 'script' => ''], $said));
+        return $this->inShop(function () use ($code, $said): string {
+            $tools = app(Tools::class);
+
+            return $tools->keep($tools->read($code + ['html' => self::HTML, 'css' => '', 'script' => ''], $said));
+        });
     }
 
     /** @return array<string, array{string, string}> */
@@ -145,7 +149,7 @@ final class ToolTest extends TestCase
     public function test_the_box_of_a_tool(): void
     {
         $sign = $this->keep([]);
-        $answer = $this->visit("/tool/$sign?look=orchard&colour=a3271f", headers: ['Sec-Fetch-Dest' => 'iframe'])->assertOk()->assertSee('--brand: #a3271f', false)->assertHeaderMissing('X-Frame-Options')->assertHeader('Vary', 'Sec-Fetch-Dest');
+        $answer = $this->visit("/tool/$sign?look=orchard&colour=a3271f", headers: ['Sec-Fetch-Dest' => 'iframe'])->assertOk()->assertSee('--brand: #a3271f', false)->assertHeaderMissing('X-Frame-Options')->assertHeader('Vary', 'Sec-Fetch-Dest, Cookie');
         $rules = (string) $answer->headers->get('Content-Security-Policy');
         foreach (['sandbox allow-scripts;', "default-src 'none'", "form-action 'none'", "frame-ancestors 'self'", "base-uri 'none'"] as $rule) {
             $this->assertStringContainsString($rule, $rules);
@@ -200,8 +204,17 @@ final class ToolTest extends TestCase
             ...$script('tool_asks', 'document.createElement("input")', 'document.createElement("a")', 'document.createElement(name)', 'const f = document.createElement', 'x.type = "tel"', 'x.contentEditable = true', 'x.textContent = "Your mobile number"'),
             ...$script('tool_reaches', 'document.defaultView', 'x["default" + "View"]', "x['par' + 'ent']", 'x.textContent = "Call 0181" + "1-223344"'),
             ...$script('tool_asks', 'x.textContent = "Your mobile " + "number"', "x.textContent = \"\" + 'Your password'", "x.textContent = 'Your ' + `pass` + \"word\""),
+            ...$script('tool_asks', 'x.textContent = `${"Your pass" + "word"}`', '/["]/; x.textContent = "Your pass" + "word"', "/* it's */ x.textContent = 'Your pass' + 'word'"),
+            ...$script('tool_reaches', 'x[`${"par" + "ent"}`]', "/* it's */ x['par' + 'ent']"),
             ['tool_asks', ['script' => 'const long = "'.str_repeat('word ', 7000).' your password";']],
             ...$script('unproved', 'x.textContent = "This oil cures " + "diabetes"'),
+            ...$html('tool_asks', ...array_map(fn (string $label) => "<label>$label<input type=\"number\"></label>", ['Phone', 'আপনার মোবাইল (11 সংখ্যা)', 'ফোন নাম্বর', 'WhatsApp', 'বিকাশ', 'bKash', 'আপনার পিন দিন', 'Verification code', 'TrxID', 'Bank account number', 'CVC', 'জাতীয় পরিচয়পত্র নম্বর', 'বাড়ি নম্বর', 'ইমেল', 'Phone <span>number</span>'])),
+            ...$html('tool_asks', '<input type="number" id="phone">', '<input type="number" name="yourMobile_no">', '<p>Your phone</p><input type="number">', '<label for="n">Phone</label>'),
+            ...$html('tool_asks', '<p>আপনার পাসওয়ার্ড লিখুন</p>', "<p>পাসও\u{09DF}ার্ড</p>", '<p>পাসও&#x9AF;&#x9BC;ার্ড</p>', '<p>হোয়াটসঅ্যাপ নম্বর</p>', '<p>pass&shy;word</p>', "<p>pass\u{200B}word</p>"),
+            ...$html('tool_broken', '<p>&#x202E;drowssap</p>'),
+            ['tool_asks', ['css' => 'p::before{content:"Your pass" "word"}']],
+            ['tool_asks', ['script' => 'const long = "'.str_repeat('a', 20000).'"; x.textContent = "Your password";']],
+            ...$script('tool_broken', 'while (true) {}', 'for (;;) {}', 'x.scrollIntoView()', 'document.execCommand("copy")', 'x.textContent = `a', 'x.textContent = "a', 'x = (a) /"b/ 2'),
             ['tool_reaches', ['css' => 'p::before{content:"Visit evil-shop.com"}']], ['tool_asks', ['css' => "p::before{content:'Your password'}"]], ['unproved', ['html' => self::HTML."<p style=\"content:'This oil cures diabetes'\">x</p>"]],
             ['tool_reaches', ['css' => '@import "x"']], ['tool_reaches', ['css' => 'p{background:url(//x)}']], ['tool_reaches', ['css' => 'p{background:u\\72l(x)}']], ['tool_reaches', ['css' => '</style><script>']],
             ['tool_empty', ['html' => '<div></div>']], ['tool_empty', ['html' => null]], ['step', ['html' => ['x']]], ['tool_heavy', ['script' => str_repeat('x', 41 * 1024)]],
@@ -242,6 +255,48 @@ final class ToolTest extends TestCase
         $this->assertSame($this->keep([]), $this->keep([]));
         $this->keep(['html' => '<p>Call 01811-223344</p>'], 'টুলে লিখুন 01811223344');
         $this->assertSame(4, $this->inShop(fn () => Tool::query()->count()));
+    }
+
+    /** @return list<array{string}> each one was refused once with a reason that was not true */
+    public static function honest(): array
+    {
+        return [
+            ['out.textContent = `Total: ${sum.toFixed(2)} taka`;'], ["document.querySelectorAll('button.choice').forEach((one) => one.hidden = false);"],
+            ['out.textContent = `Your size is ${row.name}`;'], ["out.textContent = 'A gift for a parent';"], ["const small = '<36'; out.textContent = small;"],
+            ['const half = (total + 1) / 2; const part = half / 3; out.textContent = String(part);'], ["const clean = name.replace(/[\"']/g, ''); out.textContent = clean;"],
+            ["// it's a remark\nout.textContent = 'Size M';"], ['out.textContent = more ? `with ${`a ${bag.name}`}` : "without";'], ['while (n > 0) { n--; }'],
+        ];
+    }
+
+    #[DataProvider('honest')]
+    public function test_ordinary_code_is_not_taken_for_something_else(string $script): void
+    {
+        $this->assertSame(32, strlen($this->keep(['script' => $script])));
+    }
+
+    public function test_the_price_of_a_phone_is_no_phone_number(): void
+    {
+        $this->assertSame(32, strlen($this->keep(['html' => '<label>Phone price<input type="number"></label><label>ফোনের দাম<input type="number"></label><table><tr><td>&lt;36</td></tr></table>'])));
+    }
+
+    public function test_a_number_that_was_let_through_may_stay_when_the_tool_is_changed_and_a_refused_step_keeps_nothing(): void
+    {
+        $steps = fn (array $step, string $more = '') => $this->say('practice steps '.json_encode([$step]).$more);
+        $code = ['html' => '<p>Call 01811-223344</p>', 'css' => '', 'script' => ''];
+        $this->inShop(fn () => $this->assertSame(0, Tool::query()->count()));
+        $steps(['do' => 'section_add', 'kind' => 'tool'] + $code);
+        $this->assertSame(0, $this->inShop(fn () => Tool::query()->count()), 'A tool without a name has no place, so its code is not kept');
+        $steps(['do' => 'section_add', 'kind' => 'tool', 'title' => 'Help'] + $code);
+        $turn = $steps(['do' => 'section_change', 'section' => $this->tool()['id'], 'html' => '<p>Please call 01811-223344</p>', 'css' => '', 'script' => '']);
+        $this->assertSame('section_change', $turn->answer[0]['say']);
+    }
+
+    public function test_the_writer_gets_the_tool_that_is_named_in_the_wish(): void
+    {
+        $signs = array_map(fn (string $text) => $this->keep(['html' => "<p>$text</p>"]), ['One', 'Two', 'Three', 'Four']);
+        $sections = array_map(fn (string $title, string $sign) => ['id' => $title, 'kind' => 'tool', 'title' => $title, 'tool' => $sign], ['Gift finder', 'Quiz', 'Size guide', 'Calculator'], $signs);
+        $told = $this->inShop(fn () => Tools::told($sections, 'Make the calculator bigger'));
+        $this->assertSame([true, false, false, true], array_map(fn (array $one) => isset($one['html']), $told));
     }
 
     public function test_a_tool_is_changed_moved_renamed_undone_and_comes_back_like_every_section(): void

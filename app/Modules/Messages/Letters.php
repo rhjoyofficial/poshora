@@ -22,9 +22,10 @@ final class Letters
 
     /**
      * @param  Collection<int, Order>  $orders
+     * @param  bool  $byItself  what may have gone counts as told: nobody is there to decide that it goes twice
      * @return Collection<int, Letter>
      */
-    public static function for(Collection $orders, News $news, Shop $shop): Collection
+    public static function for(Collection $orders, News $news, Shop $shop, bool $byItself = false): Collection
     {
         if ($orders->isEmpty()) {
             return new Collection;
@@ -35,7 +36,7 @@ final class Letters
         $text = Wording::all()[$news->value];
         $front = ShopFront::mine();
         $shown = $front->shown('phone');
-        $told = SentMessage::query()->whereIn('order_id', $ids)->where('news', $news)->whereIn('state', SentMessage::DONE)->pluck('order_id')->flip();
+        $told = SentMessage::query()->whereIn('order_id', $ids)->where('news', $news)->whereIn('state', $byItself ? [...SentMessage::DONE, 'unsure'] : SentMessage::DONE)->pluck('order_id')->flip();
         $stopped = NoMessage::query()->whereIn('phone', $phones)->pluck('phone')->flip();
         $codes = str_contains($text, '{code}') ? Parcel::query()->whereIn('order_id', $ids)->where('state', 'booked')->whereNotNull('code')->pluck('code', 'order_id') : new Collection;
         $history = $news === News::Ask ? BuyerHistory::of($phones) : [];

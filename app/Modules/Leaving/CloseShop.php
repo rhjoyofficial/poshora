@@ -59,7 +59,7 @@ final class CloseShop
         return [
             'orders' => Order::query()->whereIn('state', ['new', 'confirmed', 'packed', 'sent'])->count(),
             'courier' => array_sum(array_map(fn (array $row) => max(0, $row['owed']), $this->dues->all())),
-            'paying' => (int) PayTry::query()->whereNotNull('order_id')->whereIn('state', ['paying', 'unsure'])->sum('amount') + (int) PayTry::withoutPlace()->whereNotNull('order_id')->sum('amount'),
+            'paying' => (int) PayTry::query()->whereIn('state', ['paying', 'unsure'])->sum('amount') + (int) PayTry::withoutPlace()->sum('amount'),
             'balance' => Wallet::paidLeft(),
             'until' => Room::now()->plan === 'start' ? null : Room::now()->untilDay,
         ];

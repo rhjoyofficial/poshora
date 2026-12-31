@@ -199,6 +199,22 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER pay AFTER INSERT OR UPDATE OF state ON sent_messages FOR EACH ROW EXECUTE FUNCTION pay_for_message();
 
+            -- An order that is deleted takes its messages with it. One that still waited will never go. When the whole shop goes, so does its money.
+            CREATE OR REPLACE FUNCTION pay_back_dropped() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    IF EXISTS (SELECT FROM public.shops s WHERE s.id = OLD.shop_id) THEN
+                        PERFORM public.pay_back(OLD.shop_id, message => OLD.id);
+                    END IF;
+                    RETURN OLD;
+                END $$;
+            CREATE TRIGGER pay_dropped BEFORE DELETE ON sent_messages FOR EACH ROW WHEN (OLD.state = 'waiting') EXECUTE FUNCTION pay_back_dropped();
+
+            -- A row for a shop that has nothing and gets nothing, to write on that its owner was told.
+            CREATE OR REPLACE FUNCTION open_wallet() RETURNS void
+                LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ INSERT INTO public.wallets (shop_id, balance) SELECT public.current_shop(), 0 WHERE public.current_shop() IS NOT NULL AND public.start_money(public.current_shop()) = 0 ON CONFLICT DO NOTHING $$;
+
             CREATE OR REPLACE FUNCTION pay_for_wish(which bigint, many integer) RETURNS void
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE each integer := public.use_price('wish');
@@ -223,9 +239,9 @@ return new class extends Migration
                     PERFORM public.pay_back(public.current_shop(), turn => which, used => greatest(0, used));
                 END $$;
 
-            REVOKE ALL ON FUNCTION use_price(text), start_money(bigint), wallet_left(), pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer),
+            REVOKE ALL ON FUNCTION pay_back_dropped(), open_wallet(), use_price(text), start_money(bigint), wallet_left(), pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer),
                 move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint), pay_back(bigint, bigint, bigint, integer) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION use_price(text), wallet_left(), pay_for_wish(bigint, integer), settle_wish(bigint, integer) TO poshora_app;
+            GRANT EXECUTE ON FUNCTION open_wallet(), use_price(text), wallet_left(), pay_for_wish(bigint, integer), settle_wish(bigint, integer) TO poshora_app;
             GRANT SELECT ON use_prices, top_up_choices, wallets, wallet_moves TO poshora_app;
             GRANT UPDATE (told) ON wallets TO poshora_app;
         SQL);
@@ -252,7 +268,8 @@ return new class extends Migration
         ChangeFunction::text('start_bill()', self::START_TOP_UP, self::START_BILL);
         DB::unprepared("
             DROP TRIGGER pay ON sent_messages;
-            DROP FUNCTION pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer), wallet_left(), start_money(bigint),
+            DROP TRIGGER pay_dropped ON sent_messages;
+            DROP FUNCTION pay_back_dropped(), open_wallet(), pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer), wallet_left(), start_money(bigint),
                 pay_back(bigint, bigint, bigint, integer), move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint), use_price(text);
             DROP TABLE start_given, wallet_moves, wallets, top_up_choices, use_prices;
             ALTER TABLE sent_messages DROP CONSTRAINT messages_of_shop;

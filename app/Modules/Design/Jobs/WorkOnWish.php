@@ -32,6 +32,11 @@ final class WorkOnWish implements ShouldQueue
         if ($shop === null) {
             return;
         }
+        if ($shop->status === 'closed') {
+            $tenant->run($shop, fn () => $wishes->fail($this->turnId, 'stopped'));
+
+            return;
+        }
         $member = $tenant->run($shop, fn () => Member::query()->with('adjustments')->find($this->memberId));
         // The right may have been taken away while the wish was waiting.
         if ($member === null || $member->user_id === null || ! $member->may(Permission::Design)) {

@@ -106,12 +106,24 @@ final class Adds
     public function leave(int $turn): void
     {
         $spare = DB::transaction(function () use ($turn): ?string {
-            [$asked, $adds] = $this->open($turn);
-            Add::query()->whereKey($adds->modelKeys())->update(['state' => 'left']);
-
-            return $this->spare($asked, $adds->contains('with_photo', true));
+            return $this->left($this->open($turn)[0]);
         });
-        $spare === null || $this->store->drop($spare);
+        $this->drop($spare);
+    }
+
+    /** Nothing comes of what still waits for a yes. Says which photo nobody needs now. */
+    public function left(Turn $turn): ?string
+    {
+        $adds = Add::query()->where('turn_id', $turn->id)->where('state', 'open')->get();
+        Add::query()->whereKey($adds->modelKeys())->update(['state' => 'left']);
+
+        return $this->spare($turn, $adds->contains('with_photo', true));
+    }
+
+    /** After the end of the transaction: a file does not come back. */
+    public function drop(?string $photo): void
+    {
+        $photo === null || $this->store->drop($photo);
     }
 
     /** @return array{Turn, Collection<int, Add>} */

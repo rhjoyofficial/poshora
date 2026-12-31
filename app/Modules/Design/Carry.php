@@ -66,10 +66,13 @@ final class Carry
                     $cut && $lines[] = ['say' => 'left_out'];
                 } else {
                     [$step, $cut] = $this->texts($step, $said, $design);
-                    $after = $this->steps->take($design, $step, $photo, $this->tool($design, $step, $said));
+                    $tool = $this->tool($design, $step, $said);
+                    $after = $this->steps->take($design, $step, $photo, $tool?->sign());
                     if ($after->sign() === $design->sign()) {
                         throw new DesignRefused('same_already');
                     }
+                    // Only now it has a place.
+                    $tool === null || $this->tools->keep($tool);
                     $lines[] = $this->told((string) $do, $step, $design, $after);
                     $cut && $lines[] = ['say' => 'left_out'];
                     $design = $after;
@@ -110,20 +113,16 @@ final class Carry
     }
 
     /**
-     * The code of a tool, looked through and kept.
+     * The code of a tool, looked through.
      *
      * @param  array<string, mixed>  $step
-     * @return string|null its sign
      */
-    private function tool(Design $design, array $step, string $said): ?string
+    private function tool(Design $design, array $step, string $said): ?ToolCode
     {
-        $kind = match ($step['do']) {
-            'section_add' => $step['kind'] ?? null,
-            'section_change' => array_find($design->sections, fn (array $one) => $one['id'] === ($step['section'] ?? null))['kind'] ?? null,
-            default => null,
-        };
+        $now = $step['do'] === 'section_change' ? array_find($design->sections, fn (array $one) => $one['id'] === ($step['section'] ?? null)) : null;
+        $kind = $step['do'] === 'section_add' ? $step['kind'] ?? null : $now['kind'] ?? null;
 
-        return $kind === 'tool' && array_intersect_key($step, ['html' => 1, 'css' => 1, 'script' => 1]) !== [] ? $this->tools->keep($step, $said) : null;
+        return $kind === 'tool' && array_intersect_key($step, ['html' => 1, 'css' => 1, 'script' => 1]) !== [] ? $this->tools->read($step, $said, $now['tool'] ?? null) : null;
     }
 
     /**

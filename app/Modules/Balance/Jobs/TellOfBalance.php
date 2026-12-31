@@ -32,6 +32,8 @@ final class TellOfBalance implements ShouldQueue
             return;
         }
         $left = $tenant->run($shop, function () use ($shop): ?int {
+            // A shop that never had anything has no row to write on.
+            $this->how === 'low' || DB::select('select open_wallet()');
             $mine = DB::table('wallets')->where('shop_id', $shop->id)->where(fn ($some) => $some->whereNull('told')->orWhere(fn ($one) => $one->where('told', 'low')->whereRaw("'empty' = ?", [$this->how])))->update(['told' => $this->how]);
 
             return $mine === 1 ? Wallet::left() : null;

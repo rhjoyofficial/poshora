@@ -332,6 +332,7 @@ return [
             'sms_not_money' => 'SMS did not go: no money in the balance',
             'sms_not_again' => 'SMS did not go: this number was asked today already. You can send it by hand.',
             'sms_not_limit' => 'SMS did not go: the limit of the day was reached',
+            'sms_not_text' => 'SMS did not go: its text could not be filled. Look at the SMS texts in Settings.',
             'sms_confirmed' => 'SMS sent: order confirmed',
             'sms_sent' => 'SMS sent: on its way',
             'sms_delivered' => 'SMS sent: thank you',

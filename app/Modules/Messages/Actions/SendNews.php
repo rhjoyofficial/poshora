@@ -9,8 +9,10 @@ use App\Modules\Messages\Letters;
 use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayTry;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Day;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /** Puts messages about orders in the queue: each at most once, and never more in a day than the shop may. */
@@ -23,7 +25,27 @@ final class SendNews
      */
     public function __invoke(Shop $shop, array $orderIds, News $news, bool $byItself = false): array
     {
-        [$told, $jobs] = DB::transaction(function () use ($shop, $orderIds, $news, $byItself): array {
+        try {
+            [$told, $jobs] = $this->write($shop, $orderIds, $news, $byItself);
+        } catch (QueryException $e) {
+            // The chat took the money in the same moment. Nothing was written.
+            return $e->getCode() === 'PS013' ? ['started' => 0, 'parts' => 0, 'not' => array_fill_keys($orderIds, 'money')] : throw $e;
+        }
+
+        foreach ($jobs as $id) {
+            SendText::dispatch($shop->id, $id);
+        }
+
+        return $told;
+    }
+
+    /**
+     * @param  list<int>  $orderIds
+     * @return array{array{started: int, parts: int, not: array<int, string>}, list<int>} what to say, and the messages to send
+     */
+    private function write(Shop $shop, array $orderIds, News $news, bool $byItself): array
+    {
+        return DB::transaction(function () use ($shop, $orderIds, $news, $byItself): array {
             // One at a time in a shop, so the limit of the day is counted right.
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["messages $shop->id"]);
 
@@ -36,11 +58,13 @@ final class SendNews
             $guard && DB::select("select pg_advisory_xact_lock(hashtextextended('asks', 0))");
             $asked = $guard ? self::askedToday($orders->pluck('phone')->all()) : [];
             $asks = $guard ? (int) config('poshora.sms_limits.asks') - SentMessage::query()->where('news', News::Ask)->whereRaw("created_at > now() - interval '1 day'")->count() : 0;
+            $paying = $guard ? self::paying($orders->pluck('id')->all()) : [];
             $told = ['started' => 0, 'parts' => 0, 'not' => array_fill_keys(array_diff($orderIds, $orders->pluck('id')->all()), 'step')];
             $jobs = [];
 
-            foreach (Letters::for($orders, $news, $shop) as $letter) {
+            foreach (Letters::for($orders, $news, $shop, $byItself) as $letter) {
                 $why = $letter->why ?? match (true) {
+                    isset($paying[$letter->order->id]) => 'paying',
                     isset($asked[$letter->order->phone]) => 'again',
                     $guard && $asks < 1 => 'limit',
                     $letter->size->parts > $left => 'limit',
@@ -71,12 +95,6 @@ final class SendNews
 
             return [$told, $jobs];
         });
-
-        foreach ($jobs as $id) {
-            SendText::dispatch($shop->id, $id);
-        }
-
-        return $told;
     }
 
     /**
@@ -90,6 +108,19 @@ final class SendNews
         $rows = DB::select('select asked_today(?) as phone', ['{'.implode(',', array_map(fn (string $phone) => '"'.addcslashes($phone, '"\\\\').'"', $phones)).'}']);
 
         return array_fill_keys(array_map(fn (object $row) => (string) ((array) $row)['phone'], $rows), true);
+    }
+
+    /**
+     * Whoever has just paid, and waits for the answer of bKash like we do, must not be asked for the money again.
+     *
+     * @param  array<int, int>  $orders
+     * @return array<int, true>
+     */
+    private static function paying(array $orders): array
+    {
+        $open = PayTry::query()->whereIn('order_id', $orders)->whereIn('state', ['paying', 'unsure'])->pluck('order_id');
+
+        return array_fill_keys([...$open, ...PayTry::withoutPlace()->whereIn('order_id', $orders)->pluck('order_id')], true);
     }
 
     /** How many SMS this shop may still send today. */

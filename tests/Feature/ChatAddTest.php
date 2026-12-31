@@ -282,4 +282,12 @@ final class ChatAddTest extends TestCase
             $this->assertTrue($refused, $column);
         }
     }
+
+    public function test_a_wish_that_is_taken_back_leaves_no_photo_behind(): void
+    {
+        $turn = $this->say('red shawl 1850, green', [['do' => 'product_add', 'name' => 'Red shawl', 'amount' => '1850'], ['do' => 'colour', 'colour' => '#1f6b3b']], UploadedFile::fake()->image('a.jpg', 400, 400));
+        $this->assertNotSame([], Storage::disk('photos')->allFiles());
+        $this->inShop(fn () => app(Drafts::class)->undo($turn->id));
+        $this->assertSame([], Storage::disk('photos')->allFiles());
+    }
 }

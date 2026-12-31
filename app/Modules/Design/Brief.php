@@ -21,7 +21,7 @@ final class Brief
             'design' => [
                 'look' => $design->look, 'colour' => $design->colour, 'headline' => $design->headline, 'intro' => $design->intro,
                 'big_photo' => $design->photo !== null,
-                'sections' => array_map(fn (array $one) => isset($one['photo']) ? ['photo' => true] + $one : $one, Tools::told($design->sections)),
+                'sections' => array_map(fn (array $one) => isset($one['photo']) ? ['photo' => true] + $one : $one, Tools::told($design->sections, (string) $turn->said)),
                 'pages' => array_map(fn (array $one) => ['text' => Words::cut($one['text'], Carry::PAGE), 'cut_off' => mb_strlen($one['text']) > Carry::PAGE] + $one, $design->pages),
             ],
             'categories' => Carry::categories(),

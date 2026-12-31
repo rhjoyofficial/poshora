@@ -7,6 +7,7 @@ use App\Support\Words;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Dom\Text;
+use Normalizer;
 
 /**
  * The code of one small tool, looked through before it is kept. What really holds a tool
@@ -35,15 +36,28 @@ final readonly class ToolCode
         .'|পাসওয়ার্ড|password|passcode|\botp\b|ওটিপি|পিন ?(?:কোড|নম্বর|নাম্বার)|pin ?(?:code|number)|\bcvv\b|(?:কার্ড|card)(?:ের)? ?(?:নম্বর|নাম্বার|number|no\b)'
         .'|ই-?মেইল|\be-?mail\b|ঠিকানা|\baddress\b|এনআইডি|\bnid\b|আপনার নাম|your name|full name/iu';
 
+    /**
+     * What the field for a number must not be called. It is the only one in which somebody could type a phone number,
+     * and a label says it in one word. The price or the size of a phone is something else.
+     */
+    private const FIELD = '/(?:ফোন|মোবাইল|হোয়াটসঅ্যাপ|বিকাশ|\b(?:tele)?phone|\bmobile|whats ?app|bkash|nagad|\bcell\b|\btel\b|\bcontact)(?![\p{L}\p{M}]* ?(?:দাম|মূল্য|মডেল|সাইজ|price|model|cover|case|size|screen))'
+        .'|আপনার (?:নম্বর|নাম্বার)|your (?:number|no\b)|পিন(?![\p{L}\p{M}])|\bpin\b|একাউন্ট|অ্যাকাউন্ট|\baccount|verification|ভেরিফিকেশন|\btrx|\bcvc\b|(?:credit|debit) card|পরিচয়পত্র|national id'
+        .'|ই[ -]?মে(?:ই)?ল|\be ?mail|(?:বাড়ি|বাসা)(?:র)? (?:নম্বর|নাম্বার|নং)|house n/iu';
+
     private const CSS_OUT = '/url\s*\(|@import|@font-face|image-set|src\s*\(|[\\\\<]/i';
 
     /** Ways out of the box, and ways to hide one. The box blocks them too, so a tool with these would not work. */
     private const SCRIPT_OUT = '~\b(?:fetch|XMLHttpRequest|WebSocket\w*|WebTransport|EventSource|sendBeacon|navigator|location|postMessage|parent|opener|frames|frameElement|localStorage|sessionStorage|indexedDB|caches|cookieStore|Worker|SharedWorker|history|PaymentRequest|Notification|import|eval|Function|constructor|atob|srcdoc|defaultView|Reflect|Proxy)\b'
-        .'|\w*RTC\w+|fromC(?:har|odePoint)\w*|__\w+|\.\s*(?:cookie|src|href|srcset|action)\b|\bopen\s*\(|\b(?:window|self|globalThis)\s*\.\s*top\b|\btop\s*\.'
-        .'|\b(?:window|self|globalThis|document|this)\s*\[|://|["\'`]\s*(?://|(?:data|blob|javascript|mailto|tel|sms|https?|wss?):)|\\\\[xu0-9]~';
+        .'|\w*RTC\w+|fromC(?:har|odePoint)\w*|__\w+|\.(?:cookie|src|href|srcset|action)\b|\bopen\(|\b(?:window|self|globalThis)\.top\b|\btop\.'
+        .'|\b(?:window|self|globalThis|document|this)\[~';
+
+    /** Addresses in its texts, and signs written as numbers, which nobody can read. */
+    private const TEXT_OUT = '~^\s*(?://|(?:data|blob|javascript|mailto|tel|sms|https?|wss?):)|://~i';
 
     /** Code written into the page as text goes past every look at it. Windows with a question do not open in the box. */
-    private const SCRIPT_BAD = '~innerHTML|outerHTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\s*\.\s*write|createElementNS|\b(?:alert|confirm|prompt)\s*\(|</|<!--~';
+    private const SCRIPT_BAD = '~innerHTML|outerHTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\.write|createElementNS|execCommand|scrollIntoView|\b(?:alert|confirm|prompt)\('
+        // Never comes to an end, and on some phones the page of the shop stands still with it.
+        .'|\bwhile\((?:true|1|!0)\)|\bfor\(;;~';
 
     private function __construct(public string $html, public string $css, public string $script) {}
 
@@ -59,11 +73,12 @@ final readonly class ToolCode
         [$html, $css, $script] = array_map(fn (string $one) => trim(Words::clean($one, true)), [$html, $css, $script]);
 
         self::css($css);
-        self::script($script);
+        $texts = self::script($script);
         [$html, $words] = self::html($html);
         self::must($words !== '', 'tool_empty');
-        // Words can also come out of the style (content), and in parts that the script puts together.
-        self::words($words."\n".self::strings($css)."\n".self::strings($script), $said);
+        // Words can also come out of the style (content).
+        self::words($words, $said);
+        self::words(implode("\n|\n", [...self::quoted($css), ...$texts]), $said);
 
         return new self($html, $css, $script);
     }
@@ -93,6 +108,7 @@ final readonly class ToolCode
             }
         };
         $look($body);
+        self::fields($body);
 
         return [trim($body->innerHTML), implode("\n", array_filter($words, fn (string $one) => $one !== ''))];
     }
@@ -114,7 +130,7 @@ final readonly class ToolCode
             self::must(! str_starts_with($name, 'on'), 'tool_broken');
             if ($name === 'style') {
                 self::css($mark->value);
-                $words[] = self::strings($mark->value);
+                array_push($words, ...self::quoted($mark->value));
             } else {
                 self::must(preg_match(self::MARKS, $name) === 1, 'tool_broken');
                 // Also the name of a field tells what it is for.
@@ -130,49 +146,73 @@ final readonly class ToolCode
         self::must(preg_match(self::CSS_OUT, $css) === 0, 'tool_reaches');
     }
 
-    private static function script(string $script): void
+    /** Each field for a number, with everything that says what belongs in it. */
+    private static function fields(Element $body): void
     {
-        $script .= "\n".self::strings($script);
-        self::must(preg_match(self::SCRIPT_OUT, $script) === 0, 'tool_reaches');
-        self::must(preg_match(self::SCRIPT_BAD, $script) === 0, 'tool_broken');
-        // Every field stands in the page, where it was looked at.
-        self::must(preg_match('/contenteditable|designMode|\.\s*type\s*=(?!=)/i', $script) === 0, 'tool_asks');
-        $may = implode('|', array_diff(self::TAGS, ['input']));
-        self::must(preg_match("/createElement(?!\\s*\\(\\s*(['\"`])(?:$may)\\1\\s*\\))/", $script) === 0, 'tool_asks');
-        self::must(preg_match('/setAttribute(?!\s*\(\s*([\'"`])(?:aria-[a-z]+|data-[a-z-]+|class|hidden|role|title|value|max|disabled)\1)/', $script) === 0, 'tool_broken');
+        foreach ($body->querySelectorAll('input[type=number]') as $field) {
+            $names = [$field->closest('label')?->textContent, $field->closest('fieldset')?->querySelector('legend')?->textContent, $field->previousElementSibling?->textContent];
+            foreach ($body->querySelectorAll('label[for]') as $label) {
+                $label->getAttribute('for') === $field->id && $names[] = $label->textContent;
+            }
+            foreach (['id', 'name', 'placeholder', 'title', 'aria-label'] as $mark) {
+                // "yourPhone_no" as "your Phone no"
+                $names[] = preg_replace('/(?<=[a-z])(?=[A-Z])|[_-]/', ' ', (string) $field->getAttribute($mark));
+            }
+            self::must(! self::says(self::FIELD, implode(' | ', array_filter($names))), 'tool_asks');
+        }
     }
 
-    /**
-     * Everything that stands between quotes, because it may come to be read: each piece alone, and
-     * 'a' + "b" once more as "ab". Whoever wants to hide a word finds other ways; then the box is what holds.
-     */
-    private static function strings(string $code): string
+    /** @return list<string> the texts in it */
+    private static function script(string $script): array
     {
-        $done = preg_match_all('/"(?:[^"\\\\\n]++|\\\\.)*+"|\'(?:[^\'\\\\\n]++|\\\\.)*+\'|`(?:[^`\\\\]++|\\\\.)*+`/su', $code, $found, PREG_OFFSET_CAPTURE);
-        self::must($done !== false, 'tool_broken');
-        $alone = $joined = [];
-        $end = null;
-        foreach ($found[0] as [$piece, $at]) {
-            $words = substr($piece, 1, -1);
-            $alone[] = $words;
-            if ($end !== null && trim(substr($code, $end, $at - $end)) === '+') {
-                $joined[array_key_last($joined)] .= $words;
-            } else {
-                $joined[] = $words;
-            }
-            $end = $at + strlen($piece);
+        self::must(preg_match('~</|<!--~', $script) === 0, 'tool_broken');
+        self::must(preg_match('~\\\\[xu0-9]~', $script) === 0, 'tool_reaches');
+        ['code' => $code, 'texts' => $texts] = get_object_vars(new ToolScript($script));
+        self::must(preg_match(self::SCRIPT_OUT, $code) === 0, 'tool_reaches');
+        self::must(preg_match(self::SCRIPT_BAD, $code) === 0, 'tool_broken');
+        foreach ($texts as $text) {
+            self::must(preg_match(self::TEXT_OUT, $text) === 0, 'tool_reaches');
         }
+        // Every field stands in the page, where it was looked at.
+        self::must(preg_match('/contenteditable|designMode|\.type=(?!=)/i', $code) === 0, 'tool_asks');
+        $may = implode('|', array_diff(self::TAGS, ['input']));
+        self::must(preg_match("/createElement(?!\\(\"(?:$may)\"\\))/", $code) === 0, 'tool_asks');
+        self::must(preg_match('/setAttribute(?!\("(?:aria-[a-z]+|data-[a-z-]+|class|hidden|role|title|value|max|disabled)")/', $code) === 0, 'tool_broken');
 
-        // "#answer" finds a part of the page and is no hashtag.
-        return str_replace('#', ' ', implode("\n", array_unique([...$alone, ...$joined])));
+        return $texts;
+    }
+
+    /** @return list<string> what stands between quotes in a style, where no quote can be hidden */
+    private static function quoted(string $css): array
+    {
+        $done = preg_match_all('/"([^"]*+)"|\'([^\']*+)\'/', $css, $found, PREG_SET_ORDER);
+        self::must($done !== false, 'tool_broken');
+        $all = array_map(fn (array $one): string => (string) end($one), $found);
+
+        // content: "a" "b" is shown as "ab".
+        return $all === [] ? [] : [...$all, implode('', $all)];
     }
 
     private static function words(string $words, string $said): void
     {
-        self::must(preg_match(self::PRIVATE, $words) === 0 && preg_match('/\bPIN\b/', $words) === 0, 'tool_asks');
+        // Signs that turn the direction, so that somebody reads another thing than we do.
+        self::must(preg_match('/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $words) === 0, 'tool_broken');
+        // "#answer" finds a part of the page and is no hashtag. "<36" is a size and no mark.
+        $words = strtr($words, ['#' => ' ', '<' => ' ', '>' => ' ']);
+        self::must(! self::says(self::PRIVATE, $words) && preg_match('/\bPIN\b/', $words) === 0, 'tool_asks');
         $ours = Tidy::text(e($words), self::MOST, $said);
         self::must(self::letters($ours) === self::letters($words), 'tool_reaches');
         self::must(self::letters(Tidy::withoutClaims($ours)) === self::letters($ours), 'unproved');
+    }
+
+    /** Bangla has letters that can be written in two ways, and there are signs that nobody sees. */
+    private static function says(string $what, string $words): bool
+    {
+        $words = preg_replace(['/\p{Cf}+/u', '/\s+/u'], ['', ' '], (string) Normalizer::normalize($words));
+        $said = $words === null ? false : preg_match((string) preg_replace('/\p{Cf}+/u', '', (string) Normalizer::normalize($what)), $words);
+        self::must($said !== false, 'tool_broken');
+
+        return $said === 1;
     }
 
     private static function letters(string $text): int

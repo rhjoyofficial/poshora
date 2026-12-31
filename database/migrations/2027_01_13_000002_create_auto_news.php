@@ -40,7 +40,9 @@ return new class extends Migration
                         WHEN 'new' THEN CASE WHEN TG_OP = 'INSERT' THEN 'ask' END
                         WHEN 'confirmed' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state = 'new' THEN 'confirmed' END
                         WHEN 'packed' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state = 'new' THEN 'confirmed' END
-                        WHEN 'sent' THEN 'sent' WHEN 'delivered' THEN 'delivered' END;
+                        -- Not when a wrong "delivered" is put right.
+                        WHEN 'sent' THEN CASE WHEN TG_OP = 'INSERT' OR OLD.state NOT IN ('delivered','returned') THEN 'sent' END
+                        WHEN 'delivered' THEN 'delivered' END;
                 BEGIN
                     IF which IS NOT NULL AND EXISTS (SELECT FROM public.auto_news a WHERE a.shop_id = NEW.shop_id AND a.news = which) THEN
                         INSERT INTO public.news_due (shop_id, order_id, news, created_at, due_at) VALUES (NEW.shop_id, NEW.id, which, clock_timestamp(), clock_timestamp() + interval '2 minutes')
@@ -74,7 +76,7 @@ return new class extends Migration
             CREATE INDEX sent_by_phone ON sent_messages (phone, created_at);
             CREATE OR REPLACE FUNCTION asked_today(phones text[]) RETURNS SETOF text
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ SELECT DISTINCT m.phone::text FROM public.sent_messages m WHERE m.phone = ANY (phones) AND m.news = 'ask' AND m.created_at > now() - interval '1 day' $$;
+                AS $$ SELECT DISTINCT m.phone::text FROM public.sent_messages m WHERE m.phone = ANY (phones) AND m.news = 'ask' AND m.state NOT IN ('failed','stopped') AND m.created_at > now() - interval '1 day' $$;
 
             REVOKE ALL ON FUNCTION note_news(), news_to_tell(integer, timestamptz), wallets_to_tell(), asked_today(text[]) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION news_to_tell(integer, timestamptz), wallets_to_tell(), asked_today(text[]) TO poshora_app;

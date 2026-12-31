@@ -29,9 +29,23 @@ final class ToolController extends Controller
     private const BEFORE = <<<'JS'
         (() => {
             ['RTCPeerConnection', 'webkitRTCPeerConnection'].forEach((name) => delete window[name]);
+            // These reach out of the box: one moves the page around it, the other fills what the buyer had copied.
+            Element.prototype.scrollIntoView = Element.prototype.scrollIntoViewIfNeeded = () => {};
+            Document.prototype.execCommand = () => false;
             const shop = window.parent;
             const tell = () => shop.postMessage({ toolHeight: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
-            new ResizeObserver(tell).observe(document.body);
+            // Once it has come to rest, and when the shop page asks because it was not ready to hear it.
+            let wait;
+            new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(tell, 60); }).observe(document.body);
+            addEventListener('message', (event) => { if (event.source === shop) tell(); });
+            // A field for a number does not know Bangla digits.
+            addEventListener('beforeinput', (event) => {
+                const field = event.target;
+                if (field.type !== 'number' || !/^[০-৯.]+$/.test(event.data ?? '') || event.data === '.') return;
+                event.preventDefault();
+                field.value += event.data.replace(/[০-৯]/g, (digit) => digit.codePointAt(0) - 2534);
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            }, true);
         })();
 
         JS;
@@ -55,9 +69,9 @@ final class ToolController extends Controller
         return response()->view('shopfront.tool', ['tool' => $tool, 'script' => $script, 'look' => $look, 'colour' => $colour, 'fonts' => $fonts])->withHeaders([
             'Content-Security-Policy' => "sandbox allow-scripts; default-src 'none'; script-src 'sha256-$hash'; style-src 'unsafe-inline'; img-src data:; font-src $fonts; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
             'X-Content-Type-Options' => 'nosniff', 'X-DNS-Prefetch-Control' => 'off', 'Referrer-Policy' => 'no-referrer',
-            'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), clipboard-read=()',
+            'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), clipboard-read=(), clipboard-write=()',
             // Another code has another address. What was kept for a frame is not shown as a page.
-            'Cache-Control' => 'private, max-age=3600', 'Vary' => 'Sec-Fetch-Dest',
+            'Cache-Control' => 'private, max-age=3600', 'Vary' => 'Sec-Fetch-Dest, Cookie',
         ]);
     }
 

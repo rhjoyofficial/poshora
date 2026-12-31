@@ -20,17 +20,24 @@ final class Tools
     }
 
     /**
-     * Looks the code through and keeps it. The same code is kept once.
+     * Looks the code through.
      *
      * @param  array<string, mixed>  $step
-     * @return string its sign
+     * @param  string|null  $before  the sign of the tool that it takes the place of. What was let through there may stay.
      *
      * @throws DesignRefused
      */
-    public function keep(array $step, string $said): string
+    public function read(array $step, string $said, ?string $before = null): ToolCode
     {
         self::on() || throw new DesignRefused('no_tools');
-        $code = ToolCode::read($step['html'] ?? null, $step['css'] ?? null, $step['script'] ?? null, $said);
+        $old = $before === null ? null : self::find($before);
+
+        return ToolCode::read($step['html'] ?? null, $step['css'] ?? null, $step['script'] ?? null, $said.($old === null ? '' : "\n".strip_tags($old->html)."\n$old->script"));
+    }
+
+    /** The same code is kept once. */
+    public function keep(ToolCode $code): string
+    {
         DB::table('design_tools')->insertOrIgnore(['shop_id' => $this->tenant->requireShopId(), 'sign' => $sign = $code->sign(), 'html' => $code->html, 'css' => $code->css, 'script' => $code->script]);
 
         return $sign;
@@ -53,27 +60,36 @@ final class Tools
     }
 
     /**
-     * The sections as the writer gets them, with the code in place of the sign.
+     * The sections as the writer gets them, with the code in place of the sign. The tools that are named in the wish come first.
      *
      * @param  list<array<string, mixed>>  $sections
      * @return list<array<string, mixed>>
      */
-    public static function told(array $sections): array
+    public static function told(array $sections, string $said = ''): array
     {
-        [$left, $long] = self::TOLD;
+        [$most, $long] = self::TOLD;
+        $said = mb_strtolower($said);
+        $named = [];
+        foreach ($sections as $at => $one) {
+            if (isset($one['tool'])) {
+                $words = preg_split('/[^\p{L}\p{M}\p{N}]+/u', mb_strtolower((string) ($one['title'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $named[$at] = count(array_filter($words, fn (string $word) => mb_strlen($word) > 3 && str_contains($said, $word)));
+            }
+        }
+        arsort($named);
+        $shown = array_slice(array_keys($named), 0, $most);
 
-        return array_map(function (array $one) use (&$left, $long): array {
+        return array_map(function (array $one, int $at) use ($shown, $long): array {
             if (! isset($one['tool'])) {
                 return $one;
             }
-            $tool = $left > 0 ? self::find((string) $one['tool']) : null;
+            $tool = in_array($at, $shown, true) ? self::find((string) $one['tool']) : null;
             unset($one['tool']);
             if ($tool === null || mb_strlen($tool->html.$tool->css.$tool->script) > $long) {
                 return $one + ['cut_off' => true];
             }
-            $left--;
 
             return $one + ['html' => $tool->html, 'css' => $tool->css, 'script' => $tool->script];
-        }, $sections);
+        }, $sections, array_keys($sections));
     }
 }
