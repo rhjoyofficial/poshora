@@ -1486,7 +1486,7 @@ return [
     ],
 
     'pay' => [
-        'title' => 'Payments with bKash',
+        'title' => 'bKash payments',
         'lead' => 'Buyers can pay for an order with bKash before the parcel is sent. The money goes straight to your own bKash merchant account. We never hold it.',
         'on' => 'Connected',
         'stopped' => 'Keys not accepted',

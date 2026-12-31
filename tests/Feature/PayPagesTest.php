@@ -232,7 +232,7 @@ final class PayPagesTest extends TestCase
         $this->press($this->owner, '/orders/'.$this->order()->id."/payments/$try->id/back", $give('100'))->assertNotFound();
         $this->press($this->owner, "$at/back", $give('200'))->assertRedirect('/s/rongdhonu/orders')->assertSessionHasNoErrors();
         $this->assertSame(87000, $order->refresh()->paid);
-        $this->actingAs($this->owner)->get("/s/rongdhonu/orders/$order->id")->assertInertia(fn (Page $page) => $page->where('order.tries.0.may_back', 87000)->where('order.tries.0.backs.0.state', 'done'));
+        $this->actingAs($this->owner)->get("/s/rongdhonu/orders/$order->id")->assertInertia(fn (Page $page) => $page->where('order.payments', [])->where('order.tries.0.may_back', 87000)->where('order.tries.0.backs.0.state', 'done'));
     }
 
     public function test_what_no_machine_can_finish_waits_for_a_person(): void

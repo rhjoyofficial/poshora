@@ -175,7 +175,8 @@ final class OrderView
                 ...$this->line($line), 'price' => $line->price, 'back' => $order->came_back[$line->variant_id] ?? 0,
                 ...(array_key_exists($line->variant_id, $free) ? ['free' => $free[$line->variant_id]] : []),
             ])->all(),
-            'payments' => $order->payments->map(fn (OrderPayment $pay) => [
+            // What came through a payment company stands in "tries", with everything that belongs to it.
+            'payments' => $order->payments->whereNull('try_id')->whereNull('back_id')->values()->map(fn (OrderPayment $pay) => [
                 'id' => $pay->id, 'amount' => $pay->amount, 'how' => $pay->how, 'reference' => $pay->reference, 'by' => $pay->by_name, 'at' => $pay->created_at->toIso8601String(),
             ])->all(),
             'tries' => PayBox::of($order, $this->member),

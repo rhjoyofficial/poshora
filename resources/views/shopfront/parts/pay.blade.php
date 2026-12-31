@@ -14,8 +14,8 @@
             @foreach ($pay['sums'] as $what => $amount)
                 <form method="post" action="/o/{{ $order->token }}/pay">
                     <input type="hidden" name="once" value="{{ $pay['once'][$what] }}"><input type="hidden" name="what" value="{{ $what }}"><input type="hidden" name="amount" value="{{ $amount }}">
-                    <button @class(['button w-full justify-between! cursor-pointer', 'button-plain' => $what === 'all' && isset($pay['sums']['asked'])])>
-                        <span>{{ __('shopfront.bkash.'.($what === 'asked' ? 'go_asked' : (isset($pay['sums']['asked']) ? 'go_all' : 'go'))) }}</span><span>{{ __('shopfront.bkash.amount', ['amount' => Money::show($amount)]) }}</span>
+                    <button @class(['button w-full justify-between! px-4! py-2 text-left whitespace-normal! cursor-pointer', 'button-plain' => $what === 'all' && isset($pay['sums']['asked'])])>
+                        <span>{{ __('shopfront.bkash.'.($what === 'asked' ? 'go_asked' : (isset($pay['sums']['asked']) ? 'go_all' : 'go'))) }}</span><span class="shrink-0 whitespace-nowrap">{{ __('shopfront.bkash.amount', ['amount' => Money::show($amount)]) }}</span>
                     </button>
                 </form>
             @endforeach
