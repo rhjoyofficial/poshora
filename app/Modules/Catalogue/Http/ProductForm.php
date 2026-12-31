@@ -4,6 +4,8 @@ namespace App\Modules\Catalogue\Http;
 
 use App\Modules\Catalogue\Claims;
 use App\Modules\Couriers\Weight;
+use App\Modules\Orders\Models\Tag;
+use App\Modules\Orders\TagNames;
 use App\Support\Money;
 use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
@@ -45,6 +47,8 @@ final class ProductForm extends FormRequest
             'variants.*.cost_was' => ['nullable', 'integer'],
             'variants.*.stock' => ['nullable', 'string', 'max:12'],
             'variants.*.grams' => ['nullable', 'integer', 'min:1', 'max:'.Weight::MOST],
+            'tags' => ['array', 'list', 'max:'.TagNames::MOST],
+            'tags.*' => ['string', 'max:'.Tag::LONGEST],
             'photos' => ['array', 'list', 'max:'.self::MOST_PHOTOS],
             // An id of a photo that is there, or "new0" for the first new file.
             'photos.*' => ['string', 'regex:/^(?:[1-9][0-9]{0,17}|new(?:0|[1-9][0-9]?))$/D', 'distinct'],
@@ -123,6 +127,12 @@ final class ProductForm extends FormRequest
             'name' => (string) $this->string('name'), 'description' => $text('description'), 'category' => $text('category'),
             'status' => (string) $this->string('status'), 'option1_name' => $text('option1_name'), 'option2_name' => $text('option2_name'),
         ];
+    }
+
+    /** @return list<string> */
+    public function tags(): array
+    {
+        return array_values(array_filter((array) $this->input('tags', []), is_string(...)));
     }
 
     /** @return array<string, list<string>> what the texts claim, by sentence */

@@ -41,7 +41,8 @@ final class ProductList
         if ($search !== '') {
             $like = '%'.addcslashes($search, '%_\\').'%';
             $query->where(fn (Builder $q) => $q->where('products.name', 'ilike', $like)
-                ->orWhereHas('variants', fn (Builder $v) => $v->where('sku', 'ilike', $like)));
+                ->orWhereHas('variants', fn (Builder $v) => $v->where('sku', 'ilike', $like))
+                ->orWhereHas('tags', fn (Builder $tag) => $tag->where('name', 'ilike', $like)));
         }
 
         return $query->with(['photos', 'variants'])->orderByDesc('products.id')->simplePaginate(self::PER_PAGE)->withQueryString();

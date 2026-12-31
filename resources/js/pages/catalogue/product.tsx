@@ -3,11 +3,12 @@ import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Field, Switch } from '@/kit/parts';
 import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
+import { TagPick, useTags } from '@/kit/tags';
 import { count, grams, kilos, poisha, shrink, taka } from '@/kit/shop';
 
 type Variant = { id: number; option1: string; option2: string; sku: string | null; price: number; offer_price: number | null; cost?: number | null; grams: number | null; on_hand: number; counted: boolean };
 type Product = {
-    id: number; name: string; description: string | null; category: string | null; status: 'draft' | 'live'; version: number; claims: string[]; option1_name: string | null; option2_name: string | null;
+    id: number; name: string; description: string | null; category: string | null; tags: string[]; status: 'draft' | 'live'; version: number; claims: string[]; option1_name: string | null; option2_name: string | null;
     sell_without_stock: boolean; photos: { id: number; url: string }[]; variants: Variant[];
 };
 type Row = { key: number; id: number | null; option1: string; option2: string; sku: string; price: string; offer_price: string; cost: string; cost_was: number | null; stock: string; grams: string; on_hand: number | null };
@@ -20,7 +21,7 @@ const emptyRow = (like?: Row): Row => ({
     key: ++lastKey, id: null, option1: '', option2: '', sku: '', price: like?.price ?? '', offer_price: like?.offer_price ?? '', cost: like?.cost ?? '', cost_was: null, stock: '', grams: like?.grams ?? '', on_hand: null,
 });
 
-export default function ProductPage({ product, categories, isOwner, writer }: { product: Product | null; categories: string[]; isOwner: boolean; writer: number | null }) {
+export default function ProductPage({ product, categories, tags: allTags, isOwner, writer }: { product: Product | null; categories: string[]; tags: string[]; isOwner: boolean; writer: number | null }) {
     const { shop, seat } = useShared();
     const t = useText();
     const list = `/s/${shop?.slug}/products`;
@@ -28,6 +29,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
     const categoryList = useId();
     const textId = useId();
     const pick = useRef<HTMLInputElement>(null);
+    const tags = useTags(product?.tags ?? [], allTags);
     const [reading, setReading] = useState(false);
     const [heavy, setHeavy] = useState(false);
     const [shots, setShots] = useState<Shot[]>(() => (product?.photos ?? []).map((photo) => ({ key: ++lastKey, id: photo.id, url: photo.url, file: null })));
@@ -81,7 +83,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
         setHeavy(false);
         const fresh = shots.filter((shot) => shot.file);
         form.transform(({ rows, ...about }) => ({
-            ...about, papers: proved, status, sell_without_stock: about.sell_without_stock ? 1 : 0,
+            ...about, papers: proved, tags: tags.full, status, sell_without_stock: about.sell_without_stock ? 1 : 0,
             variants: rows.map(({ key: _key, on_hand: _on_hand, ...row }) => ({ ...row, grams: row.grams.trim() === '' ? null : grams(row.grams) })),
             photos: shots.map((shot) => (shot.id ? String(shot.id) : `new${fresh.indexOf(shot)}`)),
             files: fresh.map((shot) => shot.file),
@@ -115,7 +117,7 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
         : (
             <div>
                 <span className="mb-1.5 block text-small font-semibold">{t('stock')}</span>
-                <Link href={`/s/${shop?.slug}/stock/${row.id}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
+                <Link href={`/s/${shop?.slug}/stock/${row.id}`} className="inline-flex min-h-12 min-w-12 items-center underline underline-offset-4">
                     {row.on_hand === null ? t('state/uncounted') : count(row.on_hand)}
                 </Link>
             </div>
@@ -223,6 +225,10 @@ export default function ProductPage({ product, categories, isOwner, writer }: { 
                         <Field label={t('p_category')} hint={t('p_category_hint')} error={errors.category} list={categoryList} maxLength={60} autoComplete="off" value={data.category} onChange={(event) => setData('category', event.target.value)} />
                         <datalist id={categoryList}>{categories.map((name) => <option key={name} value={name} />)}</datalist>
                     </div>
+                    <fieldset className="grid gap-3">
+                        <legend className="mb-1.5 text-small font-semibold">{t('p_tags')}</legend>
+                        <TagPick all={allTags} tags={tags} hint={t('p_tags_hint')} problem={Object.entries(errors).find(([field]) => field.startsWith('tags'))?.[1]} />
+                    </fieldset>
                     <div>
                         <label htmlFor={textId} className="mb-1.5 block text-small font-semibold">{t('p_text')}</label>
                         <textarea id={textId} rows={5} maxLength={5000} aria-invalid={!!errors.description} value={data.description} onChange={(event) => setData('description', event.target.value)} className="field-sizing-content min-h-32 w-full rounded-box wrap-anywhere border border-line bg-surface px-3.5 py-2.5 outline-none focus:border-ink focus:ring-1 focus:ring-ink" />

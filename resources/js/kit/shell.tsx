@@ -104,6 +104,8 @@ export function Shell({ title, action, bare = false, children }: { title: string
     const more = useRef<HTMLDialogElement>(null);
     const find = useRef<HTMLDialogElement>(null);
     const finds = seat?.may.includes('orders') ?? false;
+    // The page of orders has a search of its own.
+    const searches = url === `${home}/orders` || /\/orders\/\d+$/.test(url);
 
     return (
         <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
@@ -132,8 +134,9 @@ export function Shell({ title, action, bare = false, children }: { title: string
 
             <div className={`min-w-0 lg:pb-8 ${bare ? '' : 'pb-24'}`}>
                 <header className={`${bare ? 'hidden lg:flex' : 'flex'} min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8`}>
-                    <h1 className="min-w-0 text-h2 font-semibold wrap-anywhere">{title}</h1>
-                    <span className="flex flex-wrap items-center gap-2">{action}{finds && <FindButton box={find} />}</span>
+                    <h1 className="min-w-0 grow text-h2 font-semibold wrap-anywhere">{title}</h1>
+                    {finds && !searches && <span className="lg:order-last"><FindButton box={find} /></span>}
+                    <span className="flex flex-wrap items-center gap-2">{action}</span>
                 </header>
                 <main className="px-4 lg:px-8">{children}</main>
                 {!bare && <footer className="mt-10 flex justify-between px-2 lg:hidden">

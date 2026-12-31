@@ -240,7 +240,7 @@ Route::middleware('auth')->group(function () {
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/settings/daily', [DailyController::class, 'save'])->name('daily.save');
                 Route::post('/settings/menu', [DailyController::class, 'menu'])->name('daily.menu');
-                Route::patch('/settings/tags/{tag}', [DailyController::class, 'rename'])->name('tags.rename');
+                Route::patch('/settings/tags/{tag}', [DailyController::class, 'change'])->name('tags.change');
                 Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
             });
             Route::get('/ads', [AdController::class, 'show'])->name('ads');

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property string $kind
  * @property string $name
+ * @property bool $shown
  */
 class Tag extends Model
 {
@@ -22,5 +23,7 @@ class Tag extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['kind', 'name'];
+    protected $fillable = ['kind', 'name', 'shown'];
+
+    protected $casts = ['shown' => 'boolean'];
 }

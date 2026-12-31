@@ -224,7 +224,7 @@ final class DailyTest extends TestCase
         $order = $this->order();
         $this->post(self::AT."/orders/$order->id/tags", ['names' => ['Gift', 'Friday']]);
         [$gift, $friday] = $this->inShop(fn () => [Tag::query()->where('name', 'Gift')->value('id'), Tag::query()->where('name', 'Friday')->value('id')]);
-        $this->assertSame([['id' => $friday, 'name' => 'Friday', 'used' => 1], ['id' => $gift, 'name' => 'Gift', 'used' => 1]], $this->shown('/settings/daily')['tags']);
+        $this->assertSame([['id' => $friday, 'name' => 'Friday', 'shown' => false, 'used' => 1], ['id' => $gift, 'name' => 'Gift', 'shown' => false, 'used' => 1]], $this->shown('/settings/daily')['tags']);
 
         $this->patch(self::AT."/settings/tags/$gift", ['name' => 'friday'])->assertSessionHasErrors('name');
         $this->patch(self::AT."/settings/tags/$gift", ['name' => 'GIFT'])->assertSessionHasNoErrors();

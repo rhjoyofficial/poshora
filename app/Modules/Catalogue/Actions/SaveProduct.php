@@ -9,6 +9,7 @@ use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
 use App\Modules\Catalogue\PhotoStore;
+use App\Modules\Orders\TagNames;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
@@ -37,7 +38,9 @@ final class SaveProduct
 
         try {
             [$product, $gone] = DB::transaction(function () use ($form, $by, $id, $photos): array {
+                $tags = TagNames::ids('product', $form->tags(), 'tags');
                 $product = $this->about($form, $id);
+                $product->tags()->sync($tags);
                 $this->variants($product, $form, $by);
                 $gone = $this->photos($product, $photos);
                 // Two sizes with one name, or a code used twice, show up now.

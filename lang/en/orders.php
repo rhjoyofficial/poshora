@@ -16,6 +16,7 @@ return [
     ],
     'mark_off' => 'The order has moved on, or this mark is not in use any more. Open the order again.',
     'tags_most' => 'A shop can have :most tags. Remove one in the settings first.',
+    'tag_claim' => '":words" cannot be shown to buyers without proof. Give the tag another name.',
     'tag_twice' => 'There is already a tag with this name.',
     'later_day' => 'Choose a day from today on, within one year.',
     'phone_same' => 'This is the same number as the first one.',

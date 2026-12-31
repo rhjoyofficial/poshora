@@ -19,6 +19,11 @@
                 <h1 class="text-h2 font-semibold md:text-h1">{{ $product->name }}</h1>
             @endisset
             <p class="flex flex-wrap items-baseline gap-x-3 text-h2">@include('shopfront.parts.price')</p>
+            @if (! isset($landing) && $product->tags->isNotEmpty())
+                <p class="mt-1 flex flex-wrap gap-x-4 text-small">
+                    @foreach ($product->tags as $tag)<a href="/products?only={{ $tag->id }}" class="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4">{{ $tag->name }}</a>@endforeach
+                </p>
+            @endif
         </div>
         @include('shopfront.parts.choose')
         @if (filled($landing->body ?? $product->description))

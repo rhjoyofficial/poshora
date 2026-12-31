@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Claims;
 use App\Modules\Orders\Enums\Mark;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -26,13 +27,17 @@ final class DailyController extends Controller
     public function show(Shop $shop): Response
     {
         $front = ShopFront::mine();
-        $used = DB::table('order_tags')->where('shop_id', $shop->id)->groupBy('tag_id')->selectRaw('tag_id, count(*) as orders')->pluck('orders', 'tag_id');
+        $used = fn (string $table) => DB::table($table)->where('shop_id', $shop->id)->groupBy('tag_id')->selectRaw('tag_id, count(*) as used')->pluck('used', 'tag_id');
+        $counts = ['order' => $used('order_tags'), 'product' => $used('product_tags')];
+        $tags = Tag::query()->orderByRaw('lower(name)')->get()->groupBy('kind')
+            ->map(fn ($some, $kind) => $some->map(fn (Tag $tag) => ['id' => $tag->id, 'name' => $tag->name, 'shown' => $tag->shown, 'used' => (int) ($counts[$kind][$tag->id] ?? 0)])->values()->all());
 
         return Inertia::render('orders/daily', [
             'values' => ['seen' => Stamp::of($front, self::FIELDS), 'marks' => $front->marks, 'ask_phone2' => $front->ask_phone2],
             'all' => Mark::values(),
             'menus' => Shop::MENUS,
-            'tags' => Tag::query()->where('kind', 'order')->orderByRaw('lower(name)')->get()->map(fn (Tag $tag) => ['id' => $tag->id, 'name' => $tag->name, 'used' => (int) ($used[$tag->id] ?? 0)])->all(),
+            'tags' => $tags['order'] ?? [],
+            'product_tags' => $tags['product'] ?? [],
         ]);
     }
 
@@ -76,17 +81,24 @@ final class DailyController extends Controller
         return back()->with('note', __('seller.saved'));
     }
 
-    public function rename(Request $request, Shop $shop, int $tag): RedirectResponse
+    /** The name of a tag, or whether buyers see it. */
+    public function change(Request $request, Shop $shop, int $tag): RedirectResponse
     {
-        $name = Words::cut((string) $request->validate(['name' => ['required', 'string', 'max:'.Tag::LONGEST]])['name'], Tag::LONGEST);
+        $data = $request->validate(['name' => ['required_without:shown', 'string', 'max:'.Tag::LONGEST], 'shown' => ['boolean']]);
 
-        DB::transaction(function () use ($tag, $name): void {
+        DB::transaction(function () use ($tag, $data): void {
             ShopFront::query()->lockForUpdate()->firstOrFail();
             $found = Tag::query()->findOrFail($tag);
+            $name = isset($data['name']) ? Words::cut((string) $data['name'], Tag::LONGEST) : $found->name;
+            $shown = $found->kind === 'product' && (bool) ($data['shown'] ?? $found->shown);
             if ($name === '' || Tag::query()->where('kind', $found->kind)->whereKeyNot($found->id)->whereRaw('lower(name) = lower(?)', [$name])->exists()) {
                 throw ValidationException::withMessages(['name' => __('orders.tag_twice')]);
             }
-            $found->update(['name' => $name]);
+            // What buyers read may not promise what the shop cannot prove. A tag has no place for papers.
+            if ($shown && ($claims = Claims::flat(Claims::in($name))) !== []) {
+                throw ValidationException::withMessages(['name' => __('orders.tag_claim', ['words' => implode(', ', $claims)])]);
+            }
+            $found->update(['name' => $name, 'shown' => $shown]);
         });
 
         return back()->with('note', __('seller.saved'));

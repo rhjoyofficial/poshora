@@ -10,6 +10,7 @@ use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\OrderList;
+use App\Modules\Orders\TagNames;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Day;
@@ -61,7 +62,7 @@ final class AroundController extends Controller
 
     public function tags(Request $request, Shop $shop, int $order, TagOrder $tag): RedirectResponse
     {
-        $data = $request->validate(['names' => ['present', 'array', 'list', 'max:'.TagOrder::MOST], 'names.*' => ['string', 'max:'.Tag::LONGEST]]);
+        $data = $request->validate(['names' => ['present', 'array', 'list', 'max:'.TagNames::MOST], 'names.*' => ['string', 'max:'.Tag::LONGEST]]);
         $tag($order, array_values($data['names']));
 
         return OrderController::backTo($request, $shop, Order::query()->findOrFail($order));

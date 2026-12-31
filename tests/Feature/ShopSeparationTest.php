@@ -32,6 +32,7 @@ use App\Modules\Orders\Models\Customer;
 use App\Modules\Orders\Models\CustomerNote;
 use App\Modules\Orders\Models\FollowUp;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Payouts\Models\Payout;
 use App\Modules\Payouts\Models\PayoutAccept;
@@ -122,6 +123,7 @@ final class ShopSeparationTest extends TestCase
             app(StockBook::class)->move($variant->id, Kind::Opening, 2);
             app(StockBook::class)->hold(['order', 1], [$variant->id => 1]);
 
+            $product->tags()->attach(Tag::query()->create(['kind' => 'product', 'name' => 'Eid'])->id);
             $product->update(['status' => 'live']);
             LandingPage::query()->create(['product_id' => $product->id, 'slug' => 'shirt', 'headline' => 'Shirt']);
             Coupon::query()->create(['code' => 'ABC', 'kind' => 'taka', 'value' => 100]);

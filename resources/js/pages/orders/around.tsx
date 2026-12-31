@@ -1,10 +1,11 @@
 import { router, useForm } from '@inertiajs/react';
 import { CalendarCheckIcon, ChatTextIcon, PhoneIcon, TagIcon, WhatsappLogoIcon } from '@phosphor-icons/react';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Ask } from '@/kit/ask';
 import { Badge } from '@/kit/lists';
-import { Area, Button, Field } from '@/kit/parts';
+import { Area, Field } from '@/kit/parts';
 import { day, useShared, useText } from '@/kit/shared';
+import { TagPick, useTags } from '@/kit/tags';
 import type { Mark, Order } from './kinds';
 
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
@@ -76,37 +77,18 @@ export function Around({ order, here, keep }: { order: Order; here: string; keep
 type BoxProps = { box: React.RefObject<HTMLDialogElement | null>; order: Order; here: string; keep: string };
 
 function Tags({ box, order, here, keep }: BoxProps) {
-    const { tags: all } = useShared() as unknown as { tags: { id: number; name: string }[] };
+    const { tags: known } = useShared() as unknown as { tags: { id: number; name: string }[] };
     const t = useText();
-    const [typed, setTyped] = useState('');
-    const form = useForm<{ names: string[]; keep: string }>({ names: order.tags ?? [], keep });
-    const { names } = form.data;
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-    const choices = [...all.map((tag) => tag.name), ...names.filter((name) => !all.some((tag) => same(tag.name, name)))];
-    const add = (list: string[]) => {
-        const name = typed.trim();
-
-        return name === '' || list.some((one) => same(one, name)) ? list : [...list, all.find((tag) => same(tag.name, name))?.name ?? name];
-    };
-    const problem = Object.values(form.errors)[0];
+    const all = known.map((tag) => tag.name);
+    const tags = useTags(order.tags ?? [], all);
+    const form = useForm<{ names: string[]; keep: string }>({ names: [], keep });
 
     return (
         <Ask
             box={box} title={t('order/tags')} go={t('save')} busy={form.processing}
-            // A word that was typed and not yet added is meant too.
-            onGo={() => { form.transform(() => ({ names: add(names), keep })); form.post(`${here}/tags`, { preserveScroll: true, onSuccess: () => { setTyped(''); box.current?.close(); } }); }}
+            onGo={() => { form.transform(() => ({ names: tags.full, keep })); form.post(`${here}/tags`, { preserveScroll: true, onSuccess: () => { tags.setNames(tags.full); tags.setTyped(''); box.current?.close(); } }); }}
         >
-            {choices.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                    {choices.map((name) => (
-                        <button key={name} type="button" aria-pressed={names.includes(name)} onClick={() => form.setData('names', names.includes(name) ? names.filter((one) => one !== name) : [...names, name])} className="min-h-11 rounded-box border border-line bg-surface px-3.5 text-small font-semibold wrap-anywhere hover:border-ink aria-pressed:border-ink aria-pressed:bg-brand-soft">{name}</button>
-                    ))}
-                </div>
-            )}
-            <div className="grid grid-cols-[1fr_auto] items-start gap-2.5">
-                <Field label={t('order/tag_new')} hint={t('order/tag_new_hint')} error={problem} maxLength={30} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
-                <Button type="button" look="plain" className="mt-7.5" onClick={() => { form.setData('names', add(names)); setTyped(''); }}>{t('order/tag_put')}</Button>
-            </div>
+            <TagPick all={all} tags={tags} hint={t('order/tag_new_hint')} problem={Object.values(form.errors)[0]} />
         </Ask>
     );
 }

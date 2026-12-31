@@ -3,11 +3,15 @@
 namespace App\Modules\Catalogue\Models;
 
 use App\Modules\Catalogue\Claims;
+use App\Modules\Orders\Models\Tag;
 use App\Support\Tenancy\BelongsToShop;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -18,10 +22,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $option1_name
  * @property string|null $option2_name
  * @property int $version
+ * @property Carbon|null $first_live_at
  * @property list<string> $papers
  * @property-read Collection<int, Variant> $variants
  * @property-read Collection<int, Photo> $photos
  * @property-read Category|null $category
+ * @property-read Collection<int, Tag> $tags
  */
 class Product extends Model
 {
@@ -29,7 +35,7 @@ class Product extends Model
 
     protected $fillable = ['category_id', 'name', 'description', 'status', 'option1_name', 'option2_name', 'papers'];
 
-    protected $casts = ['version' => 'integer', 'papers' => 'array'];
+    protected $casts = ['version' => 'integer', 'papers' => 'array', 'first_live_at' => 'datetime'];
 
     /** @return list<string> what stands in the shop and has no proof yet */
     public function openClaims(): array
@@ -49,6 +55,12 @@ class Product extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(Photo::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** @return BelongsToMany<Tag, $this> */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class, 'product_tags')->withPivotValue('shop_id', app(Tenant::class)->requireShopId())->orderByRaw('lower(tags.name)');
     }
 
     /** @return BelongsTo<Category, $this> */
