@@ -66,6 +66,14 @@ return [
             'throw' => true,
         ],
 
+        // All data of a shop in one file, for a day. Like the photos above: closed to the public.
+        'exports' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/exports'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

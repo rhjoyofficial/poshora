@@ -36,6 +36,11 @@ final class EnterShop
         $request->attributes->set('shop', $shop);
         $request->attributes->set('member', $member);
 
+        // Of a closed shop there is one page, and the ways out of it.
+        if ($shop->status === 'closed' && ! $request->routeIs('closed', 'data.ask', 'data.take', 'shop.reopen', 'plan.bill')) {
+            return redirect()->route('closed', $shop, $request->isMethod('GET') ? 302 : 303);
+        }
+
         return $next($request);
     }
 }

@@ -20,6 +20,7 @@ use App\Modules\Help\Http\HelpController;
 use App\Modules\Import\Http\ImportController;
 use App\Modules\Inbox\Http\InboxController;
 use App\Modules\Inbox\Http\LineController;
+use App\Modules\Leaving\Http\LeavingController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
 use App\Modules\Orders\Http\AroundController;
@@ -360,10 +361,17 @@ Route::middleware('auth')->group(function () {
             });
         });
 
+        Route::get('/closed', [LeavingController::class, 'closed'])->name('closed');
+
         // Opening and closing the shop is for the owner alone.
         Route::middleware(['allow:close_shop', 'throttle:writes'])->group(function () {
             Route::post('/open', [SettingsController::class, 'open'])->name('shop.open');
             Route::post('/pause', [SettingsController::class, 'pause'])->name('shop.pause');
+            Route::get('/data', [LeavingController::class, 'show'])->name('data');
+            Route::post('/data', [LeavingController::class, 'ask'])->middleware('proved:key,fresh')->name('data.ask');
+            Route::get('/data/{export}', [LeavingController::class, 'take'])->middleware('proved:key,fresh')->where('export', '[0-9]{1,18}')->name('data.take');
+            Route::post('/close', [LeavingController::class, 'close'])->middleware('proved:fresh')->name('shop.close');
+            Route::post('/reopen', [LeavingController::class, 'reopen'])->name('shop.reopen');
         });
 
         // Which of the two a thing needs depends on what it is.

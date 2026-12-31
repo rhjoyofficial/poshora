@@ -6,7 +6,7 @@ import { Button, buttonClass, Logo, Step } from '@/kit/parts';
 import { type Role, useText } from '@/kit/shared';
 
 type Props = {
-    shops: { name: string; slug: string; role: Role }[];
+    shops: { name: string; slug: string; status: string; role: Role }[];
     invites: { id: number; shop: string; role: Role }[];
 };
 
@@ -38,7 +38,7 @@ export default function Choose({ shops, invites }: Props) {
                     <li key={shop.slug} className="border-b border-line">
                         <Link href={`/s/${shop.slug}`} className="flex min-h-18 items-center gap-3 py-2 hover:bg-sunken">
                             <StorefrontIcon size={24} aria-hidden />
-                            <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{shop.name}</b><span className="text-small text-muted">{t(`role/${shop.role}`)}</span></span>
+                            <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{shop.name}</b><span className="text-small text-muted">{t(`role/${shop.role}`)}{shop.status === 'closed' && `, ${t('leaving/closed_mark')}`}</span></span>
                             <CaretRightIcon size={20} aria-hidden />
                         </Link>
                     </li>

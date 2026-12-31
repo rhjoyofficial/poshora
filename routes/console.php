@@ -5,6 +5,8 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Leaving\Jobs\ForgetShop;
+use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
@@ -18,6 +20,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Storage;
 
 Schedule::call(fn () => DB::select('select wake_imports()'))->name('wake-imports')->everyFiveMinutes()->onOneServer();
 
@@ -85,6 +88,23 @@ Schedule::call(fn () => DB::select('select forget_old_pay_keys()'))->name('forge
 Schedule::call(fn () => DB::select('select forget_chats()'))->name('forget-chats')->dailyAt('04:10')->onOneServer();
 
 Schedule::call(fn (PrivatePhotos $photos) => $photos->dropLost())->name('drop-lost-photos')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+
+// The rows say what is there. A file without a row, from work that broke, is found by its age.
+Schedule::call(function (): void {
+    DB::select('select forget_exports()');
+    foreach (Storage::disk('exports')->allFiles() as $file) {
+        Storage::disk('exports')->lastModified($file) > now()->subHours(25)->getTimestamp() || Storage::disk('exports')->delete($file);
+    }
+})->name('forget-exports')->hourlyAt(35)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select shops_to_remind() as id') as $shop) {
+        TellOwner::dispatch((int) $shop->id, 'shop_closing');
+    }
+    foreach (DB::select('select shops_to_forget() as id') as $shop) {
+        ForgetShop::dispatch((int) $shop->id);
+    }
+})->name('forget-shops')->dailyAt('11:00')->timezone('Asia/Dhaka')->onOneServer();
 
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 

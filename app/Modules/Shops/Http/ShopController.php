@@ -42,7 +42,7 @@ final class ShopController extends Controller
             ->where('shop_members.user_id', $request->user()?->getAuthIdentifier())
             ->where('shop_members.status', 'active')
             ->orderBy('shops.name')
-            ->get(['shops.name', 'shops.slug', 'shop_members.role']);
+            ->get(['shops.name', 'shops.slug', 'shops.status', 'shop_members.role']);
 
         return match (true) {
             $invites !== [] => Inertia::render('shops/choose', ['shops' => $shops, 'invites' => $invites]),
