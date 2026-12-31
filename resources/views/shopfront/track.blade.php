@@ -46,6 +46,15 @@
             @endif
         </div>
     @endif
+    @if ($to_review->isNotEmpty() || $reviewed > 0)
+        <div id="review" class="mt-6 border-t border-line pt-4">
+            @if ($reviewed > 0)<p class="font-semibold">{{ __('shopfront.review.thanks') }}</p>@endif
+            @if ($to_review->isNotEmpty())
+                <p>{{ __('shopfront.review.ask') }}</p>
+                @foreach ($to_review as $one)<a href="/o/{{ $order->token }}/review/{{ $one->id }}" class="flex min-h-11 items-center font-semibold underline underline-offset-4 wrap-anywhere">{{ __('shopfront.review.about', ['name' => $one->name]) }}</a>@endforeach
+            @endif
+        </div>
+    @endif
     @if ($order->state->isUnderWay())
         <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
     @endif

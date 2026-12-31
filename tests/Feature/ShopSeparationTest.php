@@ -44,6 +44,7 @@ use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Returns\Models\ReturnCheck;
 use App\Modules\Returns\Models\ReturnPhoto;
 use App\Modules\Returns\Models\ReturnRequest;
+use App\Modules\Reviews\Review;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
@@ -176,6 +177,7 @@ final class ShopSeparationTest extends TestCase
             }
             $asked = ReturnRequest::query()->create(['order_id' => Order::query()->value('id'), 'kind' => 'return', 'reason' => 'fit', 'pieces' => [Variant::query()->value('id') => 1]]);
             ReturnPhoto::query()->create(['order_id' => $asked->order_id, 'request_id' => $asked->id, 'name' => 'x']);
+            Review::query()->create(['order_id' => Order::query()->value('id'), 'product_id' => Product::query()->value('id'), 'stars' => 5, 'name' => 'Labonee']);
             Order::query()->update(['state' => 'returned']);
             ReturnCheck::query()->create(['order_id' => Order::query()->value('id'), 'variant_id' => Variant::query()->value('id'), 'good' => 1, 'damaged' => 0, 'missing' => 0, 'wrong' => 0]);
             OwnPage::query()->create(['position' => 0, 'address' => 'about', 'title' => 'About', 'text' => 'x', 'foot' => true]);

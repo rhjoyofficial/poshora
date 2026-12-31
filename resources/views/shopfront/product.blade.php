@@ -14,9 +14,10 @@
             'availability' => 'https://schema.org/'.($kind->free() === 0 ? 'OutOfStock' : 'InStock'),
             'url' => App\Support\Hosts::url($main, "/product/$product->id"),
         ])->all(),
-    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) !!}</script>
+    ] + ($stars->count === 0 ? [] : ['aggregateRating' => ['@type' => 'AggregateRating', 'ratingValue' => $stars->average, 'reviewCount' => $stars->count]]), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) !!}</script>
 @endpush
 
 @section('content')
     @include('shopfront.parts.offer')
+    @include('shopfront.parts.reviews')
 @endsection

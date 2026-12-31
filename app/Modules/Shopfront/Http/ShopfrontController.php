@@ -5,6 +5,7 @@ namespace App\Modules\Shopfront\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Design\Models\OwnPage;
+use App\Modules\Reviews\Stars;
 use App\Modules\Shopfront\Card;
 use App\Modules\Shopfront\Home;
 use App\Modules\Shopfront\Models\LandingPage;
@@ -61,7 +62,8 @@ final class ShopfrontController extends Controller
     {
         $product = $page->shelf->find((int) $id) ?? abort(404);
 
-        return $page->show('product', ['product' => $product, 'card' => $card = Card::of($product), 'pictures' => $this->pictures($product), 'event' => $this->seen($product, $card)]);
+        return $page->show('product', ['product' => $product, 'card' => $card = Card::of($product), 'pictures' => $this->pictures($product), 'event' => $this->seen($product, $card),
+            'stars' => $stars = Stars::of($product->id), 'reviews' => $stars->count > 0 ? Stars::shown($product->id) : null]);
     }
 
     public function landing(ShopPage $page, string $slug): Response

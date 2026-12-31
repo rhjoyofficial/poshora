@@ -15,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as Answer;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -41,7 +42,7 @@ final class ReviewController extends Controller
             'rows' => array_map(fn (Review $one) => [
                 'id' => $one->id, 'stars' => $one->stars, 'name' => $one->name, 'words' => $one->words, 'photos' => array_keys($one->photos), 'state' => $one->state, 'reason' => $one->reason,
                 'answer' => $one->answer, 'at' => $one->created_at->toIso8601String(), 'product' => $one->product->name, 'returned' => $one->order->state->value === 'returned',
-                'claims' => $one->state === 'held' ? Claims::flat(Claims::in($one->words)) : [],
+                'claims' => $one->state === 'held' ? Claims::flat(Claims::in($one->name, $one->words)) : [],
                 ...($orders ? ['order' => ['id' => $one->order_id, 'number' => $one->order->number]] : []),
             ], $page->items()),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
@@ -51,7 +52,13 @@ final class ReviewController extends Controller
     public function answer(Request $request, Shop $shop, int $review): RedirectResponse
     {
         $data = $request->validate(['body' => ['nullable', 'string', 'max:400']]);
-        Review::query()->findOrFail($review)->update(['answer' => ($data['body'] ?? '') === '' ? null : $data['body']]);
+        $words = ($data['body'] ?? '') === '' ? null : $data['body'];
+        $found = Review::query()->findOrFail($review);
+        // The shop speaks here, so the same rule as for the text of a product.
+        if (($claims = Claims::flat(Claims::in($words))) !== []) {
+            throw ValidationException::withMessages(['body' => __('stock.review_claim', ['words' => implode(', ', $claims)])]);
+        }
+        $found->update(['answer' => $words]);
 
         return back();
     }

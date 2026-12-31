@@ -17,6 +17,8 @@ use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\Quote;
 use App\Modules\Returns\Actions\AskReturn;
 use App\Modules\Returns\Models\ReturnRequest;
+use App\Modules\Reviews\Review;
+use App\Modules\Reviews\WriteReview;
 use App\Modules\Shopfront\ShopPage;
 use App\Support\Counter;
 use App\Support\Network;
@@ -136,7 +138,7 @@ final class CheckoutController extends Controller
 
         $parcel = Parcel::query()->with('account')->where('order_id', $order->id)->where('state', 'booked')->whereNotNull('code')->first();
 
-        return $page->show('track', ['order' => $order, 'asked' => ReturnRequest::query()->where('order_id', $order->id)->orderBy('id')->get(), 'may_ask' => AskReturn::may($order, $page->front), 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists(), 'undo' => NoMessage::justSaid($order->phone)->exists()]);
+        return $page->show('track', ['order' => $order, 'to_review' => WriteReview::open($order), 'reviewed' => Review::query()->where('order_id', $order->id)->count(), 'asked' => ReturnRequest::query()->where('order_id', $order->id)->orderBy('id')->get(), 'may_ask' => AskReturn::may($order, $page->front), 'parcel' => $parcel, 'follow' => $parcel?->follow(), 'steps' => $this->steps($order), 'hidden' => true, 'silent' => NoMessage::query()->where('phone', $order->phone)->exists(), 'undo' => NoMessage::justSaid($order->phone)->exists()]);
     }
 
     /** The buyer says no to messages from this shop, or takes that back at once. */

@@ -6,6 +6,8 @@ return [
     'code_taken' => 'Another product has this code.',
     'closed' => 'The stock is put right. Sizes with a difference: :count.',
     'closed_same' => 'The stock is as the book says.',
+    'review_claim' => 'Your answer says ":words". That needs a proof, so write it another way.',
+    'review_why' => 'Choose why.',
     'left' => 'This count was thrown away. The stock did not change.',
     'refused' => [
         'ended' => 'This count has ended. Open a new one.',

@@ -21,6 +21,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use Normalizer;
 
 /** Where a buyer says how it was. Only the link of the order leads here. */
 final class WriteController extends Controller
@@ -120,6 +121,10 @@ final class WriteController extends Controller
 
     private static function tellsNumber(string $text): bool
     {
-        return preg_match('/(?:\d[\s.\-()]*){9,}/', Phone::latinDigits($text)) === 1;
+        // Wide digits, signs nobody sees and anything short between two digits hide nothing. A text that cannot be read counts as one with a number.
+        $plain = Normalizer::normalize($text, Normalizer::FORM_KC);
+        $plain = $plain === false ? null : preg_replace('/\p{Cf}/u', '', Phone::latinDigits($plain));
+
+        return $plain === null || preg_match('/(?:\p{Nd}[^\p{L}\p{Nd}]{0,4}){9,}/u', $plain) !== 0;
     }
 }

@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
@@ -92,6 +92,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
         { href: `${home}/orders`, label: t('orders'), Icon: ReceiptIcon, show: seat?.may.includes('orders') || seat?.may.includes('packing') },
         { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
         { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
+        { href: `${home}/reviews`, label: t('reviews/title'), Icon: StarIcon, show: seat?.may.includes('products') },
         { href: `${home}/customers`, label: t('customer/title'), Icon: UsersThreeIcon, show: seat?.may.includes('customers') },
         { href: `${home}/couriers`, label: t('parcel/title'), Icon: TruckIcon, show: seat?.may.includes('couriers') },
         { href: `${home}/returns`, label: t('returns/title'), Icon: ArrowUUpLeftIcon, show: seat?.may.includes('packing') },

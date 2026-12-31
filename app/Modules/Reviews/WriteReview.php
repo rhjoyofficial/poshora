@@ -35,7 +35,7 @@ final class WriteReview
         try {
             return DB::transaction(fn () => Review::query()->create([
                 'order_id' => $order->id, 'product_id' => $product->id, 'stars' => $stars, 'name' => $name, 'words' => $words, 'photos' => $photos,
-                'state' => Claims::in($words) === [] ? 'shown' : 'held',
+                'state' => Claims::in($name, $words) === [] ? 'shown' : 'held',
             ])->refresh());
         } catch (UniqueConstraintViolationException) {
             // The same form sent twice.
