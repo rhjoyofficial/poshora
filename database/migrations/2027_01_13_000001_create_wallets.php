@@ -130,12 +130,14 @@ return new class extends Migration
                 AS $$ SELECT p.price FROM public.use_prices p WHERE p.what = which AND p.from_day <= (now() AT TIME ZONE 'Asia/Dhaka')::date ORDER BY p.from_day DESC LIMIT 1 $$;
 
             -- What a shop that has moved nothing yet will find: something to try it, but only in the first shop of its owner.
+            -- Who had something to try. It stays when the shop is deleted, or a new shop would bring it again. Nobody but the functions here sees it.
+            CREATE TABLE start_given (user_id bigint PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now());
+            ALTER TABLE start_given ENABLE ROW LEVEL SECURITY;
+
             CREATE OR REPLACE FUNCTION start_money(of_shop bigint) RETURNS bigint
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT CASE WHEN EXISTS (
-                        SELECT FROM public.shop_members me
-                          JOIN public.shop_members other ON other.user_id = me.user_id AND other.role = 'owner'
-                          JOIN public.wallet_moves m ON m.shop_id = other.shop_id AND m.kind = 'start'
+                        SELECT FROM public.shop_members me JOIN public.start_given g ON g.user_id = me.user_id
                          WHERE me.shop_id = of_shop AND me.role = 'owner'
                       ) THEN 0 ELSE coalesce(public.use_price('start'), 0) END $$;
 
@@ -156,6 +158,7 @@ return new class extends Migration
                         INSERT INTO public.wallets (shop_id, balance) VALUES (of_shop, first) ON CONFLICT DO NOTHING;
                         IF FOUND AND first > 0 THEN
                             INSERT INTO public.wallet_moves (shop_id, kind, amount, left_after) VALUES (of_shop, 'start', first, first);
+                            INSERT INTO public.start_given (user_id) SELECT m.user_id FROM public.shop_members m WHERE m.shop_id = of_shop AND m.role = 'owner' AND m.user_id IS NOT NULL ON CONFLICT DO NOTHING;
                         END IF;
                     END IF;
                     -- The lock on this row puts everybody in a line.
@@ -245,7 +248,7 @@ return new class extends Migration
             DROP TRIGGER pay ON sent_messages;
             DROP FUNCTION pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer), wallet_left(), start_money(bigint),
                 pay_back(bigint, bigint, bigint, integer), move_money(bigint, text, bigint, text, integer, integer, bigint, bigint, bigint), use_price(text);
-            DROP TABLE wallet_moves, wallets, top_up_choices, use_prices;
+            DROP TABLE start_given, wallet_moves, wallets, top_up_choices, use_prices;
             ALTER TABLE sent_messages DROP CONSTRAINT messages_of_shop;
             ALTER TABLE bills DROP CONSTRAINT bills_paid;
             ALTER TABLE bills DROP COLUMN what;

@@ -3,7 +3,9 @@
 namespace App\Modules\Messages\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Balance\Wallet;
 use App\Modules\Messages\Actions\SendNews;
+use App\Modules\Messages\AutoNews;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Letter;
 use App\Modules\Messages\Letters;
@@ -42,7 +44,7 @@ final class NewsController extends Controller
         }
 
         return Inertia::render('messages/send', [
-            'news' => $news->value, 'counts' => $counts, 'left' => SendNews::left(),
+            'news' => $news->value, 'counts' => $counts, 'left' => SendNews::left(), 'enough' => Wallet::enoughFor('sms'), 'auto' => AutoNews::all()[$news->value],
             'rows' => Letters::for($orders, $news, $shop)->map(fn (Letter $letter) => [
                 'id' => $letter->order->id, 'number' => $letter->order->number, 'name' => $letter->order->name,
                 'text' => $letter->text, 'parts' => $letter->size->parts, 'why' => $letter->why === null ? null : __("messages.why.$letter->why"),

@@ -2,11 +2,14 @@
 
 use App\Modules\Ads\Jobs\ReadSpend;
 use App\Modules\Ads\Jobs\SendAdEvent;
+use App\Modules\Balance\Jobs\TellOfBalance;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
 use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\TellOwner;
+use App\Modules\Messages\Enums\News;
+use App\Modules\Messages\Jobs\TellBuyers;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
@@ -60,6 +63,25 @@ Schedule::call(function (): void {
         ReadSpend::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('read-ad-spend')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
+
+// What buyers hear by itself, one job for each shop and kind of news.
+Schedule::call(function (): void {
+    $told = [];
+    foreach (DB::select('select * from news_to_tell(500, ?)', [now()->toIso8601String()]) as $row) {
+        $told[(int) $row->shop_id][$row->news][] = (int) $row->order_id;
+    }
+    foreach ($told as $shop => $kinds) {
+        foreach ($kinds as $news => $orders) {
+            TellBuyers::dispatch($shop, News::from($news), $orders);
+        }
+    }
+})->name('tell-buyers')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (Ours::ready() ? DB::select('select * from wallets_to_tell()') : [] as $row) {
+        TellOfBalance::dispatch((int) $row->shop_id, $row->how);
+    }
+})->name('tell-of-balance')->everyTenMinutes()->between('8:00', '22:00')->timezone('Asia/Dhaka')->onOneServer();
 
 Schedule::call(fn () => DB::select('select forget_ad_events()'))->name('forget-ad-events')->hourlyAt(20)->onOneServer();
 

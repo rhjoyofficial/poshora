@@ -9,4 +9,6 @@ return [
     'data_asked' => 'Poshora: all data of :shop was asked for just now. Not you? Sign in, open Safe sign-in and change your key.',
     'shop_closed' => 'Poshora: :shop is closed. Until :day you can open it again. After that everything is deleted.',
     'shop_closing' => 'Poshora: all data of :shop is deleted on :day. Open Poshora to keep the shop or take your data.',
+    'balance_low' => 'Poshora: BDT :left is left for SMS in :shop. Add money in Settings, Balance.',
+    'balance_empty' => 'Poshora: no money is left for SMS in :shop. Orders go on, buyers get no SMS. Add money in Settings, Balance.',
 ];

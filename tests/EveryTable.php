@@ -28,6 +28,8 @@ use App\Modules\Inbox\Models\Chat;
 use App\Modules\Inbox\Models\ChatMessage;
 use App\Modules\Inbox\Models\InboxLine;
 use App\Modules\Leaving\Models\Export;
+use App\Modules\Messages\AutoNews;
+use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
@@ -134,6 +136,9 @@ trait EveryTable
             Parcel::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $account->id, 'courier' => 'steadfast', 'ref' => 'r']);
             MessageText::query()->create(['news' => 'sent', 'text' => 'x']);
             SentMessage::query()->create(['order_id' => Order::query()->value('id'), 'news' => 'confirmed', 'text' => 'x', 'parts' => 1]);
+            foreach (['confirmed', 'sent'] as $news) {
+                AutoNews::turn((int) DB::scalar('select current_shop()'), News::from($news), true);
+            }
             NoMessage::stop('+8801712000008', 'shop');
             AdAccount::query()->create(['place' => 'meta', 'code' => '123456789012345']);
             AdEvent::query()->create(['order_id' => Order::query()->value('id'), 'place' => 'meta', 'wait_confirm' => false]);

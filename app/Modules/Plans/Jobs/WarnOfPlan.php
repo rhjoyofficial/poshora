@@ -2,11 +2,8 @@
 
 namespace App\Modules\Plans\Jobs;
 
-use App\Modules\Accounts\Models\User;
-use App\Modules\Messages\Contracts\SmsSender;
+use App\Modules\Messages\OwnerSms;
 use App\Modules\Plans\Room;
-use App\Modules\Shops\Enums\Role;
-use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -27,24 +24,14 @@ final class WarnOfPlan implements ShouldQueue
         $this->onQueue('messages');
     }
 
-    public function handle(Tenant $tenant, SmsSender $sms): void
+    public function handle(Tenant $tenant, OwnerSms $owner): void
     {
         $shop = Shop::query()->find($this->shopId);
         if ($shop === null || $shop->status === 'closed') {
             return;
         }
-        [$text, $owner] = $tenant->run($shop, fn () => [$this->text(), Member::query()->where('role', Role::Owner)->where('status', 'active')->value('user_id')]);
-        if ($text === null || $owner === null) {
-            return;
-        }
-
-        $tenant->actAs((int) $owner);
-        try {
-            $person = User::query()->whereKey($owner)->first();
-            $person === null ?: $sms->send($person->phone, trans($text[0], $text[1], $person->locale));
-        } finally {
-            $tenant->actAs(null);
-        }
+        $text = $tenant->run($shop, fn () => $this->text());
+        $text === null ?: $owner->send($shop, $text[0], $text[1]);
     }
 
     /** @return array{string, array<string, string|int>}|null */
@@ -64,7 +51,7 @@ final class WarnOfPlan implements ShouldQueue
         $new = $this->first($state, $state === 'ending' ? (string) $room->untilDay : $month.($said('under') ? ' 2' : ''));
         $day = $state === 'ending' ? Carbon::parse((string) $room->untilDay) : $room->stopsAt()?->copy()->setTimezone('Asia/Dhaka');
 
-        return $new ? ["sms.plan_$state", ['day' => $day?->format('j/n') ?? '', 'used' => $room->used, 'most' => $room->most ?? 0]] : null;
+        return $new ? ["plan_$state", ['day' => $day?->format('j/n') ?? '', 'used' => $room->used, 'most' => $room->most ?? 0]] : null;
     }
 
     private function first(string $kind, string $about): bool

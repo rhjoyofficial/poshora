@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Modules\Messages\Contracts\SmsSender;
+use App\Modules\Messages\OwnerSms;
 use App\Modules\Orders\Actions\MoveOrder;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
@@ -85,7 +85,7 @@ final class PlanTest extends PlanCase
         $this->assertSame(['over', '2027-03-27T12:00:00+00:00'], [Room::now()->state(), Room::now()->stopsAt()?->utc()->toIso8601String()]);
 
         // Told once is told. The same trick a week later wins no second week.
-        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), app(OwnerSms::class));
         $this->enter();
         Carbon::setTestNow('2027-03-26 12:00:00');
         app(MoveOrder::class)($two->id, OrderState::Cancelled, $two->refresh()->version);
@@ -107,7 +107,7 @@ final class PlanTest extends PlanCase
     {
         $look = function (string $at): void {
             Carbon::setTestNow($at);
-            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), app(OwnerSms::class));
             $this->enter();
         };
         $stops = fn (): ?string => Room::now()->stopsAt()?->setTimezone('Asia/Dhaka')->format('Y-m-d');
@@ -133,7 +133,7 @@ final class PlanTest extends PlanCase
     {
         $this->orders(4, '2027-03-05');
         Carbon::setTestNow('2027-03-05 08:00:00');
-        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), app(OwnerSms::class));
         $this->enter();
         // New ones every day, so that a young order can stand where the number ends.
         $this->orders(3, '2027-03-11');
@@ -170,7 +170,7 @@ final class PlanTest extends PlanCase
         $this->assertSame(1, (int) round(now()->diffInDays(Room::now()->stopsAt())));
         // When we look it is under, and gets its one more week. The next time over is written down again.
         $turn(OrderState::Cancelled);
-        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $this->sms);
+        (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), app(OwnerSms::class));
         $this->enter();
         $turn(OrderState::New);
         $this->assertSame(['crossed', 'crossed', 'under'], DB::table('plan_warnings')->orderBy('kind')->pluck('kind')->all());
@@ -295,41 +295,33 @@ final class PlanTest extends PlanCase
 
     public function test_the_owner_hears_of_it_once(): void
     {
-        $sms = new class implements SmsSender
-        {
-            /** @var list<string> */
-            public array $sent = [];
-
-            public function send(string $phone, string $text): void
-            {
-                $this->sent[] = "$phone $text";
-            }
-        };
-        $warn = function () use ($sms): void {
-            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $sms);
-            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), $sms);
+        /** @return list<array{phone: string, text: string}> */
+        $sent = fn (): array => $this->sms->sent;
+        $warn = function (): void {
+            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), app(OwnerSms::class));
+            (new WarnOfPlan($this->shop->id))->handle(app(Tenant::class), app(OwnerSms::class));
             $this->enter();
         };
         $warn();
-        $this->assertSame([], $sms->sent);
+        $this->assertSame([], $sent());
         $this->has('khata', '2027-03-24');
         $warn();
-        $this->assertCount(1, $sms->sent);
-        $this->assertStringContainsString('24/3', $sms->sent[0]);
+        $this->assertCount(1, $sent());
+        $this->assertStringContainsString('24/3', implode(array_column($sent(), 'text')));
         $this->has('khata', '2027-03-01');
         $this->orders(4, '2027-03-14');
         $warn();
-        $this->assertCount(2, $sms->sent);
+        $this->assertCount(2, $sent());
         Carbon::setTestNow('2027-03-22 12:00:00');
         $warn();
-        $this->assertCount(3, $sms->sent);
-        $this->assertStringContainsString($this->owner->phone, $sms->sent[2]);
+        $this->assertCount(3, $sent());
+        $this->assertSame([$this->owner->phone], array_values(array_unique(array_column($sent(), 'phone'))));
         // A bigger plan in the same month has its own number, so it has its own word too.
         $this->has('khata', '2027-04-30', '2027-03-22');
         $this->orders(3, '2027-03-22');
         $warn();
-        $this->assertCount(4, $sms->sent);
-        $this->assertStringNotContainsString('sms.plan', implode($sms->sent));
+        $this->assertCount(4, $sent());
+        $this->assertStringNotContainsString('sms.plan', implode(array_column($sent(), 'text')));
     }
 
     public function test_an_old_bill_does_not_keep_an_old_price(): void

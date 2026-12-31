@@ -9,12 +9,12 @@ import { count } from '@/kit/shop';
 
 type News = 'confirmed' | 'sent' | 'delivered';
 type Row = { id: number; number: number; name: string; text: string; parts: number; why: string | null; failed: 'failed' | 'unsure' | null };
-type Props = { news: News; counts: Record<News, number>; left: number; rows: Row[]; not_sent: { id: number; number: number; name: string; why: string }[] };
+type Props = { news: News; counts: Record<News, number>; left: number; enough: number | null; auto: boolean; rows: Row[]; not_sent: { id: number; number: number; name: string; why: string }[] };
 
 const box = 'size-5 shrink-0 accent-ink';
 
 /** Every buyer who has not heard yet, with the very text they would get. */
-export default function Send({ news, counts, left, rows, not_sent: notSent }: Props) {
+export default function Send({ news, counts, left, enough, auto, rows, not_sent: notSent }: Props) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
@@ -28,6 +28,7 @@ export default function Send({ news, counts, left, rows, not_sent: notSent }: Pr
                     </Link>
                 ))}
             </nav>
+            {auto && <p className="mt-4 max-w-3xl text-small text-muted">{t('sms/auto_on')}</p>}
             {notSent.length > 0 && (
                 <div role="status" className="mt-5 max-w-3xl rounded-box bg-bad-soft px-3.5 py-3">
                     <p className="flex items-center gap-2 font-semibold text-bad"><WarningCircleIcon size={20} aria-hidden />{t('sms/not_sent', { count: count(notSent.length) })}</p>
@@ -36,12 +37,12 @@ export default function Send({ news, counts, left, rows, not_sent: notSent }: Pr
             )}
             {rows.length === 0
                 ? <Nothing title={t('sms/none')} hint={t('sms/none_hint')} />
-                : <Choose key={`${news} ${rows.map((row) => row.id).join()}`} news={news} rows={rows} left={left} base={base} />}
+                : <Choose key={`${news} ${rows.map((row) => row.id).join()}`} news={news} rows={rows} left={enough === null ? left : Math.min(left, enough)} short={enough !== null && enough < left} base={base} />}
         </Shell>
     );
 }
 
-function Choose({ news, rows, left, base }: { news: News; rows: Row[]; left: number; base: string }) {
+function Choose({ news, rows, left, short, base }: { news: News; rows: Row[]; left: number; short: boolean; base: string }) {
     const t = useText();
     const can = rows.filter((row) => row.why === null);
     // One that failed before is looked at first, so it is not chosen by itself.
@@ -77,7 +78,7 @@ function Choose({ news, rows, left, base }: { news: News; rows: Row[]; left: num
                 ))}
             </ul>
             <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-surface px-4 py-3 lg:static lg:mx-0 lg:flex lg:items-center lg:justify-between lg:gap-5 lg:border-0 lg:bg-transparent lg:px-0">
-                <p className={`mb-2 text-small lg:mb-0 ${parts > left ? 'text-bad' : 'text-muted'}`}>{t(parts > left ? 'sms/too_many' : 'sms/left', { left: count(left) })}</p>
+                <p className={`mb-2 text-small lg:mb-0 ${parts > left ? 'text-bad' : 'text-muted'}`}>{t(short ? 'sms/enough_for' : parts > left ? 'sms/too_many' : 'sms/left', { left: count(left) })}</p>
                 {errors.length > 0 && <p role="alert" className="mb-2 text-small text-bad">{errors[0]}</p>}
                 <Button busy={form.processing} disabled={chosen.size === 0} className="w-full whitespace-nowrap lg:w-auto">{t('sms/go_many', { people: count(chosen.size), parts: count(parts) })}</Button>
             </div>
