@@ -126,7 +126,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
     return (
         <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
             <Head title={title} />
-            <aside className="sticky top-0 hidden h-dvh flex-col bg-bar px-3.5 pt-6 pb-5 lg:flex">
+            <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-bar px-3.5 pt-6 pb-5 [scrollbar-width:thin] lg:flex">
                 <Link href={home} className="mb-5 self-start px-2.5"><Logo onBar /></Link>
                 <nav aria-label={t('menu')} className="grid gap-0.5">
                     {links.map(({ href, label, Icon }) => (
@@ -138,7 +138,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                         </Link>
                     ))}
                 </nav>
-                <div className="mt-auto px-2">
+                <div className="mt-auto px-2 pt-3">
                     <LanguageSwitch onBar />
                     <Link href="/me/security" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar"><ShieldCheckIcon size={20} aria-hidden />{t('second/page')}</Link>
                     <Link href="/sign-out" method="post" as="button" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar">

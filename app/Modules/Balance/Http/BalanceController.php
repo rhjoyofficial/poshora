@@ -4,6 +4,7 @@ namespace App\Modules\Balance\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Balance\Wallet;
+use App\Modules\Design\Credits;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayRefused;
 use App\Modules\Plans\Actions\OpenBill;
@@ -21,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** The money that SMS and the chat take from: how much is left, how to add to it, and where it went. */
 final class BalanceController extends Controller
 {
-    public function show(Tenant $tenant): Page
+    public function show(Tenant $tenant, Credits $credits): Page
     {
         $open = PayTry::query()->whereNotNull('bill_id')->whereIn('state', ['paying', 'unsure'])->first();
         $moves = DB::table('wallet_moves as m')->where('m.shop_id', $tenant->requireShopId())
@@ -32,6 +33,7 @@ final class BalanceController extends Controller
 
         return Inertia::render('balance/index', [
             'left' => Wallet::left(), 'sms' => Wallet::enoughFor('sms'), 'wishes' => Wallet::enoughFor('wish'), 'prices' => ['sms' => Wallet::price('sms'), 'wish' => Wallet::price('wish')],
+            'free' => $free = $credits->free(), 'free_until' => $free > 0 ? $credits->freeUntil()?->toIso8601String() : null,
             'choices' => DB::table('top_up_choices')->orderBy('amount')->get(['amount', 'bonus']), 'ready' => Ours::ready(),
             'open' => $open === null ? null : ['amount' => $open->amount, 'asks' => $open->next_ask_at !== null],
             'moves' => $moves->items(), 'before' => $moves->previousPageUrl(), 'after' => $moves->nextPageUrl(),

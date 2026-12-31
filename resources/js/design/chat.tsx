@@ -3,7 +3,7 @@ import { ImageSquareIcon, PaperPlaneRightIcon, XIcon } from '@phosphor-icons/rea
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { small } from '@/design/photo';
 import { Area, Button } from '@/kit/parts';
-import { shortly, useShared, useText } from '@/kit/shared';
+import { day, shortly, useShared, useText } from '@/kit/shared';
 import { count, shrink, taka } from '@/kit/shop';
 
 type Row = { id: number; kind: 'price' | 'offer' | 'show' | 'stock'; name: string; before: number | null; after: number | null };
@@ -11,13 +11,13 @@ type Turn = {
     id: number; said: string; by: string | null; at: string; photo: boolean; state: 'waiting' | 'working' | 'done' | 'failed' | 'stopped' | 'undone'; used: number;
     lines: string[]; page: string | null; offers: { state: 'open' | 'done' | 'left' | 'old'; rows: Row[] } | null;
 };
-export type Talk = { left: number; most: number; turns: Turn[] };
+export type Talk = { left: number; most: number; free: number; price: number; until: string | null; turns: Turn[] };
 
 /** So many lines are read at a glance. The rest opens with a tap. */
 const ROWS = 6;
 
 export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; waits: boolean; onSent: () => void }) {
-    const { shop, locale } = useShared();
+    const { shop, seat, locale } = useShared();
     const t = useText();
     const [said, setSaid] = useState('');
     const [file, setFile] = useState<File | null>(null);
@@ -26,6 +26,11 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
     const pick = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLOListElement>(null);
     const newest = talk.turns.at(-1);
+    const price = talk.most === 0 ? t('design/chat/price_none') : [
+        t('design/chat/price', { most: talk.most, left: count(talk.left) }),
+        talk.free > 0 && talk.until && t('design/chat/price_free', { free: count(talk.free), until: day(talk.until, locale) }),
+        talk.free === 0 && talk.price > 0 && t('design/chat/price_own', { taka: taka(talk.price) }),
+    ].filter(Boolean).join(' ');
 
     // What was said last is at the bottom, and its answer has to be seen when it comes.
     useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [newest?.id, newest?.state]);
@@ -91,7 +96,8 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
 
             <form onSubmit={(event: FormEvent) => { event.preventDefault(); send(said); }} className="grid gap-2">
                 <Area label={t('design/chat/label')} value={said} maxLength={500} rows={2} onChange={(event) => setSaid(event.target.value)} error={problem ?? undefined} className="max-h-44 min-h-20"
-                    hint={talk.most > 0 ? t('design/chat/price', { most: talk.most, left: count(talk.left) }) : t('design/chat/price_none')} />
+                    hint={price} />
+                {talk.most === 0 && seat?.may.includes('billing') && <Link href={`/s/${shop?.slug}/balance`} className="inline-flex min-h-11 items-center justify-self-start text-small font-semibold underline underline-offset-4">{t('balance/add')}</Link>}
                 <div className="flex flex-wrap items-center gap-2">
                     {file
                         ? <button type="button" onClick={() => setFile(null)} className={small}><XIcon size={18} aria-hidden />{t('design/chat/photo_off')}</button>

@@ -44,7 +44,7 @@ return [
         'long_wish' => 'A message has room for 500 letters. Send it in two parts.',
         'no_writer' => 'The chat is not set up. You can change everything by hand.',
         'enough_today' => 'That was a lot for one day. Go on tomorrow, or change it by hand.',
-        'no_credits' => 'Your credits are used up. By hand everything goes on, and costs nothing.',
+        'no_credits' => 'Your free credits and your balance are used up. By hand everything goes on, and costs nothing.',
         'no_right' => 'The owner has not opened this to you.',
         'same_already' => 'It is like that already.',
         'unproved' => 'I left this text out. It promises something that needs proof, or has a number or link that you did not type.',

@@ -134,6 +134,8 @@ Schedule::call(function (): void {
     }
 })->name('forget-shops')->dailyAt('11:00')->timezone('Asia/Dhaka')->onOneServer();
 
+Schedule::call(fn () => DB::select('select end_free_credits()'))->name('end-free-credits')->dailyAt('03:40')->onOneServer();
+
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 
 // All steps back or none: a "no" from an older step must not leave half of the tables gone.

@@ -30,7 +30,7 @@ export default function Settings({ values }: { values: Values }) {
     );
 
     return (
-        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['settings/daily', 'daily/title'], ['ads', 'ads/title'], ['sms/texts', 'sms/texts_title'], ...(seat?.may.includes('billing') ? [['pay', 'pay/title'] as const, ['plan', 'plan/title'] as const, ['balance', 'balance/title'] as const] : []), ...(seat?.may.includes('close_shop') ? [['data', 'leaving/title'] as const] : [])] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
+        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['settings/daily', 'daily/title'], ['ads', 'ads/title'], ['sms/texts', 'sms/texts_title'], ...(seat?.may.includes('billing') ? [['pay', 'pay/title'] as const, ['plan', 'plan/title'] as const, ['balance', 'balance/title'] as const] : []), ...(seat?.may.includes('close_shop') ? [['data', 'leaving/title'] as const] : [])] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 min-w-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
             <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
                 <div className="grid gap-9 lg:grid-cols-2 lg:gap-12">
                     <section>

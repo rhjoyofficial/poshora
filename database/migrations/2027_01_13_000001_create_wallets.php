@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ChangeFunction;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -131,13 +132,13 @@ return new class extends Migration
 
             -- What a shop that has moved nothing yet will find: something to try it, but only in the first shop of its owner.
             -- Who had something to try. It stays when the shop is deleted, or a new shop would bring it again. Nobody but the functions here sees it.
-            CREATE TABLE start_given (user_id bigint PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now());
+            CREATE TABLE start_given (user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE, what varchar(8) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, what));
             ALTER TABLE start_given ENABLE ROW LEVEL SECURITY;
 
             CREATE OR REPLACE FUNCTION start_money(of_shop bigint) RETURNS bigint
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT CASE WHEN EXISTS (
-                        SELECT FROM public.shop_members me JOIN public.start_given g ON g.user_id = me.user_id
+                        SELECT FROM public.shop_members me JOIN public.start_given g ON g.user_id = me.user_id AND g.what = 'money'
                          WHERE me.shop_id = of_shop AND me.role = 'owner'
                       ) THEN 0 ELSE coalesce(public.use_price('start'), 0) END $$;
 
@@ -158,7 +159,7 @@ return new class extends Migration
                         INSERT INTO public.wallets (shop_id, balance) VALUES (of_shop, first) ON CONFLICT DO NOTHING;
                         IF FOUND AND first > 0 THEN
                             INSERT INTO public.wallet_moves (shop_id, kind, amount, left_after) VALUES (of_shop, 'start', first, first);
-                            INSERT INTO public.start_given (user_id) SELECT m.user_id FROM public.shop_members m WHERE m.shop_id = of_shop AND m.role = 'owner' AND m.user_id IS NOT NULL ON CONFLICT DO NOTHING;
+                            INSERT INTO public.start_given (user_id, what) SELECT m.user_id, 'money' FROM public.shop_members m WHERE m.shop_id = of_shop AND m.role = 'owner' AND m.user_id IS NOT NULL ON CONFLICT DO NOTHING;
                         END IF;
                     END IF;
                     -- The lock on this row puts everybody in a line.
@@ -214,6 +215,11 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION settle_wish(which bigint, used integer) RETURNS void
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
+                    -- Only while it is being worked on. What is over was paid.
+                    PERFORM FROM public.design_turns t WHERE t.id = which AND t.shop_id = public.current_shop() AND t.state IN ('waiting','working');
+                    IF NOT FOUND THEN
+                        RAISE EXCEPTION 'No such wish in this shop' USING ERRCODE = 'PS404';
+                    END IF;
                     PERFORM public.pay_back(public.current_shop(), turn => which, used => greatest(0, used));
                 END $$;
 
@@ -230,9 +236,9 @@ return new class extends Migration
                 CREATE POLICY own_shop ON $table USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             ");
         }
-        $this->change('start_bill()', self::START_BILL, self::START_TOP_UP);
-        $this->change('settle_bill(bigint)', self::SETTLE_BILL, self::SETTLE_TOP_UP);
-        $this->change('wake_designs()', self::WAKE, self::WAKE_AND_PAY_BACK);
+        ChangeFunction::text('start_bill()', self::START_BILL, self::START_TOP_UP);
+        ChangeFunction::text('settle_bill(bigint)', self::SETTLE_BILL, self::SETTLE_TOP_UP);
+        ChangeFunction::text('wake_designs()', self::WAKE, self::WAKE_AND_PAY_BACK);
     }
 
     public function down(): void
@@ -241,9 +247,9 @@ return new class extends Migration
             throw new RuntimeException('Shops have paid money in that the older version does not know.');
         }
 
-        $this->change('wake_designs()', self::WAKE_AND_PAY_BACK, self::WAKE);
-        $this->change('settle_bill(bigint)', self::SETTLE_TOP_UP, self::SETTLE_BILL);
-        $this->change('start_bill()', self::START_TOP_UP, self::START_BILL);
+        ChangeFunction::text('wake_designs()', self::WAKE_AND_PAY_BACK, self::WAKE);
+        ChangeFunction::text('settle_bill(bigint)', self::SETTLE_TOP_UP, self::SETTLE_BILL);
+        ChangeFunction::text('start_bill()', self::START_TOP_UP, self::START_BILL);
         DB::unprepared("
             DROP TRIGGER pay ON sent_messages;
             DROP FUNCTION pay_for_message(), pay_for_wish(bigint, integer), settle_wish(bigint, integer), wallet_left(), start_money(bigint),
@@ -255,15 +261,5 @@ return new class extends Migration
             ALTER TABLE bills ALTER COLUMN plan SET NOT NULL;
             ALTER TABLE bills ADD CONSTRAINT bills_paid CHECK (state IN ('open','paid') AND (state = 'paid') = (num_nonnulls(number, to_name, from_day, until_day, try_id, paid_at) = 6));
         ");
-    }
-
-    /** Puts one piece of a function in the place of another. It stops when the function is not the one that this step knows. */
-    private function change(string $function, string $from, string $to): void
-    {
-        $now = (string) DB::scalar("select pg_get_functiondef('$function'::regprocedure)");
-        if (substr_count($now, $from) !== 1) {
-            throw new RuntimeException("$function is not the one that this step knows.");
-        }
-        DB::connection()->getPdo()->exec(str_replace($from, $to, $now));
     }
 };

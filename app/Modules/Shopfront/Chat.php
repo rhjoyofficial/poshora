@@ -2,6 +2,7 @@
 
 namespace App\Modules\Shopfront;
 
+use App\Modules\Balance\Wallet;
 use App\Modules\Design\Credits;
 use App\Modules\Design\Models\Offer;
 use App\Modules\Design\Models\Turn;
@@ -36,7 +37,8 @@ final class Chat
             : new Collection;
 
         return [
-            'left' => $this->credits->balance(), 'most' => $this->credits->most(),
+            'left' => $this->credits->balance(), 'most' => $this->credits->most(), 'free' => $free = $this->credits->free(), 'price' => Wallet::price('wish'),
+            'until' => $free > 0 ? $this->credits->freeUntil()?->toIso8601String() : null,
             'turns' => array_values($turns->map(fn (Turn $one) => [
                 'id' => $one->id, 'said' => (string) $one->said, 'by' => $one->user_id === $reader->user_id ? null : $one->by_name, 'at' => $one->created_at->toIso8601String(),
                 'photo' => $one->photo !== null, 'state' => ($one->answer[0]['say'] ?? '') === 'failed.stopped' ? 'stopped' : $one->state, 'used' => $one->used,
