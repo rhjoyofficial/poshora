@@ -17,6 +17,7 @@ use stdClass;
  * cost      what its pieces were worth when they left; null when not all of them are known. Pieces that a
  *           buyer gave back at the door are not in it, they are in back_cost
  * charge    the courier: what the payout says, else a person, else the courier's own word
+ * pay       what the payment company kept of money paid ahead: its fee, and a discount of its own that the shop bears
  * counts    everything needed is known. What does not count is listed, never taken as zero
  */
 final class Facts
@@ -61,13 +62,17 @@ final class Facts
         ), charges as (
             select c.order_id, max(c.amount) filter (where c.source = 'payout') as payout, max(c.amount) filter (where c.source = 'person') as person
               from order_costs c where c.shop_id = :shop4 and c.order_id in (select id from picked) group by c.order_id
+        ), fees as (
+            select t.order_id, sum(t.amount - coalesce(t.credited, t.amount) + coalesce(t.fee, 0)) as pay
+              from pay_tries t where t.shop_id = :shop7 and t.placed_at is not null and t.order_id in (select id from picked) group by t.order_id
         ), known as (
-            select p.*, k.cost, k.back_cost, coalesce(c.payout, c.person, w.charge) as charge,
+            select p.*, k.cost, k.back_cost, coalesce(c.payout, c.person, w.charge) as charge, coalesce(t.pay, 0) as pay,
                    case when c.payout is not null then 'payout' when c.person is not null then 'person' when w.charge is not null then 'courier' end as source,
                    coalesce(c.payout, c.person, w.charge) is not null and (p.refused or k.cost is not null) as counts
               from picked p
               left join costs k on k.order_id = p.id
               left join charges c on c.order_id = p.id
+              left join fees t on t.order_id = p.id
               left join parcels w on w.shop_id = :shop5 and w.order_id = p.id and w.state in ('booking','unsure','booked')
         )
         SQL;
@@ -75,7 +80,7 @@ final class Facts
     /** Each line of the orders that count, with its part of the money. The parts add up to the order. */
     private const LINES = <<<'SQL'
         , weighed as (
-            select k.id, k.sold, k.back, k.refused, case when k.refused then k.paid else k.total end as total, k.charge, k.delivered_at, v.product_id, l.quantity - b.pieces as quantity, b.pieces as back_pieces, coalesce(p.cost, 0) as cost,
+            select k.id, k.sold, k.back, k.refused, case when k.refused then k.paid else k.total end as total, k.charge + k.pay as charge, k.delivered_at, v.product_id, l.quantity - b.pieces as quantity, b.pieces as back_pieces, coalesce(p.cost, 0) as cost,
                    case when sum(l.price * (l.quantity - b.pieces)) over o = 0 then 1 else l.price * (l.quantity - b.pieces) end::numeric as weight,
                    row_number() over (partition by k.id order by l.price * (l.quantity - b.pieces) desc, l.id) as place
               from known k
@@ -155,6 +160,6 @@ final class Facts
     {
         $shop = $this->tenant->requireShopId();
 
-        return array_values(DB::select($sql, [...$values, 'shop1' => $shop, 'shop3' => $shop, 'shop4' => $shop, 'shop5' => $shop]));
+        return array_values(DB::select($sql, [...$values, 'shop1' => $shop, 'shop3' => $shop, 'shop4' => $shop, 'shop5' => $shop, 'shop7' => $shop]));
     }
 }

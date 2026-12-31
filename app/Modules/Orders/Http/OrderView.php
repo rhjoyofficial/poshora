@@ -19,6 +19,7 @@ use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\Twins;
+use App\Modules\Payments\Http\PayBox;
 use App\Modules\Profit\Http\Earned;
 use App\Modules\Returns\Models\ReturnCheck;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -57,7 +58,7 @@ final class OrderView
         return $this->known += $new === [] ? [] : BuyerHistory::of($new);
     }
 
-    /** @return array{sales: int, goods: int|null, charge: int|null, source: string|null, left: int|null, sure: bool}|null */
+    /** @return array{sales: int, goods: int|null, charge: int|null, source: string|null, pay: int, left: int|null, sure: bool}|null */
     public function earned(Order $order): ?array
     {
         return Earned::of($order, $this->member);
@@ -177,6 +178,7 @@ final class OrderView
             'payments' => $order->payments->map(fn (OrderPayment $pay) => [
                 'id' => $pay->id, 'amount' => $pay->amount, 'how' => $pay->how, 'reference' => $pay->reference, 'by' => $pay->by_name, 'at' => $pay->created_at->toIso8601String(),
             ])->all(),
+            'tries' => PayBox::of($order, $this->member),
             'events' => $order->events->reverse()->values()->map(fn (OrderEvent $event) => [
                 'id' => $event->id, 'kind' => $event->kind, 'by' => $event->by_name, 'note' => $event->note, 'at' => $event->created_at->toIso8601String(),
             ])->all(),

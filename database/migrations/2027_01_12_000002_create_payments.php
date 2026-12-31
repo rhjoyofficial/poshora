@@ -107,7 +107,7 @@ return new class extends Migration
             -- While one is being paid, or nobody knows, no second one can take money for the same order.
             CREATE UNIQUE INDEX tries_one_open ON pay_tries (order_id) WHERE state IN ('paying','unsure');
             CREATE INDEX tries_due ON pay_tries (next_ask_at) WHERE next_ask_at IS NOT NULL;
-            CREATE INDEX tries_no_place ON pay_tries (shop_id) WHERE state = 'paid' AND placed_at IS NULL;
+            CREATE INDEX tries_for_a_person ON pay_tries (shop_id) WHERE state = 'paid' AND placed_at IS NULL OR state = 'unsure' AND next_ask_at IS NULL;
             ALTER TABLE pay_backs ADD CONSTRAINT backs_state CHECK (state IN ('asking','unsure','done','failed') AND (state = 'done') = (done_at IS NOT NULL) AND (state = 'done') = (trx_id IS NOT NULL));
             ALTER TABLE pay_backs ADD CONSTRAINT backs_amount CHECK (amount > 0);
             CREATE UNIQUE INDEX backs_one_open ON pay_backs (try_id) WHERE state IN ('asking','unsure');
@@ -174,15 +174,19 @@ return new class extends Migration
                 END $$;
             CREATE TRIGGER fits BEFORE INSERT ON order_payments FOR EACH ROW EXECUTE FUNCTION payment_fits();
 
-            -- What a rider has to collect is told once. So a parcel waits until money that goes back has gone.
+            -- What a rider has to collect is told once. So a parcel waits until it is known what was paid, and until money that goes back has gone.
             CREATE OR REPLACE FUNCTION parcel_waits_for_back() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF NEW.account_id IS NOT NULL AND EXISTS (
+                    IF NEW.account_id IS NOT NULL AND (EXISTS (
                         SELECT 1 FROM public.pay_backs b JOIN public.pay_tries t ON t.id = b.try_id
                          WHERE t.order_id = NEW.order_id AND t.placed_at IS NOT NULL AND b.state <> 'failed'
-                           AND NOT EXISTS (SELECT 1 FROM public.order_payments p WHERE p.back_id = b.id)) THEN
-                        RAISE EXCEPTION 'Money is on its way back to the buyer' USING ERRCODE = 'PS008';
+                           AND NOT EXISTS (SELECT 1 FROM public.order_payments p WHERE p.back_id = b.id))
+                       OR EXISTS (
+                        SELECT 1 FROM public.pay_tries t
+                         WHERE t.order_id = NEW.order_id AND (t.state IN ('paying','unsure') OR t.state = 'paid' AND t.placed_at IS NULL
+                           AND t.amount > (SELECT coalesce(sum(b.amount), 0) FROM public.pay_backs b WHERE b.try_id = t.id AND b.state <> 'failed')))) THEN
+                        RAISE EXCEPTION 'Money of the buyer is on its way' USING ERRCODE = 'PS008';
                     END IF;
                     RETURN NEW;
                 END $$;

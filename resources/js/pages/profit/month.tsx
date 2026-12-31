@@ -4,7 +4,7 @@ import { count, taka } from '@/kit/shop';
 import { Accounts, Empty, type Frame, MissingNote } from './frame';
 
 type Khata = {
-    delivered: number; sales: number; goods: number; courier: number; back_orders: number; back: number; refused_orders: number; refused: number; kept: number; damaged: number;
+    delivered: number; sales: number; goods: number; courier: number; pay: number; back_orders: number; back: number; refused_orders: number; refused: number; kept: number; damaged: number;
     costs: Record<'ads' | 'packing' | 'staff' | 'rent' | 'other', number>; left: number; on_the_way: { orders: number; total: number }; unchecked: { orders: number; worth: number }; missing: { cost: number; charge: number; damaged: number };
 };
 
@@ -18,6 +18,7 @@ export default function Month({ khata, ...frame }: Frame & { khata: Khata }) {
         ...(khata.back_orders > 0 ? [[t('profit/back', { count: count(khata.back_orders) }), khata.back] as const] : []),
         ...(khata.goods !== 0 ? [[t('profit/goods'), khata.goods] as const] : []),
         ...(khata.courier !== 0 ? [[t('profit/courier'), khata.courier] as const] : []),
+        ...(khata.pay !== 0 ? [[t('profit/pay'), khata.pay] as const] : []),
         ...(khata.refused_orders > 0 ? [[t('profit/refused', { count: count(khata.refused_orders) }), khata.refused] as const] : []),
         ...(khata.damaged !== 0 ? [[t('profit/damaged'), khata.damaged] as const] : []),
         ...costs.map(([kind, amount]) => [t(`profit/kind/${kind}`), amount] as const),

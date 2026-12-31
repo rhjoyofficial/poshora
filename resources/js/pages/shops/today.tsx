@@ -1,11 +1,11 @@
 import { Link, useForm } from '@inertiajs/react';
-import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CalendarCheckIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CalendarCheckIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, MoneyIcon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
 
-type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number; asked?: number; asked_since?: string | null; back?: number; later?: number };
+type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number; asked?: number; asked_since?: string | null; back?: number; later?: number; money?: number };
 
 export default function Today({ has_products: hasProducts, ready, work, fresh }: { has_products: boolean; fresh: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
     const { shop, seat } = useShared();
@@ -67,6 +67,7 @@ function Work({ work, base }: { work: Waiting; base: string }) {
         return minutes < 60 ? t('oldest/minutes', { count: minutes }) : minutes < 48 * 60 ? t('oldest/hours', { count: Math.floor(minutes / 60) }) : t('oldest/days', { count: Math.floor(minutes / 1440) });
     };
     const lines = [
+        { Icon: MoneyIcon, number: work.money ?? 0, text: 'work_money', hint: t('work_money_hint'), href: `${orders}/payments` },
         { Icon: WarningIcon, number: work.look ?? 0, text: 'work_look', hint: t('work_look_hint'), href: `${base}/couriers?tab=look` },
         { Icon: ArrowsClockwiseIcon, number: work.asked ?? 0, text: 'work_asked', hint: age(work.asked_since), href: `${base}/returns?tab=asked` },
         { Icon: PhoneIcon, number: work.call ?? 0, text: 'work_call', hint: age(work.call_since), href: `${orders}?tab=new` },

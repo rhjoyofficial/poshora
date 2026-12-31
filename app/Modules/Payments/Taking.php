@@ -21,6 +21,8 @@ final class Taking
             // The rider was already told what to collect.
             Parcel::query()->alive()->where('order_id', $order->id)->exists() => 'parcel',
             PayTry::query()->where('order_id', $order->id)->whereIn('state', ['paying', 'unsure'])->exists() => 'open',
+            // Paid already, and not on the order: only just now, or because a person has to decide.
+            PayTry::withoutPlace()->where('order_id', $order->id)->exists() => 'open',
             $amount < self::LEAST, $order->paid + $amount > $order->total => 'amount',
             default => null,
         };

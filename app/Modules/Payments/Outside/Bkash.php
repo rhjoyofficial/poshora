@@ -14,6 +14,9 @@ use Illuminate\Http\Client\PendingRequest;
 /** bKash, tokenized checkout version 2, without an agreement. As on developer.bka.sh in December 2026. */
 final class Bkash implements PayDoor
 {
+    /** Where a buyer may be sent. begin() lets no other address through. */
+    public const HOUSES = ['https://*.bkash.com', 'https://bkash.com', 'https://*.bka.sh'];
+
     /**
      * After these the buyer's money surely did not move: a wrong PIN, no balance, not a wallet.
      * Every other number is looked into with a question before anybody is told "not paid".
@@ -77,9 +80,14 @@ final class Bkash implements PayDoor
 
     public function giveBack(PayKeys $keys, string $paymentId, string $trx, int $amount, string $about): string
     {
-        $body = $this->call($keys, 'refund/payment/transaction', [
-            'paymentId' => $paymentId, 'trxId' => $trx, 'refundAmount' => self::taka($amount), 'sku' => $about, 'reason' => 'Order '.$about,
-        ], takes: true);
+        try {
+            $body = $this->call($keys, 'refund/payment/transaction', [
+                'paymentId' => $paymentId, 'trxId' => $trx, 'refundAmount' => self::taka($amount), 'sku' => $about, 'reason' => 'Order '.$about,
+            ], takes: true);
+        } catch (PayFailed $e) {
+            // Their pages do not say which of their "no" means that nothing went. Their list of what went back does, a few minutes later.
+            throw $e->why === 'refused' ? new PayFailed('unsure', $e->number) : $e;
+        }
         $number = self::sign($body['refundtrxid'] ?? null, 40);
 
         return $number !== null && self::word($body['refundtransactionstatus'] ?? null) === 'completed' && self::poisha($body['refundamount'] ?? null) === $amount

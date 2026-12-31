@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Modules\Ads\AdsOnPage;
+use App\Modules\Payments\Outside\Bkash;
 use App\Modules\Shopfront\Preview;
 use App\Modules\Shopfront\ShopPage;
 use App\Support\Hosts;
@@ -47,6 +48,10 @@ final class ShopPageRules
         $framed = $request->attributes->has(Preview::FRAME);
         if ($framed) {
             $rules['frame-ancestors'] = [rtrim(Hosts::url(Hosts::admin()), '/')];
+        }
+        if ($private) {
+            // The button to pay sends the buyer on to the payment page, and browsers count that as a place of the form.
+            array_push($rules['form-action'], ...Bkash::HOUSES);
         }
         $ads = $request->attributes->get(AdsOnPage::NOTE);
         if ($ads instanceof AdsOnPage) {

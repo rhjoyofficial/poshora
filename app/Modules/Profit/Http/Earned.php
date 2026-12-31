@@ -11,7 +11,7 @@ use App\Modules\Shops\Models\Member;
 /** What one order leaves, for the page of the order. Only for people who may see cost prices. */
 final class Earned
 {
-    /** @return array{sales: int, goods: int|null, charge: int|null, source: string|null, left: int|null, sure: bool, kept: bool}|null */
+    /** @return array{sales: int, goods: int|null, charge: int|null, source: string|null, pay: int, left: int|null, sure: bool, kept: bool}|null */
     public static function of(Order $order, Member $person): ?array
     {
         if (! $person->may(Permission::Costs) || ! in_array($order->state, [OrderState::Sent, OrderState::Delivered, OrderState::Returned], true)) {
@@ -35,8 +35,8 @@ final class Earned
         };
 
         return [
-            'sales' => $sales, 'goods' => $goods, 'charge' => $charge, 'source' => $known->source,
-            'left' => $goods === null || $charge === null ? null : $sales - $goods - $charge, 'sure' => $order->state !== OrderState::Sent, 'kept' => $known->refused && $order->paid > 0,
+            'sales' => $sales, 'goods' => $goods, 'charge' => $charge, 'source' => $known->source, 'pay' => (int) $known->pay,
+            'left' => $goods === null || $charge === null ? null : $sales - $goods - $charge - (int) $known->pay, 'sure' => $order->state !== OrderState::Sent, 'kept' => $known->refused && $order->paid > 0,
         ];
     }
 }

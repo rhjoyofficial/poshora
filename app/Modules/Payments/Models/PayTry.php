@@ -4,6 +4,7 @@ namespace App\Modules\Payments\Models;
 
 use App\Modules\Orders\Models\Order;
 use App\Support\Tenancy\BelongsToShop;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -55,6 +56,30 @@ class PayTry extends Model
         'amount' => 'integer', 'credited' => 'integer', 'fee' => 'integer', 'may_go_back' => 'integer', 'asked' => 'integer',
         'tried_at' => 'datetime', 'paid_at' => 'datetime', 'placed_at' => 'datetime', 'next_ask_at' => 'datetime',
     ];
+
+    /**
+     * Nobody asks any more and it has no end, or the money is there and its order did not take it.
+     *
+     * @return Builder<self>
+     */
+    public static function forAPerson(): Builder
+    {
+        return self::query()->where(fn (Builder $some) => $some
+            ->where(fn (Builder $one) => $one->where('state', 'unsure')->whereNull('next_ask_at'))
+            ->orWhereHas('backs', fn (Builder $back) => $back->where('state', 'unsure')->whereNull('next_ask_at'))
+            ->orWhereIn('id', self::withoutPlace()->select('id')));
+    }
+
+    /**
+     * The money came, stands on no order and has not gone back.
+     *
+     * @return Builder<self>
+     */
+    public static function withoutPlace(): Builder
+    {
+        return self::query()->where('state', 'paid')->whereNull('placed_at')
+            ->whereRaw("amount > (select coalesce(sum(b.amount), 0) from pay_backs b where b.try_id = pay_tries.id and b.state <> 'failed')");
+    }
 
     /** @return BelongsTo<PayAccount, $this> */
     public function account(): BelongsTo

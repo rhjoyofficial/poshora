@@ -65,7 +65,7 @@ final class MonthFile
         $this->head('line', 'amount');
         $this->line(__('profit.lines.sales'), $khata['sales'] / 100.0);
         $this->line(__('ui.profit.kept'), $khata['kept'] / 100.0);
-        foreach (['goods', 'courier', 'refused', 'back', 'damaged'] as $name) {
+        foreach (['goods', 'courier', 'pay', 'refused', 'back', 'damaged'] as $name) {
             $this->line(__("profit.lines.$name"), -$khata[$name] / 100.0);
         }
         foreach ($khata['costs'] as $kind => $amount) {
@@ -98,10 +98,10 @@ final class MonthFile
     {
         $this->sheet('orders');
         $this->head('order', 'delivered', 'came_back', 'total', 'goods', 'courier', 'left', 'why');
-        foreach ($this->facts->orders($in, 'select number, total, paid, sold, back, refused, delivered_at, ended_at, cost, charge, counts from known order by number') as $row) {
+        foreach ($this->facts->orders($in, 'select number, total, paid, sold, back, refused, delivered_at, ended_at, cost, charge, pay, counts from known order by number') as $row) {
             $sale = ($row->sold ? $row->total : 0) - ($row->back ? $row->total : 0) + ($row->refused ? $row->paid : 0);
             $goods = ($row->sold ? (int) $row->cost : 0) - ($row->back ? (int) $row->cost : 0);
-            $charge = $row->sold || $row->refused ? (int) $row->charge : 0;
+            $charge = $row->sold || $row->refused ? (int) $row->charge + (int) $row->pay : 0;
             $this->line(
                 (int) $row->number, $row->sold ? $this->day($row->delivered_at) : null, $row->back || $row->refused ? $this->day($row->ended_at) : null,
                 $sale / 100.0, $row->cost === null ? null : $goods / 100.0, $row->charge === null ? null : $charge / 100.0,

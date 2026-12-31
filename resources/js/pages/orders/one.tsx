@@ -10,6 +10,7 @@ import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
 import { type NewsBox, NewsLine } from '../messages/box';
+import { Tries } from '../payments/tries';
 import { type Earned, EarnedBox } from '../profit/earned';
 import { type Asked, AskedBox } from '../returns/asked';
 import { Around, Reach } from './around';
@@ -208,6 +209,7 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
                     <span className="min-w-0"><span className="wrap-anywhere">{t(pay.amount > 0 ? 'order/gave' : 'order/gave_back', { how: t(`order/ways/${pay.how}`), amount: taka(Math.abs(pay.amount)) })}</span><span className="block text-tiny text-muted wrap-anywhere">{[pay.reference, pay.by, when(pay.at, locale)].filter(Boolean).join(', ')}</span></span>
                 </p>
             ))}
+            <Tries tries={order.tries ?? []} here={here} />
             <p className="flex flex-wrap gap-x-5">
                 {order.may_pay && <button type="button" onClick={() => open(false)} className={quiet}>{t('order/pay_add')}</button>}
                 {(order.paid ?? 0) > 0 && <button type="button" onClick={() => open(true)} className={quiet}>{t('order/pay_back')}</button>}

@@ -32,6 +32,7 @@ use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PartController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
+use App\Modules\Payments\Http\PayController;
 use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
@@ -185,6 +186,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/campaigns', [CampaignController::class, 'names'])->middleware('throttle:typing')->name('orders.campaigns');
             Route::get('/find', FindController::class)->middleware('throttle:typing')->name('find');
             Route::get('/orders/later', [AroundController::class, 'index'])->name('orders.later');
+            Route::get('/orders/payments', [PayController::class, 'look'])->name('orders.payments');
             Route::get('/orders/unfinished', [UnfinishedController::class, 'index'])->name('orders.unfinished');
             Route::get('/orders/{order}/change', [OrderFormController::class, 'edit'])->name('orders.edit');
             Route::get('/sms', [NewsController::class, 'index'])->name('sms');
@@ -193,6 +195,13 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders', [OrderFormController::class, 'store'])->name('orders.store');
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
+                Route::pattern('payment', '[0-9]{1,18}');
+                Route::post('/orders/{order}/payments/{payment}/place', [PayController::class, 'place'])->name('orders.payments.place');
+                Route::middleware(['allow:billing', 'proved:key,fresh'])->group(function () {
+                    Route::post('/orders/{order}/payments/{payment}/never', [PayController::class, 'never'])->name('orders.payments.never');
+                    Route::post('/orders/{order}/payments/{payment}/backs/{back}/never', [PayController::class, 'neverBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.never-back');
+                    Route::post('/orders/{order}/payments/{payment}/back', [PayController::class, 'giveBack'])->name('orders.payments.back');
+                });
                 Route::post('/orders/{order}/happened', [OrderController::class, 'happened'])->name('orders.happened');
                 Route::post('/orders/{order}/mark', [AroundController::class, 'mark'])->name('orders.mark');
                 Route::post('/orders/{order}/tags', [AroundController::class, 'tags'])->name('orders.tags');
@@ -329,6 +338,16 @@ Route::middleware('auth')->group(function () {
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/couriers/accounts/{courier}/usual', [AccountController::class, 'usual'])->name('couriers.usual');
                 Route::delete('/couriers/accounts/{courier}', [AccountController::class, 'forget'])->name('couriers.forget');
+            });
+        });
+
+        // The account that the buyers' money goes to.
+        Route::middleware('allow:billing')->group(function () {
+            Route::get('/pay', [PayController::class, 'show'])->name('pay');
+            Route::middleware('proved:key,fresh')->group(function () {
+                Route::get('/pay/keys', [PayController::class, 'form'])->name('pay.keys');
+                Route::post('/pay/keys', [PayController::class, 'save'])->middleware('throttle:looks')->name('pay.save');
+                Route::delete('/pay/keys', [PayController::class, 'off'])->middleware('throttle:writes')->name('pay.off');
             });
         });
 

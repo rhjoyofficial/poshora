@@ -139,6 +139,9 @@ final class BkashTest extends TestCase
             $this->answers['refund/payment/transaction'] = [$odd];
             $this->assertSame('unsure', $this->why($give));
         }
+        // No list says which of their refusals is final.
+        $this->answers['refund/payment/transaction'] = [[400, ['externalCode' => '2071']]];
+        $this->assertSame('unsure', $this->why($give));
         $this->answers['refund/payment/status'] = [['originalTrxId' => 'CHK1AB', 'refundTransactions' => [$good, ['refundTrxId' => 'RF2', 'refundTransactionStatus' => 'Failed', 'refundAmount' => '5'], 'odd', ['refundTrxId' => 'RF3', 'refundTransactionStatus' => 'completed', 'refundAmount' => 7]]]];
         $this->assertSame(['RF1' => 20050, 'RF3' => 700], $this->door()->gaveBack($this->keys, 'TR1', 'CHK1AB'));
         $this->answers['refund/payment/status'] = [['x' => 1]];

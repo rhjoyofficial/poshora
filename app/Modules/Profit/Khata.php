@@ -12,7 +12,7 @@ final class Khata
     public function __construct(private readonly Facts $facts) {}
 
     /**
-     * @return array{delivered: int, sales: int, goods: int, courier: int, back_orders: int, back: int, refused_orders: int, refused: int, kept: int,
+     * @return array{delivered: int, sales: int, goods: int, courier: int, pay: int, back_orders: int, back: int, refused_orders: int, refused: int, kept: int,
      *     damaged: int, costs: array<value-of<CostEntry::KINDS>, int>, left: int, on_the_way: array{orders: int, total: int},
      *     missing: array{cost: int, charge: int, damaged: int}, unchecked: array{orders: int, worth: int}}
      */
@@ -23,6 +23,7 @@ final class Khata
                    coalesce(sum(total) filter (where counts and sold), 0) as sales,
                    coalesce(sum(cost) filter (where counts and sold), 0) as goods,
                    coalesce(sum(charge) filter (where counts and sold), 0) as courier,
+                   coalesce(sum(pay) filter (where counts and (sold or refused)), 0) as pay,
                    count(*) filter (where counts and back) as back_orders,
                    coalesce(sum(total - cost) filter (where counts and back), 0) as back,
                    count(*) filter (where counts and refused) as refused_orders,
@@ -47,10 +48,10 @@ final class Khata
         $damaged = (int) ($goods->gone ?? 0);
 
         return [
-            'delivered' => (int) $row->delivered, 'sales' => (int) $row->sales, 'goods' => (int) $row->goods, 'courier' => (int) $row->courier,
+            'delivered' => (int) $row->delivered, 'sales' => (int) $row->sales, 'goods' => (int) $row->goods, 'courier' => (int) $row->courier, 'pay' => (int) $row->pay,
             'back_orders' => (int) $row->back_orders, 'back' => (int) $row->back, 'refused_orders' => (int) $row->refused_orders, 'refused' => (int) $row->refused, 'kept' => (int) $row->kept,
             'damaged' => $damaged, 'costs' => $costs,
-            'left' => (int) $row->sales - (int) $row->goods - (int) $row->courier - (int) $row->back - (int) $row->refused + (int) $row->kept - $damaged - array_sum($costs),
+            'left' => (int) $row->sales - (int) $row->goods - (int) $row->courier - (int) $row->pay - (int) $row->back - (int) $row->refused + (int) $row->kept - $damaged - array_sum($costs),
             'on_the_way' => ['orders' => (int) ($way->orders ?? 0), 'total' => (int) ($way->total ?? 0)],
             'missing' => ['cost' => (int) $row->no_cost, 'charge' => (int) $row->no_charge, 'damaged' => (int) ($goods->unknown ?? 0)],
             // Counted as if they were all good, until somebody has opened the parcel.

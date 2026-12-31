@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Modules\Payments\Http;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Actions\GiveBack;
+use App\Modules\Payments\Actions\SavePayAccount;
+use App\Modules\Payments\Actions\SettleBack;
+use App\Modules\Payments\Actions\SettleTry;
+use App\Modules\Payments\Models\PayAccount;
+use App\Modules\Payments\Models\PayTry;
+use App\Modules\Payments\PayFailed;
+use App\Modules\Payments\PayRefused;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Money;
+use App\Support\Typed;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The shop's own bKash account, and the payments that need a person. */
+final class PayController extends Controller
+{
+    private const ASKS = ['username', 'password', 'app_key', 'app_secret'];
+
+    public function show(Shop $shop): Response
+    {
+        $now = PayAccount::current()->first();
+
+        return Inertia::render('payments/account', [
+            'account' => $now === null ? null : ['end' => $now->key_end, 'ready' => $now->state === 'ready'],
+            'offered' => config('poshora.pay.driver') !== 'off', 'practice' => config('poshora.pay.driver') === 'practice' && ! app()->isProduction(),
+        ]);
+    }
+
+    /** A page of its own: the person proves who they are before anything secret is typed. */
+    public function form(Shop $shop): Response
+    {
+        abort_if(config('poshora.pay.driver') === 'off', 404);
+
+        return Inertia::render('payments/keys', ['asks' => self::ASKS]);
+    }
+
+    public function save(Request $request, Shop $shop, SavePayAccount $save): RedirectResponse
+    {
+        abort_if(config('poshora.pay.driver') === 'off', 404);
+        // Everything secret is under "keys", which is never kept in a session or a log.
+        $keys = $request->validate([
+            'keys' => ['required', 'array:'.implode(',', self::ASKS)], ...array_fill_keys(array_map(fn (string $key) => "keys.$key", self::ASKS), ['required', 'string', 'max:500']),
+        ])['keys'];
+        try {
+            $save->keys($keys);
+        } catch (PayFailed $e) {
+            throw ValidationException::withMessages(['keys.username' => __("payments.failed.$e->why")]);
+        }
+
+        return to_route('pay', $shop)->with('note', __('payments.connected'));
+    }
+
+    public function off(Shop $shop, SavePayAccount $save): RedirectResponse
+    {
+        $save->off();
+
+        return to_route('pay', $shop)->with('note', __('payments.off'));
+    }
+
+    /** Payments that no machine can finish. */
+    public function look(Shop $shop): Response
+    {
+        return Inertia::render('payments/look', ['rows' => PayTry::forAPerson()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get()->map(fn (PayTry $try) => [
+            'id' => $try->id, 'order' => $try->order_id, 'number' => $try->order->number, 'name' => $try->order->name, 'amount' => $try->amount,
+            'why' => match (true) {
+                $try->state === 'unsure' => $try->reason ?? 'silent',
+                $try->placed_at === null => 'no_place',
+                default => 'back',
+            }, 'at' => $try->created_at->toIso8601String(),
+        ])->all()]);
+    }
+
+    public function place(Shop $shop, int $order, int $payment, SettleTry $settle): RedirectResponse
+    {
+        $try = $this->find($order, $payment);
+        $settle->place($try->id);
+        if ($try->refresh()->placed_at === null) {
+            throw ValidationException::withMessages(['payment' => __('payments.still_no_place')]);
+        }
+
+        return back()->with('note', __('payments.placed'));
+    }
+
+    public function never(Shop $shop, int $order, int $payment, SettleTry $settle): RedirectResponse
+    {
+        if (! $settle->never($this->find($order, $payment)->id)) {
+            throw ValidationException::withMessages(['payment' => __('payments.moved_on')]);
+        }
+
+        return back()->with('note', __('payments.never'));
+    }
+
+    public function neverBack(Shop $shop, int $order, int $payment, int $back, SettleBack $settle): RedirectResponse
+    {
+        if (! $settle->never($this->find($order, $payment)->backs()->findOrFail($back)->id)) {
+            throw ValidationException::withMessages(['payment' => __('payments.moved_on')]);
+        }
+
+        return back()->with('note', __('payments.never_back'));
+    }
+
+    public function giveBack(Request $request, Shop $shop, int $order, int $payment, GiveBack $give): RedirectResponse
+    {
+        $request->validate(['amount' => ['required', 'string', 'max:20'], 'key' => ['required', 'uuid']]);
+        $amount = Money::read(Typed::text($request, 'amount'));
+        if ($amount === null || $amount < 100) {
+            throw ValidationException::withMessages(['amount' => __('payments.amount')]);
+        }
+        try {
+            $back = $give($this->find($order, $payment)->id, $amount, strtolower(Typed::text($request, 'key')));
+        } catch (PayRefused $e) {
+            throw ValidationException::withMessages(['amount' => __("payments.refused.$e->why")]);
+        }
+        if ($back->state === 'failed') {
+            throw ValidationException::withMessages(['amount' => __('payments.not_given')]);
+        }
+
+        return back()->with('note', __($back->state === 'done' ? 'payments.given' : 'payments.asking', ['amount' => Money::show($amount)]));
+    }
+
+    private function find(int $order, int $payment): PayTry
+    {
+        return PayTry::query()->where('order_id', Order::withBinned()->whereKey($order)->valueOrFail('id'))->findOrFail($payment);
+    }
+}

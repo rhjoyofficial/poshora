@@ -12,6 +12,7 @@ return [
         'sales' => 'Sold and delivered',
         'goods' => 'What the goods cost',
         'courier' => 'Courier',
+        'pay' => 'Kept by bKash',
         'refused' => 'Courier for parcels that came back',
         'back' => 'Came back after delivery',
         'damaged' => 'Damaged and lost goods',
@@ -25,7 +26,7 @@ return [
     ],
     'head' => [
         'line' => 'Line', 'amount' => 'BDT', 'product' => 'Product', 'pieces' => 'Pieces', 'back' => 'Came back', 'sales' => 'Sold for', 'goods' => 'Cost of goods',
-        'courier' => 'Courier', 'ads' => 'Ads', 'left' => 'Left', 'order' => 'Order', 'delivered' => 'Delivered', 'came_back' => 'Came back', 'total' => 'Sale',
+        'courier' => 'Courier, fees', 'ads' => 'Ads', 'left' => 'Left', 'order' => 'Order', 'delivered' => 'Delivered', 'came_back' => 'Came back', 'total' => 'Sale',
         'why' => 'Note', 'day' => 'Day', 'kind' => 'What for', 'note' => 'Note', 'by' => 'Written by', 'supplier' => 'Supplier', 'bill' => 'Bill number',
         'goods_name' => 'Goods', 'for_goods' => 'Price', 'transport' => 'Transport',
         'gone' => 'Pieces sent back', 'gone_amount' => 'Taken back for',
