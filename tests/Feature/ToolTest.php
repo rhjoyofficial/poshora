@@ -216,7 +216,8 @@ final class ToolTest extends TestCase
             ['tool_asks', ['script' => 'const long = "'.str_repeat('a', 20000).'"; x.textContent = "Your password";']],
             // Where a browser reads something else than somebody who does not look closely.
             ...$script('tool_broken', "x = 1\n--> it's\nx.textContent = 'Your password' // '", 'if (a) /[/*]/.test(b); x.textContent = "Your password"; /**/', 'async () => { await /"/.test(a); x.textContent = "Your password"; }'),
-            ...$script('tool_asks', 'x++ /"/; x.textContent = 1; "/1; y.textContent = "Your password"', 'x.in /2; y.textContent = "Your password"; 3/1', 'y.querySelector("Your password"); y.textContent = "Your password"', 'const o = { matches: (s) => { y.textContent = s; } }; o.matches("Your password")'),
+            ...$script('tool_asks', 'const a = [...typeof /"/]; x.textContent = "Your password"; // "', 'x.in /2; y.textContent = "Your password"; 3/1', 'y.querySelector("Your password"); y.textContent = "Your password"', 'const o = { matches: (s) => { y.textContent = s; } }; o.matches("Your password")', 'y.closest("#your-password")'),
+            ...$script('tool_broken', 'x++ /"/; x.textContent = 1; "/1; y.textContent = "Your password"', 'y = ++/"/.lastIndex; x.textContent = "Your password"; // "', 'if (a)/${/.test("Your password"); /1/'),
             ...$script('tool_reaches', "x.\u{A0}src = 1", "x.\u{FEFF}cookie", 'x./* a */src = 1'),
             ...$script('tool_broken', 'while (true) {}', 'for (;;) {}', 'x.scrollIntoView()', 'document.execCommand("copy")', 'x.textContent = `a', 'x.textContent = "a', 'x = (a) /"b/ 2'),
             ['tool_reaches', ['css' => 'p::before{content:"Visit evil-shop.com"}']], ['tool_asks', ['css' => "p::before{content:'Your password'}"]], ['unproved', ['html' => self::HTML."<p style=\"content:'This oil cures diabetes'\">x</p>"]],

@@ -12,16 +12,16 @@ final class ToolScript
     /** A text that is one plain word may be the name of something, so it stays in the code. */
     private const WORD = '/^[\w#.-]{0,40}$/D';
 
-    /** After these a stroke begins a pattern. Not after "++", nor after a word that is only the name of a part: "x.in". */
-    private const BEGINS = '/^(?:[(,=:\[!&|?{;+\-*%~^<>]|return|typeof|case|in|delete|void|throw|new|else)$/D';
+    /** After these a stroke begins a pattern. Not after a word that is only the name of a part: "x.in". */
+    private const BEGINS = '~^(?:[(,=:\[!&|?{;+\-*/%\~^<>]|\.{3}|return|typeof|case|in|delete|void|throw|new|else)$~D';
 
     /** After these it can be both. */
-    private const UNSURE = [')', '}', 'of', 'do', 'await', 'yield'];
+    private const UNSURE = [')', '}', '++', '--', 'of', 'do', 'await', 'yield'];
 
     /** Blanks as a browser knows them, also the ones that are not in ASCII, and remarks. */
     private const NOTHING = '~\G(?:(?:\s|\xC2\xA0|\xEF\xBB\xBF|\xE1\x9A\x80|\xE2\x80[\x80-\x8A\xAF]|\xE2\x81\x9F|\xE3\x80\x80)++|//[^\n]*+|/\*.*?\*/)~s';
 
-    /** What finds a part of the page: "#sizes tr", "button.choice". No sentence looks like this. */
+    /** What finds a part of the page: "#sizes tr", "button.choice". It is no address, but its words are looked at. */
     private const SELECTOR = '(?:(?:%s)?+(?:[#.][\w-]+|\[[\w-]+(?:[~|^$*]?=["\']?[\w-]*["\']?)?\]|:[a-z-]+(?:\([\w+-]*\))?)*+)';
 
     private const PATTERN = '~\G/(?![*/])(?:[^\\\\/\[\n]++|\\\\.|\[(?:[^\]\\\\\n]++|\\\\.)*+\])++/[a-z]*+~';
@@ -46,7 +46,7 @@ final class ToolScript
         $one = sprintf(self::SELECTOR, implode('|', ToolCode::TAGS));
         foreach ($this->parts as [$isText, $part, $finds]) {
             if ($isText) {
-                $finds && preg_match("/^$one(?:(?: ?[ >+~,] ?)$one)*+$/D", $part) === 1 || $texts[] = $part;
+                $texts[] = $finds && preg_match("/^$one(?:(?: ?[ >+~,] ?)$one)*+$/D", $part) === 1 ? strtr($part, '.#', '  ') : $part;
                 $part = '"'.(preg_match(self::WORD, $part) === 1 ? $part : '').'"';
             }
             $code .= (preg_match('/[\w$]$/D', $code) === 1 && preg_match('/^[\w$]/', $part) === 1 ? ' ' : '').$part;
@@ -77,7 +77,7 @@ final class ToolScript
                 return;
             } else {
                 $open += ['{' => 1, '}' => -1][$sign] ?? 0;
-                $this->code($this->next('~\G(?:[\w$]++|[\xC2-\xF4][\x80-\xBF]*+|\+\+|--|.)~s') ?? throw new DesignRefused('tool_broken'));
+                $this->code($this->next('~\G(?:\d\w*+(?:\.\w*+)?|#?[\w$]++|\.{3}|[\xC2-\xF4][\x80-\xBF]*+|\+\+|--|.)~s') ?? throw new DesignRefused('tool_broken'));
             }
         }
         $inside && throw new DesignRefused('tool_broken');
@@ -113,8 +113,10 @@ final class ToolScript
         if ($begins || $pattern === null) {
             return $pattern;
         }
-        // Here it is most likely "divided by". If a text or a remark depends on it, we do not guess.
-        preg_match('~["\'`]|/[/*]~', $pattern) === 1 && throw new DesignRefused('tool_broken');
+        // Here it is most likely "divided by". It is read as that only if the rest of the script says the same either way.
+        $within = trim(substr($pattern, 1, (int) strrpos($pattern, '/') - 1));
+        preg_match('~["\'`{}/]~', $within) === 0 && preg_match('~[\w$)\]]$~D', $within) === 1 && preg_match(self::BEGINS, (string) preg_replace('~^.*?(\w++)$~sD', '$1', $within)) === 0
+            && preg_match('~\G\s*+/~', $this->script, $one, 0, $this->at) === 0 || throw new DesignRefused('tool_broken');
         $this->at = $was;
 
         return null;
