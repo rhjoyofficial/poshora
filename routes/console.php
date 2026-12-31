@@ -4,6 +4,7 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Support\Phone;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -85,3 +86,20 @@ Artisan::command('tables:back {--sure : do not ask}', function (): int {
 
     return 0;
 })->purpose('Take the last tables back, all of them or none');
+
+// Only here: no page of the website can make somebody one of us.
+Artisan::command('help:person {phone} {--off : take the right away}', function (): int {
+    $phone = is_string($typed = $this->argument('phone')) ? Phone::normalise($typed) : null;
+    $id = $phone === null ? null : DB::connection('owner')->table('users')->where('phone', $phone)->value('id');
+    if ($id === null) {
+        $this->error('Nobody has signed in with this phone number.');
+
+        return 1;
+    }
+
+    $people = DB::connection('owner')->table('support_people');
+    $this->option('off') ? $people->where('user_id', $id)->delete() : $people->insertOrIgnore(['user_id' => $id]);
+    $this->line($this->option('off') ? 'This person no longer answers sellers.' : 'This person can answer sellers at /help-desk.');
+
+    return 0;
+})->purpose('Let a person answer sellers in the help chat, or stop it');

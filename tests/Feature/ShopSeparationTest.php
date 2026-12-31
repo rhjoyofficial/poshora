@@ -17,6 +17,7 @@ use App\Modules\Design\Models\OwnPage;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Help\HelpMessage;
 use App\Modules\Import\Models\Import;
 use App\Modules\Import\Models\ImportRow;
 use App\Modules\Messages\Models\MessageText;
@@ -138,6 +139,9 @@ final class ShopSeparationTest extends TestCase
         $tenant->run($other, function (): void {
             app(TagOrder::class)((int) Order::query()->value('id'), ['Gift']);
             FollowUp::query()->create(['order_id' => Order::query()->value('id'), 'due_on' => now()->format('Y-m-d')]);
+            app(Tenant::class)->actAs((int) Member::query()->value('user_id'));
+            HelpMessage::query()->create(['from_us' => false, 'body' => 'How do I print a bill?']);
+            app(Tenant::class)->actAs(null);
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 

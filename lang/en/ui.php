@@ -712,6 +712,13 @@ return [
         'remove_hint' => 'The keys are deleted. Records of past parcels stay.',
         'later' => 'CarryBee, Paperfly and eCourier come later. For now you can type their parcel codes on the order page.',
     ],
+    'help' => [
+        'title' => 'Help', 'new' => 'New answer', 'lead' => 'Write to us here. We answer between :from and :to.', 'who' => 'The owner and everyone who may change the settings can read this.',
+        'none' => 'No messages yet', 'none_about' => 'Ask anything about your shop. A photo of the screen helps us to see what you see.',
+        'write' => 'Your message', 'photo' => 'Photo', 'add' => 'Add a photo', 'change' => 'Another photo', 'without' => 'Without the photo', 'send' => 'Send', 'sending' => 'Sending',
+        'us' => 'Poshora', 'seen' => 'Seen', 'older' => 'Older messages', 'newest' => 'Newest messages', 'see_photo' => 'Open the photo', 'talk' => 'Messages',
+        'desk' => 'Questions from shops', 'waits' => 'Waits for an answer', 'desk_none' => 'No shop has written yet', 'only_photo' => 'A photo', 'back' => 'All questions', 'done' => 'No answer needed', 'answer' => 'Your answer',
+    ],
     'bin' => [
         'title' => 'Bin', 'open' => 'See the bin', 'put' => 'Put in the bin', 'lead' => 'Everything here is gone for good after 30 days. Until then you can bring it back.',
         'kind' => ['orders' => 'Orders', 'products' => 'Products', 'pages' => 'Offer pages'],

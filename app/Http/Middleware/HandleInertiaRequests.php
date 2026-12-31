@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Modules\Help\Talk;
+use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
@@ -39,7 +41,7 @@ final class HandleInertiaRequests extends Middleware
     private function seat(mixed $member): ?array
     {
         return $member instanceof Member
-            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions()]
+            ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->may(Permission::Settings) && Talk::hasNews()]
             : null;
     }
 }

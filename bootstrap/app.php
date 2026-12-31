@@ -6,6 +6,7 @@ use App\Http\Middleware\EnterShop;
 use App\Http\Middleware\GuardAdminPages;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
+use App\Http\Middleware\OnlySupport;
 use App\Http\Middleware\OwnReferer;
 use App\Modules\Shopfront\Http\OpenShopfront;
 use App\Modules\Shopfront\Http\ShopPageRules;
@@ -47,7 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, KnowThePerson::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, HandleInertiaRequests::class);
         $middleware->group('shopfront', [OpenShopfront::class, ShopPageRules::class]);
-        $middleware->alias(['in.shop' => EnterShop::class, 'allow' => Allow::class]);
+        $middleware->alias(['in.shop' => EnterShop::class, 'allow' => Allow::class, 'support' => OnlySupport::class]);
         $middleware->redirectGuestsTo('/sign-in');
         $middleware->redirectUsersTo('/shops');
     })

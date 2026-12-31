@@ -12,6 +12,8 @@ use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
 use App\Modules\Domains\Http\DomainController;
+use App\Modules\Help\Http\DeskController;
+use App\Modules\Help\Http\HelpController;
 use App\Modules\Import\Http\ImportController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
@@ -72,6 +74,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/start/address', [ShopController::class, 'open'])->name('start.open');
     });
 
+    Route::pattern('message', '[0-9]{1,18}');
+    Route::prefix('/help-desk')->middleware('support')->group(function () {
+        Route::get('/', [DeskController::class, 'index'])->name('desk');
+        Route::get('/{shop}', [DeskController::class, 'show'])->name('desk.talk');
+        Route::get('/{shop}/photo/{message}', [DeskController::class, 'photo'])->name('desk.photo');
+        Route::post('/{shop}', [DeskController::class, 'say'])->middleware('throttle:help')->name('desk.say');
+        Route::post('/{shop}/done', [DeskController::class, 'done'])->middleware('throttle:writes')->name('desk.done');
+    });
+
     Route::prefix('/s/{shop}')->middleware('in.shop')->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
 
@@ -86,6 +97,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/orders/print', PrintController::class)->name('orders.print');
             Route::post('/orders/{order}/move', [OrderController::class, 'move'])->middleware('throttle:writes')->name('orders.move');
+        });
+
+        // The talk with us can be about money and staff, so it is for those who run the shop.
+        Route::middleware('allow:settings')->group(function () {
+            Route::get('/help', [HelpController::class, 'index'])->name('help');
+            Route::get('/help/photo/{message}', [HelpController::class, 'photo'])->name('help.photo');
+            Route::post('/help', [HelpController::class, 'say'])->middleware('throttle:help')->name('help.say');
         });
 
         // Money that couriers hold.

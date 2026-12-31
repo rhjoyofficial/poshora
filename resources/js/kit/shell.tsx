@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowUUpLeftIcon, ArrowLeftIcon, BarcodeIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, ChatCircleTextIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, SignOutIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
@@ -63,6 +63,13 @@ export function Editor({ title, back, problem, reload, onSave, actions, children
     );
 }
 
+/** Something new waits there. */
+function News() {
+    const t = useText();
+
+    return <span className="ml-auto block size-2.5 rounded-full bg-brand in-aria-[current=page]:bg-on-brand"><span className="sr-only">{t('help/new')}</span></span>;
+}
+
 /** Says that nothing was saved. With an address, also how to get the newest page. */
 export function Stale({ text, reload }: { text: string; reload?: string }) {
     const t = useText();
@@ -95,12 +102,14 @@ export function Shell({ title, action, bare = false, children }: { title: string
         { href: `${home}/look`, label: t('look'), Icon: StorefrontIcon, show: seat?.may.includes('design') },
         { href: `${home}/staff`, label: t('staff'), Icon: UsersIcon, show: seat?.may.includes('staff') },
         { href: `${home}/settings`, label: t('settings'), Icon: GearIcon, show: seat?.may.includes('settings') },
+        { href: `${home}/help`, label: t('help/title'), Icon: ChatCircleTextIcon, show: seat?.may.includes('settings') },
     // Hidden by the owner is not locked: the address still opens for who has the right.
     ].filter((link) => link.show && !shop?.menus_off.some((off) => link.href === `${home}/${off}`));
     // A page under a menu item keeps that item lit. The address belongs to the look of the shop.
     const here = (href: string) => url === href || (href !== home && url.startsWith(`${href}/`)) || (href === `${home}/look` && url === `${home}/address`);
     // A thumb can reach five things in the bar. The rest opens above it.
     const [inBar, inMore] = links.length <= IN_BAR ? [links, []] : [links.slice(0, IN_BAR - 1), links.slice(IN_BAR - 1)];
+    const help = `${home}/help`;
     const more = useRef<HTMLDialogElement>(null);
     const find = useRef<HTMLDialogElement>(null);
     const finds = seat?.may.includes('orders') ?? false;
@@ -118,7 +127,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                             key={href} href={href} aria-current={here(href) ? 'page' : undefined}
                             className="flex min-h-11 items-center gap-3 rounded-box px-3 text-on-bar hover:bg-white/8 aria-[current=page]:bg-brand aria-[current=page]:font-semibold aria-[current=page]:text-on-brand"
                         >
-                            <Icon size={20} aria-hidden />{label}
+                            <Icon size={20} aria-hidden />{label}{href === help && seat?.news && <News />}
                         </Link>
                     ))}
                 </nav>
@@ -155,7 +164,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 ))}
                 {inMore.length > 0 && (
                     <button type="button" aria-haspopup="dialog" aria-current={inMore.some((link) => here(link.href)) ? 'page' : undefined} onClick={() => more.current?.showModal()} className={barItem}>
-                        <DotsThreeIcon size={24} weight="bold" aria-hidden />{t('more')}
+                        <span className="relative"><DotsThreeIcon size={24} weight="bold" aria-hidden />{seat?.news && <span className="absolute -top-1 -right-2.5"><News /></span>}</span>{t('more')}
                     </button>
                 )}
             </nav>
@@ -164,7 +173,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 <ul>
                     {inMore.map(({ href, label, Icon }) => (
                         <li key={href} className="border-b border-line">
-                            <Link href={href} aria-current={here(href) ? 'page' : undefined} className="flex min-h-14 items-center gap-3.5 aria-[current=page]:font-semibold"><Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}</Link>
+                            <Link href={href} aria-current={here(href) ? 'page' : undefined} className="flex min-h-14 items-center gap-3.5 aria-[current=page]:font-semibold"><Icon size={24} weight={here(href) ? 'fill' : 'regular'} aria-hidden />{label}{href === help && seat?.news && <News />}</Link>
                         </li>
                     ))}
                 </ul>
