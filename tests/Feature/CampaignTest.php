@@ -29,7 +29,6 @@ use App\Modules\Profit\Models\CostEntry;
 use App\Modules\Profit\Models\OrderCost;
 use App\Modules\Profit\Period;
 use App\Modules\Shops\Enums\Role;
-use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\Client\Request as Sent;
@@ -242,6 +241,8 @@ final class CampaignTest extends TestCase
         $this->enter();
         $this->assertStringNotContainsString($key, (string) DB::table('spend_accounts')->value('secret'));
         $this->assertStringNotContainsString($key, (string) json_encode(DB::table('audit_entries')->get()));
+        // The whole test is one transaction, so the clock of the database stands still while ours goes on.
+        SpendAccount::query()->update(['next_at' => now()->subMinute()]);
         $this->assertCount(1, DB::select('select * from spend_due(10)'));
         $this->assertCount(0, DB::select('select * from spend_due(10)'));
         $this->delete(self::AT.'/account')->assertSessionHasNoErrors();
@@ -286,8 +287,8 @@ final class CampaignTest extends TestCase
         $this->post(self::AT.'/account', ['code' => '1234567', 'rate' => '126'])->assertSessionHasNoErrors();
 
         $this->enter();
-        $person = User::factory()->create();
-        Member::query()->create(['user_id' => $person->id, 'name' => 'Counts', 'role' => Role::Accounts, 'phone' => $person->phone, 'status' => 'active']);
+        $person = $this->person('+8801712000088', 'Counts');
+        $this->seat($this->shop, $person, Role::Accounts);
         $this->actingAs($person);
         $this->get(self::AT)->assertOk()->assertInertia(fn ($page) => $page->where('mayConnect', false));
         $this->post(self::AT.'/account', $account)->assertForbidden();
