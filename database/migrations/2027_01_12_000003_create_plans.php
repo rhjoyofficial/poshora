@@ -219,6 +219,8 @@ return new class extends Migration
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE u record; month text;
                 BEGIN
+                    -- Two at once would each see the other one still cancelled.
+                    PERFORM pg_advisory_xact_lock(hashtextextended('crossing ' || NEW.shop_id, 0));
                     SELECT * INTO u FROM public.plan_use(clock_timestamp());
                     IF u.over_at IS NOT NULL THEN
                         month := to_char(clock_timestamp() AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM ') || u.plan;
