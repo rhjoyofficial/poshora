@@ -545,13 +545,13 @@ final class ProductTest extends TestCase
     {
         $this->post('/s/rongdhonu/products', $this->form(['variants' => [['price' => '1850', 'stock' => '3', 'grams' => 750]]]))->assertSessionHasNoErrors();
         $kept = $this->product();
-        $this->assertSame(750, $kept->variants[0]?->grams);
+        $this->assertSame(750, $kept->variants[0]->grams);
         $this->assertSame(750, $this->get("/s/rongdhonu/products/$kept->id")->inertiaProps('product.variants.0.grams'));
 
         foreach ([0, -5, 30001, '1.5', 'x'] as $wrong) {
-            $this->post("/s/rongdhonu/products/$kept->id", $this->form(['variants' => [['id' => $kept->variants[0]?->id, 'price' => '1850', 'grams' => $wrong]]]))->assertSessionHasErrors('variants.0.grams');
+            $this->post("/s/rongdhonu/products/$kept->id", $this->form(['variants' => [['id' => $kept->variants[0]->id, 'price' => '1850', 'grams' => $wrong]]]))->assertSessionHasErrors('variants.0.grams');
         }
-        $this->post("/s/rongdhonu/products/$kept->id", $this->form(['variants' => [['id' => $kept->variants[0]?->id, 'price' => '1850', 'grams' => null]]]))->assertSessionHasNoErrors();
-        $this->assertNull($this->product()->variants[0]?->grams);
+        $this->post("/s/rongdhonu/products/$kept->id", $this->form(['variants' => [['id' => $kept->variants[0]->id, 'price' => '1850', 'grams' => null]]]))->assertSessionHasNoErrors();
+        $this->assertNull($this->product()->variants[0]->grams);
     }
 }
