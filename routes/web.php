@@ -5,6 +5,7 @@ use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SecondStepController;
 use App\Modules\Accounts\Http\SecurityController;
 use App\Modules\Accounts\Http\SignInController;
+use App\Modules\AdMaking\Http\MadeAdController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Ads\Http\CampaignController;
 use App\Modules\Balance\Http\BalanceController;
@@ -366,6 +367,19 @@ Route::middleware('auth')->group(function () {
                 Route::post('/news/{post}', [PostsController::class, 'update'])->name('posts.update');
                 Route::delete('/news/{post}', [PostsController::class, 'drop'])->name('posts.drop');
             });
+            Route::pattern('made', '[0-9]{1,18}');
+            Route::get('/made-ads', [MadeAdController::class, 'index'])->name('made-ads');
+            Route::get('/made-ads/{made}', [MadeAdController::class, 'show'])->name('made-ads.one');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/made-ads', [MadeAdController::class, 'start'])->name('made-ads.start');
+                Route::post('/made-ads/{made}', [MadeAdController::class, 'save'])->name('made-ads.save');
+                Route::post('/made-ads/{made}/again', [MadeAdController::class, 'again'])->name('made-ads.again');
+                Route::delete('/made-ads/{made}', [MadeAdController::class, 'drop'])->name('made-ads.drop');
+                Route::post('/made-ads/account/page', [MadeAdController::class, 'page'])->name('made-ads.page');
+                Route::delete('/made-ads/account', [MadeAdController::class, 'leave'])->name('made-ads.leave');
+            });
+            // Each try asks Meta, so a key can not be guessed here.
+            Route::post('/made-ads/account', [MadeAdController::class, 'join'])->middleware('throttle:looks')->name('made-ads.join');
             Route::get('/pictures', [LibraryController::class, 'index'])->name('pictures');
             Route::get('/pictures/ad', [PosterController::class, 'show'])->name('posters');
             Route::get('/pictures/ad/goods', [PosterController::class, 'goods'])->middleware('throttle:typing')->name('posters.goods');

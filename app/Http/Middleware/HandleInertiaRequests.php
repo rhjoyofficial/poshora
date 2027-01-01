@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\SecondStep;
+use App\Modules\AdMaking\Making;
 use App\Modules\Bookings\Booking;
 use App\Modules\Calls\Models\Call;
 use App\Modules\Calls\Models\CallLine;
@@ -83,6 +84,7 @@ final class HandleInertiaRequests extends Middleware
                 'bookings' => $member->role !== Role::Support && $member->may(Permission::Orders) ? $this->bookings() : null,
                 // Null when the shop has no number to be called on.
                 'calls' => $member->role !== Role::Support && $member->may(Permission::Orders) && CallLine::live() !== null ? Call::waiting() : null,
+                'ads' => $member->may(Permission::Design) && Making::isOffered(),
                 'posts' => $member->may(Permission::Design) && (Post::query()->exists() || ShopFront::mine()->site === Site::News)]
             : null;
     }

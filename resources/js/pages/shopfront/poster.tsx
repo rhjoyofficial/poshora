@@ -19,12 +19,12 @@ type Props = { product: Product | null; newest: Good[]; sign: SignOf; writer: nu
 const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
 export default function PosterPage({ product, newest, sign, writer, scenes }: Props) {
-    const { shop } = useShared();
+    const { shop, seat } = useShared();
     const t = useText();
     const home = `/s/${shop?.slug}/pictures/ad`;
 
     return (
-        <Shell title={t('poster/title')} action={<Link href={`/s/${shop?.slug}/pictures`} className={quiet}>{t('library/title')}</Link>}>
+        <Shell title={t('poster/title')} action={<>{seat?.ads && <Link href={`/s/${shop?.slug}/made-ads`} className={quiet}>{t('made_ad/title')}</Link>}<Link href={`/s/${shop?.slug}/pictures`} className={quiet}>{t('library/title')}</Link></>}>
             {product ? <Drawing key={product.id} {...{ product, sign, writer, scenes, home }} /> : <Goods newest={newest} home={home} />}
         </Shell>
     );
@@ -62,6 +62,8 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState<'take' | 'share' | 'keep' | 'film' | null>(null);
     const [part, setPart] = useState(0);
+    const [kept, setKept] = useState<number | null>(null);
+    const { shop, seat } = useShared();
     const [made, setMade] = useState<{ file: File; url: string } | null>(null);
     const [able, setAble] = useState<boolean | null>(null);
     const stop = useRef<AbortController | null>(null);
@@ -185,7 +187,7 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
         setBusy('keep');
         const file = canvas.current && (await toFile(canvas.current));
         if (!file) { setBusy(null); return; }
-        router.post(home, { file, product: product.id, seen: product.seen, line: words }, { forceFormData: true, preserveScroll: true, preserveState: true, onError: wrong, onFinish: () => setBusy(null) });
+        router.post(home, { file, product: product.id, seen: product.seen, line: words }, { forceFormData: true, preserveScroll: true, preserveState: true, onError: wrong, onFinish: () => setBusy(null), onFlash: (flash) => setKept(typeof flash.kept === 'number' ? flash.kept : null) });
     };
     const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], moves ? 'ad.mp4' : 'ad.jpg', { type: moves ? 'video/mp4' : 'image/jpeg' })] });
     const shared = Math.min(MOST_PHOTOS, product.photos.length);
@@ -251,6 +253,7 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
                         {canShare && <Button type="button" look="plain" busy={busy === 'share'} disabled={blocked} onClick={() => void give('share', (file) => navigator.share({ files: [file] }).catch(() => undefined))}><ShareNetworkIcon size={20} aria-hidden />{t('poster/share')}</Button>}
                         <Button type="button" look="plain" busy={busy === 'keep'} disabled={blocked} onClick={() => void keep()}>{t('poster/keep')}</Button>
                     </div>}
+                    {seat?.ads && kept !== null && !moves && <button type="button" onClick={() => router.post(`/s/${shop?.slug}/made-ads`, { product: product.id, picture: kept }, { onError: (all) => wrong({ all: Object.values(all)[0] ?? '' }) })} className={`${quiet} mt-2`}>{t('made_ad/with_it')}</button>}
                     <p className="mt-3 max-w-[60ch] text-small text-muted">{moves && t('poster/film_about', { seconds: String(long(shared)), count: count(shared) })} {t('poster/later')}</p>
                 </div>
             </div>

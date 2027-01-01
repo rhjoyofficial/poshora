@@ -14,6 +14,7 @@ type New = {
 type Turn = {
     adds: { state: 'open' | 'done' | 'left' | 'old'; rows: New[] } | null;
     id: number; said: string; by: string | null; at: string; photo: boolean; state: 'waiting' | 'working' | 'done' | 'failed' | 'stopped' | 'undone'; used: number;
+    ad: { url: string; name: string; photo: string | null; day: number | null; days: number | null; text: string | null; state: string } | null;
     lines: string[]; page: string | null; tool: boolean; offers: { state: 'open' | 'done' | 'left' | 'old'; rows: Row[] } | null;
 };
 export type Talk = { left: number; most: number; free: number; price: number; until: string | null; turns: Turn[] };
@@ -96,6 +97,7 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
                                 </div>
                                 {turn.adds && <Adds turn={turn.id} adds={turn.adds} />}
                                 {turn.offers && <Offers turn={turn.id} offers={turn.offers} />}
+                                {turn.ad && <AdDraft ad={turn.ad} />}
                             </li>
                         ))}
                     </ol>
@@ -114,6 +116,23 @@ export function Chat({ talk, seen, waits, onSent }: { talk: Talk; seen: number; 
                 <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void take(event.target.files?.[0]); event.target.value = ''; }} />
             </form>
         </div>
+    );
+}
+
+/** An ad that was asked for. The rest is done on its own page. */
+function AdDraft({ ad }: { ad: NonNullable<Turn['ad']> }) {
+    const t = useText();
+
+    return (
+        <section aria-label={t('made_ad/one')} className="mt-3 flex gap-3 rounded-box border border-line bg-surface p-3">
+            {ad.photo && <img src={ad.photo} alt="" className="size-20 shrink-0 rounded-box object-cover" />}
+            <div className="min-w-0 flex-1 wrap-anywhere">
+                <p className="font-semibold">{ad.name}</p>
+                <p className="text-small text-muted">{[ad.day !== null && t('made_ad/day_short', { day: taka(ad.day) }), ad.days !== null && t('made_ad/days_short', { many: String(ad.days) })].filter(Boolean).join(', ') || t('made_ad/money_open')}</p>
+                {ad.text && <p className="mt-1 text-small whitespace-pre-line">{ad.text}</p>}
+                <Link href={ad.url} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t(ad.state === 'draft' ? 'made_ad/open_draft' : 'made_ad/see')}</Link>
+            </div>
+        </section>
     );
 }
 

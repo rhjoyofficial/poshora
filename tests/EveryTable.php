@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use App\Modules\AdMaking\Models\MadeAd;
+use App\Modules\AdMaking\Models\MakerAccount;
 use App\Modules\Ads\Models\AdAccount;
 use App\Modules\Ads\Models\AdDay;
 use App\Modules\Ads\Models\AdEvent;
@@ -193,6 +195,8 @@ trait EveryTable
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
             DB::table('design_tools')->insert(['shop_id' => $turn->shop_id, 'sign' => str_repeat('a', 32), 'html' => '<p>x</p>', 'css' => '', 'script' => '']);
             DB::table('design_adds')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'category', 'name' => 'Shoes']);
+            MakerAccount::query()->create(['code' => '12345', 'name' => 'x', 'currency' => 'BDT', 'secret' => 'x', 'key_end' => 'x', 'pages' => []]);
+            MadeAd::query()->create(['turn_id' => $turn->id, 'by_name' => 'Karim', 'product_id' => Product::query()->value('id')]);
             $sheet = Sheet::query()->create(['by_name' => 'Karim']);
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
             Post::query()->create(['title' => 'We are open', 'text' => 'From nine.', 'for_day' => '2027-01-01', 'live' => true]);

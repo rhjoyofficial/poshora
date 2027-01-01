@@ -2,6 +2,8 @@
 
 namespace App\Modules\Shopfront;
 
+use App\Modules\AdMaking\Making;
+use App\Modules\AdMaking\Models\MadeAd;
 use App\Modules\Balance\Wallet;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Credits;
@@ -39,6 +41,8 @@ final class Chat
             : new Collection;
         $adds = $reader->may(Permission::Products) ? Add::query()->whereIn('turn_id', $turns->modelKeys())->orderBy('id')->get()->groupBy('turn_id') : new Collection;
 
+        $ads = Making::isOffered() ? MadeAd::query()->with(['product.photos'])->whereIn('turn_id', $turns->modelKeys())->get()->keyBy('turn_id') : new Collection;
+
         return [
             'left' => $this->credits->balance(), 'most' => $this->credits->most(), 'free' => $free = $this->credits->free(), 'price' => Wallet::price('wish'),
             'until' => $free > 0 ? $this->credits->freeUntil() : null,
@@ -50,7 +54,17 @@ final class Chat
                 'tool' => $one->state === 'done' && array_any($one->answer, fn (array $line) => in_array($line['say'], ['section_add', 'section_change'], true) && ($line['with']['kind'] ?? null) === 'tool'),
                 'offers' => $this->offers($offers->get($one->id)),
                 'adds' => $this->adds($adds->get($one->id), $one->photo),
+                'ad' => $this->ad($ads->get($one->id), $shop),
             ])->all()),
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function ad(?MadeAd $ad, Shop $shop): ?array
+    {
+        return $ad === null ? null : [
+            'url' => route('made-ads.one', [$shop, $ad->id], false), 'name' => $ad->product->name, 'photo' => $ad->product->photos->first()?->url(320),
+            'day' => $ad->day_amount, 'days' => $ad->days, 'text' => $ad->text, 'state' => $ad->state,
         ];
     }
 

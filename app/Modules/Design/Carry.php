@@ -2,6 +2,7 @@
 
 namespace App\Modules\Design;
 
+use App\Modules\AdMaking\Making;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
@@ -35,12 +36,13 @@ final class Carry
     /**
      * @param  array<mixed>  $steps
      * @param  Photo|null  $photo
-     * @return array{design: Design, answer: list<Line>, offers: list<array<string, mixed>>, adds: list<array<string, mixed>>, done: int}
+     * @return array{design: Design, answer: list<Line>, offers: list<array<string, mixed>>, adds: list<array<string, mixed>>, ad: array{product_id: int, text: string|null, day_amount: int|null, days: int|null}|null, done: int}
      */
     public function out(Design $design, array $steps, Member $by, string $said, ?array $photo): array
     {
         $amounts = new Amounts($said);
         $lines = $offers = $adds = [];
+        $ad = null;
         $done = 0;
         // Which lines each step about prices or stock brought.
         $asked = [];
@@ -55,6 +57,15 @@ final class Carry
                 } elseif ($do === 'cannot') {
                     $where = in_array($step['about'] ?? null, self::ELSEWHERE, true) ? $step['about'] : 'other';
                     $lines[] = ['say' => "cannot.$where"];
+                } elseif ($do === 'ad' && ! Making::isOffered()) {
+                    $lines[] = ['say' => 'cannot.other'];
+                } elseif ($do === 'ad') {
+                    $ad === null || throw new DesignRefused('ad_one');
+                    [$step, $cut] = $this->texts($step, $said, $design);
+                    $ad = Adverts::plan($step, $amounts);
+                    $lines[] = ['say' => 'ad'];
+                    $cut && $lines[] = ['say' => 'left_out'];
+                    $done++;
                 } elseif ($do === 'offer') {
                     $by->may(Permission::Products) || throw new DesignRefused('no_right');
                     $new = $this->offers->plan($step, $amounts, $offers);
@@ -111,7 +122,7 @@ final class Carry
         }
 
         return [
-            'design' => $design, 'offers' => array_values($offers), 'adds' => $adds, 'done' => $done,
+            'design' => $design, 'offers' => array_values($offers), 'adds' => $adds, 'ad' => $ad, 'done' => $done,
             // The same "no" twice helps nobody.
             'answer' => $lines === [] ? [['say' => 'not_understood']] : array_values(array_column(array_map(fn (array $line) => [json_encode($line), $line], $lines), 1, 0)),
         ];

@@ -60,6 +60,12 @@ final class PracticeDesigner
                 return [['do' => 'product_add', 'name' => $quoted, 'amount' => $number('দাম|price|dam'), 'offer_amount' => $number('অফার|offer'), 'pieces' => $number('স্টক|stock'), 'category' => $in['id'] ?? null]];
             }
         }
+        if ($has('বিজ্ঞাপন|অ্যাড|advert| ad |biggapon')) {
+            $one = array_find(is_array($facts['products'] ?? null) ? $facts['products'] : [], fn (array $one) => str_contains($low, mb_strtolower($one['name'])));
+            $number = fn (string $after): ?string => preg_match("/(\\d(?:[\\d,]*\\d)?)\\s*(?:$after)/iu", $without, $found) === 1 ? $found[1] : null;
+
+            return [['do' => 'ad', 'products' => $one === null ? [] : [$one['id']], 'amount' => $number('টাকা|taka|tk'), 'days' => $number('দিন|days?|din'), 'text' => $quoted]];
+        }
         if (($tool = PracticeTools::for($low, $without, $facts)) !== null) {
             return [['do' => 'section_add', 'kind' => 'tool'] + $tool];
         }

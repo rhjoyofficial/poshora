@@ -13,6 +13,7 @@ use App\Modules\Posters\SuggestLines;
 use App\Modules\Shopfront\Card;
 use App\Modules\Shopfront\Library;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shopfront\Models\ShopPicture;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Signs\Sketches;
@@ -118,7 +119,10 @@ final class PosterController extends Controller
     {
         $file = $request->validate(['file' => ['required', 'file', 'max:8192']], attributes: ['file' => __('ui.photo')])['file'];
         self::checked($request);
-        $library->add($file, whole: true) ?? throw ValidationException::withMessages(['file' => __('products.photo_wrong')]);
+        $kept = $library->add($file, whole: true) ?? throw ValidationException::withMessages(['file' => __('products.photo_wrong')]);
+
+        // The page offers to make an ad with it.
+        Inertia::flash('kept', ShopPicture::query()->where('path', $kept['path'])->value('id'));
 
         return back()->with('note', __('posters.kept'));
     }

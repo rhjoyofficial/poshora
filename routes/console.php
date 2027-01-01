@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\AdMaking\Jobs\MakeAd;
+use App\Modules\AdMaking\Making;
 use App\Modules\Ads\Jobs\ReadSpend;
 use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Balance\Jobs\TellOfBalance;
@@ -77,6 +79,14 @@ Schedule::call(function (): void {
         ReadSpend::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('read-ad-spend')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
+
+// Ads that wait for their next try.
+Schedule::call(function (): void {
+    foreach (Making::isOffered() ? DB::select('select * from ads_to_make(200)') : [] as $row) {
+        MakeAd::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('make-ads')->everyMinute()->withoutOverlapping(5)->onOneServer();
+Schedule::call(fn () => DB::select('select forget_ad_drafts()'))->name('forget-ad-drafts')->dailyAt('03:35')->onOneServer();
 
 // What buyers hear by itself, one job for each shop and kind of news.
 Schedule::call(function (): void {

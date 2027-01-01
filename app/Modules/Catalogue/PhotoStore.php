@@ -109,7 +109,25 @@ final class PhotoStore
     /** One of our own files. Null if it is gone. */
     public function bytes(string $path, int $side): ?string
     {
-        return Storage::disk('photos')->get("$path-$side.webp");
+        // The disk throws for a file that is not there.
+        return Storage::disk('photos')->exists("$path-$side.webp") ? Storage::disk('photos')->get("$path-$side.webp") : null;
+    }
+
+    /** The largest one, for a company that does not take ours. Null if it is gone. */
+    public function jpeg(string $path): ?string
+    {
+        $bytes = $this->bytes($path, self::SIZES[0]);
+        $picture = $bytes === null ? false : @imagecreatefromstring($bytes);
+        if ($picture === false) {
+            return null;
+        }
+        $sheet = $this->sheet(imagesx($picture), imagesy($picture), clear: false);
+        imagealphablending($sheet, true);
+        imagecopy($sheet, $picture, 0, 0, 0, 0, imagesx($picture), imagesy($picture));
+        ob_start();
+        imagejpeg($sheet, null, 92);
+
+        return (string) ob_get_clean();
     }
 
     public function drop(string $path): void

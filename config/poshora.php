@@ -76,6 +76,8 @@ return [
     'ads' => [
         // practice = nothing leaves this computer (local work only), real = the shops' own ad accounts
         'driver' => env('ADS_DRIVER', 'practice'),
+        // Making ads in the account of the seller, always switched off. real only when Meta has approved our app for it.
+        'make' => env('ADS_MAKE_DRIVER', 'off'),
         'meta' => env('META_ADDRESS', 'https://graph.facebook.com/v27.0'),
         'tiktok' => env('TIKTOK_ADDRESS', 'https://business-api.tiktok.com/open_api/v1.3'),
     ],
