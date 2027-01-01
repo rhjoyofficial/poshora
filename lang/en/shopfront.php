@@ -34,6 +34,8 @@ return [
     'nothing_yet' => 'No products here yet.',
     'not_found' => 'Nothing found for ":words". Try another word.',
     'to_shop' => 'Back to the shop',
+    'elsewhere' => 'Where else to find us',
+    'on_map' => 'See it on the map',
     'own_pages' => 'The pages of the shop',
     'shop_photo' => 'Photo of :shop',
     'see_all' => 'See all products',

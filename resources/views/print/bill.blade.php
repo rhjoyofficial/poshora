@@ -1,9 +1,12 @@
+@use('App\Modules\Catalogue\PhotoStore')
 @use('App\Modules\Shopfront\Clock')
 @use('App\Support\Money')
 @use('App\Support\Phone')
 <article class="sheet {{ $paper }}">
     <header>
-        <h2>{{ $shop->name }}</h2>
+        @if ($front->logo)<img src="{{ PhotoStore::url($front->logo, 480) }}" alt="{{ $front->logo_alone ? $shop->name : '' }}" class="logo">@endif
+        @if (! $front->logo || ! $front->logo_alone)<h2>{{ $shop->name }}</h2>@endif
+        @if ($front->motto)<p>{{ $front->motto }}</p>@endif
         @if ($front->shown('address'))<p>{{ $front->shown('address') }}</p>@endif
         @if ($front->shown('phone'))<p>{{ Phone::local($front->shown('phone')) }}</p>@endif
         @if ($front->shown('licence'))<p>{{ __('ui.contact.licence') }}: {{ $front->shown('licence') }}</p>@endif

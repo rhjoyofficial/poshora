@@ -46,7 +46,9 @@ use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Reviews\Http\ReviewController;
 use App\Modules\Shopfront\Http\ChatController;
+use App\Modules\Shopfront\Http\DetailsController;
 use App\Modules\Shopfront\Http\LandingController;
+use App\Modules\Shopfront\Http\LibraryController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
 use App\Modules\Shopfront\Http\SettingsController;
@@ -320,6 +322,10 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:design')->group(function () {
             Route::get('/look', [LookController::class, 'show'])->name('look');
+            Route::get('/pictures', [LibraryController::class, 'index'])->name('pictures');
+            Route::get('/pictures/pick', [LibraryController::class, 'pick'])->name('pictures.pick');
+            Route::post('/pictures', [LibraryController::class, 'add'])->middleware('throttle:writes')->name('pictures.add');
+            Route::delete('/pictures/{picture}', [LibraryController::class, 'drop'])->where('picture', '[0-9]{1,18}')->middleware('throttle:writes')->name('pictures.drop');
             Route::get('/look/frame/{shows}/{page?}', [LookController::class, 'frame'])
                 ->where(['shows' => 'live|(?:draft|version)-[1-9][0-9]{0,17}', 'page' => '[a-z0-9-]{1,40}'])->name('look.frame');
             Route::middleware('throttle:writes')->group(function () {
@@ -337,6 +343,11 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
+            Route::get('/settings/shop', [DetailsController::class, 'show'])->name('details');
+            Route::post('/settings/shop', [DetailsController::class, 'save'])->middleware('throttle:writes')->name('details.save');
+            Route::post('/settings/shop/logo', [DetailsController::class, 'logo'])->middleware('throttle:writes')->name('details.logo');
+            Route::post('/settings/shop/logo/alone', [DetailsController::class, 'alone'])->middleware('throttle:writes')->name('details.logo.alone');
+            Route::delete('/settings/shop/logo', [DetailsController::class, 'drop'])->middleware('throttle:writes')->name('details.logo.drop');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
             Route::pattern('tag', '[0-9]{1,18}');
             Route::get('/settings/daily', [DailyController::class, 'show'])->name('daily');

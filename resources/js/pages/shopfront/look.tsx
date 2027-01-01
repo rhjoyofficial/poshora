@@ -58,7 +58,7 @@ export default function Look({ looks, design, draft, claims, categories, goods, 
     const waits = sending !== null || step.busy !== null || draft.busy;
 
     return (
-        <Shell title={t('look')} action={<a href={`${base}/preview${has ? '?draft=1' : ''}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-small font-semibold underline-offset-4 hover:underline"><ArrowSquareOutIcon size={18} aria-hidden />{t('design/in_tab')}</a>}>
+        <Shell title={t('look')} action={<nav className="flex flex-wrap gap-x-5"><Link href={`${base}/pictures`} className="inline-flex min-h-11 min-w-11 items-center text-small font-semibold underline-offset-4 hover:underline">{t('library/title')}</Link><a href={`${base}/preview${has ? '?draft=1' : ''}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-small font-semibold underline-offset-4 hover:underline"><ArrowSquareOutIcon size={18} aria-hidden />{t('design/in_tab')}</a></nav>}>
             <div className="sticky top-0 z-10 -mx-4 border-y border-line bg-bg px-4 py-2.5 lg:-mx-8 lg:px-8">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 sm:gap-x-4">
                     <p aria-live="polite" className="mr-auto text-small max-sm:w-full">

@@ -16,6 +16,9 @@ final class PhotoStore
     /** Longest side: for a computer, the width of a phone, half a phone, and small lists. */
     public const SIZES = [1200, 800, 480, 320];
 
+    /** For the browser tab and the home screen of a phone. */
+    public const ICON = 180;
+
     private const MOST_PIXELS = 25_000_000;
 
     private const KINDS = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
@@ -44,6 +47,49 @@ final class PhotoStore
         return ['path' => $path, 'width' => $size[0][0], 'height' => $size[0][1]];
     }
 
+    /**
+     * A logo: what was see-through stays so, and a square one is made for the browser tab.
+     *
+     * @return array{path: string, width: int, height: int}|null
+     */
+    public function sign(UploadedFile $file): ?array
+    {
+        $picture = $this->read($file);
+        if ($picture === null) {
+            return null;
+        }
+        $turn = $this->turned($file);
+        $path = Str::lower(Str::random(32));
+        $size = [];
+        foreach (self::SIZES as $side) {
+            $small = $this->upright($this->fit($picture, $side, clear: true), $turn);
+            $size[] = [imagesx($small), imagesy($small)];
+            ob_start();
+            imagewebp($small, null, 90);
+            Storage::disk('photos')->put("$path-$side.webp", (string) ob_get_clean());
+        }
+
+        $icon = $this->sheet(self::ICON, self::ICON, clear: false);
+        $inside = $this->upright($this->fit($picture, self::ICON, clear: true), $turn);
+        imagealphablending($icon, true);
+        imagecopy($icon, $inside, intdiv(self::ICON - imagesx($inside), 2), intdiv(self::ICON - imagesy($inside), 2), 0, 0, imagesx($inside), imagesy($inside));
+        ob_start();
+        imagepng($icon);
+        Storage::disk('photos')->put(self::icon($path), (string) ob_get_clean());
+
+        return ['path' => $path, 'width' => $size[0][0], 'height' => $size[0][1]];
+    }
+
+    private static function icon(string $path): string
+    {
+        return "$path-icon.png";
+    }
+
+    public static function iconUrl(string $path): string
+    {
+        return Storage::disk('photos')->url(self::icon($path));
+    }
+
     /** The picture alone, not in our folder of product photos. Null if this is not a photo. */
     public function small(UploadedFile $file, int $side = 800): ?string
     {
@@ -65,7 +111,7 @@ final class PhotoStore
 
     public function drop(string $path): void
     {
-        Storage::disk('photos')->delete(array_map(fn (int $side) => "$path-$side.webp", self::SIZES));
+        Storage::disk('photos')->delete([self::icon($path), ...array_map(fn (int $side) => "$path-$side.webp", self::SIZES)]);
     }
 
     public static function url(string $path, int $side): string
@@ -130,17 +176,31 @@ final class PhotoStore
         return $turned;
     }
 
-    private function fit(GdImage $picture, int $side): GdImage
+    private function fit(GdImage $picture, int $side, bool $clear = false): GdImage
     {
         [$width, $height] = [imagesx($picture), imagesy($picture)];
         $scale = min(1, $side / max($width, $height));
         $w = max(1, (int) round($width * $scale));
         $h = max(1, (int) round($height * $scale));
 
-        $small = imagecreatetruecolor($w, $h);
-        imagefill($small, 0, 0, (int) imagecolorallocate($small, 255, 255, 255));
+        $small = $this->sheet($w, $h, $clear);
         imagecopyresampled($small, $picture, 0, 0, 0, 0, $w, $h, $width, $height);
 
         return $small;
+    }
+
+    /**
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
+     */
+    private function sheet(int $width, int $height, bool $clear): GdImage
+    {
+        $sheet = imagecreatetruecolor($width, $height);
+        imagesavealpha($sheet, $clear);
+        // Written over, not mixed, or what is see-through becomes black.
+        imagealphablending($sheet, ! $clear);
+        imagefill($sheet, 0, 0, (int) imagecolorallocatealpha($sheet, 255, 255, 255, $clear ? 127 : 0));
+
+        return $sheet;
     }
 }

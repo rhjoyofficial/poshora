@@ -2,7 +2,7 @@ import { ArrowDownIcon, ArrowUpIcon, PencilSimpleIcon, TrashIcon } from '@phosph
 import { type FormEvent, useState } from 'react';
 import { Area, Button, Field, Pick } from '@/kit/parts';
 import { useText } from '@/kit/shared';
-import { PhotoPick, small } from './photo';
+import { type Kept, PhotoPick, small } from './photo';
 import type { Goods, Kind, Named, Section, Step } from './step';
 
 const icon = 'grid size-11 shrink-0 place-items-center rounded-box hover:bg-sunken disabled:opacity-35';
@@ -70,6 +70,7 @@ function SectionForm({ section, categories, goods, step, place, onDone }: FormPr
     const [title, setTitle] = useState(section.title ?? '');
     const [text, setText] = useState(section.text ?? '');
     const [file, setFile] = useState<File | null>(null);
+    const [kept, setKept] = useState<Kept | null>(null);
     const [shown, setShown] = useState<Goods>(section.goods ?? { which: 'newest', category: null, products: [], many: 6 });
     const hasTitle = kind === 'goods' || kind === 'text' || kind === 'tool';
     const hasGoods = kind === 'main' || kind === 'goods';
@@ -81,14 +82,14 @@ function SectionForm({ section, categories, goods, step, place, onDone }: FormPr
             ...(isNew ? { do: 'section_add', kind } : { do: 'section_change', section: section.id }),
             ...(hasTitle ? { title } : {}),
             ...(hasGoods ? shown : kind === 'tool' ? {} : { text }),
-        }, { file, spot: section.id || 'end', done: onDone });
+        }, { file, picture: kept?.id ?? null, spot: section.id || 'end', done: onDone });
     };
 
     return (
         <form noValidate onSubmit={save} className="grid gap-4 pb-4">
             {hasTitle && <Field label={t('design/title')} value={title} maxLength={LONG.title} onChange={(event) => setTitle(event.target.value)} />}
             {hasGoods && <GoodsPick {...{ shown, setShown, categories, goods }} name={place} />}
-            {kind === 'picture' && <PhotoPick now={section.photo ?? null} file={file} onFile={setFile} />}
+            {kind === 'picture' && <PhotoPick now={kept?.url ?? section.photo ?? null} file={file} onFile={(one) => { setFile(one); setKept(null); }} onPicture={(one) => { setKept(one); setFile(null); }} />}
             {kind === 'tool' && <p className="text-small text-muted">{t('design/tool_hint')}</p>}
             {!hasGoods && kind !== 'tool' && <Area label={t(kind === 'picture' ? 'design/under_photo' : kind === 'notice' ? 'design/notice' : 'design/text')} rows={kind === 'text' ? 4 : 2} maxLength={room} value={text} onChange={(event) => setText(event.target.value)} />}
             {step.problem?.at === place && <p role="alert" className="text-small text-bad">{step.problem.text}</p>}

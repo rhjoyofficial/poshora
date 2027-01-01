@@ -65,6 +65,7 @@ use App\Modules\Returns\Models\ReturnRequest;
 use App\Modules\Reviews\Review;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shopfront\Models\ShopPicture;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
@@ -172,6 +173,7 @@ trait EveryTable
             Review::query()->create(['order_id' => Order::query()->value('id'), 'product_id' => Product::query()->value('id'), 'stars' => 5, 'name' => 'Labonee']);
             Order::query()->update(['state' => 'returned']);
             ReturnCheck::query()->create(['order_id' => Order::query()->value('id'), 'variant_id' => Variant::query()->value('id'), 'good' => 1, 'damaged' => 0, 'missing' => 0, 'wrong' => 0]);
+            ShopPicture::query()->create(['path' => str_pad((string) app(Tenant::class)->requireShopId(), 32, 'p'), 'width' => 400, 'height' => 300]);
             OwnPage::query()->create(['position' => 0, 'address' => 'about', 'title' => 'About', 'text' => 'x', 'foot' => true]);
             Version::query()->create(['sign' => 'x', 'design' => []]);
             $turn = Turn::query()->create(['user_id' => DB::table('shop_members')->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);

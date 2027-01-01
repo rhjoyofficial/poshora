@@ -1,3 +1,4 @@
+@use('App\Modules\Catalogue\PhotoStore')
 @use('App\Support\Hosts')
 @use('App\Support\Phone')
 @php
@@ -27,7 +28,13 @@
     <meta property="og:url" content="{{ $here }}">
 @isset($share)
     <meta property="og:image" content="{{ url($share->large()) }}">
+@elseif ($logo !== null)
+    <meta property="og:image" content="{{ url($logo->large()) }}">
 @endisset
+@endif
+@if ($logo !== null)
+    <link rel="icon" type="image/png" sizes="180x180" href="{{ PhotoStore::iconUrl($front->logo) }}">
+    <link rel="apple-touch-icon" href="{{ PhotoStore::iconUrl($front->logo) }}">
 @endif
     @stack('head')
     @vite($framed ? ['resources/css/shop.css'] : ['resources/css/shop.css', 'resources/js/shop.ts'])
@@ -49,9 +56,9 @@
 <header class="top">
     <div class="wide flex h-15 items-center gap-2 md:h-20 md:px-14">
         @if ($closed)
-        <p class="mr-auto truncate text-h3 leading-11! font-semibold md:text-h2">{{ $shop->name }}</p>
+        <p class="mr-auto flex min-w-0 items-center gap-2.5 text-h3 leading-11! font-semibold md:text-h2">@include('shopfront.name')</p>
         @else
-        <a href="/" class="mr-auto truncate text-h3 leading-11! font-semibold md:text-h2">{{ $shop->name }}</a>
+        <a href="/" class="mr-auto flex min-w-0 items-center gap-2.5 text-h3 leading-11! font-semibold md:text-h2">@include('shopfront.name')</a>
         <nav aria-label="{{ __('shopfront.kinds') }}" class="hidden md:flex">
             @foreach ($categories->take(5) as $kind)
                 <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
@@ -72,8 +79,10 @@
     <div class="wide grid gap-x-10 gap-y-1 py-6 md:grid-cols-[1fr_auto] md:px-14 md:py-10">
         <div>
             <p class="text-h3 font-semibold">{{ $shop->name }}</p>
+            @if ($front->motto)<p>{{ $front->motto }}</p>@endif
             @if ($front->shown('address'))<p>{{ $front->shown('address') }}</p>@endif
             @if ($front->shown('hours'))<p>{{ $front->shown('hours') }}</p>@endif
+            @if ($front->map)<p><a href="{{ $front->map }}" rel="noopener nofollow" target="_blank" class="inline-flex min-h-11 items-center underline">{{ __('shopfront.on_map') }}</a></p>@endif
             @if ($front->shown('licence'))<p>{{ __('shopfront.licence', ['number' => $front->shown('licence')]) }}</p>@endif
         </div>
         <div class="md:text-right">
@@ -88,6 +97,13 @@
                 </form>
             @endisset
         </div>
+        @if ($front->links !== [] && ! $closed)
+            <nav aria-label="{{ __('shopfront.elsewhere') }}" class="flex flex-wrap gap-x-6 md:col-span-2">
+                @foreach ($front->links as $place => $address)
+                    <a href="{{ $address }}" rel="me noopener nofollow" target="_blank" class="inline-flex min-h-11 items-center underline">{{ __("ui.details.place.$place") }}</a>
+                @endforeach
+            </nav>
+        @endif
         @if ($foot !== [] && ! $closed)
             <nav aria-label="{{ __('shopfront.own_pages') }}" class="flex flex-wrap gap-x-6 md:col-span-2">
                 @foreach ($foot as $one)

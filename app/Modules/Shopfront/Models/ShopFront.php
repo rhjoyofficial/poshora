@@ -45,6 +45,13 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $colour null: the colour of the look
  * @property list<Section> $sections
  * @property list<string> $marks the finer states of an order that this shop uses
+ * @property string|null $motto
+ * @property string|null $logo
+ * @property int|null $logo_width
+ * @property int|null $logo_height
+ * @property bool $logo_alone the name is in the logo already
+ * @property array<string, string> $links place => address
+ * @property string|null $map
  * @property bool $ask_phone2 whether the checkout asks for a second number
  */
 class ShopFront extends Model
@@ -67,6 +74,7 @@ class ShopFront extends Model
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
         'advance_on', 'advance_under', 'advance_after', 'ahead', 'ahead_amount', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match', 'colour', 'sections', 'marks', 'ask_phone2',
+        'motto', 'logo', 'logo_width', 'logo_height', 'logo_alone', 'links', 'map',
     ];
 
     protected $casts = [
@@ -75,7 +83,7 @@ class ShopFront extends Model
         'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
         'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer', 'ahead_amount' => 'integer', 'return_days' => 'integer',
         'ads_match' => 'boolean', 'sections' => 'array',
-        'marks' => 'array', 'ask_phone2' => 'boolean',
+        'marks' => 'array', 'ask_phone2' => 'boolean', 'logo_alone' => 'boolean', 'links' => 'array', 'logo_width' => 'integer', 'logo_height' => 'integer',
     ];
 
     public static function mine(): self

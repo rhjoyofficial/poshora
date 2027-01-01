@@ -104,7 +104,7 @@ function First({ design, step }: { design: Design; step: Step }) {
             </form>
             <div>
                 <span className="mb-1.5 block text-small font-semibold">{t('look_picture')}</span>
-                <PhotoPick now={design.photo} file={null} onFile={(file) => step.take('photo', { do: 'photo' }, { file, spot: 'main' })} onDrop={() => step.take('photo', { do: 'photo_off' }, { spot: 'main' })} />
+                <PhotoPick now={design.photo} file={null} onFile={(file) => step.take('photo', { do: 'photo' }, { file, spot: 'main' })} onPicture={({ id }) => step.take('photo', { do: 'photo' }, { picture: id, spot: 'main' })} onDrop={() => step.take('photo', { do: 'photo_off' }, { spot: 'main' })} />
                 {wrong('photo') ? <p role="alert" className="mt-1.5 text-small text-bad">{wrong('photo')}</p> : <p className="mt-1.5 text-small text-muted">{t(step.busy === 'photo' ? 'photo_reading' : 'look_picture_hint')}</p>}
             </div>
         </div>

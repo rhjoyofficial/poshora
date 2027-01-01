@@ -138,6 +138,7 @@ final class ShopPage
             // Search engines see one address for each page, and no page of a shop that is not open.
             'hidden' => $this->preview || $this->shop->status !== 'live', 'main' => $this->request->getHost(),
             'ads' => $ads, 'counted' => $counted, 'event' => null,
+            'logo' => $this->front->logo === null ? null : Picture::of($this->front->logo, (int) $this->front->logo_width, (int) $this->front->logo_height),
         ], $status);
 
         $click = $this->request->query(AdsOnPage::CLICK);
