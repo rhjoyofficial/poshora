@@ -154,7 +154,7 @@ final class LeavingTest extends TestCase
             }
             foreach (Everything::columns($table) as $column) {
                 // A new column with such a name is either hidden, or it is said here why it need not be.
-                $harmless = in_array("$table.$column", ['ad_accounts.key_end', 'courier_accounts.key_end', 'courier_accounts.keys_at', 'courier_messages.key', 'design_offers.key', 'gone_chats.person_sign', 'import_rows.key', 'orders.address_key', 'pay_accounts.key_end', 'pay_claims.trx_key', 'payouts.file_hash', 'spend_accounts.key_end'], true);
+                $harmless = in_array("$table.$column", ['ad_accounts.key_end', 'courier_accounts.key_end', 'courier_accounts.keys_at', 'courier_messages.key', 'design_offers.key', 'gone_chats.person_sign', 'import_rows.key', 'orders.address_key', 'pay_accounts.key_end', 'pay_claims.trx_key', 'pay_texts.trx_key', 'payouts.file_hash', 'spend_accounts.key_end'], true);
                 $this->assertTrue($harmless || preg_match('/secret|key(?!word)|token|hash|door|^link$|_sign$/', $column) !== 1 || str_ends_with($column, 'once_key'), "$table.$column looks like a secret");
             }
         }

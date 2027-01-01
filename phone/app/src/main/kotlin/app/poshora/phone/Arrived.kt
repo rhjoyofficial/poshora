@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony.Sms.Intents
-import kotlin.math.abs
 
 /** A message has arrived. What is not from a wallet is forgotten here, without a trace. */
 class Arrived : BroadcastReceiver() {
@@ -15,12 +14,8 @@ class Arrived : BroadcastReceiver() {
         // A long message comes in pieces.
         val pieces = Intents.getMessagesFromIntent(intent)?.filterNotNull().orEmpty()
         val heard = Wallets.read(pieces.firstOrNull()?.originatingAddress, pieces.joinToString("") { it.messageBody.orEmpty() }) ?: return
-        store.heard(heard, time(pieces.first().timestampMillis, System.currentTimeMillis()))
+        // The shop goes by the time of the network. The one of this phone is for the page here only, and may be wrong.
+        store.heard(heard, pieces.first().timestampMillis, System.currentTimeMillis())
         Deliver.soon(context)
-    }
-
-    companion object {
-        /** The time of the network says when the money came. Some networks send nonsense, then it is now. */
-        fun time(network: Long, now: Long) = if (abs(now - network) < 3 * Store.DAY && network <= now + 600_000) network else now
     }
 }

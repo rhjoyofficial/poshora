@@ -15,6 +15,15 @@ final class Taking
     /** The smallest payment, in poisha. */
     public const LEAST = 100;
 
+    /** Money of the buyer may be there already, and nobody has said so yet. */
+    public static function isBeingLookedAt(Order $order): bool
+    {
+        return PayClaim::waiting()->where('order_id', $order->id)->exists()
+            || PayTry::query()->where('order_id', $order->id)->whereIn('state', ['paying', 'unsure'])->exists()
+            // The money is there and has no place on the order yet.
+            || PayTry::withoutPlace()->where('order_id', $order->id)->exists();
+    }
+
     /** @return 'closed'|'amount'|'parcel'|'open'|null */
     public static function not(?Order $order, int $amount): ?string
     {

@@ -43,7 +43,9 @@ class Home : Activity() {
         refused = saved?.getBoolean("refused") ?: false
         button(R.id.join) { join() }
         button(R.id.allow) { if (refused) openSettings() else requestPermissions(arrayOf(RECEIVE_SMS), 1) }
-        button(R.id.battery) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        // Not every phone has this page.
+        button(R.id.battery) { runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }.onFailure { openSettings() } }
+        button(R.id.sleep) { openSettings() }
         button(R.id.leave) { askToLeave() }
         findViewById<EditText>(R.id.code).setOnEditorActionListener { _, _, _ -> join(); true }
     }
@@ -75,21 +77,26 @@ class Home : Activity() {
     private fun show() {
         if (isDestroyed) return
         val joined = store.key != null
-        val allowed = checkSelfPermission(RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        val allowed = Deliver.mayRead(this)
         visible(R.id.joining, !joined)
         visible(R.id.allowing, joined && !allowed)
         visible(R.id.working, joined && allowed)
         visible(R.id.leave, joined)
         visible(R.id.shop, joined)
         text(R.id.shop, store.shop)
-        text(R.id.title, getString(if (!joined) R.string.join_title else if (!allowed) R.string.allow_title else R.string.works_title))
+        text(R.id.title, getString(if (!joined) R.string.join_title else if (!allowed) R.string.allow_title else if (isSilent()) R.string.silent_title else R.string.works_title))
         visible(R.id.taken_off, !joined && store.wasTakenOff)
         text(R.id.allow_lead, getString(if (refused) R.string.allow_blocked else R.string.allow_lead))
         text(R.id.allow, getString(if (refused) R.string.open_settings else R.string.allow))
         if (joined && allowed) showWork()
     }
 
+    /** More than a day without a word to the shop. To say that all is well would not be true. */
+    private fun isSilent() = store.told != 0L && System.currentTimeMillis() - store.told > Store.DAY
+
     private fun showWork() {
+        // Android takes the rights of an app back when nobody opens it for months, and this one is never opened.
+        visible(R.id.sleeping, Build.VERSION.SDK_INT >= 30 && !packageManager.isAutoRevokeWhitelisted)
         val waiting = store.howManyWait()
         text(R.id.told, if (store.told == 0L) getString(R.string.told_never) else getString(R.string.told, time(store.told)))
         visible(R.id.waiting, waiting > 0)
@@ -103,7 +110,7 @@ class Home : Activity() {
             row.findViewById<TextView>(R.id.how).text = getString(names.getValue(line.how))
             row.findViewById<TextView>(R.id.came).text = getString(R.string.taka, NumberFormat.getNumberInstance(Locale.US).format(line.came / 100.0))
             row.findViewById<TextView>(R.id.trx).text = line.trx
-            row.findViewById<TextView>(R.id.at).text = time(line.at)
+            row.findViewById<TextView>(R.id.at).text = time(line.got)
             list.addView(row)
         }
     }
@@ -130,6 +137,7 @@ class Home : Activity() {
                     store.key != null -> null
                     answer == null -> R.string.no_line
                     answer.status == 422 -> R.string.code_wrong
+                    answer.status == 409 -> R.string.code_full
                     answer.status == 429 -> R.string.code_often
                     else -> R.string.no_answer
                 })

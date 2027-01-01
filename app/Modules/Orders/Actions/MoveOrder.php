@@ -8,6 +8,7 @@ use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Coupon;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
+use App\Modules\Payments\Taking;
 use App\Modules\Plans\Room;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Stock\StockBook;
@@ -47,6 +48,11 @@ final class MoveOrder
 
             if ($order->came_back !== null && $to === OrderState::Returned) {
                 throw new OrderRefused('part');
+            }
+
+            // The rider is told what to collect. A courier waits for this by a rule of the database; the shop's own rider does here.
+            if ($to === OrderState::Sent && $from === OrderState::Packed && Taking::isBeingLookedAt($order)) {
+                throw new OrderRefused('claim');
             }
 
             $skipped = $to === OrderState::Confirmed && $from === OrderState::New && $this->advanceIsDue($order);

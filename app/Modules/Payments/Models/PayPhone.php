@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $heard_at
  * @property Carbon|null $strange_at when a wallet last wrote something the app does not know
  * @property value-of<PayNumber::WAYS>|null $strange_how
+ * @property bool|null $reads whether it may see messages, as it said last
  * @property Carbon|null $off_at
  * @property Carbon $created_at
  */
@@ -24,11 +25,11 @@ class PayPhone extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['heard_at', 'strange_at', 'strange_how', 'off_at'];
+    protected $fillable = ['heard_at', 'strange_at', 'strange_how', 'reads', 'off_at'];
 
     protected $hidden = ['key_hash'];
 
-    protected $casts = ['heard_at' => 'datetime', 'strange_at' => 'datetime', 'off_at' => 'datetime', 'created_at' => 'datetime'];
+    protected $casts = ['heard_at' => 'datetime', 'strange_at' => 'datetime', 'reads' => 'boolean', 'off_at' => 'datetime', 'created_at' => 'datetime'];
 
     /** @return Builder<self> */
     public static function working(): Builder

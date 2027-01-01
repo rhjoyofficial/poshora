@@ -10,7 +10,7 @@ const reasons = ['not_come', 'went_back', 'written'] as const;
 
 export type Claim = {
     id: number; order: number; how: string; to: string; ours: boolean; trx: string; sender: string | null; asked: number; charge: number; came: number | null; phone: number | null;
-    state: 'waiting' | 'yes' | 'no'; reason: (typeof reasons)[number] | null; by: string | null; itself: boolean; at: string;
+    state: 'waiting' | 'yes' | 'no'; reason: (typeof reasons)[number] | null; by: string | null; itself: boolean; over: number; at: string;
 };
 
 /** What a buyer says was sent, and the two answers to it. */
@@ -31,7 +31,7 @@ export function OneClaim({ claim, head }: { claim: Claim; head?: ReactNode }) {
             {head}
             <p className="flex flex-wrap items-center justify-between gap-x-3">
                 <b className="font-semibold">{t('pay/claims/one', { how: t(`order/ways/${claim.how}`), amount: all })}</b>
-                <Badge tone={waits ? 'warn' : 'quiet'}>{t(waits ? 'pay/claims/wait' : `pay/claims/state/${claim.reason ?? 'not_come'}`)}</Badge>
+                <Badge tone={waits ? 'warn' : 'quiet'}>{t(waits ? 'pay/claims/wait' : `pay/claims/state/${claim.reason ?? 'yes'}`)}</Badge>
             </p>
             {/* What has to be found in the app of the wallet, so it stands large and can be copied. */}
             <p className="font-semibold tabular-nums select-all wrap-anywhere">{t('pay/claims/trx', { trx: claim.trx })}</p>
@@ -39,6 +39,7 @@ export function OneClaim({ claim, head }: { claim: Claim; head?: ReactNode }) {
             <p className="text-small text-muted wrap-anywhere">{[when(claim.at, locale), claim.by].filter(Boolean).join(', ')}</p>
             {claim.charge > 0 && <p className="text-small text-muted">{t('pay/claims/with_charge', { asked: taka(claim.asked), charge: taka(claim.charge) })}</p>}
             {claim.phone !== null && <p className="mt-1 text-small font-semibold">{t('pay/claims/phone', { amount: taka(claim.phone) })}</p>}
+            {claim.over > 0 && <p className="mt-1 text-small font-semibold">{t('pay/claims/over', { amount: taka(claim.over) })}</p>}
             {!claim.ours && waits && <p className="mt-1 text-small text-bad">{t('pay/claims/not_ours')}</p>}
             {waits && (
                 <p className="mt-2.5 flex flex-wrap gap-2.5">

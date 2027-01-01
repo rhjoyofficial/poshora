@@ -9,7 +9,7 @@ import { Shell } from '@/kit/shell';
 
 const quiet = 'inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4';
 
-type Phone = { id: number; name: string; heard: string | null; silent: boolean; strange: string | null };
+type Phone = { id: number; name: string; heard: string | null; silent: boolean; deaf: boolean; strange: string | null };
 type Own = Record<string, { number: string; is_on: boolean; charge: string | null; bank: string | null } | undefined>;
 
 /** Where the money of the buyers goes: the seller's own numbers, and the merchant account at bKash. */
@@ -90,6 +90,7 @@ function Phones({ phones, code, app, most, mostADay }: { phones: Phone[]; code: 
                             <span className="min-w-0">
                                 <b className="font-semibold wrap-anywhere">{one.name}</b>
                                 <span className="block text-small text-muted">{one.heard ? t('pay/phone/heard', { when: when(one.heard, locale) }) : t('pay/phone/never')}</span>
+                                {one.deaf && <span className="block text-small text-bad">{t('pay/phone/deaf')}</span>}
                                 {one.silent && <span className="block text-small text-bad">{t('pay/phone/silent')}</span>}
                                 {one.strange && <span className="block text-small text-bad">{t('pay/phone/strange', { how: t(`order/ways/${one.strange}`) })}</span>}
                             </span>

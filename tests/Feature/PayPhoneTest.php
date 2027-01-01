@@ -9,6 +9,7 @@ use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Payments\Actions\ClaimPaid;
+use App\Modules\Payments\Actions\DecideClaim;
 use App\Modules\Payments\Actions\PhoneCode;
 use App\Modules\Payments\Jobs\MatchText;
 use App\Modules\Payments\Jobs\TellOfPhone;
@@ -192,6 +193,98 @@ final class PayPhoneTest extends PlanCase
         self::assertSame(['waiting', 0], [$claim->refresh()->state, $two->refresh()->paid]);
     }
 
+    public function test_what_a_person_has_said_is_not_overruled_by_a_phone(): void
+    {
+        [$one, $two] = [$this->written(), $this->written()];
+        app(DecideClaim::class)->no($this->claim($one)->id, 'not_come');
+        $this->hears();
+        foreach ([$one, $two] as $order) {
+            $claim = $this->claim($order);
+            $this->match();
+            self::assertSame(['waiting', 0], [$claim->refresh()->state, $order->refresh()->paid]);
+            app(DecideClaim::class)->no($claim->id, 'not_come');
+        }
+        // A person may change their mind.
+        app(DecideClaim::class)->yes($this->claim($one)->id, 57000);
+        self::assertSame(57000, $one->refresh()->paid);
+    }
+
+    public function test_signs_that_look_alike_meet_and_three_digits_are_too_few(): void
+    {
+        $meets = function (string $trx, string $said, string $sender, string $end, string $how = 'nagad'): string {
+            $claim = app(ClaimPaid::class)($this->written()->id, $how, self::NAGAD, 57000, 0, $trx, $sender, (string) Str::uuid());
+            $this->hears(['trx' => $said, 'end' => $end, 'how' => $how])->assertOk();
+            app()->call([new MatchText($this->shop->id, $how, $said), 'handle']);
+            $this->enter();
+
+            return $claim->refresh()->state;
+        };
+        PayNumber::query()->create(['how' => 'rocket', 'kind' => 'personal', 'number' => self::NAGAD]);
+        self::assertSame('yes', $meets('7OABC2I4', '70ABC214', '01812000001', '0001'));
+        self::assertSame('waiting', $meets('81ABC234', '81ABC234', '01812000001', '001'));
+        self::assertSame('yes', $meets('1234567801', '1234567801', '018120000017', '0001', 'rocket'));
+        self::assertSame('yes', $meets('1234567802', '1234567802', '018120000017', '0017', 'rocket'));
+        // The number of the shop is another one by now.
+        $claim = $this->claim($this->written(), trx: '91ABC234');
+        PayNumber::query()->where('how', 'nagad')->update(['number' => '01712000009']);
+        $this->hears(['trx' => '91ABC234']);
+        $this->match('91ABC234');
+        self::assertSame('waiting', $claim->refresh()->state);
+    }
+
+    public function test_a_time_that_cannot_be_true_is_never_made_newer(): void
+    {
+        $now = $this->clockNow();
+        foreach (['just now' => [$now - 60, $now - 60], 'came late through the network' => [$now - 5 * 86400, $now - 5 * 86400], 'ahead by hours' => [$now + 21600, 0], 'years ago' => [1000, 0], 'older than we keep' => [$now - 15 * 86400, 0], 'far ahead' => [$now + 90000000, 0]] as $why => [$at, $then]) {
+            $order = $this->written();
+            $trx = 'CLOCK'.(1000 + $order->id);
+            $claim = $this->claim($order, trx: $trx);
+            $this->hears(['trx' => $trx, 'at' => $at])->assertOk();
+            self::assertEqualsWithDelta($then, PayText::query()->where('trx', $trx)->firstOrFail()->sent_at->getTimestamp(), 5, $why);
+            $this->match($trx);
+            self::assertSame($why === 'just now' ? 'yes' : 'waiting', $claim->refresh()->state, $why);
+        }
+    }
+
+    public function test_a_phone_that_may_not_read_is_shown(): void
+    {
+        $this->sends(['texts' => [], 'reads' => false])->assertOk();
+        $this->actingAs($this->owner)->get("/s/{$this->shop->slug}/pay")->assertInertia(fn ($page) => $page->where('phones.0.deaf', true));
+        $this->enter();
+        $this->sends(['texts' => [], 'reads' => true])->assertOk();
+        self::assertTrue(PayPhone::query()->firstOrFail()->reads);
+    }
+
+    public function test_too_many_lines_are_not_said_to_be_taken_and_repeats_cost_nothing(): void
+    {
+        $line = fn (int $i) => ['how' => 'nagad', 'trx' => 'MANY'.(1000 + $i), 'came' => 57000, 'end' => '0001', 'at' => $this->clockNow()];
+        $this->sends(['texts' => array_map($line, range(1, 51))])->assertStatus(422);
+        self::assertSame(0, PayText::query()->count());
+        $this->sends(['texts' => array_map($line, range(1, 50))])->assertOk();
+        self::assertSame(50, PayText::query()->count());
+    }
+
+    public function test_the_sixth_phone_is_told_so_and_the_code_stays(): void
+    {
+        foreach (range(2, 5) as $_) {
+            $this->joined();
+        }
+        $code = $this->fresh();
+        $this->postJson('/hooks/pay-phone/join', ['code' => $code, 'name' => 'Six'])->assertStatus(409);
+        $this->enter();
+        app(PhoneCode::class)->off((int) PayPhone::query()->value('id'));
+        $this->postJson('/hooks/pay-phone/join', ['code' => $code, 'name' => 'Six'])->assertOk();
+    }
+
+    public function test_wrong_keys_do_not_hold_up_a_right_one(): void
+    {
+        foreach (range(1, 130) as $i) {
+            $this->sends([], hash('sha256', "wrong $i"));
+        }
+        $this->hears()->assertOk();
+        $this->postJson('/hooks/pay-phone', ['texts' => str_repeat('a', 40000)])->assertStatus(413);
+    }
+
     public function test_the_same_message_again_and_again_is_one_and_its_sum_stays(): void
     {
         foreach (range(1, 20) as $_) {
@@ -204,8 +297,8 @@ final class PayPhoneTest extends PlanCase
 
     public function test_nothing_but_the_shape_is_taken(): void
     {
-        foreach ([['how' => 'paypal'], ['how' => ['nagad']], ['trx' => 'no number'], ['trx' => str_repeat('A1', 40)], ['came' => -57000], ['came' => 0], ['came' => '57000'], ['came' => 570.5], ['came' => 100_000_000_01],
-            ['at' => $this->clockNow() + 86400], ['at' => 0], ['at' => 'now'], ['end' => 'abcd'], ['end' => '01812000001'], ['end' => 1]] as $bad) {
+        foreach ([['how' => 'paypal'], ['how' => ['nagad']], ['trx' => 'no number here'], ['trx' => str_repeat('A1', 40)], ['came' => -57000], ['came' => 0], ['came' => '57000'], ['came' => 570.5], ['came' => 100_000_000_01],
+            ['at' => 'now'], ['end' => 'abcd'], ['end' => '01812000001'], ['end' => 1]] as $bad) {
             $this->hears($bad)->assertOk()->assertExactJson(['status' => 'ok']);
         }
         foreach ([['texts' => 'x'], ['texts' => ['x', null, 5]], ['texts' => null], []] as $body) {

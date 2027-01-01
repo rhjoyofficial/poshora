@@ -1,11 +1,13 @@
 package app.poshora.phone
 
+import android.Manifest.permission.RECEIVE_SMS
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -29,6 +31,8 @@ class Deliver : JobService() {
         /** One after the other. */
         private val line = Executors.newSingleThreadExecutor()
 
+        fun mayRead(context: Context) = context.checkSelfPermission(RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+
         /** True when nothing is left to do. */
         fun handIn(context: Context): Boolean {
             val store = Store.of(context)
@@ -37,7 +41,7 @@ class Deliver : JobService() {
                 val lines = store.waiting(AT_ONCE)
                 val strange = store.strange
                 val status = try {
-                    Door.tell(lines, strange, key)
+                    Door.tell(lines, strange, mayRead(context), key)
                 } catch (_: IOException) {
                     return false
                 }
@@ -54,7 +58,7 @@ class Deliver : JobService() {
 
         fun soon(context: Context) {
             val jobs = context.getSystemService(JobScheduler::class.java)
-            val fast = Build.VERSION.SDK_INT >= 31 && jobs.schedule(job(context, NOW).setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS
+            val fast = Build.VERSION.SDK_INT >= 31 && jobs.schedule(job(context, NOW).setExpedited(true).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS
             if (!fast) jobs.schedule(job(context, NOW).setPersisted(true).build())
         }
 

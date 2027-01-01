@@ -216,7 +216,7 @@ final class CheckoutController extends Controller
         $order = $this->justPlaced($request);
 
         return $order === null ? redirect('/') : $page->show('thanks', [
-            'order' => $order, 'hidden' => true, 'event' => $page->front->ads_count_on === 'placed' ? Sale::of($order)->inBrowser() : null,
+            'order' => $order, 'due' => BuyerPay::due($order), 'hidden' => true, 'event' => $page->front->ads_count_on === 'placed' ? Sale::of($order)->inBrowser() : null,
         ]);
     }
 

@@ -13,6 +13,7 @@ use App\Modules\Payments\Trx;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Counter;
+use App\Support\Network;
 use App\Support\Tenancy\Tenant;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -26,11 +27,14 @@ use Illuminate\Support\Facades\DB;
  */
 final class PhoneDoorController extends Controller
 {
-    private const MOST_BYTES = 32768;
+    public const MOST_BYTES = 32768;
 
     private const MOST_AT_ONCE = 50;
 
     private const MOST_A_DAY = 3000;
+
+    /** So many wrong keys in a minute from one place. A right key is never held up by them. */
+    private const WRONG_KEYS = 300;
 
     /** A phone may have been off for a while. What is older belongs to nothing that is still open. */
     private const DAYS_BACK = 14;
@@ -45,6 +49,7 @@ final class PhoneDoorController extends Controller
         $key = bin2hex(random_bytes(32));
         $found = is_string($code) && strlen($code) <= 20
             ? DB::selectOne('select * from join_pay_phone(?, ?, ?)', [PhoneCode::hash($code), hash('sha256', $key), $name === '' ? 'Android' : $name]) : null;
+        abort_if($found !== null && (int) $found->id === 0, 409);
         $shop = $found === null ? null : Shop::query()->whereKey((int) $found->shop_id)->first();
         abort_if($shop === null, 422);
 
@@ -60,21 +65,24 @@ final class PhoneDoorController extends Controller
         $body = $this->body($request);
 
         return $this->phone($request, function (PayPhone $phone, Shop $shop) use ($body): JsonResponse {
-            $texts = is_array($body['texts'] ?? null) ? array_slice(array_values($body['texts']), 0, self::MOST_AT_ONCE) : [];
-            $good = array_values(array_filter(array_map(self::read(...), $texts)));
-            foreach ($good as $_) {
-                abort_if(Counter::hit("pay-phone $phone->id", 86400) > self::MOST_A_DAY, 429);
-            }
-            foreach ($good as $text) {
+            $texts = is_array($body['texts'] ?? null) ? array_values($body['texts']) : [];
+            // To say yes to what was not read would be to lose it.
+            abort_if(count($texts) > self::MOST_AT_ONCE, 422);
+            foreach (array_filter(array_map(self::read(...), $texts)) as $text) {
                 // The same message again changes nothing, and neither does another sum under the same number.
+                if (PayText::query()->where('how', $text['how'])->whereRaw('trx_key = trx_key(?)', [$text['trx']])->exists()) {
+                    continue;
+                }
+                abort_if(Counter::hit("pay-phone $phone->id", 86400) > self::MOST_A_DAY, 429);
                 $isNew = PayText::query()->insertOrIgnore(['shop_id' => $shop->id, 'phone_id' => $phone->id] + $text) === 1;
                 $isNew && MatchText::dispatch($shop->id, $text['how'], $text['trx']);
             }
 
             $strange = $body['strange'] ?? null;
             $strange = in_array($strange, PayNumber::WAYS, true) ? ['strange_at' => now(), 'strange_how' => $strange] : [];
-            if ($strange !== [] || $phone->heard_at === null || $phone->heard_at->diffInSeconds(now()) > 60) {
-                $phone->update(['heard_at' => now()] + $strange);
+            $reads = is_bool($body['reads'] ?? null) ? $body['reads'] : $phone->reads;
+            if ($strange !== [] || $reads !== $phone->reads || $phone->heard_at === null || $phone->heard_at->diffInSeconds(now()) > 60) {
+                $phone->update(['heard_at' => now(), 'reads' => $reads] + $strange);
             }
 
             // What could not be read will not be better the next time, so the phone lets go of it as well.
@@ -98,7 +106,9 @@ final class PhoneDoorController extends Controller
         $key = (string) $request->bearerToken();
         $found = preg_match('/^[0-9a-f]{64}$/D', $key) === 1 ? DB::selectOne('select * from pay_phone(?)', [hash('sha256', $key)]) : null;
         $shop = $found === null ? null : Shop::query()->whereKey((int) $found->shop_id)->where('status', '<>', 'closed')->first();
-        abort_if($shop === null, 401);
+        if ($shop === null) {
+            abort(Counter::hit('pay-phone wrong '.Network::of((string) $request->ip()), 60) > self::WRONG_KEYS ? 429 : 401);
+        }
 
         return $this->tenant->run($shop, fn () => $work(PayPhone::query()->findOrFail((int) $found->id), $shop));
     }
@@ -124,12 +134,22 @@ final class PhoneDoorController extends Controller
         [$how, $trx, $came, $end, $at] = [$text['how'] ?? null, $text['trx'] ?? null, $text['came'] ?? null, $text['end'] ?? null, $text['at'] ?? null];
         if (! is_string($how) || ! in_array($how, PayNumber::WAYS, true) || ! is_string($trx) || strlen($trx) > 40
             || ! is_int($came) || $came < 100 || $came > 100_000_000_00 || ! is_int($at)
-            || $at > now()->getTimestamp() + 600 || $at < now()->subDays(self::DAYS_BACK)->getTimestamp()
             || ($end !== null && (! is_string($end) || preg_match('/^\d{3,4}$/D', $end) !== 1))) {
             return null;
         }
         $trx = Trx::read($how, $trx);
 
-        return $trx === null ? null : ['how' => $how, 'trx' => $trx, 'came' => $came, 'sender_end' => $end, 'sent_at' => Carbon::createFromTimestamp($at)];
+        return $trx === null ? null : ['how' => $how, 'trx' => $trx, 'came' => $came, 'sender_end' => $end, 'sent_at' => self::when($at)];
+    }
+
+    /**
+     * When the money came, by the clock of the network and seen against ours. The clock of the phone is not asked: it may be
+     * wrong by years. A time that cannot be true becomes 1970: that is before every order, so a person looks at it.
+     */
+    private static function when(int $network): Carbon
+    {
+        $now = now()->getTimestamp();
+
+        return Carbon::createFromTimestamp($network > $now + 600 || $network < $now - self::DAYS_BACK * 86400 ? 0 : $network);
     }
 }

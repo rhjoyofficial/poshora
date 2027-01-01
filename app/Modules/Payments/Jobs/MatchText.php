@@ -4,6 +4,7 @@ namespace App\Modules\Payments\Jobs;
 
 use App\Modules\Payments\Actions\DecideClaim;
 use App\Modules\Payments\Models\PayClaim;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payments\Models\PayPhone;
 use App\Modules\Payments\Models\PayText;
 use App\Modules\Payments\PayRefused;
@@ -39,8 +40,9 @@ final class MatchText implements ShouldQueue
             return;
         }
         $tenant->run($shop, function () use ($decide): void {
-            $text = PayText::query()->where('how', $this->how)->where('trx', $this->trx)->whereIn('phone_id', PayPhone::working()->select('id'))->first();
-            $claim = $text === null ? null : PayClaim::waiting()->where('how', $this->how)->where('trx', $this->trx)->with('order')->first();
+            $same = ['trx_key = trx_key(?)', [$this->trx]];
+            $text = PayText::query()->where('how', $this->how)->whereRaw(...$same)->whereIn('phone_id', PayPhone::working()->select('id'))->first();
+            $claim = $text === null ? null : PayClaim::waiting()->where('how', $this->how)->whereRaw(...$same)->with('order')->first();
             if ($text === null || $claim === null || ! self::agree($text, $claim)) {
                 return;
             }
@@ -56,9 +58,17 @@ final class MatchText implements ShouldQueue
     {
         return $claim->order !== null
             && $text->came === $claim->asked + $claim->charge
-            // Both have to name the sender. Where one of them does not, a person looks.
-            && $text->sender_end !== null && $claim->sender !== null && str_ends_with($claim->sender, $text->sender_end)
+            // Money that went to another number is not here, whatever a message says.
+            && PayNumber::query()->where('how', $claim->how)->where('number', $claim->sent_to)->exists()
+            // Both have to name the sender. Where one of them does not, a person looks. Three digits fit one in a thousand.
+            && $text->sender_end !== null && strlen($text->sender_end) === 4 && $claim->sender !== null && self::isFrom($claim->sender, $text->sender_end)
             // Money from before the order was for something else.
             && $text->sent_at->greaterThan($claim->order->created_at->subMinutes(self::MINUTES_OFF));
+    }
+
+    /** An account of Rocket is the number of the phone and one digit more. The message may mean either. */
+    private static function isFrom(string $sender, string $end): bool
+    {
+        return str_ends_with($sender, $end) || (strlen($sender) === 12 && str_ends_with(substr($sender, 0, 11), $end));
     }
 }

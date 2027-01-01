@@ -3,6 +3,7 @@
 namespace App\Modules\Payments\Http;
 
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderPayment;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayNumber;
@@ -32,6 +33,14 @@ final class BuyerPay
         return $asked >= Taking::LEAST && $asked < $all ? ['asked' => $asked, 'all' => $all] : ['all' => $all];
     }
 
+    /** What the shop wants to have before it sends the parcel, and the buyer can pay now. */
+    public static function due(Order $order): int
+    {
+        $due = min($order->asked_advance - $order->paid, $order->toCollect());
+
+        return $due >= Taking::LEAST && self::sums($order) !== [] ? $due : 0;
+    }
+
     /** Whether the shop has the payment page of bKash. */
     private static function byPage(): bool
     {
@@ -41,7 +50,7 @@ final class BuyerPay
     /**
      * What became of the money the buyer says was sent. "Nothing came" stays until there is a newer word.
      *
-     * @return array{said: 'waiting'|'yes'|'not_come'|'went_back', amount: int, trx: string, how: string}|null
+     * @return array{said: 'waiting'|'yes'|'written'|'not_come'|'went_back', amount: int, trx: string, how: string}|null
      */
     private static function claim(Order $order): ?array
     {
@@ -51,15 +60,20 @@ final class BuyerPay
             $last->state === 'waiting' => 'waiting',
             $last->reason === 'not_come' => $order->toCollect() > 0 ? 'not_come' : null,
             $last->decided_at?->lt(now()->subDay()) === true => null,
-            default => $last->reason === 'went_back' ? 'went_back' : 'yes',
+            $last->reason === 'went_back' => 'went_back',
+            // Given back since, or written down and taken out again: then "received" would not be true any more.
+            $order->paid < 1 || OrderPayment::query()->where('order_id', $order->id)->where('amount', '<', 0)->where('created_at', '>=', $last->decided_at)->exists() => null,
+            default => $last->reason === 'written' ? 'written' : 'yes',
         };
 
-        return $said === null || $last === null ? null : ['said' => $said, 'amount' => $last->came ?? $last->asked + $last->charge, 'trx' => $last->trx, 'how' => $last->how];
+        return $said === null || $last === null ? null : ['said' => $said, 'amount' => $last->came ?? $last->asked + $last->charge,
+            // Enough to know it again. Whoever else sees this page gets no number that could be given for another order.
+            'trx' => substr($last->trx, -4), 'how' => $last->how];
     }
 
     /**
      * @param  string  $refused  why the last press on the button came back
-     * @return array{sums: array{asked?: int, all?: int}, once: array<string, string>, said: string|null, sure: bool, rider: bool, amount: int, page: bool, ways: list<string>, claim: array{said: string, amount: int, trx: string, how: string}|null}|null
+     * @return array{sums: array{asked?: int, all?: int}, due: int, once: array<string, string>, said: string|null, sure: bool, rider: bool, amount: int, page: bool, ways: list<string>, claim: array{said: string, amount: int, trx: string, how: string}|null}|null
      */
     public static function of(Order $order, string $refused): ?array
     {
@@ -87,9 +101,9 @@ final class BuyerPay
             default => null,
         };
 
-        return $sums === [] && $said === null && $claim === null ? null : ['sums' => $sums, 'once' => array_map(fn () => (string) Str::uuid(), $sums), 'said' => $said, 'sure' => ! in_array($said, ['asking', 'person'], true),
+        return $sums === [] && $said === null && $claim === null ? null : ['sums' => $sums, 'due' => $due = $sums === [] ? 0 : self::due($order), 'once' => array_map(fn () => (string) Str::uuid(), $sums), 'said' => $said, 'sure' => ! in_array($said, ['asking', 'person'], true),
             // What the rider gets is not known before this is settled.
-            'rider' => ! in_array($said, ['asking', 'person', 'no_place'], true) && ($claim['said'] ?? '') !== 'waiting',
+            'rider' => ! in_array($said, ['asking', 'person', 'no_place'], true) && ($claim['said'] ?? '') !== 'waiting' && ($due === 0 || $due < $order->toCollect()),
             'page' => self::byPage(), 'ways' => $sums === [] ? [] : array_values(PayNumber::open()->pluck('how')->all()), 'claim' => $claim, 'amount' => $last === null ? 0 : ($back ? $last->amount : $last->amount - $gone)];
     }
 }

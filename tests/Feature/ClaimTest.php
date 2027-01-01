@@ -292,10 +292,10 @@ final class ClaimTest extends PlanCase
         $claim = PayClaim::query()->firstOrFail();
         self::assertSame(['9J70KQ2M5T', '01812000001', 57000, 1100, 0], [$claim->trx, $claim->sender, $claim->asked, $claim->charge, $order->refresh()->paid]);
         // It is looked at. Nothing more is asked, and what the rider gets is not known yet.
-        $this->get($page)->assertSee('9J70KQ2M5T')->assertDontSee('name="how"', false)->assertDontSee(__('shopfront.track.pay'));
+        $this->get($page)->assertSee('2M5T')->assertDontSee('9J70KQ2M5T')->assertDontSee('name="how"', false)->assertDontSee(__('shopfront.track.pay'));
         $this->enter();
         app(DecideClaim::class)->no($claim->id, 'not_come');
-        $this->get($page)->assertSee('9J70KQ2M5T')->assertSee('name="how"', false);
+        $this->get($page)->assertSee('2M5T')->assertSee('name="how"', false);
     }
 
     public function test_what_the_page_did_not_say_is_not_believed(): void
