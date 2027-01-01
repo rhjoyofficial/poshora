@@ -10,6 +10,8 @@ use App\Modules\Shopfront\Library;
 use App\Modules\Shopfront\Links;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Site;
+use App\Modules\Shops\Enums\Permission;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Stamp;
@@ -85,7 +87,8 @@ final class DetailsController extends Controller
     public function site(Request $request, Shop $shop, SetSite $set): RedirectResponse
     {
         $typed = $request->validate(['site' => ['required', Rule::enum(Site::class)], 'sells' => ['required', 'boolean'], 'seen' => ['required', 'string']]);
-        $set($shop, Site::from($typed['site']), (bool) $typed['sells'], $typed['seen']);
+        $member = $request->attributes->get('member');
+        $set($shop, Site::from($typed['site']), (bool) $typed['sells'], $typed['seen'], $member instanceof Member && $member->may(Permission::CloseShop));
 
         return back()->with('note', __('seller.saved'));
     }

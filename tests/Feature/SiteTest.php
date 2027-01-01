@@ -146,4 +146,19 @@ final class SiteTest extends TestCase
         $this->seat($this->shop, $packer, Role::Packer);
         $this->actingAs($packer)->post("$this->home/settings/shop/site", ['site' => 'shop', 'sells' => true, 'seen' => 'x'])->assertForbidden();
     }
+
+    public function test_only_the_owner_starts_or_stops_selling(): void
+    {
+        $manager = $this->person('+8801712000006', 'Shirin');
+        $this->seat($this->shop, $manager, Role::Manager);
+        $this->actingAs($manager);
+
+        $this->post("$this->home/settings/shop/site", ['site' => 'company', 'sells' => false, 'seen' => $this->seen()])->assertRedirect()->assertSessionHasErrors('sells');
+        $this->assertSame(['shop', true], $this->in(fn () => [ShopFront::mine()->site->value, ShopFront::mine()->sells]));
+        $this->set('restaurant', true);
+
+        $this->in(fn () => ShopFront::mine()->update(['sells' => false]));
+        $this->post("$this->home/settings/shop/site", ['site' => 'restaurant', 'sells' => true, 'seen' => $this->seen()])->assertRedirect()->assertSessionHasErrors('sells');
+        $this->assertFalse($this->in(fn () => ShopFront::mine()->sells));
+    }
 }

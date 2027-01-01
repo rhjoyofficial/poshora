@@ -58,8 +58,11 @@ export default function Details({ values, logo, colour, look, site, sites }: Pro
 
 /** A kind brings its own habit about selling. The switch below it still decides. */
 function Kind({ site, sites, base }: { site: Site; sites: Props['sites']; base: string }) {
+    const { seat } = useShared();
     const t = useText();
     const form = useForm<Site>(site);
+    // Like opening and closing the shop, this is for the owner.
+    const decides = seat?.may.includes('close_shop') ?? false;
     const errors = form.errors as Record<string, string | undefined>;
 
     return (
@@ -68,10 +71,10 @@ function Kind({ site, sites, base }: { site: Site; sites: Props['sites']; base: 
             onSubmit={(event) => { event.preventDefault(); form.post(`${base}/shop/site`, { preserveScroll: true, onSuccess: (page) => form.setData((page.props as unknown as Props).site) }); }}
         >
             <h2 className="text-h3 font-semibold">{t('details/site')}</h2>
-            <Pick label={t('details/site_kind')} hint={t('details/site_hint')} error={errors.site} value={form.data.site} onChange={(event) => form.setData({ ...form.data, site: event.target.value, sells: sites.find((one) => one.name === event.target.value)?.sells ?? true })}>
+            <Pick label={t('details/site_kind')} hint={t('details/site_hint')} error={errors.site} value={form.data.site} onChange={(event) => form.setData({ ...form.data, site: event.target.value, sells: decides ? sites.find((one) => one.name === event.target.value)?.sells ?? true : form.data.sells })}>
                 {sites.map(({ name }) => <option key={name} value={name}>{t(`details/sites/${name}`)}</option>)}
             </Pick>
-            <SwitchLine title={t('details/sells')} hint={t('details/sells_hint')} on={form.data.sells} onChange={(sells) => form.setData('sells', sells)} />
+            {decides && <SwitchLine title={t('details/sells')} hint={t('details/sells_hint')} on={form.data.sells} onChange={(sells) => form.setData('sells', sells)} />}
             <div>
                 {errors.sells && <p role="alert" className="mb-2 text-small text-bad">{errors.sells}</p>}
                 {errors.seen && <Stale text={errors.seen} reload={`${base}/shop`} />}

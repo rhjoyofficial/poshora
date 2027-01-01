@@ -7,6 +7,7 @@ return [
     'opened' => 'Your shop is open to buyers.',
     'paused' => 'Your shop is closed for now.',
     'not_ready' => 'First put one product in the shop and set the delivery charge.',
+    'sells_owner' => 'Only the owner can start or stop selling.',
     'sells_not_ready' => 'Add a product and the delivery charges first. Then you can start selling.',
     'delivery_needed' => 'Your shop is open, so the delivery charge cannot be empty.',
     'delivery_most' => 'A delivery charge can be 10,000 taka at most.',
