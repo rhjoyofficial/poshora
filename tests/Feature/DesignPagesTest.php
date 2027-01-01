@@ -97,7 +97,7 @@ final class DesignPagesTest extends TestCase
         $bag = $this->thing('Jute bag');
         // A tool is only made in the chat.
         foreach (array_diff(Design::KINDS, ['tool']) as $kind) {
-            $this->step(['do' => 'section_add', 'kind' => $kind, 'title' => "Title of $kind", 'text' => "Words of $kind", 'which' => 'category', 'category' => $sari], $kind === 'picture');
+            $this->step(['do' => 'section_add', 'kind' => $kind, 'title' => "Title of $kind", 'text' => "Words of $kind", 'which' => 'category', 'category' => $sari, 'groups' => [['name' => 'Group of list', 'lines' => [['name' => 'Line of list', 'text' => 'About it', 'price' => '1,250']]]], 'ask' => ['date']], $kind === 'picture');
         }
         $before = $this->page('/');
         $this->assertStringNotContainsString('Words of', $before);
@@ -107,7 +107,7 @@ final class DesignPagesTest extends TestCase
             $this->step(['do' => 'look', 'look' => $look]);
             $this->live();
             $page = $this->page('/');
-            $order = array_map(fn (string $words) => (int) strpos($page, $words), ['Words of notice', '<h1', 'Title of goods', 'Title of text', 'Words of text', 'Words of picture', '<footer']);
+            $order = array_map(fn (string $words) => (int) strpos($page, $words), ['Words of notice', '<h1', 'Title of goods', 'Title of text', 'Words of text', 'Words of picture', 'Title of list', 'Group of list', 'Line of list', '1,250', 'Title of form', 'Words of form', 'name="day"', '<footer']);
             $sorted = $order;
             sort($sorted);
             $this->assertSame($sorted, $order, $look);

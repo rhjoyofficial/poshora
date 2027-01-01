@@ -3,6 +3,7 @@
 namespace App\Modules\Beginning\Actions;
 
 use App\Modules\Catalogue\Models\Category;
+use App\Modules\Design\Design;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
@@ -12,24 +13,28 @@ use Illuminate\Support\Facades\DB;
 /** Puts the first look, words and categories into a shop that buyers cannot see yet. */
 final class ArrangeShop
 {
-    public const FIELDS = ['look', 'headline', 'intro', 'delivery_dhaka', 'delivery_outside', 'phone', 'show_phone'];
+    public const FIELDS = ['look', 'headline', 'intro', 'delivery_dhaka', 'delivery_outside', 'phone', 'show_phone', 'site', 'sells'];
 
     public function __construct(private readonly AuditLog $audit) {}
 
     /**
      * @param  array<string, mixed>  $front
      * @param  list<string>  $categories
+     * @param  array<string, mixed>|null  $section  one more than every shop has, put in once
      * @return bool false if the shop has opened in the meantime
      */
-    public function __invoke(Shop $shop, array $front, array $categories, mixed $seen): bool
+    public function __invoke(Shop $shop, array $front, array $categories, mixed $seen, ?array $section = null): bool
     {
-        return DB::transaction(function () use ($shop, $front, $categories, $seen): bool {
+        return DB::transaction(function () use ($shop, $front, $categories, $seen, $section): bool {
             // The same lock as opening the shop takes.
             $row = ShopFront::query()->lockForUpdate()->firstOrFail();
             if (Shop::query()->whereKey($shop->id)->value('status') !== 'draft') {
                 return false;
             }
             Stamp::check($row, self::FIELDS, $seen);
+            if ($section !== null && ! in_array($section['kind'], array_column($row->sections, 'kind'), true) && count($row->sections) < Design::SECTIONS) {
+                $front['sections'] = [...$row->sections, $section];
+            }
             $row->update($front);
 
             $added = [];
@@ -39,7 +44,7 @@ final class ArrangeShop
                 $new > 0 && $added[] = $name;
             }
             // The phone itself stays out of the log.
-            $this->audit->write('shop.arranged', $row, null, ['look' => $row->look, 'categories' => $added]);
+            $this->audit->write('shop.arranged', $row, null, ['look' => $row->look, 'categories' => $added, 'site' => $row->site->value]);
 
             return true;
         });

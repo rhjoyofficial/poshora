@@ -3,6 +3,7 @@
 namespace App\Modules\Design;
 
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Support\Money;
 
 /**
  * Everything a seller can decide about the looks of the shop. It cannot be made with
@@ -10,7 +11,8 @@ use App\Modules\Shopfront\Models\ShopFront;
  *
  * @phpstan-type Photo array{path: string, width: int, height: int}
  * @phpstan-type Shown array{which: 'newest'|'category'|'chosen', category: int|null, products: list<int>, many: int}
- * @phpstan-type Section array{id: string, kind: 'main', goods: Shown}|array{id: string, kind: 'goods', title: string, goods: Shown}|array{id: string, kind: 'text', title: string, text: string}|array{id: string, kind: 'picture', photo: Photo, text: string}|array{id: string, kind: 'notice', text: string}|array{id: string, kind: 'tool', title: string, tool: string}
+ * @phpstan-type Group array{name: string, lines: list<array{name: string, text: string, price: int|null}>}
+ * @phpstan-type Section array{id: string, kind: 'main', goods: Shown}|array{id: string, kind: 'goods', title: string, goods: Shown}|array{id: string, kind: 'text', title: string, text: string}|array{id: string, kind: 'picture', photo: Photo, text: string}|array{id: string, kind: 'notice', text: string}|array{id: string, kind: 'tool', title: string, tool: string}|array{id: string, kind: 'list', title: string, groups: list<Group>}|array{id: string, kind: 'form', title: string, text: string, ask: list<string>}|array{id: string, kind: 'posts', title: string}
  * @phpstan-type OwnPage array{address: string, title: string, text: string, foot: bool}
  */
 final readonly class Design
@@ -18,7 +20,15 @@ final readonly class Design
     /** The first picture, the headline and the goods. Every shop has it once and cannot take it out. */
     public const MAIN = 'main';
 
-    public const KINDS = ['goods', 'text', 'picture', 'notice', 'tool'];
+    public const KINDS = ['goods', 'text', 'picture', 'notice', 'tool', 'list', 'form', 'posts'];
+
+    /** What a form can ask for, next to the name and the mobile number. In this order. */
+    public const ASK = ['date', 'time', 'people', 'message'];
+
+    public const GROUPS = 12;
+
+    /** Lines of one list, over all its groups. */
+    public const LINES = 60;
 
     public const SECTIONS = 12;
 
@@ -29,7 +39,7 @@ final readonly class Design
     public const CHOSEN = 12;
 
     /** The longest text of each kind. */
-    public const LONG = ['headline' => 80, 'intro' => 200, 'title' => 80, 'text' => 600, 'picture' => 200, 'notice' => 120, 'page' => 5000, 'address' => 40];
+    public const LONG = ['headline' => 80, 'intro' => 200, 'title' => 80, 'text' => 600, 'picture' => 200, 'notice' => 120, 'page' => 5000, 'address' => 40, 'group' => 60, 'line' => 80, 'about' => 160, 'form' => 300];
 
     /**
      * @param  value-of<ShopFront::LOOKS>  $look
@@ -59,6 +69,8 @@ final readonly class Design
         $ids = array_column($sections, 'id');
         self::must(count(array_unique($ids)) === count($ids), 'sections');
         self::must(count(array_filter($sections, fn (array $section) => $section['kind'] === self::MAIN)) === 1, 'main');
+        // What is sent lands in one list, and its page has one address.
+        self::must(count(array_filter($sections, fn (array $section) => $section['kind'] === 'form')) <= 1, 'one_form');
 
         $pages = array_map(self::page(...), self::rows($kept['pages'] ?? null, self::PAGES, 'pages'));
         $addresses = array_column($pages, 'address');
@@ -95,9 +107,18 @@ final readonly class Design
     /** @return list<string> every text that a buyer can read */
     public function texts(): array
     {
-        $of = fn (array $all): array => array_merge(...array_map(fn (array $one) => [(string) ($one['title'] ?? ''), (string) ($one['text'] ?? '')], array_values($all)));
+        $of = fn (array $all): array => array_merge(...array_map(fn (array $one) => [(string) ($one['title'] ?? ''), (string) ($one['text'] ?? ''), ...self::listed($one['groups'] ?? [])], array_values($all)));
 
         return array_values(array_filter([$this->headline, $this->intro, ...$of($this->sections), ...$of($this->pages)], fn (string $one) => $one !== ''));
+    }
+
+    /**
+     * @param  list<Group>  $groups
+     * @return list<string>
+     */
+    private static function listed(array $groups): array
+    {
+        return array_merge([], ...array_map(fn (array $group) => [$group['name'], ...array_merge([], ...array_map(fn (array $line) => [$line['name'], $line['text']], $group['lines']))], $groups));
     }
 
     public function sign(): string
@@ -132,8 +153,40 @@ final readonly class Design
             'picture' => ['id' => $id, 'kind' => 'picture', 'photo' => self::photo($row['photo'] ?? null), 'text' => self::line($row['text'] ?? null, 'picture')],
             'notice' => ['id' => $id, 'kind' => 'notice', 'text' => self::filled($row['text'] ?? null, 'notice')],
             'tool' => ['id' => $id, 'kind' => 'tool', 'title' => self::filled($row['title'] ?? null, 'title'), 'tool' => self::tool($row['tool'] ?? null)],
+            'list' => ['id' => $id, 'kind' => 'list', 'title' => self::line($row['title'] ?? null, 'title'), 'groups' => self::groups($row['groups'] ?? null)],
+            'form' => ['id' => $id, 'kind' => 'form', 'title' => self::filled($row['title'] ?? null, 'title'), 'text' => self::line($row['text'] ?? null, 'form'), 'ask' => self::ask($row['ask'] ?? null)],
+            'posts' => ['id' => $id, 'kind' => 'posts', 'title' => self::line($row['title'] ?? null, 'title')],
             default => throw new DesignRefused('kind'),
         };
+    }
+
+    /** @return list<Group> */
+    private static function groups(mixed $groups): array
+    {
+        $many = 0;
+        $read = array_map(function (array $group) use (&$many): array {
+            $lines = self::rows($group['lines'] ?? null, self::LINES, 'lines');
+            $many += count($lines);
+
+            return ['name' => self::line($group['name'] ?? null, 'group'), 'lines' => array_map(function (array $line): array {
+                $price = $line['price'] ?? null;
+                self::must($price === null || is_int($price) && $price > 0 && $price <= Money::MOST, 'price');
+
+                return ['name' => self::filled($line['name'] ?? null, 'line'), 'text' => self::line($line['text'] ?? null, 'about'), 'price' => $price];
+            }, $lines)];
+        }, self::rows($groups, self::GROUPS, 'groups'));
+        self::must($many <= self::LINES, 'many_lines');
+        self::must($many > 0, 'empty_list');
+
+        return $read;
+    }
+
+    /** @return list<string> */
+    private static function ask(mixed $ask): array
+    {
+        self::must(is_array($ask) && array_is_list($ask) && array_filter($ask, fn (mixed $one) => ! in_array($one, self::ASK, true)) === [], 'ask');
+
+        return array_values(array_intersect(self::ASK, $ask));
     }
 
     /** Only the sign. What it stands for is kept once and never changes. */

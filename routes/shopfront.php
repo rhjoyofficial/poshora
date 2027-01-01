@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Bookings\Http\BookController;
+use App\Modules\News\Http\NewsController;
 use App\Modules\Payments\Http\BuyerPayController;
 use App\Modules\Payments\Http\SendController;
 use App\Modules\Returns\Http\AskController;
@@ -46,6 +48,11 @@ Route::get('/thanks/order', [CheckoutController::class, 'toOrder']);
 Route::middleware(ShopIsOpen::class)->group(function () {
     Route::get('/', [ShopfrontController::class, 'home']);
     Route::get('/page/{address}', [ShopfrontController::class, 'own'])->where('address', '[a-z0-9-]{1,40}');
+    Route::get('/book', [BookController::class, 'show']);
+    Route::post('/book', [BookController::class, 'send']);
+    Route::get('/book/done', [BookController::class, 'done']);
+    Route::get('/news', [NewsController::class, 'index']);
+    Route::get('/news/{post}', [NewsController::class, 'one'])->where('post', '[1-9][0-9]{0,17}');
     Route::get('/sitemap.xml', [ShopfrontController::class, 'sitemap']);
 
     Route::middleware(SellsHere::class)->group(function () {

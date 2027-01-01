@@ -7,6 +7,7 @@ use App\Modules\Ads\Models\AdDay;
 use App\Modules\Ads\Models\AdEvent;
 use App\Modules\Ads\Models\Campaign;
 use App\Modules\Ads\Models\SpendAccount;
+use App\Modules\Bookings\Booking;
 use App\Modules\Buying\Actions\Buy;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Catalogue\Models\Category;
@@ -33,6 +34,7 @@ use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
+use App\Modules\News\Post;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\TagOrder;
 use App\Modules\Orders\Actions\TakePayment;
@@ -123,10 +125,10 @@ trait EveryTable
             CourierMessage::query()->create(['account_id' => $account->id, 'key' => hash('sha256', 'm')]);
             PayNumber::query()->create(['how' => 'nagad', 'kind' => 'personal', 'number' => '01712000009']);
             PayClaim::query()->create(['order_id' => Order::query()->value('id'), 'once_key' => Str::uuid(), 'how' => 'nagad', 'sent_to' => '01712000009', 'trx' => 'ABC12345', 'asked' => 100])->update(['state' => 'no', 'reason' => 'not_come']);
-            DB::table('pay_phone_codes')->insert(['shop_id' => DB::scalar('select current_shop()'), 'user_id' => DB::table('shop_members')->where('role', 'owner')->value('user_id'), 'code_hash' => $hash = hash('sha256', Str::random()), 'ends_at' => now()->addYear()]);
+            DB::table('pay_phone_codes')->insert(['shop_id' => DB::scalar('select current_shop()'), 'user_id' => Member::query()->where('role', 'owner')->value('user_id'), 'code_hash' => $hash = hash('sha256', Str::random()), 'ends_at' => now()->addYear()]);
             DB::select('select join_pay_phone(?, ?, ?)', [$hash, hash('sha256', Str::random()), 'Android']);
             PayText::query()->create(['phone_id' => PayPhone::query()->value('id'), 'how' => 'nagad', 'trx' => 'ABC12345', 'came' => 100, 'sent_at' => now()]);
-            DB::table('pay_phone_codes')->insert(['shop_id' => DB::scalar('select current_shop()'), 'user_id' => DB::table('shop_members')->value('user_id'), 'code_hash' => $hash, 'ends_at' => now()]);
+            DB::table('pay_phone_codes')->insert(['shop_id' => DB::scalar('select current_shop()'), 'user_id' => Member::query()->value('user_id'), 'code_hash' => $hash, 'ends_at' => now()]);
             $pay = PayAccount::query()->create(['how' => 'bkash', 'keys' => ['app_key' => 'x'], 'key_end' => 'x']);
             $try = PayTry::query()->create(['order_id' => Order::query()->value('id'), 'account_id' => $pay->id, 'invoice' => 'P1', 'once_key' => Str::uuid(), 'amount' => 100]);
             $try->update(['state' => 'paying', 'payment_id' => 'x', 'tried_at' => now()]);
@@ -160,7 +162,7 @@ trait EveryTable
             ], [Variant::query()->value('id') => ['quantity' => 1, 'amount' => 100]], (string) Str::uuid());
             CostEntry::query()->create(['once_key' => Str::uuid(), 'day' => now()->format('Y-m-d'), 'kind' => 'rent', 'amount' => 100]);
             OrderCost::query()->create(['order_id' => Order::query()->value('id'), 'source' => 'person', 'amount' => 100]);
-            Writing::query()->create(['kind' => 'product', 'user_id' => DB::table('shop_members')->value('user_id')]);
+            Writing::query()->create(['kind' => 'product', 'user_id' => Member::query()->value('user_id')]);
             $payout = Payout::query()->create(['courier' => 'steadfast', 'reference' => 'P-1', 'day' => now()->format('Y-m-d'), 'received' => 0, 'file_name' => 'x', 'file_hash' => hash('sha256', 'x'), 'sheet' => []]);
             PayoutLine::query()->create(['payout_id' => $payout->id, 'place' => 1, 'collected' => 0, 'charge' => 0, 'fee' => 0, 'paid' => 0, 'faults' => []]);
             PayoutColumns::query()->create(['courier' => 'steadfast', 'columns' => []]);
@@ -176,12 +178,14 @@ trait EveryTable
             ShopPicture::query()->create(['path' => str_pad((string) app(Tenant::class)->requireShopId(), 32, 'p'), 'width' => 400, 'height' => 300]);
             OwnPage::query()->create(['position' => 0, 'address' => 'about', 'title' => 'About', 'text' => 'x', 'foot' => true]);
             Version::query()->create(['sign' => 'x', 'design' => []]);
-            $turn = Turn::query()->create(['user_id' => DB::table('shop_members')->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);
+            $turn = Turn::query()->create(['user_id' => Member::query()->value('user_id'), 'by_name' => 'Karim', 'way' => 'chat', 'said' => 'x', 'base' => 'x']);
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
             DB::table('design_tools')->insert(['shop_id' => $turn->shop_id, 'sign' => str_repeat('a', 32), 'html' => '<p>x</p>', 'css' => '', 'script' => '']);
             DB::table('design_adds')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'category', 'name' => 'Shoes']);
             $sheet = Sheet::query()->create(['by_name' => 'Karim']);
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
+            Post::query()->create(['title' => 'We are open', 'text' => 'From nine.', 'for_day' => '2027-01-01', 'live' => true]);
+            Booking::query()->create(['title' => 'A table', 'name' => 'Labonee', 'phone' => '+8801812000001', 'for_day' => '2027-01-31']);
             $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);
             AdDay::query()->create(['campaign_id' => $campaign->id, 'day' => now()->format('Y-m-d'), 'spend' => '1', 'currency' => 'BDT', 'rate' => '1', 'amount' => 0, 'how' => 'typed']);
             $line = InboxLine::query()->create(['place' => 'whatsapp', 'outside_id' => (string) (100000 + $turn->shop_id), 'name' => 'Page', 'secret' => 'x']);
@@ -192,7 +196,7 @@ trait EveryTable
             // Also puts a row in the count of answers.
             ChatMessage::query()->create(['chat_id' => $chat->id, 'once_key' => (string) Str::uuid(), 'from_us' => true, 'kind' => 'text', 'body' => 'x', 'state' => 'sent']);
             SpendAccount::query()->create(['place' => 'meta', 'code' => '12345', 'secret' => 'x', 'key_end' => 'x', 'rate' => '1']);
-            Export::query()->create(['user_id' => DB::table('shop_members')->value('user_id')]);
+            Export::query()->create(['user_id' => Member::query()->value('user_id')]);
             DB::table('credit_moves')->insert(['shop_id' => $turn->shop_id, 'kind' => 'start', 'amount' => 10]);
         });
     }

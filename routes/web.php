@@ -10,6 +10,7 @@ use App\Modules\Ads\Http\CampaignController;
 use App\Modules\Balance\Http\BalanceController;
 use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Bin\Http\BinController;
+use App\Modules\Bookings\Http\BookingsController;
 use App\Modules\Buying\Http\PurchaseController;
 use App\Modules\Buying\Http\SupplierController;
 use App\Modules\Catalogue\Http\ProductController;
@@ -25,6 +26,7 @@ use App\Modules\Inbox\Http\LineController;
 use App\Modules\Leaving\Http\LeavingController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
+use App\Modules\News\Http\PostsController;
 use App\Modules\Orders\Http\AroundController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
@@ -197,6 +199,12 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::middleware('allow:orders')->group(function () {
+            Route::pattern('booking', '[0-9]{1,18}');
+            Route::get('/bookings', [BookingsController::class, 'index'])->name('bookings');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/bookings/{booking}', [BookingsController::class, 'save'])->name('bookings.save');
+                Route::delete('/bookings/{booking}', [BookingsController::class, 'drop'])->name('bookings.drop');
+            });
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
@@ -322,6 +330,15 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:design')->group(function () {
             Route::get('/look', [LookController::class, 'show'])->name('look');
+            Route::pattern('post', '[0-9]{1,18}');
+            Route::get('/news', [PostsController::class, 'index'])->name('posts');
+            Route::get('/news/new', [PostsController::class, 'create'])->name('posts.new');
+            Route::get('/news/{post}', [PostsController::class, 'edit'])->name('posts.edit');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/news', [PostsController::class, 'store'])->name('posts.store');
+                Route::post('/news/{post}', [PostsController::class, 'update'])->name('posts.update');
+                Route::delete('/news/{post}', [PostsController::class, 'drop'])->name('posts.drop');
+            });
             Route::get('/pictures', [LibraryController::class, 'index'])->name('pictures');
             Route::get('/pictures/pick', [LibraryController::class, 'pick'])->name('pictures.pick');
             Route::post('/pictures', [LibraryController::class, 'add'])->middleware('throttle:writes')->name('pictures.add');

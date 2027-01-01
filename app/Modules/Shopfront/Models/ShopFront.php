@@ -103,6 +103,18 @@ class ShopFront extends Model
             : null;
     }
 
+    /** @return array{id: string, kind: 'form', title: string, text: string, ask: list<string>}|null with what visitors can ask for a table or an appointment */
+    public function form(): ?array
+    {
+        foreach ($this->sections as $section) {
+            if ($section['kind'] === 'form') {
+                return $section;
+            }
+        }
+
+        return null;
+    }
+
     public function delivers(): bool
     {
         return $this->delivery_dhaka !== null && $this->delivery_outside !== null;

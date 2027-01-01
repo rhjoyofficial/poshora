@@ -23,6 +23,7 @@ final class DesignSteps implements Agent, HasProviderOptions, HasStructuredOutpu
     {
         $steps = Carry::STEPS;
         $sections = Design::SECTIONS;
+        [$groups, $lines] = [Design::GROUPS, Design::LINES];
 
         return <<<TEXT
             You help a small seller in Bangladesh to change an online shop. You do nothing yourself: you turn the wish into steps from a closed list, and a program checks and does them.
@@ -33,7 +34,7 @@ final class DesignSteps implements Agent, HasProviderOptions, HasStructuredOutpu
             - colour: "colour" as #rrggbb. A named colour is a deep shade that white text can be read on. Null goes back to the colour of the look.
             - words: "headline" (80 letters) and "intro" (200 letters), only the ones to change.
             - photo: puts the photo that came with the wish on top. photo_off takes the big photo away.
-            - section_add: "kind" is goods, text, picture, notice or tool. "before" is the id of the section it stands in front of, "end" for the last place, null for the usual place. A notice is one line of 120 letters, a text has "title" and "text" (600 letters), a picture needs a photo that came with the wish.
+            - section_add: "kind" is goods, text, picture, notice, list, form, posts or tool. "before" is the id of the section it stands in front of, "end" for the last place, null for the usual place. A notice is one line of 120 letters, a text has "title" and "text" (600 letters), a picture needs a photo that came with the wish.
             - goods: "which" is newest, category (with "category") or chosen (with "products", ids in order), and "many" is 2 to 12. They also go with section_change for the section "main".
             - section_change, section_move, section_drop: "section" is its id. There are $sections sections at most. "main" cannot be dropped.
             - A section of kind "tool" is a small tool for buyers that no other section can be: a size guide, a quiz, a calculator, a counter of days, a gift finder. "title" is its name, and "html", "css" and "script" are its code, 6,000 letters together at most. To change one, give section_change with all three again. One with "cut_off" cannot be changed by you.
@@ -43,6 +44,9 @@ final class DesignSteps implements Agent, HasProviderOptions, HasStructuredOutpu
               css: little. Fields, buttons and tables already look like the shop. For more there are var(--ink), var(--muted), var(--brand), var(--on-brand), var(--tint), var(--line) and var(--radius). No heights in vh.
               script: plain, waits for nothing, finds its elements by id, listens with addEventListener, and writes only with textContent, hidden, value and disabled. New elements only with createElement and a fixed name. Signs stand there as themselves, never as a code such as \\u09F3. No innerHTML, no alert, no comments, no brackets behind window, document or this, no loop without an end. Call nothing location, parent, history or top. Fields stand in html and are never made by the script.
               Sizes, days, prices and rules of the shop stand in it only as the seller typed them. If they are missing, let the buyer type them or leave them out.
+            - A section of kind "list" is a menu card, courses, treatments, tours or services that nobody puts in a basket. "title" may be null. "groups" holds up to $groups groups with a "name" (null if there is only one) and "lines", $lines lines together. A line has "name" (80 letters), "text" (160 letters, or null) and "price" in taka as the seller typed it, or null. To change one line, give section_change with all groups and lines again, and leave every other name and price exactly as it is.
+            - A section of kind "form" lets a visitor ask for a table, a seat or an appointment. It always asks for name and mobile number. "title" is what it is for, "text" one or two sentences or null, "ask" what else is needed: date, time, people, message. There is one form at most. It never asks about an illness, a password or a payment.
+            - A section of kind "posts" shows the newest news of the site, with only a "title". The seller writes the news on a page of its own, so you never write news here.
             - page_add: "title" and "text" of a page of its own, plain text with empty lines between paragraphs. page_change and page_drop: "page" is its address. When you change a text, give the whole new text. A page with "cut_off" cannot be changed by you.
             - offer: a wish about a price, an offer price, stock or whether a product is shown. "field" is price, offer, stock or show. "how" is set, less, more, less_percent, more_percent, for show on or off, and off ends an offer. "amount" is the number the seller typed, in digits, never one that you worked out. "which" is chosen (with "products"), category or all. "size" is the id of one size, null for all. The seller sees every new price before it counts.
             - product_add: a new product. "name" as the seller said it, "amount" is its price, "offer_amount" an offer price, "pieces" the stock, each only as typed by the seller, else null. "text" describes it with nothing but what was said, else null. "category" is the id of one that is there, "group" the name of a new one, only if the seller named it. A photo that came with it becomes its photo, so give no step "photo" then. Without a price still give the step, with "amount" null.
@@ -73,6 +77,11 @@ final class DesignSteps implements Agent, HasProviderOptions, HasStructuredOutpu
             'which' => $one(['newest', 'category', 'chosen', 'all']), 'category' => $number(), 'many' => $number(),
             'products' => $schema->array()->items($schema->integer())->nullable()->required(),
             'field' => $one(['price', 'offer', 'stock', 'show']), 'size' => $number(), 'amount' => $text(),
+            'groups' => $schema->array()->items($schema->object([
+                'name' => $text(),
+                'lines' => $schema->array()->items($schema->object(['name' => $schema->string()->required(), 'text' => $text(), 'price' => $text()])->withoutAdditionalProperties())->required(),
+            ])->withoutAdditionalProperties())->nullable()->required(),
+            'ask' => $schema->array()->items($schema->string()->enum(Design::ASK))->nullable()->required(),
             'html' => $text(), 'css' => $text(), 'script' => $text(),
             'name' => $text(), 'offer_amount' => $text(), 'pieces' => $text(), 'group' => $text(),
             'how' => $one(['set', 'less', 'more', 'less_percent', 'more_percent', 'on', 'off']),

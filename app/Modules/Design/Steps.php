@@ -2,6 +2,7 @@
 
 namespace App\Modules\Design;
 
+use App\Support\Money;
 use App\Support\Words;
 use Illuminate\Support\Str;
 
@@ -137,11 +138,11 @@ final class Steps
     private function fill(array $section, array $step, ?array $photo, ?string $tool): array
     {
         $kind = $section['kind'];
-        if (in_array($kind, ['goods', 'text', 'tool'], true) && array_key_exists('title', $step)) {
+        if (in_array($kind, ['goods', 'text', 'tool', 'list', 'form', 'posts'], true) && array_key_exists('title', $step)) {
             $section['title'] = $this->words($step['title']);
         }
-        if (in_array($kind, ['text', 'picture', 'notice'], true) && array_key_exists('text', $step)) {
-            $section['text'] = $kind === 'text' ? $this->lines($step['text']) : $this->words($step['text']);
+        if (in_array($kind, ['text', 'picture', 'notice', 'form'], true) && array_key_exists('text', $step)) {
+            $section['text'] = in_array($kind, ['text', 'form'], true) ? $this->lines($step['text']) : $this->words($step['text']);
         }
         if ($kind === 'picture') {
             $section['photo'] = $photo ?? $section['photo'] ?? throw new DesignRefused('no_photo');
@@ -149,11 +150,41 @@ final class Steps
         if ($kind === 'tool') {
             $section['tool'] = $tool ?? $section['tool'] ?? throw new DesignRefused('no_tool');
         }
+        if ($kind === 'list' && array_key_exists('groups', $step)) {
+            $section['groups'] = $this->groups($step['groups']);
+        }
+        if ($kind === 'form') {
+            $section['ask'] = $step['ask'] ?? $section['ask'] ?? [];
+        }
         if ($kind === Design::MAIN || $kind === 'goods') {
             $section['goods'] = $this->goodsOf(is_array($section['goods'] ?? null) ? $section['goods'] : ['which' => 'newest', 'category' => null, 'products' => [], 'many' => 6], $step);
         }
 
         return $section;
+    }
+
+    /**
+     * A list as somebody typed it. What was left empty altogether is passed over.
+     *
+     * @return list<array{name: string, lines: list<array{name: string, text: string, price: int|null}>}>
+     */
+    private function groups(mixed $typed): array
+    {
+        $rows = fn (mixed $of): array => is_array($of) && array_filter($of, fn (mixed $one) => ! is_array($one)) === [] ? array_values($of) : throw new DesignRefused('groups');
+        $groups = [];
+        foreach ($rows($typed) as $group) {
+            $lines = [];
+            foreach ($rows($group['lines'] ?? null) as $line) {
+                $price = $line['price'] ?? '';
+                $price = $price === '' ? null : ((is_string($price) || is_int($price) ? Money::read($price) : null) ?? throw new DesignRefused('price'));
+                $new = ['name' => $this->words($line['name'] ?? null), 'text' => $this->words($line['text'] ?? null), 'price' => $price];
+                $new === ['name' => '', 'text' => '', 'price' => null] || $lines[] = $new;
+            }
+            $name = $this->words($group['name'] ?? null);
+            $name === '' && $lines === [] || $groups[] = ['name' => $name, 'lines' => $lines];
+        }
+
+        return $groups;
     }
 
     /**

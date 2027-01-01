@@ -152,7 +152,7 @@ final class LookController extends Controller
         // A new shop looks at the looks before it takes one.
         $look = array_find(ShopFront::LOOKS, fn (string $look) => $look === $request->query('look')) ?? Preview::LIVE;
 
-        return redirect()->away(Preview::link($shop, $turn === null ? $look : "draft-$turn->id", Typed::text($request, 'offer') ?: null, self::look($request)));
+        return redirect()->away(Preview::link($shop, $turn === null ? $look : "draft-$turn->id", Typed::text($request, 'offer') ?: null, self::look($request), $request->integer('news')));
     }
 
     private static function look(Request $request): ?SupportLook

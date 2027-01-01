@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { useShared } from '@/kit/shared';
 
 export type Goods = { which: 'newest' | 'category' | 'chosen'; category: number | null; products: number[]; many: number };
-export type Kind = 'main' | 'goods' | 'text' | 'picture' | 'notice' | 'tool';
-export type Section = { id: string; kind: Kind; title?: string; text?: string; photo?: string; goods?: Goods };
+export type Kind = 'main' | 'goods' | 'text' | 'picture' | 'notice' | 'tool' | 'list' | 'form' | 'posts';
+export type Line = { name: string; text: string; price: number | null };
+export type Group = { name: string; lines: Line[] };
+export type Section = { id: string; kind: Kind; title?: string; text?: string; photo?: string; goods?: Goods; groups?: Group[]; ask?: string[] };
 export type OwnPage = { address: string; title: string; text: string; foot: boolean };
 export type Design = {
     look: string; colour: string | null; colour_used: string | null; headline: string; intro: string; photo: string | null;

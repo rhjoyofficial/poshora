@@ -4,10 +4,14 @@ namespace App\Http\Middleware;
 
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\SecondStep;
+use App\Modules\Bookings\Booking;
 use App\Modules\Help\SupportLook;
 use App\Modules\Help\Talk;
 use App\Modules\Inbox\Models\Chat;
+use App\Modules\News\Post;
 use App\Modules\Plans\Room;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shopfront\Site;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
@@ -57,12 +61,22 @@ final class HandleInertiaRequests extends Middleware
             : null;
     }
 
+    /** How many wait. Null when this site has no form and never had one, so nobody gets a page for nothing. */
+    private function bookings(): ?int
+    {
+        $waiting = Booking::waiting()->count();
+
+        return $waiting > 0 || ShopFront::mine()->form() !== null || Booking::query()->exists() ? $waiting : null;
+    }
+
     /** @return array<string, mixed>|null */
     private function seat(mixed $member): ?array
     {
         return $member instanceof Member
             ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->role !== Role::Support && $member->may(Permission::Settings) && Talk::hasNews(),
-                'chats' => $member->may(Permission::Inbox) ? Chat::query()->where('unread', '>', 0)->count() : 0]
+                'chats' => $member->may(Permission::Inbox) ? Chat::query()->where('unread', '>', 0)->count() : 0,
+                'bookings' => $member->role !== Role::Support && $member->may(Permission::Orders) ? $this->bookings() : null,
+                'posts' => $member->may(Permission::Design) && (Post::query()->exists() || ShopFront::mine()->site === Site::News)]
             : null;
     }
 }

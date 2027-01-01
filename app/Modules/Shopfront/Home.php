@@ -5,11 +5,15 @@ namespace App\Modules\Shopfront;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Design\Design;
 use App\Modules\Design\Tools;
+use App\Modules\News\Post;
 use Illuminate\Database\Eloquent\Collection;
 
 /** The first page of a shop: its sections, each with what it shows. */
 final class Home
 {
+    /** So many news stand on the first page: a large one and two rows. */
+    private const POSTS = 5;
+
     /** @return array<string, mixed> */
     public static function of(ShopPage $page): array
     {
@@ -31,6 +35,15 @@ final class Home
             if ($section['kind'] === 'tool') {
                 // One that is gone or switched off leaves no empty place.
                 in_array($section['tool'], $tools, true) && $sections[] = $section + ['address' => "/tool/{$section['tool']}?".http_build_query(array_filter(['look' => $front->look, 'colour' => ltrim((string) $front->colour, '#')]))];
+
+                continue;
+            }
+            if ($section['kind'] === 'posts') {
+                $posts = Post::shown()->limit(self::POSTS + 1)->get();
+                // Without any news there is nothing to see, except for the seller who has just put it in.
+                if ($posts->isNotEmpty() || $page->preview) {
+                    $sections[] = $section + ['posts' => $posts->take(self::POSTS), 'more' => $posts->count() > self::POSTS];
+                }
 
                 continue;
             }

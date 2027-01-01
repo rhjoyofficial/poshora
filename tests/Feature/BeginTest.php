@@ -6,6 +6,8 @@ use App\Modules\Accounts\Models\User;
 use App\Modules\Beginning\Kind;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Design\Design;
+use App\Modules\Design\LiveDesign;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
@@ -140,6 +142,23 @@ final class BeginTest extends TestCase
         $this->assertSame([0, count($draft['categories'])], $this->inShop(fn () => [Product::query()->count(), Category::query()->count()]));
     }
 
+    public function test_a_site_that_is_no_shop_begins_with_its_own_words_and_form(): void
+    {
+        $this->app->instance(Writer::class, new NoWriter);
+        foreach (['restaurant' => 4, 'school' => 1, 'doctor' => 2, 'travel' => 3, 'news' => null, 'company' => 1] as $site => $asks) {
+            $draft = $this->draft(['site' => $site])->assertOk()->assertJsonPath('site', $site)->assertJsonPath('categories', [])->json();
+            $this->inShop(fn () => ShopFront::mine()->update(['sections' => [['id' => 'main', 'kind' => 'main', 'goods' => Design::NEWEST]]]));
+            $this->post(self::AT, $this->form(['headline' => $draft['headline'], 'intro' => $draft['intro'], 'categories' => [], 'delivery_dhaka' => '', 'delivery_outside' => '', 'site' => $site, 'sells' => false]))->assertSessionHasNoErrors()->assertRedirect('/s/rongdhonu');
+            $front = $this->inShop(fn () => ShopFront::mine());
+            $this->assertSame([$site, false, $asks], [$front->site->value, $front->sells, $front->form() === null ? null : count($front->form()['ask'])]);
+            // What we put in stands up to the same check as what a seller puts in.
+            $this->inShop(fn () => $this->assertEquals($front->sections, app(LiveDesign::class)->now()->sections));
+        }
+        $this->draft(['site' => 'company', 'about' => 'We repair lifts in Khulna.'])->assertJsonPath('intro', 'We repair lifts in Khulna.');
+        $this->draft(['site' => 'shop'])->assertUnprocessable();
+        $this->draft([])->assertUnprocessable();
+    }
+
     public function test_a_new_shop_begins_here_and_may_do_it_later(): void
     {
         $this->get(self::AT)->assertInertia(fn (Page $page) => $page->component('shops/begin')->where('phone', '01712000001')->has('kinds', 8)->where('now.show_phone', false));
@@ -209,7 +228,7 @@ final class BeginTest extends TestCase
             'categories' => ['Honey', 'honey', ['x'], 'Cures cough', 'www.evil.com', 'Ghee', 'A1', 'B1', 'C1', 'D1', 'E1'], 'look' => 'evil',
         ]));
         $this->draft(['about' => 'modhu'])->assertOk()->assertExactJson([
-            'look' => 'orchard', 'headline' => 'Honey from the village', 'intro' => 'Pure honey.', 'categories' => ['Honey', 'Ghee', 'A1', 'B1', 'C1', 'D1'], 'written' => true,
+            'look' => 'orchard', 'headline' => 'Honey from the village', 'intro' => 'Pure honey.', 'categories' => ['Honey', 'Ghee', 'A1', 'B1', 'C1', 'D1'], 'written' => true, 'site' => null, 'sells' => true,
         ]);
 
         foreach ([[], ['headline' => 'Cures cough', 'categories' => ['Honey']], ['headline' => 'Honey', 'categories' => 'Honey now www.evil.com'], ['headline' => ['x'], 'categories' => null]] as $odd) {

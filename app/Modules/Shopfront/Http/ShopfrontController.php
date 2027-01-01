@@ -5,6 +5,7 @@ namespace App\Modules\Shopfront\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Design\Models\OwnPage;
+use App\Modules\News\Post;
 use App\Modules\Reviews\Stars;
 use App\Modules\Shopfront\Card;
 use App\Modules\Shopfront\Home;
@@ -23,7 +24,7 @@ use Illuminate\Support\Str;
 final class ShopfrontController extends Controller
 {
     /** One sitemap may hold 50,000 addresses. */
-    private const IN_SITEMAP = 49_000;
+    private const IN_SITEMAP = 47_000;
 
     public function home(ShopPage $page): Response
     {
@@ -87,7 +88,11 @@ final class ShopfrontController extends Controller
         abort_if(Preview::read($request->attributes->get('shop'), $pass) === null, 404);
 
         $offer = $request->query('offer');
-        $to = is_string($offer) && preg_match('/^[a-z0-9-]{1,60}$/D', $offer) === 1 ? "/offer/$offer" : '/';
+        $news = $request->query('news');
+        if (is_string($news) && preg_match('/^[1-9][0-9]{0,17}$/D', $news) === 1) {
+            $offer = null;
+        }
+        $to = is_string($offer) && preg_match('/^[a-z0-9-]{1,60}$/D', $offer) === 1 ? "/offer/$offer" : ($offer === null && $news !== null ? "/news/$news" : '/');
 
         return redirect($to)->withCookie(ShopPage::cookie(Preview::COOKIE, (string) $pass, 60));
     }
@@ -110,11 +115,19 @@ final class ShopfrontController extends Controller
     public function sitemap(Request $request): Response
     {
         $host = $request->getHost();
-        $sells = ShopFront::mine()->sells;
+        $front = ShopFront::mine();
+        $sells = $front->sells;
         $paths = $sells ? ['/' => null, '/products' => null] : ['/' => null];
+        if ($front->form() !== null) {
+            $paths['/book'] = null;
+        }
 
         foreach (OwnPage::query()->orderBy('position')->pluck('address') as $address) {
             $paths["/page/$address"] = null;
+        }
+        foreach (Post::shown()->limit(Post::MOST)->toBase()->pluck('updated_at', 'id') as $id => $changed) {
+            $paths['/news'] ??= null;
+            $paths["/news/$id"] = substr((string) $changed, 0, 10);
         }
         foreach (! $sells ? [] : LandingPage::query()->where('live', true)->whereHas('product', fn ($product) => $product->where('status', 'live')->whereHas('variants'))
             ->orderByDesc('id')->limit(500)->toBase()->pluck('updated_at', 'slug') as $slug => $changed) {

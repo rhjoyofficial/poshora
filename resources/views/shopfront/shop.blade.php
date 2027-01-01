@@ -64,6 +64,8 @@
                 @foreach (array_slice($foot, 0, 5) as $one)
                     <a href="/page/{{ $one['address'] }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $one['title'] }}</a>
                 @endforeach
+                @if ($news)<a href="/news" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ __('shopfront.news.title') }}</a>@endif
+                @if ($book)<a href="/book" class="flex min-h-11 max-w-60 items-center px-4 font-semibold hover:underline"><span class="truncate">{{ $book }}</span></a>@endif
             @endunless
             @foreach ($categories->take(5) as $kind)
                 <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
@@ -111,11 +113,13 @@
                 @endforeach
             </nav>
         @endif
-        @if ($foot !== [] && ! $closed)
+        @if (($foot !== [] || $book) && ! $closed)
             <nav aria-label="{{ __('shopfront.own_pages') }}" class="flex flex-wrap gap-x-6 md:col-span-2">
                 @foreach ($foot as $one)
                     <a href="/page/{{ $one['address'] }}" class="inline-flex min-h-11 items-center underline">{{ $one['title'] }}</a>
                 @endforeach
+                @if ($news)<a href="/news" class="inline-flex min-h-11 items-center underline">{{ __('shopfront.news.title') }}</a>@endif
+                @if ($book)<a href="/book" class="inline-flex min-h-11 items-center underline">{{ $book }}</a>@endif
             </nav>
         @endif
         @if ($ads)<p class="mt-2 max-w-[60ch] text-small md:col-span-2">{{ $ads->told((bool) $front->ads_match) }}</p>@endif

@@ -11,6 +11,7 @@ use App\Modules\Design\LiveDesign;
 use App\Modules\Design\Models\OwnPage;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
+use App\Modules\News\Post;
 use App\Modules\Orders\Basket;
 use App\Modules\Shopfront\Http\ShopPageRules;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -137,7 +138,7 @@ final class ShopPage
             'categories' => $this->front->sells ? $this->shelf->categories() : collect(), 'pieces' => $this->basket()->pieces(),
             // Search engines see one address for each page, and no page of a shop that is not open.
             'hidden' => $this->preview || $this->shop->status !== 'live', 'main' => $this->request->getHost(),
-            'ads' => $ads, 'counted' => $counted, 'event' => null,
+            'book' => $this->front->form()['title'] ?? null, 'news' => $this->shop->status !== 'closed' && Post::shown()->exists(), 'ads' => $ads, 'counted' => $counted, 'event' => null,
             'logo' => $this->front->logo === null ? null : Picture::of($this->front->logo, (int) $this->front->logo_width, (int) $this->front->logo_height),
         ], $status);
 

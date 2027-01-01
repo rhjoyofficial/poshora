@@ -6,6 +6,7 @@ use App\Modules\Catalogue\Models\Category;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Writing\Tidy;
+use App\Support\Money;
 use App\Support\Words;
 
 /**
@@ -66,6 +67,10 @@ final class Carry
                     $cut && $lines[] = ['say' => 'left_out'];
                 } else {
                     [$step, $cut] = $this->texts($step, $said, $design);
+                    if (isset($step['groups'])) {
+                        [$step['groups'], $more] = $this->listed($step, $amounts, $said, $design);
+                        $cut = $cut || $more;
+                    }
                     $tool = $this->tool($design, $step, $said);
                     $after = $this->steps->take($design, $step, $photo, $tool?->sign());
                     if ($after->sign() === $design->sign()) {
@@ -157,6 +162,52 @@ final class Carry
         }
 
         return [$step, $cut];
+    }
+
+    /**
+     * A list of dishes, courses or services. A price stands in it only if the seller typed it now, or if it stood there before:
+     * at the same name, or under a name that is new, because names are put right and translated.
+     *
+     * @param  array<string, mixed>  $step
+     * @return array{list<array{name: string, lines: list<array<string, string>>}>, bool}
+     */
+    private function listed(array $step, Amounts $amounts, string $said, Design $design): array
+    {
+        $before = [];
+        foreach (array_find($design->sections, fn (array $one) => $one['id'] === ($step['section'] ?? null))['groups'] ?? [] as $group) {
+            foreach ($group['lines'] as $line) {
+                $line['price'] === null || $before[mb_strtolower($line['name'])][] = $line['price'];
+            }
+        }
+        $all = array_merge([], ...array_values($before));
+        $cut = false;
+        $clean = function (mixed $raw, int $most) use ($said, &$cut): string {
+            $raw = is_string($raw ?? '') ? (string) $raw : throw new DesignRefused('groups');
+            $safe = Tidy::withoutClaims(Tidy::text($raw, $most, $said));
+            if ($safe === '' && trim($raw) !== '') {
+                throw new DesignRefused('unproved');
+            }
+            $cut = $cut || self::letters($safe) !== self::letters($raw);
+
+            return $safe;
+        };
+        $rows = fn (mixed $of, int $most): array => is_array($of) && count($of) <= $most && array_filter($of, fn (mixed $one) => ! is_array($one)) === [] ? array_values($of) : throw new DesignRefused('groups');
+
+        $groups = array_map(fn (array $group): array => [
+            'name' => $clean($group['name'] ?? null, Design::LONG['group']),
+            'lines' => array_map(function (array $line) use ($clean, $before, $all, $amounts): array {
+                $name = $clean($line['name'] ?? null, Design::LONG['line']);
+                $price = $line['price'] ?? null;
+                if ($price !== null) {
+                    $read = is_string($price) || is_int($price) ? Money::read($price) : null;
+                    $price = $read !== null && in_array($read, $before[mb_strtolower($name)] ?? $all, true) ? $read : $amounts->take($price);
+                }
+
+                return ['name' => $name, 'text' => $clean($line['text'] ?? null, Design::LONG['about']), 'price' => $price === null ? '' : Money::plain($price)];
+            }, $rows($group['lines'] ?? null, Design::LINES)),
+        ], $rows($step['groups'], Design::GROUPS));
+
+        return [$groups, $cut];
     }
 
     /** Only the letters: another space or line is not a word that went missing. */

@@ -11,7 +11,7 @@ export type Shared = {
     note: string | null;
     person: { name: string | null; phone: string; losing: string | null } | null;
     shop: { name: string; slug: string; address: string; url: string; status: string; menus_off: string[] } | null;
-    seat: { name: string | null; role: Role; may: string[]; news: boolean; chats: number } | null;
+    seat: { name: string | null; role: Role; may: string[]; news: boolean; chats: number; bookings: number | null; posts: boolean } | null;
     /** One of us looks into the shop. Nothing can be changed. */
     looks_until: string | null;
     plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number; most: number | null; until: string | null; stops: string | null } | null;
@@ -82,6 +82,13 @@ export function when(iso: string, locale: 'bn' | 'en'): string {
         : new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'Asia/Dhaka' }).format(date);
 
     return `${get('day')} ${name}, ${get('hour')}:${get('minute')} ${get('dayPeriod')}`;
+}
+
+/** "19:30" as people say it: 7:30 PM. */
+export function clock(time: string): string {
+    const [hour = 0, minute = ''] = [Number(time.slice(0, 2)), time.slice(3, 5)];
+
+    return `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 /** In a list: the hour for today, the day for everything before. */

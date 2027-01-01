@@ -29,9 +29,9 @@ final class Preview
     private const LASTS = ['preview' => 3600, self::FRAME => 600];
 
     /** @param string|null $offer an advert page to begin with, instead of the first page */
-    public static function link(Shop $shop, string $shows, ?string $offer = null, ?SupportLook $look = null): string
+    public static function link(Shop $shop, string $shows, ?string $offer = null, ?SupportLook $look = null, int $news = 0): string
     {
-        return Hosts::url($shop->address(), '/preview?pass='.self::pass($shop, 'preview', $shows, $look).($offer === null ? '' : '&offer='.rawurlencode($offer)));
+        return Hosts::url($shop->address(), '/preview?pass='.self::pass($shop, 'preview', $shows, $look).($offer === null ? '' : '&offer='.rawurlencode($offer)).($news < 1 ? '' : "&news=$news"));
     }
 
     /** @param string|null $page an own page of the shop, instead of the first page */

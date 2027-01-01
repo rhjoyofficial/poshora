@@ -56,7 +56,7 @@ final class Library
     }
 
     /**
-     * @return array<string, list<string>> path => places: logo, now, draft, old
+     * @return array<string, list<string>> path => places: logo, now, news, draft, old
      */
     public static function used(?string $path = null): array
     {
@@ -64,6 +64,7 @@ final class Library
             select distinct path, place from (
                 select logo as path, 'logo' as place from shop_fronts where shop_id = current_shop()
                 union all select picture, 'now' from shop_fronts where shop_id = current_shop()
+                union all select photo, 'news' from posts where shop_id = current_shop()
                 union all select jsonb_path_query(sections, '$[*].photo.path') #>> '{}', 'now' from shop_fronts where shop_id = current_shop()
                 union all select jsonb_path_query(draft, '$.photo.path') #>> '{}', 'draft' from design_turns where shop_id = current_shop() and closed_at is null
                 union all select jsonb_path_query(draft, '$.sections[*].photo.path') #>> '{}', 'draft' from design_turns where shop_id = current_shop() and closed_at is null
