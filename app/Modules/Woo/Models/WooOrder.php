@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property 'goods'|'buyer'|'money'|'big'|'plan'|'state'|'fault'|null $why
  * @property list<int> $missing
  * @property int|null $order_id
+ * @property string $once_key
  * @property Carbon $tried_at
  */
 class WooOrder extends Model
@@ -28,6 +29,8 @@ class WooOrder extends Model
     use BelongsToShop;
 
     protected $fillable = ['address', 'number', 'shown', 'there', 'paid', 'total', 'state', 'why', 'missing', 'order_id', 'tried_at'];
+
+    protected $hidden = ['once_key'];
 
     protected $casts = ['number' => 'integer', 'paid' => 'boolean', 'total' => 'integer', 'missing' => 'array', 'order_id' => 'integer', 'tried_at' => 'datetime'];
 }

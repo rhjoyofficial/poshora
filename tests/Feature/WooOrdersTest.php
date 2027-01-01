@@ -9,6 +9,7 @@ use App\Modules\Woo\Models\WooGood;
 use App\Modules\Woo\Models\WooOrder;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Ramsey\Uuid\Uuid;
 use Tests\PlanCase;
 use Tests\WooThere;
 
@@ -41,6 +42,24 @@ final class WooOrdersTest extends PlanCase
         $this->read();
         $this->assertSame(['cancelled', true, 102000], [$row->refresh()->there, $row->paid, $row->total]);
         $this->assertSame(['new', 102000, 0], [$order->refresh()->state->value, $order->total, $order->paid]);
+    }
+
+    public function test_nobody_opens_such_an_order_in_the_checkout(): void
+    {
+        $this->sells(101);
+        $this->read();
+        $order = Order::query()->sole();
+        // Nothing that is known over there leads to the key.
+        foreach (['https://old.example#101', 'https://old.example/101'] as $known) {
+            $this->assertNotSame(Uuid::uuid5(Uuid::NAMESPACE_URL, $known)->toString(), $order->once_key);
+        }
+        // And even with the key the public page does not show it.
+        $answer = $this->withUnencryptedCookies(['basket' => "{$this->saree->id}.2"])->post('http://rongdhonu.poshora.test/checkout', [
+            'key' => $order->once_key, 'name' => 'Stranger', 'phone' => '01811-111111', 'address' => 'House 1, Dhaka', 'area' => 'dhaka', 'seen_dhaka' => 107000, 'seen_outside' => 113000,
+        ]);
+        $this->assertStringNotContainsString($order->token, (string) $answer->headers->get('Location').$answer->getContent());
+        $this->enter();
+        $this->assertSame(['Rahima Begum', 1], [$order->refresh()->name, Order::query()->count()]);
     }
 
     public function test_an_order_that_was_deleted_here_does_not_come_back(): void

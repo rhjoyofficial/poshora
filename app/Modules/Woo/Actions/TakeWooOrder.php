@@ -10,7 +10,6 @@ use App\Modules\Woo\Models\WooShop;
 use App\Modules\Woo\TheirOrder;
 use App\Modules\Woo\WooFailed;
 use Illuminate\Support\Facades\DB;
-use Ramsey\Uuid\Uuid;
 use Throwable;
 
 /**
@@ -91,7 +90,7 @@ final class TakeWooOrder
             return [$why, null];
         }
         try {
-            return [null, ($this->bring)($buyer, $goods, $delivery, $total, Uuid::uuid5(Uuid::NAMESPACE_URL, "$row->address#$row->number")->toString())->id];
+            return [null, ($this->bring)($buyer, $goods, $delivery, $total, $row->once_key)->id];
         } catch (OrderRefused $e) {
             return [match ($e->reason) {
                 'plan' => 'plan', 'basket' => 'goods', default => 'money'

@@ -33,7 +33,7 @@ final class BringOrder
     {
         return DB::transaction(function () use ($buyer, $goods, $delivery, $total, $onceKey): Order {
             PlaceOrder::alone($onceKey);
-            $before = Order::withBinned()->where('once_key', $onceKey)->first();
+            $before = Order::withBinned()->where('once_key', $onceKey)->where('source', 'woo')->first();
             if ($before !== null) {
                 return $before;
             }

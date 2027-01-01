@@ -62,7 +62,7 @@ final class CheckoutController extends Controller
         $toBag = Quote::make($basket, $page->front)->hasProblem();
 
         // The order may be made already, and the bag emptied, when the answer got lost on the way.
-        $made = Order::withBinned()->with('lines')->where('once_key', $typed['key'])->first();
+        $made = Order::withBinned()->with('lines')->where('once_key', $typed['key'])->where('source', '<>', 'woo')->first();
         $away = redirect($made === null ? '/basket' : "/o/$made->token", 303);
 
         // Changing the language here keeps what was typed.

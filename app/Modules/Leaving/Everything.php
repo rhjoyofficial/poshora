@@ -14,7 +14,7 @@ final class Everything
 {
     /** Keys to other companies and secret addresses. They open doors, and are of no use in a file. */
     public const SECRET = [
-        'ad_accounts' => ['secret'], 'call_sounds' => ['ref'], 'woo_shops' => ['word_hash', 'back_hash', 'keys', 'door', 'door_hash', 'door_secret'], 'ad_events' => ['visit'], 'courier_accounts' => ['keys', 'door', 'door_hash', 'door_secret'], 'inbox_lines' => ['secret'],
+        'ad_accounts' => ['secret'], 'call_sounds' => ['ref'], 'woo_orders' => ['once_key'], 'woo_shops' => ['word_hash', 'back_hash', 'keys', 'door', 'door_hash', 'door_secret'], 'ad_events' => ['visit'], 'courier_accounts' => ['keys', 'door', 'door_hash', 'door_secret'], 'inbox_lines' => ['secret'],
         'orders' => ['token', 'once_key'], 'pay_accounts' => ['keys'], 'pay_tries' => ['link', 'once_key'], 'pay_claims' => ['once_key'], 'pay_phones' => ['key_hash'], 'pay_phone_codes' => ['code_hash'], 'spend_accounts' => ['secret'], 'exports' => ['name'],
     ];
 

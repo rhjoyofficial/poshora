@@ -50,6 +50,8 @@ return new class extends Migration
             // Rows of woo_goods that we do not know.
             $table->jsonb('missing')->default('[]');
             $table->unsignedBigInteger('order_id')->nullable()->unique();
+            // For our order. By chance, because whoever knows the key of an order can open it in the checkout.
+            $table->uuid('once_key')->default(DB::raw('gen_random_uuid()'));
             $table->timestampTz('tried_at')->useCurrent();
             $table->timestampsTz();
             $table->unique(['shop_id', 'address', 'number']);
