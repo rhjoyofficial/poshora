@@ -119,6 +119,29 @@ final class OneTrxTest extends PlanCase
         self::assertSame('used', $this->why(fn () => $this->take($this->written(), str_replace(['9J70KQ2M5T', '9j70 kq2m5t', '9J7OKQ2M5T', '৯J৭০KQ২M৫T', '9J70-KQ2M5T', '9J 70 KQ 2M 5T'], 'AB12CD34EF', $reference))), 'written after it');
     }
 
+    /** @return array<string, array{string}> */
+    public static function digitsOnly(): array
+    {
+        return array_map(fn (string $one) => [$one], [
+            'behind an o' => 'No1001791096', 'behind an l' => 'Bill1001791096', 'before an l' => '1001791096Labonee', 'before an i' => '1001791096 in full', 'with blanks' => 'No10017 91096',
+            'letters for digits' => 'rocket lOO179lO96', 'behind a word' => 'Rocket1001791096', 'Bangla digits' => 'রকেট ১০০১৭৯১০৯৬',
+        ]);
+    }
+
+    #[DataProvider('digitsOnly')]
+    public function test_a_number_of_digits_only_is_found_next_to_any_letter(string $reference): void
+    {
+        $this->take($this->written(), $reference, 'rocket');
+        self::assertSame('used', $this->why(fn () => $this->claim($this->written(), trx: '1001791096')));
+    }
+
+    public function test_a_number_of_a_bank_is_long_enough_to_be_one_of_its_own(): void
+    {
+        self::assertNull(Trx::read('bank', 'AB-123'));
+        self::assertNull(Trx::read('bank', 'A/1-23'));
+        self::assertSame('FT/1234', Trx::read('bank', 'ft/1234'));
+    }
+
     public function test_which_wallet_was_named_makes_no_difference(): void
     {
         $claim = $this->claim($this->written());
@@ -170,7 +193,7 @@ final class OneTrxTest extends PlanCase
         return [
             'eight digits' => ['71234567', '71234567'], 'letters only' => ['CKLMNPQRST', 'CKLMNPQRST'], 'blanks in the second' => ['9J70KQ2M5T', '9J70 KQ2M5T'], 'blanks in the first' => ['9J70 KQ2M5T', '9J70KQ2M5T'],
             'a wallet and a stroke' => ['9J70KQ2M5T', 'bKash-9J70KQ2M5T'], 'a wallet and a point' => ['9J70KQ2M5T', 'Nagad.9J70KQ2M5T'], 'a sign' => ['9J70KQ2M5T', 'Trx#9J70KQ2M5T'],
-            'of a bank' => ['FT/26-1229/001', 'FT 26 1229 001'], 'glued' => ['nagad71234567', '71234567 Labonee'],
+            'of a bank' => ['FT/26-1229/001', 'FT 26 1229 001'], 'glued' => ['nagad71234567', '71234567 Labonee'], 'letters and two digits' => ['AMHVBF08', 'AMHVBF08'],
         ];
     }
 

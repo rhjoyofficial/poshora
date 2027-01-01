@@ -92,12 +92,13 @@ return new class extends Migration
             ALTER TABLE pay_claims ADD COLUMN trx_key text GENERATED ALWAYS AS (public.trx_key(trx)) STORED;
 
             -- Whether this number stands in what somebody wrote: "9J70 KQ2M5T bKash, Labonee", "Trx9J70KQ2M5T". The one rule for it.
-            -- A number of digits only may not be a piece of a longer one, such as a phone number.
+            -- A number of digits only may not be a piece of a longer one, such as a phone number. What stands next to it is looked at
+            -- as it was written: the "o" of "No1001791096" is no digit.
             CREATE OR REPLACE FUNCTION trx_stands(k text, typed text) RETURNS boolean
                 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, pg_temp
                 AS $$ SELECT length(k) >= 6 AND position(k IN public.trx_key(typed)) > 0
-                         AND (k ~ '[A-Z]' OR regexp_replace(translate(upper(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789')), 'OIL', '011'), '[^A-Z0-9]+', ' ', 'g')
-                                             ~ ('(?<![0-9])' || regexp_replace(k, '(.)(?=.)', '\1 ?', 'g') || '(?![0-9])')) $$;
+                         AND (k ~ '[A-Z]' OR regexp_replace(upper(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789')), '[^A-Z0-9]+', ' ', 'g')
+                                             ~ ('(?<![0-9])' || replace(replace(regexp_replace(k, '(.)(?=.)', '\1 ?', 'g'), '0', '[0O]'), '1', '[1IL]') || '(?![0-9])')) $$;
 
             -- Everything in it that could be a number. Only to find the few lines for which trx_stands() is asked.
             CREATE OR REPLACE FUNCTION trx_parts(typed text) RETURNS text[]
@@ -121,7 +122,7 @@ return new class extends Migration
                             FROM (SELECT regexp_replace(part, '[^A-Za-z0-9]', '', 'g') AS piece, nr FROM bare, regexp_split_to_table(bare.t, '[[:space:],;:()#.]+') WITH ORDINALITY AS x (part, nr)) s WHERE s.piece <> ''
                       ), found AS (
                           SELECT upper(w[i]) AS word FROM pieces, generate_subscripts(w, 1) i
-                           WHERE (w[i] ~* '^(?=.*[0-9])(?=.*[a-z]).{6,}$' AND w[i] !~* '^[a-z]{4,7}[0-9]{1,2}$')
+                           WHERE (w[i] ~* '^(?=.*[0-9])(?=.*[a-z]).{6,}$' AND (w[i] ~ '^[A-Z0-9]{8}$' OR w[i] !~* '^[a-z]{4,7}[0-9]{1,2}$'))
                               OR (w[i] ~ '^[0-9]{8,}$' AND w[i] !~ '^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$')
                               OR w[i] ~ '^([A-Z]{8}|[A-Z]{10})$'
                           UNION

@@ -19,6 +19,9 @@ final class Trx
         // Nearly all have a digit, and without that rule any word would do. But chance makes some of letters only, so the full length is enough as well.
         $likely = preg_match('/\d/', $trx) === 1 || strlen($trx) === (self::LENGTH[$how] ?? 0);
 
+        // A number of a bank may have strokes in it, but without them it is long enough to be one of its own.
+        $likely = $likely && strlen((string) preg_replace('~[/-]~', '', $trx)) >= 6;
+
         // The number of a phone is the slip that happens most.
         return preg_match($shape, $trx) === 1 && $likely && ($how === 'bank' || self::wallet('rocket', $trx) === null) ? $trx : null;
     }
