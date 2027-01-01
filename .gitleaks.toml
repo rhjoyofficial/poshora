@@ -1,0 +1,13 @@
+# What the secret scan looks for: all its own rules. Only invented values of our tests are let through, each one by name.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Invented keys in tests"
+regexTarget = "match"
+regexes = [
+  '''EAAGm0PX4ZCpsBAKZCZBtest0123456789abcdef''',
+  '''c[ks]_0123456789abcdef0123456789abcdef01234567''',
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+  '''b7f0e8f6-54fd-4a6a-8f6c-2a3a2b9f0a11''',
+]
