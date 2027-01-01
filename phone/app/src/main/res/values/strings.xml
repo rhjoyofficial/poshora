@@ -3,7 +3,7 @@
     <string name="app">Poshora Helper</string>
     <string name="join_title">Let the money find its order</string>
     <string name="join_lead">When bKash, Nagad, Rocket, Upay or CellFin writes to this phone that money came, the app tells your Poshora shop.</string>
-    <string name="join_private">Only the TrxID, the sum, the time and the last 4 digits of the sender go to the shop. No other message is kept or sent.</string>
+    <string name="join_private">Of a money message, only the wallet, the TrxID, the sum, the time and the last 4 digits of the sender go to the shop. If the app cannot read one, it says only which wallet it was. The shop also sees this phone\'s model and whether the app may read SMS. No other message is kept or sent.</string>
     <string name="code">Code of the shop</string>
     <string name="code_hint">In Poshora, open \"Money from buyers\" and press \"Add a phone\" to get it.</string>
     <string name="join">Join the shop</string>

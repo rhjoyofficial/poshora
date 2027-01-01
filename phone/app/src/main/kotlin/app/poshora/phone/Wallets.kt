@@ -15,13 +15,13 @@ sealed interface Heard {
  * Knows how the wallets write that money came. Everything else is null at once.
  *
  * Who sends money may add a note of their own, and it stands in the message. So the sum and the sender are only
- * read from the beginning, before that note. A message with two TrxIDs could have one of them from such a note,
- * and then nobody here can say which is the true one: a person looks.
+ * read from the beginning, before that note. The TrxID must be the only one and the message must end behind it in a
+ * way that is known: then no other number is left that could be the true one. In all other cases a person looks.
  */
 object Wallets {
     private const val TAKA = "(?:Tk|BDT|Taka|টাকা|৳)"
     private const val SUM = """$TAKA\.?\s*([\d,]+(?:\.\d{1,2})?)"""
-    private const val WHO = """(\+?[\d*xX](?:[\d*xX -]{1,18}[\d*xX])?)"""
+    private const val WHO = """(\+?\d(?:[\d -]{1,18}\d)?(?![\d*xX])|[\d*xX]+)"""
 
     private class Wallet(val how: String, val names: Set<String>, vararg starts: String) {
         val starts = starts.map { Regex("^$it", RegexOption.IGNORE_CASE) }
@@ -35,19 +35,30 @@ object Wallets {
         ),
         Wallet("nagad", setOf("nagad"), """(?:Money|Payment|Cash[ -]?In|Cash[ -]?Out) Received\.?\s+Amount:?\s*$SUM\s+(?:Sender|Customer|Uddokta|From):?\s*$WHO"""),
         Wallet("rocket", setOf("16216", "rocket"), """$SUM (?:is |has been )?received from (?:A/C)?:?\s*$WHO"""),
-        Wallet("upay", setOf("upay"), """(?:You have received )?$SUM (?:is |has been )?(?:received )?from $WHO"""),
-        Wallet("cellfin", setOf("cellfin"), """(?:You have received )?$SUM (?:is |has been )?(?:received )?from (?:A/C)?:?\s*$WHO"""),
+        Wallet("upay", setOf("upay"), """You have received $SUM from $WHO""", """$SUM (?:is |has been )?received from $WHO"""),
+        Wallet("cellfin", setOf("cellfin"), """You have received $SUM from (?:A/C)?:?\s*$WHO""", """$SUM (?:is |has been )?received from (?:A/C)?:?\s*$WHO"""),
     )
 
     private val trxId = Regex("""\b(?:Trx|Tx|Txn|Transaction)\s?ID\s*[:.]?\s*([A-Za-z0-9]{6,40})""", RegexOption.IGNORE_CASE)
+    private val trxWord = Regex("Trx|Txn|\\bTx|Transaction", RegexOption.IGNORE_CASE)
+
+    /** What may stand behind the TrxID: the balance, the day, the time, and nothing else. */
+    private val ending = Regex(
+        """[.,;]?\s*(?:Balance:?\s*$SUM[.,;]?)?\s*(?:(?:at|on|Date):?)?\s*(?:\d{1,4}[/-](?:\d{1,2}|[A-Z]{3})[/-]\d{2,4})?,?\s*(?:\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?)?\.?""",
+        RegexOption.IGNORE_CASE,
+    )
     private val anySum = Regex("""$SUM|\d\s*$TAKA""", RegexOption.IGNORE_CASE)
     private val soundsLikeIncome = Regex(whole("receiv|cash[ -]?in|credited|deposited|added to|পেয়েছেন|এসেছে|জমা|গ্রহণ"), RegexOption.IGNORE_CASE)
 
     /** Money of the wallet itself. No buyer has sent it, so there is nothing to look at. */
     private val ofTheWallet = Regex(whole("cash ?back|bonus|loan|refund|interest|reward|ক্যাশব্যাক|বোনাস|লোন|ঋণ|রিফান্ড"), RegexOption.IGNORE_CASE)
-    private val takenBack = Regex(whole("revers|cancel|unsuccessful|failed|বাতিল|ব্যর্থ"), RegexOption.IGNORE_CASE)
+    private val takenBack = Regex(whole("revers|cancel|unsuccessful|failed|pending|on hold|request|within \\d+ hours|বাতিল|ব্যর্থ|অপেক্ষ"), RegexOption.IGNORE_CASE)
 
-    /** So long is the number of these when it is written in full. Chance makes some without any digit. */
+    /** Money with the number of a person behind it is not from the wallet, whatever the note of that person says. */
+    private val person = Regex("""(?<!\d)(?:88)?01[\d*xX]{3}""")
+    private val goesOut = Regex("""^(?:Send Money|Money Sent|(?:Payment|Cash[ -]?Out) $SUM to)\b""", RegexOption.IGNORE_CASE)
+
+    /** So long is the number of these. One that is longer has the next word stuck to it. */
     private val lengths = mapOf("bkash" to 10, "nagad" to 8)
 
     /** Whether it is worth looking at all. The exact name, so "my-bkash" or a private number is nobody. */
@@ -56,20 +67,23 @@ object Wallets {
     fun read(sender: String?, message: String): Heard? {
         val wallet = of(sender) ?: return null
         val text = tidy(message)
-        val ids = trxId.findAll(text).map { it.groupValues[1] }.distinct().toList()
+        val id = trxId.findAll(text).singleOrNull()?.takeIf { trxWord.findAll(text).count() == 1 && ending.matches(text.substring(it.range.last + 1)) }
         val start = wallet.starts.firstNotNullOfOrNull { it.find(text) }
         val came = start?.let { poisha(it.groupValues[1]) }
-        val trx = ids.singleOrNull()?.takeIf { isOne(wallet.how, it) }
+        val trx = id?.groupValues?.get(1)?.takeIf { isOne(wallet.how, it) }
         if (start != null && came != null && trx != null && !takenBack.containsMatchIn(text)) {
             return Heard.Money(wallet.how, trx.uppercase(), came, end(start.groupValues[2]))
         }
-        val maybe = ids.isNotEmpty() && anySum.containsMatchIn(text) && soundsLikeIncome.containsMatchIn(text) && !ofTheWallet.containsMatchIn(text)
+        val ofNobody = ofTheWallet.containsMatchIn(text) && !person.containsMatchIn(text)
+        val maybe = trxWord.containsMatchIn(text) && anySum.containsMatchIn(text) && soundsLikeIncome.containsMatchIn(text) && !ofNobody && !goesOut.containsMatchIn(text)
         return if (start != null || maybe) Heard.Strange(wallet.how) else null
     }
 
-    /** Small and large letters together mean that the next word is stuck to it, so where it ends is not known. */
-    private fun isOne(how: String, id: String) =
-        id.length <= 20 && (id.any(Char::isDigit) || id.length == lengths[how]) && !(id.any(Char::isLowerCase) && id.any(Char::isUpperCase))
+    /** Small and large letters together, or a word behind a long number, mean that the next word is stuck to it. */
+    private fun isOne(how: String, id: String) = (lengths[how]?.let { id.length == it } ?: (id.length <= 20 && id.any(Char::isDigit))) &&
+        !(id.any(Char::isLowerCase) && id.any(Char::isUpperCase)) && !stuck.matches(id)
+
+    private val stuck = Regex("""\d{8,}[A-Za-z]{2,}""")
 
     private fun tidy(message: String) = whole(buildString {
         for (sign in message) append(if (sign in '০'..'৯') '0' + (sign - '০') else sign)
@@ -88,7 +102,9 @@ object Wallets {
     /** A whole number gives its last four digits, "01712***678" the three it shows. What is neither says nothing. */
     private fun end(number: String): String? {
         val signs = number.filterNot { it == ' ' || it == '-' || it == '+' }
-        if (signs.all(Char::isDigit)) return signs.takeIf { it.removePrefix("88").length in 11..12 }?.takeLast(4)
+        val whole = signs.removePrefix("88").length
+        // A twelfth digit behind a blank may belong to what comes next.
+        if (signs.all(Char::isDigit)) return signs.takeIf { whole == 11 || (whole == 12 && ' ' !in number) }?.takeLast(4)
         return signs.takeLastWhile(Char::isDigit).takeLast(4).takeIf { it.length >= 3 }
     }
 }

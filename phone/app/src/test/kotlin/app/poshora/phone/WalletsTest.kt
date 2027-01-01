@@ -113,6 +113,48 @@ class WalletsTest {
         assertEquals(Heard.Strange("bkash"), Wallets.read("bKash", "570 টাকা পে\u09af\u09bc" + "েছেন। TrxID 9J70KQ2M5T"))
     }
 
+    /** The true number is written in a way we do not know. Then the one in the note is the only one we can read, and it must not count. */
+    @Test fun aTrxIdInTheNoteIsNeverTaken() {
+        val note = "You have received Tk 570.00 from 01712345678. Ref TrxID FAKE123456"
+        val ends = listOf(
+            "TrxID: #9J70KQ2M5T", "TrxID No. 9J70KQ2M5T", "TrxID- 9J70KQ2M5T", "TrxID (9J70KQ2M5T)", "Txn No 9J70KQ2M5T", "Transaction Number 9J70KQ2M5T",
+            "Number 9J70KQ2M5T", "9J70KQ2M5T", "Reference 9J70KQ2M5T at 01/01/2027 12:30", "",
+        )
+        for (end in ends) for (between in listOf(". Fee Tk 0.00. ", " at 01/01/2027. Fee Tk 0.00. Balance Tk 1.00. ")) {
+            assertEquals(end, Heard.Strange("bkash"), Wallets.read("bKash", note + between + end))
+        }
+        assertEquals(
+            Heard.Strange("nagad"),
+            Wallets.read("NAGAD", "Money Received.\nAmount: Tk 570.00\nSender: 01812345679\nRef: TxnID: FAKE1234\nNumber: 71ABC234\nBalance: Tk 1.00\n01/01/2027 12:30"),
+        )
+    }
+
+    @Test fun aWordOfTheSenderSilencesNothing() {
+        for (text in listOf(
+            "Dear Customer, You have received Tk 570.00 from 01712345678. Ref no interest. TrxID 9J70KQ2M5T",
+            "Money received Tk 570.00 from 01712345678. Ref bonus saree. TrxID 9J70KQ2M5T",
+            "আপনি ০১৭১২৩৪৫৬৭৮ থেকে ৫৭০.০০ টাকা পেয়েছেন। রেফারেন্স: loan. TrxID 9J70KQ2M5T",
+        )) assertEquals(text, Heard.Strange("bkash"), Wallets.read("bKash", text))
+        assertNull(Wallets.read("bKash", "Send Money Tk 500.00 to 01712345678 successful. Ref received ok. Fee Tk 5.00. Balance Tk 1.00. TrxID 9J70KQ2M5T at 01/01/2027"))
+    }
+
+    @Test fun whatIsStuckTogetherOrNotThereYet() {
+        val from = "You have received Tk 570.00 from 01712345678"
+        for (text in listOf(
+            "$from. TrxID 9J70KQ2M5T01/01/2027", "$from. TrxID 9J70KQ2M5TAT 01/01/2027", "$from. TrxID 9J70KQ2M5",
+            "$from is pending. TrxID 9J70KQ2M5T", "$from is on hold. TrxID 9J70KQ2M5T", "$from. Open an account within 72 hours. TrxID 9J70KQ2M5T",
+        )) assertEquals(text, Heard.Strange("bkash"), Wallets.read("bKash", text))
+        for (end in listOf("1234567890DATE", "1234567890date")) assertEquals(Heard.Strange("rocket"), Wallets.read("16216", "Tk570.00 received from A/C:01712***678 TxnId:$end"))
+        for (text in listOf("Tk. 570.00 from 01912345670 to 01812345678 sent successfully. TrxID 01HXY7Z9", "Tk. 570.00 from 01912345670 is requested. TrxID 01HXY7Z9")) {
+            assertNull(text, Wallets.read("upay", text))
+        }
+    }
+
+    @Test fun aLooseDigitIsNoPartOfTheNumber() {
+        assertEquals(money("rocket", "1234567890", 57000, "678"), Wallets.read("16216", "Tk570.00 received from A/C:01712***678 5 TxnId:1234567890"))
+        assertEquals(money("nagad", "71ABC234", 57000, null), Wallets.read("NAGAD", "Money Received.\nAmount: Tk 570.00\nSender: 01812345679\n5\nTxnID: 71ABC234"))
+    }
+
     @Test fun moneyOfTheWalletItselfIsNoNews() {
         for (text in listOf(
             "You have received Tk 20 cashback. TrxID 9J70KQ2M5T", "Loan of Tk 5,000 credited. TrxID 9J70KQ2M5T", "Refund of Tk 300.00 has been added to your account. TrxID 9J70KQ2M5T",
