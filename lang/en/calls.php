@@ -3,6 +3,7 @@
 return [
     'rings' => 'Your phone rings now. Take it, then the buyer is called.',
     'wrong_number' => 'This is not a mobile number of Bangladesh. It has 11 digits and begins with 01.',
+    'sound_gone' => 'The recording is deleted.',
     'three' => 'At most three phones can ring.',
     'refused' => [
         'line' => 'The shop has no number to call from yet.', 'self' => 'This is your own number.', 'busy' => 'You are on a call already.',

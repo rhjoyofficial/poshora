@@ -37,9 +37,9 @@ final class StartCall
         Counter::hit("calls shop $line->shop_id", 86400) <= self::A_SHOP_A_DAY || throw new CallRefused('day');
 
         try {
-            $call = DB::transaction(function () use ($person, $phone, $order): Call {
+            $call = DB::transaction(function () use ($person, $phone, $order, $line): Call {
                 $call = Call::query()->create([
-                    'key' => (string) Str::uuid(), 'way' => 'out', 'phone' => $phone, 'order_id' => $order->id ?? OrderOfCall::find($phone), 'user_id' => $person->id, 'ask_at' => now()->addMinute(),
+                    'key' => (string) Str::uuid(), 'way' => 'out', 'phone' => $phone, 'order_id' => $order->id ?? OrderOfCall::find($phone), 'user_id' => $person->id, 'record' => $line->record, 'ask_at' => now()->addMinute(),
                 ]);
                 DB::select('select hold_call(?, ?)', [$call->id, Call::MOST]);
 
@@ -52,7 +52,7 @@ final class StartCall
         }
 
         try {
-            $this->company->start($call->key, $line->number, $person->phone, $phone, $call->minutes);
+            $this->company->start($call->key, $line->number, $person->phone, $phone, $call->minutes, $call->record);
         } catch (CallFailed $e) {
             // Without a sure answer it may be ringing. Then we ask in a minute.
             if ($e->sure) {

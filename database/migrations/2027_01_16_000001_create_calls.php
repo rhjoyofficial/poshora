@@ -37,6 +37,8 @@ return new class extends Migration
             $table->smallInteger('minutes')->default(0);
             $table->unsignedBigInteger('held_move')->nullable();
             $table->integer('seconds')->default(0);
+            // The company was told to record this one, after the notice.
+            $table->boolean('record')->default(false);
             $table->string('note', 300)->nullable();
             // Somebody looked after a call that nobody took.
             $table->timestampTz('seen_at')->nullable();
@@ -47,6 +49,24 @@ return new class extends Migration
             $table->foreign(['shop_id', 'order_id'])->references(['shop_id', 'id'])->on('orders')->noActionOnDelete();
             $table->index(['shop_id', 'phone', 'id']);
         });
+
+        // What was said, for the owner and managers. The file itself stands in a store without an address on the web.
+        Schema::create('call_sounds', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('call_id');
+            // What the company calls it. With this we get it from them.
+            $table->string('ref', 500);
+            $table->string('name', 50)->nullable();
+            $table->smallInteger('tries')->default(0);
+            // Empty when it is here, or when we gave up.
+            $table->timestampTz('next_ask_at')->nullable()->useCurrent();
+            $table->timestampTz('created_at')->useCurrent();
+            $table->unique(['shop_id', 'call_id']);
+            $table->foreign(['shop_id', 'call_id'])->references(['shop_id', 'id'])->on('calls')->cascadeOnDelete();
+        });
+        // Files whose row is gone. They are deleted after it.
+        Schema::create('lost_sounds', fn (Blueprint $table) => $table->string('name', 50)->primary());
 
         DB::unprepared(<<<'SQL'
             ALTER TABLE use_prices DROP CONSTRAINT prices_known;
@@ -78,6 +98,29 @@ return new class extends Migration
             -- How a call goes on and what it costs is changed by the functions below.
             GRANT UPDATE (order_id, user_id, note, seen_at, ask_at) ON calls TO poshora_app;
             GRANT USAGE ON SEQUENCE call_lines_id_seq, calls_id_seq TO poshora_app;
+
+            CREATE INDEX sounds_due ON call_sounds (next_ask_at) WHERE next_ask_at IS NOT NULL;
+            ALTER TABLE call_sounds ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY own_shop ON call_sounds USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
+            GRANT SELECT, INSERT, DELETE, UPDATE (name, tries, next_ask_at) ON call_sounds TO poshora_app;
+            GRANT USAGE ON SEQUENCE call_sounds_id_seq TO poshora_app;
+            GRANT SELECT, DELETE ON lost_sounds TO poshora_app;
+
+            CREATE OR REPLACE FUNCTION lose_sound() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    IF OLD.name IS NOT NULL THEN
+                        INSERT INTO public.lost_sounds (name) VALUES (OLD.name) ON CONFLICT DO NOTHING;
+                    END IF;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER lose AFTER DELETE ON call_sounds FOR EACH ROW EXECUTE FUNCTION lose_sound();
+
+            -- Recordings that we have not got yet. Each is given out once in ten minutes, later less often.
+            CREATE OR REPLACE FUNCTION sounds_to_take() RETURNS TABLE (shop_id bigint, id bigint)
+                LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ UPDATE public.call_sounds c SET next_ask_at = now() + interval '10 minutes' * greatest(1, c.tries * c.tries)
+                       WHERE c.id IN (SELECT x.id FROM public.call_sounds x WHERE x.next_ask_at <= now() ORDER BY x.next_ask_at LIMIT 100 FOR UPDATE SKIP LOCKED) RETURNING c.shop_id, c.id $$;
 
             -- A new call has happened to nobody yet.
             CREATE OR REPLACE FUNCTION start_call() RETURNS trigger
@@ -158,24 +201,25 @@ return new class extends Migration
                 AS $$ UPDATE public.calls c SET ask_at = now() + interval '10 minutes'
                        WHERE c.id IN (SELECT x.id FROM public.calls x WHERE x.ended_at IS NULL AND x.ask_at <= now() ORDER BY x.ask_at LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING c.shop_id, c.id $$;
 
-            -- Who called whom is not kept for ever.
+            -- Who called whom is not kept for ever, and what they said much shorter.
             CREATE OR REPLACE FUNCTION forget_old_calls() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DELETE FROM public.calls WHERE ended_at < now() - interval '400 days' $$;
+                AS $$ DELETE FROM public.call_sounds WHERE created_at < now() - interval '90 days';
+                      DELETE FROM public.calls WHERE ended_at < now() - interval '400 days' $$;
 
-            REVOKE ALL ON FUNCTION start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls() TO poshora_app;
+            REVOKE ALL ON FUNCTION lose_sound(), sounds_to_take(), start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls() FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION lose_sound(), sounds_to_take(), start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls() TO poshora_app;
             SQL);
     }
 
     public function down(): void
     {
-        if (DB::table('calls')->whereNull('ended_at')->exists() || DB::table('call_lines')->exists()) {
+        if (DB::table('calls')->whereNull('ended_at')->exists() || DB::table('call_lines')->exists() || DB::table('call_sounds')->exists() || DB::table('lost_sounds')->exists()) {
             throw new RuntimeException('Shops have numbers or calls that the older version does not know.');
         }
         DB::unprepared(<<<'SQL'
-            DROP TABLE calls, call_lines;
-            DROP FUNCTION start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls();
+            DROP TABLE call_sounds, lost_sounds, calls, call_lines;
+            DROP FUNCTION lose_sound(), sounds_to_take(), start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls();
             DELETE FROM use_prices WHERE what = 'call';
             ALTER TABLE use_prices DROP CONSTRAINT prices_known;
             ALTER TABLE use_prices ADD CONSTRAINT prices_known CHECK (what IN ('sms','wish','start') AND price >= 0);

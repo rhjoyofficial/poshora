@@ -5,6 +5,8 @@ use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Balance\Jobs\TellOfBalance;
 use App\Modules\Calls\Http\CallDoorController;
 use App\Modules\Calls\Jobs\AskCall;
+use App\Modules\Calls\Jobs\TakeSound;
+use App\Modules\Calls\SoundStore;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
@@ -172,6 +174,14 @@ Schedule::call(function (): void {
         AskCall::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('ask-calls')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from sounds_to_take()') as $row) {
+        TakeSound::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('take-sounds')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(fn () => SoundStore::dropLost())->name('drop-lost-sounds')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 

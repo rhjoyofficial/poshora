@@ -8,6 +8,7 @@ use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -24,12 +25,14 @@ use Illuminate\Support\Facades\DB;
  * @property 'starting'|'ringing'|'talking'|'done'|'missed'|'failed'|'unsure' $state
  * @property int $minutes the longest it may last
  * @property int $seconds
+ * @property bool $record
  * @property string|null $note
  * @property Carbon|null $seen_at
  * @property Carbon $created_at
  * @property Carbon|null $ended_at
  * @property-read Order|null $order
  * @property-read User|null $user
+ * @property-read CallSound|null $sound
  */
 class Call extends Model
 {
@@ -40,9 +43,9 @@ class Call extends Model
     /** The longest call, in minutes. So much is held. */
     public const MOST = 15;
 
-    protected $fillable = ['key', 'way', 'phone', 'order_id', 'user_id', 'note', 'seen_at', 'ask_at'];
+    protected $fillable = ['key', 'way', 'phone', 'order_id', 'user_id', 'record', 'note', 'seen_at', 'ask_at'];
 
-    protected $casts = ['minutes' => 'integer', 'seconds' => 'integer', 'seen_at' => 'datetime', 'created_at' => 'datetime', 'ended_at' => 'datetime', 'ask_at' => 'datetime'];
+    protected $casts = ['record' => 'boolean', 'minutes' => 'integer', 'seconds' => 'integer', 'seen_at' => 'datetime', 'created_at' => 'datetime', 'ended_at' => 'datetime', 'ask_at' => 'datetime'];
 
     /** @return Builder<self> somebody called, nobody took it, and nobody has looked after it */
     public static function missed(): Builder
@@ -66,6 +69,12 @@ class Call extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /** @return HasOne<CallSound, $this> */
+    public function sound(): HasOne
+    {
+        return $this->hasOne(CallSound::class);
     }
 
     /** @return BelongsTo<User, $this> */

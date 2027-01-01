@@ -1,20 +1,20 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { Nothing, Pages, Search } from '@/kit/lists';
-import { Button, buttonClass, Field } from '@/kit/parts';
+import { Button, buttonClass, Field, SwitchLine } from '@/kit/parts';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, latin } from '@/kit/shop';
-import { apart, AskCall, type Buyer, type Call, How, type Start, Terms, useLive, WriteNote } from './box';
+import { apart, AskCall, type Buyer, type Call, How, Sound, type Start, Terms, useLive, WriteNote } from './box';
 
 const tabs = ['missed', 'all'] as const;
 type Row = Call & { name: string | null; times: number; order: { id: number; number: number } | null };
 type Person = { id: number; name: string | null; rings: boolean };
-type Props = { tab: (typeof tabs)[number]; q: string; waiting: number; start: Start | null; rows: Row[]; before: string | null; after: string | null; people: Person[] | null; practice: boolean };
+type Props = { tab: (typeof tabs)[number]; q: string; waiting: number; start: Start | null; rows: Row[]; before: string | null; after: string | null; people: Person[] | null; records: boolean | null; practice: boolean };
 
 const quiet = 'inline-flex min-h-11 min-w-11 items-center font-semibold underline underline-offset-4';
 
-export default function Calls({ tab, q, waiting, start, rows, before, after, people, practice }: Props) {
+export default function Calls({ tab, q, waiting, start, rows, before, after, people, records, practice }: Props) {
     const { shop } = useShared();
     const t = useText();
     const home = `/s/${shop?.slug}`;
@@ -29,13 +29,14 @@ export default function Calls({ tab, q, waiting, start, rows, before, after, peo
         return <Shell title={t('call/title')}><div className="max-w-2xl"><Nothing title={t('call/no_line')} hint={t('call/no_line_hint')} />{practice && <Practice rows={[]} line={false} />}</div></Shell>;
     }
 
+    const settings = people && <div className="grid gap-6"><Ring key={people.map((one) => one.rings).join()} people={people} line={start.line} />{records !== null && <SwitchLine title={t('call/record')} hint={t('call/record_hint')} on={records} onChange={(on) => router.post(`${home}/calls/record`, { on }, { preserveScroll: true })} />}</div>;
+    // On a phone, people who wait come before the field for a number.
+    const dial = <aside className="grid content-start gap-7 lg:col-start-2 lg:row-start-1"><Dial start={start} /><div className="hidden lg:block">{settings}</div></aside>;
+
     return (
         <Shell title={t('call/title')} action={<Search value={q} label={t('call/find')} hint={t('call/find')} />}>
             <div className="grid max-w-5xl gap-8 lg:grid-cols-[1fr_19rem] lg:gap-12">
-                <aside className="grid content-start gap-7 lg:col-start-2 lg:row-start-1">
-                    <Dial start={start} />
-                    <div className="hidden lg:block">{people && <Ring key={people.map((one) => one.rings).join()} people={people} line={start.line} />}</div>
-                </aside>
+                {waiting === 0 && dial}
                 <div className="min-w-0 lg:col-start-1 lg:row-start-1">
                     <nav aria-label={t('call/title')} className="flex gap-5 border-b border-line">
                         {tabs.map((name) => <Link key={name} href={`${home}/calls?tab=${name}`} aria-current={name === tab ? 'page' : undefined} className="flex min-h-12 min-w-11 items-center gap-1.5 border-b-3 border-transparent whitespace-nowrap text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink">{t(`call/tabs/${name}`)}{name === 'missed' && waiting > 0 && <span className="tabular-nums">{count(waiting)}</span>}</Link>)}
@@ -46,6 +47,7 @@ export default function Calls({ tab, q, waiting, start, rows, before, after, peo
                             <li key={row.id} className="border-b border-line py-3.5">
                                 <p className="flex flex-wrap items-baseline gap-x-3"><b className="text-h3 font-semibold wrap-anywhere">{row.name ?? (row.phone ? apart(row.phone) : t('call/hidden'))}</b>{row.name && row.phone && <span className="text-muted tabular-nums">{apart(row.phone)}</span>}{row.times > 1 && <span className="text-small font-semibold text-warn">{t('call/times', { count: row.times })}</span>}</p>
                                 <div className="mt-0.5"><How call={row} /></div>
+                                <Sound call={row} />
                                 {row.note && <p className="mt-1 ml-7.5 wrap-anywhere">{row.note}</p>}
                                 <p className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1">
                                     {row.phone && <button type="button" onClick={() => call({ phone: row.phone ?? '', name: row.name, ...(row.order ? { order: row.order.id } : {}) })} className={row.waits ? buttonClass('main') : quiet}>{t(row.waits ? 'call/back' : 'call/go')}</button>}
@@ -57,7 +59,10 @@ export default function Calls({ tab, q, waiting, start, rows, before, after, peo
                         ))}
                     </ul>
                     <Pages before={before} after={after} />
-                    <div className="mt-9 lg:hidden">{people && <Ring key={people.map((one) => one.rings).join()} people={people} line={start.line} />}</div>
+                </div>
+                {waiting > 0 && dial}
+                <div className="lg:col-start-1">
+                    <div className="lg:hidden">{settings}</div>
                     {practice && <Practice rows={rows} line />}
                 </div>
             </div>

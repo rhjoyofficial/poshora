@@ -59,7 +59,7 @@ final class CallsController extends Controller
         $phones = array_values(array_unique(array_filter(array_map(fn (Call $call) => $call->phone, $calls))));
         $names = Customer::query()->whereIn('phone', $phones)->pluck('name', 'phone');
         $times = $tab === 'missed' ? Call::missed()->toBase()->selectRaw("coalesce(phone, '') as phone, count(*) as times")->groupBy('phone')->pluck('times', 'phone') : collect();
-        $rows = CallBox::rows($calls);
+        $rows = CallBox::rows($calls, SoundController::mayHear($member));
 
         return Inertia::render('calls/index', [
             'tab' => $tab, 'q' => $words, 'waiting' => $waiting, 'start' => $line === null ? null : CallBox::start($line, $request),
@@ -69,6 +69,7 @@ final class CallsController extends Controller
             ], $rows, $calls),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
             'people' => $line !== null && $member->may(Permission::Settings) ? self::people($line) : null,
+            'records' => $member->role === Role::Owner && $line !== null ? $line->record : null,
             'practice' => $company instanceof PracticePhones && $member->may(Permission::Settings),
         ]);
     }
@@ -141,7 +142,7 @@ final class CallsController extends Controller
             return back();
         }
         $call = Call::query()->findOrFail((int) ($data['call'] ?? 0));
-        $hear->tell(new Told($call->key, $call->way, $data['what'] === 'took' ? 'done' : 'missed', null, $call->phone, 75, $member->phone));
+        $hear->tell(new Told($call->key, $call->way, $data['what'] === 'took' ? 'done' : 'missed', null, $call->phone, 75, $data['what'] === 'took' ? $member->phone : null, $data['what'] === 'took' && $call->record ? 'practice' : null, true));
 
         return back();
     }

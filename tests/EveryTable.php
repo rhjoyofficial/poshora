@@ -12,6 +12,7 @@ use App\Modules\Buying\Actions\Buy;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Calls\Models\Call;
 use App\Modules\Calls\Models\CallLine;
+use App\Modules\Calls\Models\CallSound;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
@@ -192,7 +193,8 @@ trait EveryTable
             Post::query()->create(['title' => 'We are open', 'text' => 'From nine.', 'for_day' => '2027-01-01', 'live' => true]);
             Booking::query()->create(['title' => 'A table', 'name' => 'Labonee', 'phone' => '+8801812000001', 'for_day' => '2027-01-31']);
             CallLine::query()->create(['number' => '+8809617'.str_pad((string) $turn->shop_id, 6, '0', STR_PAD_LEFT)]);
-            Call::query()->create(['key' => (string) Str::uuid(), 'way' => 'in', 'phone' => '+8801812000001']);
+            $call = Call::query()->create(['key' => (string) Str::uuid(), 'way' => 'in', 'phone' => '+8801812000001']);
+            CallSound::query()->create(['call_id' => $call->id, 'ref' => 'x']);
             $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);
             AdDay::query()->create(['campaign_id' => $campaign->id, 'day' => now()->format('Y-m-d'), 'spend' => '1', 'currency' => 'BDT', 'rate' => '1', 'amount' => 0, 'how' => 'typed']);
             $line = InboxLine::query()->create(['place' => 'whatsapp', 'outside_id' => (string) (100000 + $turn->shop_id), 'name' => 'Page', 'secret' => 'x']);

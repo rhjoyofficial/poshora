@@ -1171,6 +1171,7 @@ return [
         'by' => 'by :name', 'length' => ':minutes min :seconds s', 'note' => 'Note', 'note_title' => 'What was said?', 'note_hint' => 'Only you and your people see it.', 'write' => 'Write a note', 'order' => 'Order :number',
         'no_line' => 'Your shop has no number yet', 'no_line_hint' => 'With a number of its own, buyers see the shop and not your private phone, and a call nobody took stands on the order. The number is registered on papers, so write to us under Help.',
         'ring' => 'Whose phone rings', 'ring_hint' => 'When a buyer calls :line. At most three people who work on orders.', 'ring_none' => 'No phone rings now. Every call stands here as missed.',
+        'record' => 'Record calls', 'record_hint' => 'Both hear first that the call is recorded. Only you and managers can listen. Deleted after 90 days.', 'recorded' => 'The call is recorded, and both hear that first.', 'sound' => 'Recording', 'sound_waits' => 'The recording is on its way', 'sound_lost' => 'The recording did not come', 'sound_drop' => 'Delete recording', 'sound_sure' => 'Delete this recording?', 'sound_sure_hint' => 'It cannot be brought back. The call itself stays in the list.',
         'practice' => 'Practice', 'practice_hint' => 'No phone rings here. With these buttons you can see how it looks.', 'practice_line' => 'Give the shop a practice number', 'practice_in' => 'Let this number call', 'practice_took' => 'Somebody talks for 1 min 15 s', 'practice_nobody' => 'Nobody takes it',
     ],
     'booking' => [
@@ -2029,6 +2030,9 @@ return [
         'settings' => 'Change what buyers see of the shop, and delivery charges',
     ],
     'did' => [
+        'calls.record' => ':by changed whether calls are recorded',
+        'calls.heard' => ':by listened to a recorded call',
+        'calls.sound_gone' => ':by deleted the recording of a call',
         'calls.ring' => ':by changed whose phone rings',
         'staff.invited' => ':by added :who',
         'staff.access_changed' => ':by changed what :who can do',

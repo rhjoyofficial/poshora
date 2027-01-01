@@ -138,7 +138,7 @@ final class CallTest extends PlanCase
     {
         [$old, $new] = [$this->written()->id, $this->written()->id];
         $key = (string) Str::uuid();
-        $this->knock($key, 'asks')->assertOk()->assertExactJson(['ring' => [$this->owner->phone], 'minutes' => 10]);
+        $this->knock($key, 'asks')->assertOk()->assertExactJson(['ring' => [$this->owner->phone], 'minutes' => 10, 'record' => false]);
         $this->knock($key, 'asks')->assertJson(['minutes' => 10]);
         $this->assertSame(0, $this->left(), 'asked twice, held once');
         $this->knock($key, 'missed')->assertOk();
@@ -169,11 +169,11 @@ final class CallTest extends PlanCase
     public function test_without_money_or_when_closed_nobody_is_rung_but_the_call_is_seen(): void
     {
         $this->in(fn () => DB::table('use_prices')->where('what', 'call')->update(['price' => 2000]));
-        $this->knock((string) Str::uuid(), 'asks')->assertExactJson(['ring' => [], 'minutes' => 0]);
+        $this->knock((string) Str::uuid(), 'asks')->assertExactJson(['ring' => [], 'minutes' => 0, 'record' => false]);
         $this->assertSame([1, 1000], [$this->in(fn () => Call::missed()->count()), $this->left()]);
 
         $this->in(fn () => DB::table('shops')->where('id', $this->shop->id)->update(['status' => 'closed']));
-        $this->knock($key = (string) Str::uuid(), 'asks')->assertExactJson(['ring' => [], 'minutes' => 0]);
+        $this->knock($key = (string) Str::uuid(), 'asks')->assertExactJson(['ring' => [], 'minutes' => 0, 'record' => false]);
         $this->knock($key, 'missed');
         $this->assertSame(2, $this->in(fn () => Call::missed()->count()));
     }
@@ -183,7 +183,7 @@ final class CallTest extends PlanCase
         $text = (string) json_encode(['key' => (string) Str::uuid(), 'way' => 'in', 'state' => 'missed', 'line' => self::LINE]);
         $this->call('POST', '/hooks/calls', server: ['HTTP_X-Practice-Sign' => 'wrong', 'CONTENT_TYPE' => 'application/json'], content: $text)->assertStatus(401);
         $this->knock('not-a-key', 'missed')->assertStatus(400);
-        $this->knock((string) Str::uuid(), 'asks', more: ['line' => '09617999999'])->assertExactJson(['ring' => [], 'minutes' => 0]);
+        $this->knock((string) Str::uuid(), 'asks', more: ['line' => '09617999999'])->assertExactJson(['ring' => [], 'minutes' => 0, 'record' => false]);
         $this->knock((string) Str::uuid(), 'missed', more: ['way' => 'out'])->assertOk();
         $this->assertSame(0, $this->in(fn () => Call::query()->count()));
 
@@ -278,7 +278,7 @@ final class CallTest extends PlanCase
                 return true;
             }
 
-            public function start(string $key, string $line, string $first, string $then, int $minutes): void
+            public function start(string $key, string $line, string $first, string $then, int $minutes, bool $record): void
             {
                 ($this->start)();
             }
@@ -293,9 +293,14 @@ final class CallTest extends PlanCase
                 return (new PracticePhones)->hear($request);
             }
 
-            public function answer(array $phones, int $minutes): JsonResponse
+            public function answer(array $phones, int $minutes, bool $record): JsonResponse
             {
-                return (new PracticePhones)->answer($phones, $minutes);
+                return (new PracticePhones)->answer($phones, $minutes, $record);
+            }
+
+            public function sound(string $ref): ?string
+            {
+                return ($this->look)();
             }
         });
     }

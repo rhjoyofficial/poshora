@@ -4,6 +4,7 @@ namespace App\Modules\Calls\Actions;
 
 use App\Modules\Calls\Models\Call;
 use App\Modules\Calls\Models\CallLine;
+use App\Modules\Calls\Models\CallSound;
 use App\Modules\Calls\OrderOfCall;
 use App\Modules\Calls\Told;
 use App\Support\Phone;
@@ -19,19 +20,19 @@ final class HearCall
     /**
      * Whom to ring and for how long. Nobody, when nobody can or the balance is empty.
      *
-     * @return array{phones: list<string>, minutes: int}
+     * @return array{phones: list<string>, minutes: int, record: bool}
      */
     public function ask(Told $told, bool $closed): array
     {
-        $nobody = ['phones' => [], 'minutes' => 0];
         $call = $this->comeIn($told);
+        $nobody = ['phones' => [], 'minutes' => 0, 'record' => false];
         $ring = CallLine::mine()?->toRing() ?? [];
         if ($closed || $call->ended_at !== null) {
             return $nobody;
         }
         // Asked once more: the same answer, and the money is not held again.
         if ($call->minutes > 0) {
-            return ['phones' => array_column($ring, 'phone'), 'minutes' => $call->minutes];
+            return ['phones' => array_column($ring, 'phone'), 'minutes' => $call->minutes, 'record' => $call->record];
         }
         if ($ring === [] || Call::query()->where('way', 'in')->whereNull('ended_at')->count() > self::AT_ONCE) {
             $call->become('missed');
@@ -48,7 +49,7 @@ final class HearCall
         }
         $call->update(['ask_at' => now()->addMinutes($minutes + 5)]);
 
-        return ['phones' => array_column($ring, 'phone'), 'minutes' => $minutes];
+        return ['phones' => array_column($ring, 'phone'), 'minutes' => $minutes, 'record' => $call->record];
     }
 
     public function tell(Told $told): void
@@ -61,6 +62,10 @@ final class HearCall
         if ($told->way === 'in' && $told->took !== null && $call->user_id === null) {
             $took = array_find(CallLine::mine()?->toRing() ?? [], fn (array $one) => $one['phone'] === Phone::normalise($told->took));
             $took === null || $call->update(['user_id' => $took['user']]);
+        }
+        // Only when we asked for it and both were told. Anything else is never fetched.
+        if ($told->sound !== null && $told->sound !== '' && strlen($told->sound) <= 500 && $told->noticed && $call->record) {
+            CallSound::query()->insertOrIgnore(['shop_id' => $call->shop_id, 'call_id' => $call->id, 'ref' => $told->sound]);
         }
         // They talked, so a call of the same number that nobody took needs nobody any more.
         if ($call->become($told->state, $told->seconds) && $told->state === 'done' && $call->phone !== null) {
@@ -75,8 +80,9 @@ final class HearCall
             return $there;
         }
         $phone = self::caller($told->phone);
+        $line = CallLine::query()->firstOrFail();
         Call::query()->insertOrIgnore([
-            'shop_id' => CallLine::query()->firstOrFail()->shop_id, 'key' => $told->key, 'way' => 'in', 'phone' => $phone, 'order_id' => OrderOfCall::find($phone), 'ask_at' => now()->addMinutes(Call::MOST + 5),
+            'shop_id' => $line->shop_id, 'record' => $line->record, 'key' => $told->key, 'way' => 'in', 'phone' => $phone, 'order_id' => OrderOfCall::find($phone), 'ask_at' => now()->addMinutes(Call::MOST + 5),
         ]);
 
         return Call::query()->where('key', $told->key)->firstOrFail();

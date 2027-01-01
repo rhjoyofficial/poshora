@@ -15,10 +15,11 @@ interface PhoneCompany
 
     /**
      * Rings the phone of the shop first and then the buyer. Both see the number of the shop.
+     * With record, both hear first that the call is recorded. Without that notice nothing may be recorded.
      *
      * @throws CallFailed
      */
-    public function start(string $key, string $line, string $first, string $then, int $minutes): void;
+    public function start(string $key, string $line, string $first, string $then, int $minutes, bool $record): void;
 
     /**
      * How a call stands there. Null when they surely do not know it.
@@ -35,5 +36,12 @@ interface PhoneCompany
      *
      * @param  list<string>  $phones
      */
-    public function answer(array $phones, int $minutes): JsonResponse;
+    public function answer(array $phones, int $minutes, bool $record): JsonResponse;
+
+    /**
+     * A recording, by what they call it. Null while it is not ready. It must come from their own address only, and be no bigger than SoundStore::MOST_BYTES.
+     *
+     * @throws CallFailed
+     */
+    public function sound(string $ref): ?string;
 }

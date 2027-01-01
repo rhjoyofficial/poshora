@@ -1,13 +1,13 @@
-import { Link, useForm, usePoll } from '@inertiajs/react';
+import { Link, router, useForm, usePoll } from '@inertiajs/react';
 import { PhoneCallIcon, PhoneIncomingIcon, PhoneOutgoingIcon, PhoneXIcon } from '@phosphor-icons/react';
 import { type RefObject, useEffect, useRef } from 'react';
 import { Ask } from '@/kit/ask';
 import { Area, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 
-export type Start = { line: string; mine: string; price: string | null; minutes: number };
+export type Start = { line: string; mine: string; price: string | null; minutes: number; record: boolean };
 type State = 'starting' | 'ringing' | 'talking' | 'done' | 'missed' | 'failed' | 'unsure';
-export type Call = { id: number; way: 'in' | 'out'; phone: string | null; state: State; seconds: number; who: string | null; note: string | null; at: string; waits: boolean; open: boolean; seen: string };
+export type Call = { id: number; way: 'in' | 'out'; phone: string | null; state: State; seconds: number; who: string | null; note: string | null; at: string; waits: boolean; open: boolean; seen: string; sound: 'ready' | 'waits' | 'lost' | null };
 export type Box = Start & { rows: Call[]; missed: number };
 export type Buyer = { phone: string; name: string | null; order?: number };
 
@@ -27,7 +27,7 @@ export function Terms({ start }: { start: Start }) {
 
     return start.minutes < 1
         ? <p>{t('call/no_money')} {seat?.may.includes('billing') && <Link href={`/s/${shop?.slug}/balance`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{t('call/add')}</Link>}</p>
-        : <p className="text-muted">{t('call/how', { mine: apart(start.mine), line: start.line })} {start.price !== null && t(start.minutes < 15 ? 'call/cost' : 'call/longest', { price: start.price, minutes: start.minutes })}</p>;
+        : <p className="text-muted">{t('call/how', { mine: apart(start.mine), line: start.line })} {start.price !== null && t(start.minutes < 15 ? 'call/cost' : 'call/longest', { price: start.price, minutes: start.minutes })}{start.record && ` ${t('call/recorded')}`}</p>;
 }
 
 /** Asks once before anything rings, because a call costs money. */
@@ -75,6 +75,25 @@ export function How({ call }: { call: Call }) {
     );
 }
 
+/** What was said. Only the owner and managers get this, and only the owner can delete it. */
+export function Sound({ call }: { call: Call }) {
+    const { shop, seat } = useShared();
+    const t = useText();
+    const box = useRef<HTMLDialogElement>(null);
+    const at = `/s/${shop?.slug}/calls/${call.id}/sound`;
+    if (call.sound === null) return null;
+    if (call.sound !== 'ready') return <p className="ml-7.5 text-small text-muted">{t(`call/sound_${call.sound}`)}</p>;
+
+    return (
+        <div className="mt-1.5 ml-7.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+            <audio controls preload="none" src={at} aria-label={t('call/sound')} className="h-11 w-full max-w-80" />
+            {seat?.role === 'owner' && <button type="button" onClick={() => box.current?.showModal()} className={quiet}>{t('call/sound_drop')}</button>}
+            {seat?.role === 'owner' && <Ask box={box} title={t('call/sound_sure')} go={t('call/sound_drop')} danger onGo={() => router.delete(at, { preserveScroll: true, onSuccess: () => box.current?.close() })}><p>{t('call/sound_sure_hint')}</p></Ask>}
+        </div>
+    );
+}
+
 /** The calls with one buyer, beside an order or a customer. */
 export function CallsBox({ box, buyer }: { box: Box; buyer: Buyer }) {
     const { shop } = useShared();
@@ -98,7 +117,7 @@ export function CallsBox({ box, buyer }: { box: Box; buyer: Buyer }) {
                     </div>
                 )}
                 {!waits && <button type="button" onClick={() => ask.current?.showModal()} className={quiet}><PhoneOutgoingIcon size={18} aria-hidden />{t('call/from', { line: box.line })}</button>}
-                {box.rows.length > 0 && <ul className="grid gap-2 pb-1.5">{box.rows.map((call) => <li key={call.id}><How call={call} />{call.note && <p className="ml-7.5 text-small wrap-anywhere">{call.note}</p>}</li>)}</ul>}
+                {box.rows.length > 0 && <ul className="grid gap-2 pb-1.5">{box.rows.map((call) => <li key={call.id}><How call={call} /><Sound call={call} />{call.note && <p className="ml-7.5 text-small wrap-anywhere">{call.note}</p>}</li>)}</ul>}
             </div>
             <AskCall box={ask} start={box} to={buyer} />
         </section>

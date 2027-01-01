@@ -16,7 +16,7 @@ final class NoPhones implements PhoneCompany
         return false;
     }
 
-    public function start(string $key, string $line, string $first, string $then, int $minutes): void
+    public function start(string $key, string $line, string $first, string $then, int $minutes, bool $record): void
     {
         throw new CallFailed(true, 'there is none');
     }
@@ -31,8 +31,13 @@ final class NoPhones implements PhoneCompany
         return null;
     }
 
-    public function answer(array $phones, int $minutes): JsonResponse
+    public function answer(array $phones, int $minutes, bool $record): JsonResponse
     {
         return response()->json(status: 404);
+    }
+
+    public function sound(string $ref): ?string
+    {
+        throw new CallFailed(false, 'there is none');
     }
 }

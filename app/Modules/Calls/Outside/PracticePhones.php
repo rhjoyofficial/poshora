@@ -18,7 +18,7 @@ final class PracticePhones implements PhoneCompany
         return true;
     }
 
-    public function start(string $key, string $line, string $first, string $then, int $minutes): void
+    public function start(string $key, string $line, string $first, string $then, int $minutes, bool $record): void
     {
         self::keep($key, ['way' => 'out', 'state' => 'ringing', 'line' => $line, 'phone' => $then, 'seconds' => 0, 'took' => $first]);
     }
@@ -38,9 +38,23 @@ final class PracticePhones implements PhoneCompany
         return is_array($body) && hash_equals(self::sign($text), (string) $request->header('X-Practice-Sign')) ? $this->read($body) : null;
     }
 
-    public function answer(array $phones, int $minutes): JsonResponse
+    public function answer(array $phones, int $minutes, bool $record): JsonResponse
     {
-        return response()->json(['ring' => $phones, 'minutes' => $minutes]);
+        return response()->json(['ring' => $phones, 'minutes' => $minutes, 'record' => $record]);
+    }
+
+    /** Three soft tones, so that there is something to hear. */
+    public function sound(string $ref): string
+    {
+        $rate = 8000;
+        $waves = '';
+        foreach ([440, 550, 660] as $tone) {
+            for ($at = 0; $at < $rate; $at++) {
+                $waves .= pack('v', (int) (6000 * sin(2 * M_PI * $tone * $at / $rate) * (1 - $at / $rate)) & 0xFFFF);
+            }
+        }
+
+        return 'RIFF'.pack('V', 36 + strlen($waves)).'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, $rate, $rate * 2, 2, 16).'data'.pack('V', strlen($waves)).$waves;
     }
 
     public static function sign(string $text): string
@@ -61,6 +75,6 @@ final class PracticePhones implements PhoneCompany
         $word = fn (string $name): ?string => is_string($body[$name] ?? null) ? $body[$name] : null;
 
         return is_string($key) && in_array($way, ['in', 'out'], true) && in_array($state, ['asks', 'ringing', 'talking', 'done', 'missed', 'failed'], true)
-            ? new Told($key, $way, $state, $word('line'), $word('phone'), is_int($body['seconds'] ?? null) ? $body['seconds'] : 0, $word('took')) : null;
+            ? new Told($key, $way, $state, $word('line'), $word('phone'), is_int($body['seconds'] ?? null) ? $body['seconds'] : 0, $word('took'), $word('sound'), ($body['noticed'] ?? null) === true) : null;
     }
 }

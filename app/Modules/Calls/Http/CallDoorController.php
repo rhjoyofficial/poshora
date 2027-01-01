@@ -29,12 +29,12 @@ final class CallDoorController extends Controller
         $shop = is_numeric($id) ? Shop::query()->whereKey((int) $id)->first() : null;
         if ($shop === null) {
             // A number that we gave to nobody, or a call that we never made. They need not tell it again.
-            return $told->state === 'asks' ? $company->answer([], 0) : response()->json(['status' => 'ok']);
+            return $told->state === 'asks' ? $company->answer([], 0, false) : response()->json(['status' => 'ok']);
         }
         if ($told->way === 'in' && $told->state === 'asks') {
             $ring = $tenant->run($shop, fn () => $hear->ask($told, $shop->status === 'closed'));
 
-            return $company->answer($ring['phones'], $ring['minutes']);
+            return $company->answer($ring['phones'], $ring['minutes'], $ring['record']);
         }
         $tenant->run($shop, fn () => $hear->tell($told));
 

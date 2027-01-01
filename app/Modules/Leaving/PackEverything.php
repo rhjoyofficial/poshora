@@ -2,6 +2,7 @@
 
 namespace App\Modules\Leaving;
 
+use App\Modules\Calls\SoundStore;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Shops\Models\Shop;
 use Closure;
@@ -107,7 +108,7 @@ final class PackEverything
         fclose($file);
     }
 
-    /** @return array{open: list<string>, private: list<string>} */
+    /** @return array{open: list<string>, private: list<string>, sounds: list<string>} */
     private static function pictures(): array
     {
         $names = fn (string $question): array => array_values(array_map(fn (stdClass $row) => (string) $row->name, DB::select($question)));
@@ -125,10 +126,11 @@ final class PackEverything
                 union select jsonb_path_query(draft, \'$.sections[*].photo.path\') #>> \'{}\' from design_turns where shop_id = current_shop() order by 1'),
             'private' => $names('select name from return_photos where shop_id = current_shop() union select photo from chat_messages where shop_id = current_shop() and photo is not null
                 union select photo from help_messages where shop_id = current_shop() and photo is not null union select jsonb_array_elements_text(photos) from reviews where shop_id = current_shop() order by 1'),
+            'sounds' => $names('select name from call_sounds where shop_id = current_shop() and name is not null order by 1'),
         ];
     }
 
-    /** @param array{open: list<string>, private: list<string>} $pictures */
+    /** @param array{open: list<string>, private: list<string>, sounds: list<string>} $pictures */
     private function addPictures(ZipArchive $zip, array $pictures): int
     {
         $left = 0;
@@ -153,6 +155,9 @@ final class PackEverything
         }
         foreach ($pictures['private'] as $name) {
             $add(Storage::disk('private_photos'), "$name.webp", "private-photos/$name.webp");
+        }
+        foreach ($pictures['sounds'] as $name) {
+            $add(Storage::disk(SoundStore::DISK), $name, "calls/$name");
         }
 
         return $left;

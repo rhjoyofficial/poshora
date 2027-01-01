@@ -39,7 +39,7 @@ final class SupportLookTest extends TestCase
     /** Never for us, with the reason in the name of the group. */
     private const CLOSED_TO_US = [
         'inbox' => ['inbox', 'inbox.lines', 'inbox.photo', 'inbox.chat'],
-        'people who asked for a call' => ['bookings', 'calls'],
+        'people who asked for a call' => ['bookings', 'calls', 'calls.sound'],
         'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys', 'pay.number'],
         'files and papers with full numbers' => ['accounts.file', 'orders.print', 'data', 'data.take', 'imports.sheet', 'stock.labels', 'returns.photo'],
         'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count', 'pictures.pick', 'pictures.file', 'posts.new'],
