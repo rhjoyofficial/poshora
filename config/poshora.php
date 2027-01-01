@@ -88,6 +88,11 @@ return [
         'model' => env('WRITER_MODEL'),
     ],
 
+    'calls' => [
+        // The telephone company with the numbers of the shops. practice = one that exists only in this program (local work only), off = no calls
+        'driver' => env('CALLS_DRIVER', 'practice'),
+    ],
+
     'signs' => [
         // Logos that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
         'driver' => env('SIGNS_DRIVER', 'off'),

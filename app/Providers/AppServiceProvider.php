@@ -6,6 +6,9 @@ use App\Modules\Ads\AdDesk;
 use App\Modules\Ads\Contracts\SpendReader;
 use App\Modules\Ads\Outside\MetaSpend;
 use App\Modules\Ads\Outside\PracticeSpend;
+use App\Modules\Calls\Contracts\PhoneCompany;
+use App\Modules\Calls\Outside\NoPhones;
+use App\Modules\Calls\Outside\PracticePhones;
 use App\Modules\Couriers\CourierDesk;
 use App\Modules\Domains\Contracts\Dns;
 use App\Modules\Domains\Contracts\DomainHost;
@@ -104,6 +107,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(StrangerSite::class, fn () => new StrangerSite(StrangerSite::addressesOf(...)));
+        $this->app->bind(PhoneCompany::class, fn () => config('poshora.calls.driver') === 'practice' && ! $this->app->isProduction() ? new PracticePhones : new NoPhones);
         $names = fn (): bool => config('poshora.names.driver') === 'practice' && ! $this->app->isProduction();
         $this->app->bind(NameSeller::class, fn () => $names() ? new PracticeSeller : new NoSeller);
         $this->app->bind(Dns::class, fn () => $names() ? new PracticeDns(new SystemDns) : new SystemDns);

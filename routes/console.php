@@ -3,6 +3,8 @@
 use App\Modules\Ads\Jobs\ReadSpend;
 use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Balance\Jobs\TellOfBalance;
+use App\Modules\Calls\Http\CallDoorController;
+use App\Modules\Calls\Jobs\AskCall;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
@@ -163,6 +165,14 @@ Schedule::call(function (PhotoStore $photos): void {
 
 Schedule::call(fn () => DB::select('select end_free_credits()'))->name('end-free-credits')->dailyAt('03:40')->onOneServer();
 
+Schedule::call(fn () => DB::select('select forget_old_calls()'))->name('forget-old-calls')->dailyAt('04:05')->onOneServer();
+// The end of a call that was not told in time.
+Schedule::call(function (): void {
+    foreach (DB::select('select * from calls_to_ask()') as $row) {
+        AskCall::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('ask-calls')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
 Schedule::call(fn () => DB::select('select wake_designs()'))->name('wake-designs')->everyMinute()->onOneServer();
 
 // All steps back or none: a "no" from an older step must not leave half of the tables gone.
@@ -308,3 +318,29 @@ Artisan::command('help:person {phone} {--off : take the right away}', function (
 
     return 0;
 })->purpose('Let a person answer sellers in the help chat, or stop it');
+
+// Only here: each number is registered with the telephone company on papers.
+Artisan::command('calls:line {shop : the address of the shop} {number}', function (): int {
+    [$slug, $typed] = array_map(fn (string $name): string => is_string($word = $this->argument($name)) ? $word : '', ['shop', 'number']);
+    $owner = DB::connection('owner');
+    $number = CallDoorController::line($typed);
+    $id = $owner->table('shops')->where('slug', $slug)->whereNull('forgotten_at')->value('id');
+    if ($id === null || $number === null || $owner->table('call_lines')->where('number', $number)->orWhere('shop_id', $id)->exists()) {
+        $this->error('There is no such shop, it has a number, the number is another shop\'s, or it is no number.');
+
+        return 1;
+    }
+    $ring = $owner->table('shop_members')->where('shop_id', $id)->where('role', 'owner')->where('status', 'active')->limit(1)->pluck('id')->all();
+    $owner->table('call_lines')->insert(['shop_id' => $id, 'number' => $number, 'ring' => json_encode($ring)]);
+    $this->line("$slug can call and be called with $number. The owner is rung first.");
+
+    return 0;
+})->purpose('Give a shop the number that was registered for it');
+
+Artisan::command('calls:look', function (): int {
+    $rows = DB::connection('owner')->table('calls as c')->join('shops as s', 's.id', '=', 'c.shop_id')->where('c.state', 'unsure')->where('c.created_at', '>', now()->subDays(60))
+        ->orderBy('c.id')->get(['c.id', 's.slug', 'c.key', 'c.way', 'c.created_at']);
+    $this->table(['call', 'shop', 'our key', 'way', 'when'], $rows->map(fn (stdClass $row) => array_values((array) $row))->all());
+
+    return 0;
+})->purpose('Calls whose end was never told. The shop has its money back. Look for them on the bill of the telephone company');
