@@ -88,7 +88,7 @@ final class GetName implements ShouldQueue
     {
         $again = $name->renew_bill_id !== null;
         try {
-            $until = $this->notThere ? throw new NameFailed('taken') : $how();
+            $until = $this->notThere ? $this->seen($name, $seller) : $how();
         } catch (Throwable $e) {
             $e instanceof NameFailed ?: report($e);
             if ($e instanceof NameFailed && $e->sure()) {
@@ -106,6 +106,8 @@ final class GetName implements ShouldQueue
             DB::select('select name_got(?, ?)', [$name->id, $until->toDateString()]);
             $audit->write($again ? 'name.renewed' : 'name.bought', $name, after: ['name' => $name->name, 'until' => $until->toDateString()]);
         });
+        // The tries begin anew with the way to the shop.
+        $this->counted = false;
         $this->tell = [$again ? 'name_renewed' : 'name_got', ['name' => $name->name, 'day' => $until->format('j/n/Y')]];
     }
 
@@ -143,6 +145,22 @@ final class GetName implements ShouldQueue
         $this->stopIfLate($name);
 
         return $seller->renew($name->name, $this->ending($name)->most_later);
+    }
+
+    /** A person says that it is not there. Only when the seller does not know better. */
+    private function seen(BoughtName $name, NameSeller $seller): CarbonImmutable
+    {
+        $year = $name->renew_bill_id !== null;
+        try {
+            $until = $seller->held($name->name);
+        } catch (NameFailed $e) {
+            throw $e->sure() ? $e : new NameFailed('taken');
+        }
+        if ($until !== null && (! $year || ($name->until_day !== null && $until->gt($name->until_day->copy()->addDays(300))))) {
+            return $until;
+        }
+
+        throw new NameFailed($until === null && $year ? 'left' : 'taken');
     }
 
     /** The seller has just said that nothing was bought. After a day of it the money is not kept any longer. */
@@ -185,11 +203,21 @@ final class GetName implements ShouldQueue
             $name->update(['pointed_at' => now(), 'next_try_at' => null, 'tries' => 0]);
         } catch (Throwable $e) {
             $e instanceof NameFailed ?: report($e);
-            $this->later($name);
+            $this->hasLeft($name, $seller) ? DB::select('select name_gone(?)', [$name->id]) : $this->later($name);
 
             return;
         }
         app(CheckDomain::class)($own, $shop);
+    }
+
+    /** It cannot be set, and it is old enough to have moved to another company. */
+    private function hasLeft(BoughtName $name, NameSeller $seller): bool
+    {
+        try {
+            return $name->movesFrom()?->isPast() === true && $seller->held($name->name) === null;
+        } catch (NameFailed) {
+            return false;
+        }
     }
 
     private function later(BoughtName $name): void

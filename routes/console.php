@@ -283,11 +283,16 @@ Artisan::command('names:look', function (): int {
 
 Artisan::command('names:give-back {id}', function (): int {
     $id = (int) (is_string($typed = $this->argument('id')) ? $typed : 0);
-    $row = fn (): ?stdClass => DB::connection('owner')->table('bought_names')->where('id', $id)->where(fn ($some) => $some->where('state', 'waiting')->orWhereNotNull('renew_bill_id'))->first(['shop_id', 'name']);
+    $row = fn (): ?stdClass => DB::connection('owner')->table('bought_names')->where('id', $id)->where('paid_at', '<', now()->subDay())->where(fn ($some) => $some->where('state', 'waiting')->orWhereNotNull('renew_bill_id'))->first(['shop_id', 'name', 'until_day']);
     $before = $row();
     $before === null || app()->call([new GetName((int) $before->shop_id, $id, true), 'handle']);
     $done = $before !== null && $row() === null;
-    $this->line($done ? "The money for $before->name is in the balance of the shop." : 'Nothing was changed: it is not a name that waits, or it is being worked on just now.');
+    $got = $done && DB::connection('owner')->table('bought_names')->where('id', $id)->where('state', 'ours')->whereRaw('until_day is distinct from ?::date', [$before->until_day])->exists();
+    $this->line(match (true) {
+        $got => "The seller has $before->name for us after all. It is written down as got, and no money went back.",
+        $done => "The money for $before->name is in the balance of the shop.",
+        default => 'Nothing was changed: it is not on the list of names:look, or it is being worked on just now.',
+    });
 
     return $done ? 0 : 1;
 })->purpose('A name that was paid for is not in our account at the seller, seen there by a person');

@@ -218,11 +218,11 @@ final class BoughtNameTest extends PlanCase
     }
 
     /** A seller whose single answers can be changed. */
-    private function seller(?Closure $held = null, ?Closure $look = null): void
+    private function seller(?Closure $held = null, ?Closure $look = null, ?Closure $point = null): void
     {
-        $this->app->instance(NameSeller::class, new class(new PracticeSeller, $held, $look) implements NameSeller
+        $this->app->instance(NameSeller::class, new class(new PracticeSeller, $held, $look, $point) implements NameSeller
         {
-            public function __construct(private readonly NameSeller $real, private readonly ?Closure $held, private readonly ?Closure $look) {}
+            public function __construct(private readonly NameSeller $real, private readonly ?Closure $held, private readonly ?Closure $look, private readonly ?Closure $point) {}
 
             public function look(array $names): array
             {
@@ -246,7 +246,7 @@ final class BoughtNameTest extends PlanCase
 
             public function point(string $name, string $target, ?string $bareIp): void
             {
-                $this->real->point($name, $target, $bareIp);
+                $this->point === null ? $this->real->point($name, $target, $bareIp) : ($this->point)();
             }
 
             public function code(string $name): string
@@ -289,6 +289,40 @@ final class BoughtNameTest extends PlanCase
         $this->assertSame(1, Artisan::call('names:give-back', ['id' => (string) $name->id]));
         $this->enter();
         $this->assertSame(['no', 169000], [$name->refresh()->state, Wallet::paidLeft()]);
+    }
+
+    public function test_the_owner_hears_of_the_name_also_when_it_cannot_be_set_at_once(): void
+    {
+        $this->paid($this->ask('rongdhonu.com'));
+        $this->seller(point: fn () => throw new NameFailed('unsure'));
+        $name = $this->work();
+        $this->assertSame(['ours', null, 1, 1], [$name->state, $name->pointed_at, $name->tries, count($this->sms->sent)]);
+        $this->app->bind(NameSeller::class, fn () => new PracticeSeller);
+        $this->app->forgetInstance(NameSeller::class);
+        $this->due();
+        $this->assertNotNull($this->work()->pointed_at);
+        $this->assertCount(1, $this->sms->sent);
+    }
+
+    public function test_what_a_person_overlooked_is_not_given_back(): void
+    {
+        $this->paid($this->ask('lostshop.com'));
+        $id = (string) $this->work()->id;
+        $this->assertSame(1, Artisan::call('names:give-back', ['id' => $id]), 'not within a day');
+        DB::statement("update bought_names set paid_at = now() - interval '2 days'");
+        $this->assertSame(0, Artisan::call('names:give-back', ['id' => $id]));
+        $this->assertStringContainsString('no money went back', Artisan::output());
+        $this->enter();
+        $this->assertSame(['ours', 0], [BoughtName::query()->sole()->state, Wallet::paidLeft()]);
+    }
+
+    public function test_a_name_that_moved_away_is_not_set_for_ever(): void
+    {
+        $name = $this->owned();
+        DB::statement("update bought_names set bought_at = now() - interval '200 days', pointed_at = null, next_try_at = now() - interval '1 second'");
+        $this->seller(held: fn () => null, point: fn () => throw new NameFailed('unsure'));
+        $this->work();
+        $this->assertSame('gone', $name->refresh()->state);
     }
 
     public function test_a_worker_that_died_after_buying_does_not_give_the_money_back(): void

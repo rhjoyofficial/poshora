@@ -7,6 +7,7 @@ return [
     'removed' => ':host was removed. The shop runs on its free address.',
     'name_paid' => 'Paid. We are getting the name for you now.',
     'year_paid' => 'Paid. The next year is being added now.',
+    'year_twice' => 'The money has come, but another payment for a year of :name was already on its way. All of this one is in the balance of your shop.',
     'missed' => 'The money has come, but :name could not be had any more. All of it is in the balance of your shop.',
     'left' => ':name is with another company now, so it is no longer on our list. Nothing was paid. If it should still open this shop, set it there as the page shows.',
     'name_taken' => 'Somebody has taken :name meanwhile. Choose another one.',

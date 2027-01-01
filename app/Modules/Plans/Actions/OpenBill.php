@@ -31,7 +31,8 @@ final class OpenBill
 
             $same = Bill::query()->where('once_key', $key)->first();
             if ($same !== null) {
-                $with === null || $with($same);
+                // For something else it is refused below, and nobody has to look further.
+                $with === null || array_diff_assoc($what, $same->only(array_keys($what))) !== [] || $with($same);
 
                 return $same;
             }

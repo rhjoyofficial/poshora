@@ -198,13 +198,13 @@ final class BookingTest extends TestCase
 
     public function test_one_person_cannot_shut_the_form_for_everybody(): void
     {
-        foreach (range(0, 5) as $hour) {
+        foreach (range(0, 7) as $hour) {
             Carbon::setTestNow(Carbon::parse('2027-03-20 04:00:00')->addHours($hour)->addMinutes($hour));
             foreach (range(1, 20) as $n) {
                 $this->send(['phone' => '0181'.sprintf('%07d', $hour * 100 + $n)]);
             }
         }
-        $this->assertSame(60, $this->in(fn () => Booking::query()->count()));
+        $this->assertSame(120, $this->in(fn () => Booking::query()->count()));
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->send()->assertRedirect('/book/done');
     }
 
