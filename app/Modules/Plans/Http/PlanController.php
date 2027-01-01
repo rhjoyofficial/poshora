@@ -70,10 +70,15 @@ final class PlanController extends Controller
         $theirs = Typed::text($request, 'paymentID');
         $try = $theirs === '' || $theirs === $try->payment_id ? $finish($try, Typed::text($request, 'status') === 'success') : $try;
 
-        $balance = Bill::query()->whereKey($try->bill_id)->value('what') === 'balance';
+        [$page, $paid] = match (Bill::query()->whereKey($try->bill_id)->value('what')) {
+            'balance' => ['balance', 'plans.paid_in'],
+            'name' => ['domain', 'domains.name_paid'],
+            'renew' => ['domain', 'domains.year_paid'],
+            default => ['plan', 'plans.paid'],
+        };
 
-        return to_route($balance ? 'balance' : 'plan', $shop)->with('note', match (true) {
-            $try->placed_at !== null => __($balance ? 'plans.paid_in' : 'plans.paid'),
+        return to_route($page, $shop)->with('note', match (true) {
+            $try->placed_at !== null => __($paid),
             in_array($try->state, ['paying', 'unsure', 'paid'], true) => null,
             $try->state === 'made' => __('plans.left'),
             default => __('plans.not_paid'),
@@ -86,7 +91,7 @@ final class PlanController extends Controller
 
         return Inertia::render('plans/bill', [
             'bill' => [
-                ...$one->only(['what', 'number', 'to_name', 'plan', 'months', 'price', 'amount', 'vat', 'carried']), 'from' => $one->from_day, 'until' => $one->until_day,
+                ...$one->only(['what', 'name', 'number', 'to_name', 'plan', 'months', 'price', 'amount', 'vat', 'carried']), 'from' => $one->from_day, 'until' => $one->until_day,
                 'paid_at' => $one->paid_at?->toIso8601String(), 'trx' => PayTry::query()->whereKey($one->try_id)->value('trx_id'),
             ],
             'company' => config('poshora.company'),

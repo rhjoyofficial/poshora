@@ -26,6 +26,7 @@ use App\Modules\Inbox\Http\LineController;
 use App\Modules\Leaving\Http\LeavingController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
+use App\Modules\Names\Http\NameController;
 use App\Modules\News\Http\PostsController;
 use App\Modules\Orders\Http\AroundController;
 use App\Modules\Orders\Http\CouponController;
@@ -312,6 +313,13 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:domain')->group(function () {
             Route::get('/address', [DomainController::class, 'show'])->name('domain');
+            Route::get('/address/buy', [NameController::class, 'show'])->middleware('throttle:names')->name('name.buy');
+            Route::middleware('allow:billing')->group(function () {
+                Route::post('/address/buy', [NameController::class, 'buy'])->middleware('throttle:looks');
+                Route::post('/address/name/renew', [NameController::class, 'renew'])->middleware('throttle:looks')->name('name.renew');
+            });
+            Route::post('/address/name/connect', [NameController::class, 'connect'])->middleware('throttle:looks')->name('name.connect');
+            Route::post('/address/name/code', [NameController::class, 'code'])->middleware(['proved:key,fresh', 'throttle:looks'])->name('name.code');
             Route::middleware('throttle:looks')->group(function () {
                 Route::post('/address', [DomainController::class, 'add'])->name('domain.add');
                 Route::post('/address/check', [DomainController::class, 'check'])->name('domain.check');

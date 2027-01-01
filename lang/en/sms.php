@@ -18,4 +18,11 @@ return [
     'pay_phone' => 'Poshora: a phone was added to :shop that tells which money came. Not you? Sign in, take it off and change your key.',
     'balance_low' => 'Poshora: BDT :left is left for SMS in :shop. Add money in Settings, Balance.',
     'balance_empty' => 'Poshora: too little money for SMS in :shop. Orders go on, but many buyers get no SMS. Add money in Settings, Balance.',
+    'name_got' => 'Poshora: :name is yours until :day. You get a mail about it: press the link in it within 15 days, or the name stops working.',
+    'name_not_got' => 'Poshora: :name could not be bought. Your BDT :sum is in the balance of the shop.',
+    'name_renewed' => 'Poshora: :name is paid until :day.',
+    'name_not_renewed' => 'Poshora: :name could not be renewed. Your BDT :sum is in the balance. Open Settings, Address and try again.',
+    'name_ending' => 'Poshora: :name ends on :day and is not renewed by itself. Open Settings, Address to pay the next year.',
+    'name_ended' => 'Poshora: :name has ended. Until :last you can still pay the next year in Settings, Address. After that anybody can take it.',
+    'name_code' => 'Poshora: the code to move :name to another company was just shown. Not you? Sign in, open Safe sign-in and change your key.',
 ];

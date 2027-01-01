@@ -419,7 +419,7 @@ final class LeavingTest extends TestCase
 
         $left = array_filter($this->rows($this->shop));
         ksort($left);
-        $this->assertSame(['audit_entries' => 1, 'bills' => 2, 'pay_tries' => 2], $left);
+        $this->assertSame(['audit_entries' => 1, 'bills' => 3, 'pay_tries' => 2], $left);
         $this->assertSame($neighbour, $this->rows($this->other));
         $this->assertSame($people, DB::table('users')->count());
         // A new shop of the same person gets no second money to try.

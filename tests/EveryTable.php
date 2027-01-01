@@ -34,6 +34,7 @@ use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Messages\Models\NoMessage;
 use App\Modules\Messages\Models\SentMessage;
+use App\Modules\Names\Models\BoughtName;
 use App\Modules\News\Post;
 use App\Modules\Orders\Actions\PlaceOrder;
 use App\Modules\Orders\Actions\TagOrder;
@@ -138,6 +139,8 @@ trait EveryTable
             $paid->update(['state' => 'paying', 'payment_id' => 'y', 'tried_at' => now()]);
             $paid->update(['state' => 'paid', 'trx_id' => 'y', 'paid_at' => now()]);
             DB::select('select settle_bill(?)', [$paid->id]);
+            $own = Bill::query()->create(['once_key' => Str::uuid(), 'what' => 'name', 'name' => 'shop'.$bill->shop_id.'.com'])->refresh();
+            BoughtName::query()->create(['bill_id' => $own->id, 'holder' => ['name' => 'Labonee Akter']]);
             $top = Bill::query()->create(['once_key' => Str::uuid(), 'what' => 'balance', 'price' => 10000])->refresh();
             $paid = PayTry::query()->create(['bill_id' => $top->id, 'invoice' => 'P3', 'once_key' => Str::uuid(), 'amount' => $top->amount]);
             $paid->update(['state' => 'paying', 'payment_id' => 'z', 'tried_at' => now()]);

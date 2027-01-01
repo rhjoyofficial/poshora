@@ -5,6 +5,7 @@ namespace App\Modules\Leaving;
 use App\Modules\Balance\Wallet;
 use App\Modules\Help\SupportLook;
 use App\Modules\Leaving\Jobs\TellOwner;
+use App\Modules\Names\Models\BoughtName;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayTry;
@@ -54,7 +55,7 @@ final class CloseShop
         return Shop::query()->whereKey($shop->id)->whereNull('forgotten_at')->lockForUpdate()->first() ?? abort(404);
     }
 
-    /** @return array{orders: int, courier: int, paying: int, balance: int, until: string|null} what is not finished yet; money in poisha */
+    /** @return array{orders: int, courier: int, paying: int, balance: int, name: string|null, until: string|null} what is not finished yet; money in poisha */
     public function open(): array
     {
         return [
@@ -62,6 +63,7 @@ final class CloseShop
             'courier' => array_sum(array_map(fn (array $row) => max(0, $row['owed']), $this->dues->all())),
             'paying' => (int) PayTry::query()->whereIn('state', ['paying', 'unsure'])->sum('amount') + (int) PayTry::withoutPlace()->sum('amount') + (int) PayClaim::waiting()->sum('asked'),
             'balance' => Wallet::paidLeft(),
+            'name' => BoughtName::mine()->value('name'),
             'until' => Room::now()->plan === 'start' ? null : Room::now()->untilDay,
         ];
     }

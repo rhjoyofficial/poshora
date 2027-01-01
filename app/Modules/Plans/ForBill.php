@@ -38,9 +38,12 @@ final class ForBill implements PaidFor
 
     private static function priceStands(Bill $bill): bool
     {
-        return $bill->what === 'balance'
-            ? DB::table('top_up_choices')->where('amount', $bill->price)->exists()
-            : $bill->price === (int) DB::table('plans')->where('code', $bill->plan)->value('price');
+        return match ($bill->what) {
+            'balance' => DB::table('top_up_choices')->where('amount', $bill->price)->exists(),
+            // Also whether the name can still be had, as far as we know.
+            'name', 'renew' => (bool) DB::scalar('select name_can_be_paid(?)', [$bill->id]),
+            'plan' => $bill->price === (int) DB::table('plans')->where('code', $bill->plan)->value('price'),
+        };
     }
 
     public function account(): ?PayAccount

@@ -1,16 +1,20 @@
-import { router, useForm, usePoll } from '@inertiajs/react';
+import { Link, router, useForm, usePoll } from '@inertiajs/react';
 import { ArrowSquareOutIcon, CheckCircleIcon, HourglassMediumIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { type ReactNode, useRef, useState } from 'react';
 import { Button, buttonClass, Copy, Field } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
+import { type Bought, BoughtPart, NameBills, NameMoney } from './bought-name';
 
 type Line = { type: string; name: string; value: string; ok: boolean; seen: string | null; hidden: boolean };
 type Own = {
     host: string; url: string; state: 'waiting' | 'live' | 'failed'; reason: string | null;
     checked: string | null; trouble: boolean; certificate: boolean; records: Line[];
 };
-type Props = { free: { host: string; url: string }; domain: Own | null };
+type Props = {
+    free: { host: string; url: string }; domain: Own | null; sells: boolean; bought: Bought | null; not: string | null; open: number | null; code: string | null;
+    bills: { id: number; number: string; name: string; amount: number }[];
+};
 
 function State({ look, children }: { look: 'good' | 'wait' | 'bad'; children: ReactNode }) {
     const Icon = { good: CheckCircleIcon, wait: HourglassMediumIcon, bad: WarningCircleIcon }[look];
@@ -22,14 +26,15 @@ function State({ look, children }: { look: 'good' | 'wait' | 'bad'; children: Re
     );
 }
 
-export default function Domain({ free, domain }: Props) {
+export default function Domain({ free, domain, sells, bought, not, open, code, bills }: Props) {
     const { shop, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/address`;
     const form = useForm({ domain: '' });
     const [looking, setLooking] = useState(false);
     const removeBox = useRef<HTMLDialogElement>(null);
-    usePoll(30000, { only: ['domain'] }, { autoStart: domain?.state === 'waiting' });
+    const working = bought !== null && (bought.state === 'waiting' || bought.renewing || !bought.pointed);
+    usePoll(working ? 10000 : 30000, { only: ['domain', 'bought', 'not', 'open'] }, { autoStart: domain?.state === 'waiting' || working || open !== null });
 
     const look = () => router.post(`${base}/check`, {}, { preserveScroll: true, onStart: () => setLooking(true), onFinish: () => setLooking(false) });
     const stateOf = (line: Line) => {
@@ -51,7 +56,10 @@ export default function Domain({ free, domain }: Props) {
                     {domain?.state === 'live' && domain.certificate && <p className="text-small text-muted">{t('address_forwards', { host: domain.host })}</p>}
                 </section>
 
-                <section className="mt-7 border-t-2 border-ink pt-4">
+                <NameMoney not={not} open={open} />
+                {bought && <BoughtPart bought={bought} connected={domain !== null} open={open} code={code} />}
+
+                {(domain !== null || bought === null) && <section className="mt-7 border-t-2 border-ink pt-4">
                     <h2 className={domain ? 'text-small text-muted' : 'text-h3 font-semibold'}>{t('domain_own')}</h2>
 
                     {domain === null && (
@@ -69,7 +77,7 @@ export default function Domain({ free, domain }: Props) {
                             <p className="text-h3 font-semibold break-all">{domain.host}</p>
                             {domain.state === 'live' && <State look={domain.certificate ? 'good' : 'bad'}>{t(domain.certificate ? 'domain_live' : 'domain_shaky')}</State>}
                             {domain.state === 'failed' && <State look="bad">{t(`domain_failed/${domain.reason ?? 'late'}`)}</State>}
-                            {domain.state === 'waiting' && <p className="mt-1 max-w-prose text-muted">{t('domain_how')}</p>}
+                            {domain.state === 'waiting' && <p className="mt-1 max-w-prose text-muted">{t(domain.records.length > 0 ? 'domain_how' : 'names/set')}</p>}
 
                             <ul className="mt-4">
                                 {domain.records.map((line) => (
@@ -102,7 +110,16 @@ export default function Domain({ free, domain }: Props) {
                             </p>
                         </>
                     )}
-                </section>
+                </section>}
+
+                {sells && domain === null && bought === null && open === null && (
+                    <section className="mt-7 border-t-2 border-ink pt-4">
+                        <h2 className="text-h3 font-semibold">{t('names/title')}</h2>
+                        <p className="mt-1 mb-4 max-w-prose text-muted">{t('names/lead')}</p>
+                        <Link href={`${base}/buy`} className={buttonClass('plain')}>{t('names/go')}</Link>
+                    </section>
+                )}
+                <NameBills bills={bills} />
             </div>
 
             <dialog ref={removeBox} aria-labelledby="remove-text" className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-box bg-surface p-5 text-ink backdrop:bg-black/50">

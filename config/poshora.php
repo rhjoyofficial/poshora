@@ -14,6 +14,11 @@ return [
         'driver' => env('DOMAIN_DRIVER', 'local'),
     ],
 
+    'names' => [
+        // Where shops buy a name of their own. practice = a seller that exists only in this program (local work only), off = not offered
+        'driver' => env('NAME_DRIVER', 'practice'),
+    ],
+
     'couriers' => [
         // practice = a courier that exists only in this program (local work only), real = the true ones
         'driver' => env('COURIER_DRIVER', 'practice'),

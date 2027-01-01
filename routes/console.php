@@ -10,6 +10,8 @@ use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Jobs\TellBuyers;
+use App\Modules\Names\Jobs\GetName;
+use App\Modules\Names\Jobs\TellOfName;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
@@ -36,6 +38,8 @@ Schedule::call(fn () => DB::select('select forget_unfinished_orders()'))->name('
 Schedule::call(fn () => DB::select('select forget_courier_messages()'))->name('forget-courier-messages')->dailyAt('03:40')->onOneServer();
 
 Schedule::call(fn () => DB::select('select forget_pay_texts()'))->name('forget-pay-texts')->dailyAt('03:45')->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_names()'))->name('forget-names')->dailyAt('03:35')->onOneServer();
 
 Schedule::call(fn () => DB::select('select forget_old_bookings()'))->name('forget-old-bookings')->dailyAt('03:55')->onOneServer();
 
@@ -94,6 +98,19 @@ Schedule::call(function (): void {
         CheckOneDomain::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// A name that is paid is got, and sent to its shop.
+Schedule::call(function (): void {
+    foreach (DB::select('select * from names_due(50)') as $row) {
+        GetName::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('get-names')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from names_to_tell()') as $row) {
+        TellOfName::dispatch((int) $row->shop_id, (int) $row->id, (int) $row->step);
+    }
+})->name('tell-of-names')->dailyAt('10:10')->timezone('Asia/Dhaka')->onOneServer();
 
 // A payment without a clear answer is asked about until it has one.
 Schedule::call(function (): void {

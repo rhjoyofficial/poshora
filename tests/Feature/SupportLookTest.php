@@ -43,7 +43,7 @@ final class SupportLookTest extends TestCase
         'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys', 'pay.number'],
         'files and papers with full numbers' => ['accounts.file', 'orders.print', 'data', 'data.take', 'imports.sheet', 'stock.labels', 'returns.photo'],
         'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count', 'pictures.pick', 'posts.new'],
-        'for the owner' => ['staff', 'domain', 'begin', 'plan', 'plan.back', 'plan.bill', 'balance', 'closed', 'help', 'help.photo'],
+        'for the owner' => ['staff', 'domain', 'name.buy', 'begin', 'plan', 'plan.back', 'plan.bill', 'balance', 'closed', 'help', 'help.photo'],
     ];
 
     private User $owner;

@@ -29,7 +29,7 @@ final class BalanceController extends Controller
             ->leftJoin('sent_messages as s', fn ($on) => $on->on('s.id', '=', 'm.message_id')->on('s.shop_id', '=', 'm.shop_id'))
             ->leftJoin('orders as o', fn ($on) => $on->on('o.id', '=', 's.order_id')->on('o.shop_id', '=', 'm.shop_id'))
             ->leftJoin('bills as b', fn ($on) => $on->on('b.id', '=', 'm.bill_id')->on('b.shop_id', '=', 'm.shop_id'))
-            ->orderByDesc('m.id')->select(['m.id', 'm.kind', 'm.what', 'm.units', 'm.amount', 'm.left_after', 'm.created_at as at', 'o.id as order', 'o.number', 'b.id as bill', 'b.number as bill_number'])->simplePaginate(40);
+            ->orderByDesc('m.id')->select(['m.id', 'm.kind', 'm.what', 'm.units', 'm.amount', 'm.left_after', 'm.created_at as at', 'o.id as order', 'o.number', 'b.id as bill', 'b.number as bill_number', DB::raw("b.what in ('name', 'renew') as of_name")])->simplePaginate(40);
 
         return Inertia::render('balance/index', [
             'left' => Wallet::left(), 'sms' => Wallet::enoughFor('sms'), 'wishes' => Wallet::enoughFor('wish'), 'prices' => ['sms' => Wallet::price('sms'), 'wish' => Wallet::price('wish')],
