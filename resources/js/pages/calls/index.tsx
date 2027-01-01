@@ -31,11 +31,11 @@ export default function Calls({ tab, q, waiting, start, rows, before, after, peo
 
     const settings = people && <div className="grid gap-6"><Ring key={people.map((one) => one.rings).join()} people={people} line={start.line} />{records !== null && <SwitchLine title={t('call/record')} hint={t('call/record_hint')} on={records} onChange={(on) => router.post(`${home}/calls/record`, { on }, { preserveScroll: true })} />}</div>;
     // On a phone, people who wait come before the field for a number.
-    const dial = <aside className="grid content-start gap-7 lg:col-start-2 lg:row-start-1"><Dial start={start} /><div className="hidden lg:block">{settings}</div></aside>;
+    const dial = <aside className="grid content-start gap-7 lg:col-start-2 lg:row-span-2 lg:row-start-1"><Dial start={start} /><div className="hidden lg:block">{settings}</div></aside>;
 
     return (
         <Shell title={t('call/title')} action={<Search value={q} label={t('call/find')} hint={t('call/find')} />}>
-            <div className="grid max-w-5xl gap-8 lg:grid-cols-[1fr_19rem] lg:gap-12">
+            <div className="grid max-w-5xl gap-8 lg:grid-cols-[1fr_19rem] lg:grid-rows-[auto_1fr] lg:gap-x-12">
                 {waiting === 0 && dial}
                 <div className="min-w-0 lg:col-start-1 lg:row-start-1">
                     <nav aria-label={t('call/title')} className="flex gap-5 border-b border-line">

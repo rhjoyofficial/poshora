@@ -42,6 +42,12 @@ final class HearCall
         try {
             $minutes = (int) DB::transaction(fn () => DB::scalar('select hold_call(?, ?)', [$call->id, Call::MOST]));
         } catch (QueryException $e) {
+            if ($e->getCode() === 'PS006') {
+                // Asked twice in the same moment, and the other one was faster. Both get the same answer.
+                $call->refresh();
+
+                return $call->ended_at !== null ? $nobody : ['phones' => array_column($ring, 'phone'), 'minutes' => $call->minutes, 'record' => $call->record];
+            }
             $e->getCode() === 'PS013' || throw $e;
             $call->become('missed');
 
