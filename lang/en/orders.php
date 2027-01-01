@@ -33,7 +33,7 @@ return [
         'lowered' => 'This is more than the goods cost.',
         'delivery' => 'Write the delivery charge. It is not in the settings yet.',
         'paid' => 'The buyer has already paid more than this. Write the refund first.',
-        'used' => 'The money with this number is counted already. Look for it before you go on.',
+        'used' => 'The money with this number is counted already. If it stood on a wrong order and you took it back there, save it here without the number.',
         'written' => 'This number is written down at another payment already.',
         'claim' => 'Money of this buyer is still being checked. First settle whether it came, then send the parcel.',
         'payment' => 'This does not fit. You cannot take more than is left to pay, or give back more than was paid.',

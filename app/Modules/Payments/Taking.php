@@ -19,7 +19,9 @@ final class Taking
     public static function isBeingLookedAt(Order $order): bool
     {
         return PayClaim::waiting()->where('order_id', $order->id)->exists()
-            || PayTry::query()->where('order_id', $order->id)->whereIn('state', ['paying', 'unsure'])->exists();
+            || PayTry::query()->where('order_id', $order->id)->whereIn('state', ['paying', 'unsure'])->exists()
+            // The money is there and has no place on the order yet.
+            || PayTry::withoutPlace()->where('order_id', $order->id)->exists();
     }
 
     /** @return 'closed'|'amount'|'parcel'|'open'|null */

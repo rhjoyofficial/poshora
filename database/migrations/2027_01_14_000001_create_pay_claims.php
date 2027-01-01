@@ -91,24 +91,48 @@ return new class extends Migration
                 AS $$ SELECT translate(regexp_replace(upper(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789')), '[^A-Z0-9]', '', 'g'), 'OIL', '011') $$;
             ALTER TABLE pay_claims ADD COLUMN trx_key text GENERATED ALWAYS AS (public.trx_key(trx)) STORED;
 
-            -- What people write next to a payment may hold more than the number: "9J70 KQ2M5T bKash, Labonee". Every one to four
-            -- words in a row that are long enough could be it, and so could all of it.
-            CREATE OR REPLACE FUNCTION trx_words(typed text) RETURNS text[]
+            -- Whether this number stands in what somebody wrote: "9J70 KQ2M5T bKash, Labonee", "Trx9J70KQ2M5T". The one rule for it.
+            -- A number of digits only may not be a piece of a longer one, such as a phone number.
+            CREATE OR REPLACE FUNCTION trx_stands(k text, typed text) RETURNS boolean
                 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, pg_temp
-                AS $$ SELECT coalesce(array_agg(DISTINCT public.trx_key(k.run)), '{}')
-                        FROM (SELECT string_to_array(btrim(regexp_replace(replace(replace(upper(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789')), 'TRXID', ' '), 'TXNID', ' '), '[^A-Z0-9]+', ' ', 'g')), ' ') AS w) a
-                       CROSS JOIN LATERAL (SELECT array_to_string(a.w[i:i + n], '') AS run FROM generate_subscripts(a.w, 1) i CROSS JOIN generate_series(0, 3) n
-                                           UNION SELECT array_to_string(a.w, '')) k
-                       WHERE length(k.run) BETWEEN 6 AND 60 $$;
+                AS $$ SELECT length(k) >= 6 AND position(k IN public.trx_key(typed)) > 0
+                         AND (k ~ '[A-Z]' OR regexp_replace(translate(upper(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789')), 'OIL', '011'), '[^A-Z0-9]+', ' ', 'g')
+                                             ~ ('(?<![0-9])' || regexp_replace(k, '(.)(?=.)', '\1 ?', 'g') || '(?![0-9])')) $$;
 
-            -- The words in it that look like the number of a transaction and like nothing else: letters with digits, or a long row
-            -- of digits. A phone number, a date or a name can stand next to many payments.
-            CREATE OR REPLACE FUNCTION trx_like(typed text) RETURNS text[]
+            -- Everything in it that could be a number. Only to find the few lines for which trx_stands() is asked.
+            CREATE OR REPLACE FUNCTION trx_parts(typed text) RETURNS text[]
                 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, pg_temp
-                AS $$ SELECT coalesce(array_agg(DISTINCT public.trx_key(t.word)), '{}')
-                        FROM (SELECT regexp_replace(part, '[^A-Z0-9]', '', 'g') AS word FROM regexp_split_to_table(replace(replace(upper(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789')), 'TRXID', ' '), 'TXNID', ' '), '[[:space:],;:()]+') part) t
-                       WHERE length(t.word) BETWEEN 6 AND 40 AND t.word ~ '[0-9]' AND (t.word ~ '[A-Z]' OR length(t.word) >= 10) AND t.word !~ '^(88)?01[3-9][0-9]{8}$' $$;
-            CREATE INDEX payments_by_hand_trx ON order_payments USING gin (public.trx_words(reference)) WHERE reference IS NOT NULL AND claim_id IS NULL AND try_id IS NULL AND amount > 0;
+                AS $$ SELECT coalesce(array_agg(DISTINCT substr(k, i, n)), '{}')
+                        FROM public.trx_key(typed) k CROSS JOIN generate_series(1, length(k)) i CROSS JOIN LATERAL generate_series(6, least(40, length(k) - i + 1)) n $$;
+
+            -- What looks like the number of a transaction and like nothing else. A phone number, a date, a sum or a name can stand
+            -- next to many payments. This only decides whether somebody is asked, so a word too many does no harm.
+            CREATE OR REPLACE FUNCTION trx_numbers(typed text) RETURNS text[]
+                LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, pg_temp
+                AS $$ WITH bare AS (
+                          SELECT regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(translate(typed, '০১২৩৪৫৬৭৮৯', '0123456789'),
+                                     '(?<![0-9])([+]?88)?[ -]?01[3-9][ -]?[0-9]{2}[ -]?[0-9]{6}(?![0-9])', ' ', 'g'),
+                                     '(?<![0-9])[0-9]{1,2}[/.-][0-9]{1,2}[/.-][0-9]{2,4}(?![0-9])', ' ', 'g'),
+                                     '(?<![0-9])[0-9]{1,2}[ -]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ -]?[0-9]{2,4}(?![0-9a-z])', ' ', 'gi'),
+                                     '\m(tk|bdt|taka)[.]? ?[0-9][0-9,.]*(?![0-9a-z])', ' ', 'gi'),
+                                     '\m(trx ?id|txn ?id|tx ?id|tid|transaction( ?id)?|order)|trx|txn|bkash|nagad|rocket|upay|cellfin', ' ', 'gi') AS t
+                      ), pieces AS (
+                          SELECT array_agg(s.piece ORDER BY s.nr) AS w
+                            FROM (SELECT regexp_replace(part, '[^A-Za-z0-9]', '', 'g') AS piece, nr FROM bare, regexp_split_to_table(bare.t, '[[:space:],;:()#.]+') WITH ORDINALITY AS x (part, nr)) s WHERE s.piece <> ''
+                      ), found AS (
+                          SELECT upper(w[i]) AS word FROM pieces, generate_subscripts(w, 1) i
+                           WHERE (w[i] ~* '^(?=.*[0-9])(?=.*[a-z]).{6,}$' AND w[i] !~* '^[a-z]{4,7}[0-9]{1,2}$')
+                              OR (w[i] ~ '^[0-9]{8,}$' AND w[i] !~ '^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$')
+                              OR w[i] ~ '^([A-Z]{8}|[A-Z]{10})$'
+                          UNION
+                          -- Written with blanks in it: short pieces in a row, the first and the last with a digit.
+                          SELECT upper(array_to_string(w[i:i + n], '')) FROM pieces, generate_subscripts(w, 1) i, generate_series(1, 5) n
+                           WHERE i + n <= cardinality(w) AND w[i] ~ '[0-9]' AND w[i + n] ~ '[0-9]' AND NOT EXISTS (SELECT FROM unnest(w[i:i + n]) p WHERE length(p) > 6)
+                             AND array_to_string(w[i:i + n], '') ~ '^.{8,40}$' AND array_to_string(w[i:i + n], '') ~ '([0-9].*){4}'
+                      ) SELECT coalesce(array_agg(DISTINCT public.trx_key(word)), '{}') FROM found WHERE length(word) <= 40 $$;
+            ALTER TABLE order_payments ADD COLUMN reference_plain text GENERATED ALWAYS AS (public.trx_key(reference)) STORED;
+            -- All that is asked about a line stands in the index, so the lines of a shop are looked through without the table.
+            CREATE INDEX payments_by_hand ON order_payments (shop_id) INCLUDE (reference_plain, reference) WHERE reference IS NOT NULL AND claim_id IS NULL AND try_id IS NULL AND amount > 0;
             CREATE INDEX claims_trx_key ON pay_claims (trx_key);
             CREATE INDEX claims_by_itself ON pay_claims (shop_id, decided_at) WHERE by_itself;
             CREATE INDEX tries_trx_key ON pay_tries (public.trx_key(trx_id)) WHERE trx_id IS NOT NULL;
@@ -135,22 +159,28 @@ return new class extends Migration
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT shop UNION SELECT b.shop_id FROM public.shop_members a JOIN public.shop_members b ON b.user_id = a.user_id AND b.role = 'owner' WHERE a.shop_id = shop AND a.role = 'owner' $$;
 
-            -- Whoever says something about a transaction waits for the one who is saying something about the same one.
-            CREATE OR REPLACE FUNCTION hold_trx(keys text[]) RETURNS void
-                LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
-                AS $$ DECLARE k text; BEGIN
-                    FOR k IN SELECT DISTINCT x FROM unnest(keys) x ORDER BY x LOOP
-                        PERFORM pg_advisory_xact_lock(hashtextextended('trx ' || k, 0));
+            -- Whoever says that money came waits for the one who is saying it in the same moment, in this shop or another one of the owner.
+            CREATE OR REPLACE FUNCTION hold_money(shop bigint) RETURNS bigint[]
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ DECLARE mine bigint[] := ARRAY(SELECT s FROM public.shops_of_owner(shop) s ORDER BY s); one bigint; BEGIN
+                    FOREACH one IN ARRAY mine LOOP
+                        PERFORM pg_advisory_xact_lock(hashtextextended('money ' || one, 0));
                     END LOOP;
+                    RETURN mine;
                 END $$;
+
+            CREATE OR REPLACE FUNCTION hand_counts(shops bigint[], key text) RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT EXISTS (SELECT FROM public.order_payments p
+                                      WHERE p.shop_id = ANY (shops) AND position(key IN p.reference_plain) > 0 AND public.trx_stands(key, p.reference)
+                                        AND p.reference IS NOT NULL AND p.claim_id IS NULL AND p.try_id IS NULL AND p.amount > 0) $$;
 
             -- The one rule: whether this money counts somewhere already. As a claim, written by hand, or through the page of bKash.
             CREATE OR REPLACE FUNCTION trx_counts(shops bigint[], key text, own bigint) RETURNS boolean
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT EXISTS (SELECT FROM public.pay_claims c
                                       WHERE c.trx_key = key AND c.shop_id = ANY (shops) AND c.id IS DISTINCT FROM own AND (c.state = 'yes' OR c.reason IN ('went_back','written')))
-                          OR EXISTS (SELECT FROM public.order_payments p
-                                      WHERE public.trx_words(p.reference) @> ARRAY[key] AND p.shop_id = ANY (shops) AND p.reference IS NOT NULL AND p.claim_id IS NULL AND p.try_id IS NULL AND p.amount > 0)
+                          OR public.hand_counts(shops, key)
                           OR EXISTS (SELECT FROM public.pay_tries t WHERE public.trx_key(t.trx_id) = key AND t.trx_id IS NOT NULL AND t.shop_id = ANY (shops)) $$;
 
             -- A claim is only a word of the buyer. That the money came is said later, by the shop.
@@ -160,7 +190,7 @@ return new class extends Migration
                     IF NEW.state <> 'waiting' THEN
                         RAISE EXCEPTION 'A claim begins as a word of the buyer' USING ERRCODE = 'PS006';
                     END IF;
-                    PERFORM public.hold_trx(ARRAY[public.trx_key(NEW.trx)]);
+                    PERFORM public.hold_money(NEW.shop_id);
                     -- Only this shop is asked here: the answer goes to a stranger, and another shop is none of their business.
                     IF NEW.shop_id IS NOT DISTINCT FROM public.current_shop() AND public.trx_counts(ARRAY[NEW.shop_id], public.trx_key(NEW.trx), NULL) THEN
                         RAISE EXCEPTION 'This money counts already' USING ERRCODE = '23505';
@@ -176,8 +206,7 @@ return new class extends Migration
                         RAISE EXCEPTION 'This claim is decided' USING ERRCODE = 'PS006';
                     END IF;
                     IF NEW.state = 'yes' THEN
-                        mine := ARRAY(SELECT public.shops_of_owner(NEW.shop_id));
-                        PERFORM public.hold_trx(ARRAY[OLD.trx_key]);
+                        mine := public.hold_money(NEW.shop_id);
                         IF public.trx_counts(mine, OLD.trx_key, NEW.id) THEN
                             RAISE EXCEPTION 'This money counts already' USING ERRCODE = '23505';
                         END IF;
@@ -206,14 +235,14 @@ return new class extends Migration
             -- The other way round: what a claim has paid is not written by hand once more. While it waits, writing is the answer to it.
             CREATE OR REPLACE FUNCTION hand_is_new() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DECLARE mine bigint[] := ARRAY(SELECT public.shops_of_owner(NEW.shop_id)); words text[] := public.trx_words(NEW.reference); likely text[] := public.trx_like(NEW.reference); BEGIN
-                    PERFORM public.hold_trx(words);
-                    IF EXISTS (SELECT FROM public.pay_claims c WHERE c.trx_key = ANY (words) AND c.shop_id = ANY (mine) AND c.state = 'yes')
-                       OR EXISTS (SELECT FROM public.pay_tries t WHERE public.trx_key(t.trx_id) = ANY (words) AND t.trx_id IS NOT NULL AND t.shop_id = ANY (mine)) THEN
+                AS $$ DECLARE mine bigint[] := public.hold_money(NEW.shop_id); parts text[] := public.trx_parts(NEW.reference); numbers text[] := public.trx_numbers(NEW.reference); BEGIN
+                    IF EXISTS (SELECT FROM public.pay_claims c WHERE c.trx_key = ANY (parts) AND c.shop_id = ANY (mine) AND c.state = 'yes' AND public.trx_stands(c.trx_key, NEW.reference))
+                       OR EXISTS (SELECT FROM public.pay_tries t WHERE public.trx_key(t.trx_id) = ANY (parts) AND t.trx_id IS NOT NULL AND t.shop_id = ANY (mine) AND public.trx_stands(public.trx_key(t.trx_id), NEW.reference)) THEN
                         RAISE EXCEPTION 'This money counts already' USING ERRCODE = 'PS014';
                     END IF;
-                    -- Written by hand twice is mostly a slip. Who sends one sum for two orders has to be said.
-                    IF NOT NEW.again AND likely <> '{}' AND EXISTS (SELECT FROM public.order_payments p WHERE public.trx_words(p.reference) && likely AND p.shop_id = ANY (mine) AND p.reference IS NOT NULL AND p.claim_id IS NULL AND p.try_id IS NULL AND p.amount > 0) THEN
+                    -- Written by hand twice, or after it was sent back, is mostly a slip. Who means it has to say so.
+                    IF NOT NEW.again AND (EXISTS (SELECT FROM unnest(numbers) n WHERE public.hand_counts(mine, n))
+                       OR EXISTS (SELECT FROM public.pay_claims c WHERE c.trx_key = ANY (parts) AND c.shop_id = ANY (mine) AND c.reason = 'went_back' AND public.trx_stands(c.trx_key, NEW.reference))) THEN
                         RAISE EXCEPTION 'This number is written down already' USING ERRCODE = 'PS015';
                     END IF;
                     RETURN NEW;
@@ -222,21 +251,29 @@ return new class extends Migration
                 WHEN (NEW.reference IS NOT NULL AND NEW.claim_id IS NULL AND NEW.try_id IS NULL AND NEW.back_id IS NULL AND NEW.amount > 0) EXECUTE FUNCTION hand_is_new();
 
             -- And what came through the page of bKash does not go on an order if somebody has counted it before.
+            CREATE OR REPLACE FUNCTION try_counts_elsewhere(shops bigint[], k text) RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT public.hand_counts(shops, k) OR EXISTS (SELECT FROM public.pay_claims c WHERE c.trx_key = k AND c.shop_id = ANY (shops) AND (c.state = 'yes' OR c.reason IN ('went_back','written'))) $$;
+
             CREATE OR REPLACE FUNCTION page_is_new() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DECLARE mine bigint[] := ARRAY(SELECT public.shops_of_owner(NEW.shop_id)); k text := public.trx_key(NEW.reference); BEGIN
-                    PERFORM public.hold_trx(ARRAY[k]);
-                    IF EXISTS (SELECT FROM public.pay_claims c WHERE c.trx_key = k AND c.shop_id = ANY (mine) AND (c.state = 'yes' OR c.reason IN ('went_back','written')))
-                       OR EXISTS (SELECT FROM public.order_payments p WHERE public.trx_words(p.reference) @> ARRAY[k] AND p.shop_id = ANY (mine) AND p.reference IS NOT NULL AND p.claim_id IS NULL AND p.try_id IS NULL AND p.amount > 0) THEN
+                -- First wait, then ask, as two steps: a question that waits by itself still sees what was there before the wait.
+                AS $$ DECLARE mine bigint[] := public.hold_money(NEW.shop_id); BEGIN
+                    IF public.try_counts_elsewhere(mine, public.trx_key(NEW.reference)) THEN
                         RAISE EXCEPTION 'This money counts already' USING ERRCODE = 'PS014';
                     END IF;
                     RETURN NEW;
                 END $$;
+
+            -- The same question for the program, when an order takes no more and somebody has to know why.
+            CREATE OR REPLACE FUNCTION try_is_counted(try bigint) RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ SELECT coalesce((SELECT public.try_counts_elsewhere(ARRAY(SELECT public.shops_of_owner(t.shop_id)), public.trx_key(t.trx_id)) FROM public.pay_tries t WHERE t.id = try AND t.shop_id = public.current_shop() AND t.trx_id IS NOT NULL), false) $$;
             CREATE TRIGGER page_is_new BEFORE INSERT ON order_payments FOR EACH ROW
                 WHEN (NEW.try_id IS NOT NULL AND NEW.reference IS NOT NULL AND NEW.amount > 0) EXECUTE FUNCTION page_is_new();
 
-            REVOKE ALL ON FUNCTION trx_key(text), trx_words(text), trx_like(text), shops_of_owner(bigint), hold_trx(text[]), trx_counts(bigint[], text, bigint), hand_is_new(), page_is_new(), start_claim(), decide_claim(), claim_fits() FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION trx_key(text), trx_words(text), trx_like(text) TO poshora_app;
+            REVOKE ALL ON FUNCTION trx_key(text), trx_stands(text, text), trx_parts(text), trx_numbers(text), shops_of_owner(bigint), hold_money(bigint), hand_counts(bigint[], text), trx_counts(bigint[], text, bigint), try_counts_elsewhere(bigint[], text), try_is_counted(bigint), hand_is_new(), page_is_new(), start_claim(), decide_claim(), claim_fits() FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION trx_key(text), trx_stands(text, text), trx_numbers(text), try_is_counted(bigint) TO poshora_app;
             GRANT SELECT, INSERT, UPDATE ON pay_numbers TO poshora_app;
             GRANT SELECT, INSERT ON pay_claims TO poshora_app;
             GRANT UPDATE (state, reason, came, by_itself, by_name) ON pay_claims TO poshora_app;
@@ -268,19 +305,19 @@ return new class extends Migration
             DROP TRIGGER fits_claim ON order_payments;
             DROP TRIGGER hand_is_new ON order_payments;
             DROP TRIGGER page_is_new ON order_payments;
-            DROP INDEX payments_by_hand_trx, tries_trx_key;
+            DROP INDEX payments_by_hand, tries_trx_key;
             ALTER TABLE order_payments DROP CONSTRAINT payments_how, DROP CONSTRAINT payments_one_source;
             ALTER TABLE order_payments ADD CONSTRAINT payments_how CHECK (how IN ('cash','bkash','nagad','rocket','bank'));
         SQL);
         Schema::table('order_payments', function (Blueprint $table) {
             $table->dropForeign(['shop_id', 'claim_id']);
-            $table->dropColumn(['claim_id', 'again']);
+            $table->dropColumn(['claim_id', 'again', 'reference_plain']);
         });
         DB::unprepared(<<<SQL
             ALTER TABLE order_payments ADD CONSTRAINT payments_one_source CHECK ($sources);
             ALTER TABLE shop_fronts DROP CONSTRAINT fronts_ahead;
             DROP TABLE pay_claims, pay_numbers;
-            DROP FUNCTION start_claim(), decide_claim(), claim_fits(), hand_is_new(), page_is_new(), trx_counts(bigint[], text, bigint), hold_trx(text[]), shops_of_owner(bigint), trx_like(text), trx_words(text), trx_key(text);
+            DROP FUNCTION start_claim(), decide_claim(), claim_fits(), hand_is_new(), page_is_new(), try_is_counted(bigint), try_counts_elsewhere(bigint[], text), trx_counts(bigint[], text, bigint), hand_counts(bigint[], text), hold_money(bigint), shops_of_owner(bigint), trx_numbers(text), trx_parts(text), trx_stands(text, text), trx_key(text);
         SQL);
         Schema::table('shop_fronts', fn (Blueprint $table) => $table->dropColumn(['ahead', 'ahead_amount']));
     }

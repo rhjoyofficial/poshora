@@ -28,7 +28,7 @@ final class WriteByHand
             $order = ($this->take)($orderId, $amount, $how, $reference, $onceKey, again: $again);
             if ($amount > 0 && $reference !== null) {
                 // The buyer has told of the same money. Now there is nothing left to look for.
-                $told = PayClaim::waiting()->where('order_id', $orderId)->whereRaw('trx_key = any(trx_words(?))', [$reference])->value('id');
+                $told = PayClaim::waiting()->where('order_id', $orderId)->whereRaw('trx_stands(trx_key, ?)', [$reference])->value('id');
                 try {
                     $told === null ?: $this->decide->no((int) $told, 'written');
                 } catch (PayRefused) {
@@ -44,8 +44,14 @@ final class WriteByHand
     public static function standsAt(string $reference): ?Order
     {
         $id = OrderPayment::query()->whereNull('claim_id')->whereNull('try_id')->where('amount', '>', 0)->whereNotNull('reference')
-            ->whereRaw('trx_words(reference) && trx_like(?)', [$reference])->orderByDesc('id')->value('order_id');
+            ->whereRaw('exists (select from unnest(trx_numbers(?)) n where position(n in reference_plain) > 0 and trx_stands(n, reference))', [$reference])->orderByDesc('id')->value('order_id');
 
         return $id === null ? null : Order::withBinned()->find((int) $id);
+    }
+
+    /** Whether somebody has said that they sent the money with this number back to the buyer. */
+    public static function wentBack(string $reference): bool
+    {
+        return PayClaim::query()->where('reason', 'went_back')->whereRaw('trx_stands(trx_key, ?)', [$reference])->exists();
     }
 }

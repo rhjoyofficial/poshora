@@ -104,6 +104,7 @@ final class OneTrxTest extends PlanCase
         return array_map(fn (string $one) => [$one], [
             'more words' => '9J70KQ2M5T bKash, Labonee', 'words before' => 'TrxID: 9J70KQ2M5T', 'glued' => 'TrxID9J70KQ2M5T', 'with blanks and words' => 'paid 9j70 kq2m5t by labonee',
             'O for zero' => 'bkash 9J7OKQ2M5T', 'Bangla digits' => 'বিকাশ ৯J৭০KQ২M৫T', 'strokes' => '9J70-KQ2M5T (half)',
+            'behind a short word' => 'Trx9J70KQ2M5T', 'behind another' => 'TID9J70KQ2M5T', 'behind a wallet' => 'nagad9J70KQ2M5T', 'before a word' => '9J70KQ2M5Tpaid', 'many pieces' => '9J 70 KQ 2M 5T nagad',
         ]);
     }
 
@@ -115,7 +116,7 @@ final class OneTrxTest extends PlanCase
 
         $claim = $this->claim($this->written(), trx: 'AB12CD34EF');
         app(DecideClaim::class)->yes($claim->id, 57000);
-        self::assertSame('used', $this->why(fn () => $this->take($this->written(), str_replace(['9J70KQ2M5T', '9j70 kq2m5t', '9J7OKQ2M5T', '৯J৭০KQ২M৫T', '9J70-KQ2M5T'], 'AB12CD34EF', $reference))), 'written after it');
+        self::assertSame('used', $this->why(fn () => $this->take($this->written(), str_replace(['9J70KQ2M5T', '9j70 kq2m5t', '9J7OKQ2M5T', '৯J৭০KQ২M৫T', '9J70-KQ2M5T', '9J 70 KQ 2M 5T'], 'AB12CD34EF', $reference))), 'written after it');
     }
 
     public function test_which_wallet_was_named_makes_no_difference(): void
@@ -130,7 +131,7 @@ final class OneTrxTest extends PlanCase
 
     public function test_names_dates_and_phone_numbers_are_no_transaction(): void
     {
-        foreach (['Labonee 01812000001', '12/01/2027', 'bkash payment', 'cash', '+8801812000001', 'half'] as $note) {
+        foreach (['Labonee 01812000001', '12/01/2027', 'bkash payment', 'cash', '+8801812000001', 'half', 'Tk57000', 'order-10234', '18Dec2026', '29-Dec-2026', '018-12000001', '01812-000001', '01012027', 'advance 1000', 'Mirpur10', 'paid by brother', 'Chattogram'] as $note) {
             $this->take($this->written(), $note);
             self::assertSame('went through', $this->why(fn () => $this->take($this->written(), $note)), $note);
         }
@@ -161,6 +162,52 @@ final class OneTrxTest extends PlanCase
         $claim = $this->claim($this->written(), trx: 'AB12CD34EF');
         app(DecideClaim::class)->yes($claim->id, 57000);
         $this->byHand($two, ['again' => true, 'reference' => 'AB12CD34EF'])->assertRedirect()->assertSessionHasErrors('amount');
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function twice(): array
+    {
+        return [
+            'eight digits' => ['71234567', '71234567'], 'letters only' => ['CKLMNPQRST', 'CKLMNPQRST'], 'blanks in the second' => ['9J70KQ2M5T', '9J70 KQ2M5T'], 'blanks in the first' => ['9J70 KQ2M5T', '9J70KQ2M5T'],
+            'a wallet and a stroke' => ['9J70KQ2M5T', 'bKash-9J70KQ2M5T'], 'a wallet and a point' => ['9J70KQ2M5T', 'Nagad.9J70KQ2M5T'], 'a sign' => ['9J70KQ2M5T', 'Trx#9J70KQ2M5T'],
+            'of a bank' => ['FT/26-1229/001', 'FT 26 1229 001'], 'glued' => ['nagad71234567', '71234567 Labonee'],
+        ];
+    }
+
+    #[DataProvider('twice')]
+    public function test_a_number_by_hand_twice_is_asked_about_however_it_is_written(string $first, string $second): void
+    {
+        $this->take($this->written(), $first);
+        self::assertSame('written', $this->why(fn () => $this->take($this->written(), $second)));
+        self::assertSame('went through', $this->why(fn () => $this->take($this->written(), $second, again: true)));
+    }
+
+    public function test_waiting_for_the_owners_lock_is_always_a_step_of_its_own(): void
+    {
+        // A question that waits in the same step still sees what was there before the wait, and money counts twice. Only two at the same moment show it.
+        $found = DB::select("select proname, prosrc from pg_proc where prosrc like '%hold_money(%' and proname <> 'hold_money'");
+        self::assertCount(4, $found);
+        foreach ($found as $one) {
+            self::assertSame(substr_count($one->prosrc, 'hold_money('), preg_match_all('/(?:PERFORM |:= )public\.hold_money\(NEW\.shop_id\);/', $one->prosrc), $one->proname);
+        }
+    }
+
+    public function test_a_piece_of_a_longer_number_is_another_number(): void
+    {
+        $this->take($this->written(), 'Labonee 01712345678', 'nagad');
+        $claim = $this->claim($this->written(), 'nagad', trx: '12345678');
+        self::assertSame('waiting', $claim->refresh()->state);
+        $this->take($this->written(), 'rocket 1234567890');
+        self::assertSame('went through', $this->why(fn () => $this->take($this->written(), '234567890')));
+    }
+
+    public function test_money_that_was_sent_back_is_asked_about(): void
+    {
+        $order = $this->written();
+        app(DecideClaim::class)->no($this->claim($order)->id, 'went_back');
+        $this->byHand($order, ['reference' => 'bKash 9J70 KQ2M5T'])->assertRedirect()->assertSessionHasErrors(['again' => __('payments.again.went_back')]);
+        $this->byHand($order, ['again' => true])->assertRedirect()->assertSessionHasNoErrors();
+        self::assertSame(7000, $order->refresh()->paid);
     }
 
     public function test_another_shop_of_the_same_owner_is_looked_at_as_well(): void
@@ -255,7 +302,7 @@ final class OneTrxTest extends PlanCase
         $this->enter();
         $order->update(['asked_advance' => 7000]);
         $this->get(Hosts::url($this->shop->address(), "/o/$order->token"))->assertOk()
-            ->assertSee(__('shopfront.bkash.asked', ['amount' => '70']))->assertSee(__('shopfront.bkash.rest'))->assertSee(__('shopfront.track.pay'));
+            ->assertSee(__('shopfront.bkash.asked', ['amount' => '70']))->assertSee(__('shopfront.bkash.rest'))->assertSeeInOrder([__('shopfront.track.pay'), '৳ 500'])->assertDontSee('৳ 570');
     }
 
     public function test_what_came_too_much_stays_in_sight(): void

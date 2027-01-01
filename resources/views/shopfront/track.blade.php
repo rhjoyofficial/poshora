@@ -64,7 +64,7 @@
     @endif
     @if ($pay)@include('shopfront.parts.pay')@endif
     @if ($order->state->isUnderWay() && ($pay['rider'] ?? true) && ($shop->status !== 'closed' || $parcel))
-        <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect()) }}</span></p>
+        <p class="mt-6 flex items-center justify-between gap-3 rounded-box bg-tint px-4 py-5 text-h3 font-semibold"><span>{{ __('shopfront.track.pay') }}</span><span class="whitespace-nowrap">৳ {{ Money::show($order->toCollect() - ($pay['due'] ?? 0)) }}</span></p>
     @endif
     <ul class="mt-4">
         @foreach ($order->lines as $line)

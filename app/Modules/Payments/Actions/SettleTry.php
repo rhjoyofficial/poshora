@@ -89,7 +89,9 @@ final class SettleTry
                 DB::transaction(fn () => ($this->take)((int) $try->order_id, $try->amount, 'bkash', $try->trx_id, $try->once_key, tryId: $try->id));
                 $try->update(['placed_at' => now(), 'reason' => null]);
             } catch (OrderRefused $e) {
-                $try->update(['reason' => $e->reason === 'used' ? 'counted' : 'no_place']);
+                // An order that is full already may be full because of this very money.
+                $counted = $e->reason === 'used' || DB::scalar('select try_is_counted(?)', [$try->id]) === true;
+                $try->update(['reason' => $counted ? 'counted' : 'no_place']);
             }
         });
     }

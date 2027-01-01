@@ -126,7 +126,7 @@ final class OrderController extends Controller
             if ($e->reason === 'written') {
                 $at = WriteByHand::standsAt((string) ($data['reference'] ?? ''));
                 throw ValidationException::withMessages(['again' => __('payments.again.'.match (true) {
-                    $at === null => 'shop', $at->id === $order => 'same', default => 'other',
+                    $at === null => WriteByHand::wentBack((string) ($data['reference'] ?? '')) ? 'went_back' : 'shop', $at->id === $order => 'same', default => 'other',
                 }, ['number' => $at->number ?? ''])]);
             }
             throw ValidationException::withMessages(['amount' => Refusal::text($e)]);

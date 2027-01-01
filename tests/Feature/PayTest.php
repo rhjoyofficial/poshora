@@ -207,6 +207,40 @@ final class PayTest extends TestCase
         }
     }
 
+    public function test_money_that_fills_the_order_by_hand_and_comes_by_the_page_is_one(): void
+    {
+        $this->door->change = ['trx' => 'GATE1234'];
+        $try = $this->begin($order = $this->order());
+        // While the buyer is at bKash the seller writes it down.
+        $this->door->meanwhile = fn () => app(TakePayment::class)($order->id, 107000, 'bkash', 'GATE1234', (string) Str::uuid());
+        $this->assertSame(['paid', null, 'counted', 107000], [$this->finish($try)->state, $try->refresh()->placed_at, $try->reason, $order->refresh()->paid]);
+
+        // Other money on a full order has no place, and that is something else.
+        $this->door->change = ['trx' => 'GATE5678'];
+        $try = $this->begin($order = $this->order());
+        $this->door->meanwhile = fn () => app(TakePayment::class)($order->id, 107000, 'cash', null, (string) Str::uuid());
+        $this->assertSame(['paid', 'no_place'], [$this->finish($try)->state, $try->refresh()->reason]);
+    }
+
+    public function test_the_own_rider_does_not_leave_while_money_has_no_place(): void
+    {
+        $this->door->change = ['trx' => 'GATE1234'];
+        [$one, $two] = [$this->order(), $this->order()];
+        app(TakePayment::class)($one->id, 7000, 'nagad', 'GATE1234', (string) Str::uuid());
+        $try = $this->paidTry($two);
+        foreach ([OrderState::Confirmed, OrderState::Packed] as $to) {
+            app(MoveOrder::class)($two->id, $to, $two->refresh()->version, true);
+        }
+        try {
+            app(MoveOrder::class)($two->id, OrderState::Sent, $two->refresh()->version);
+            $this->fail('The rider would collect it once more.');
+        } catch (OrderRefused $e) {
+            $this->assertSame('claim', $e->reason);
+        }
+        $this->assertTrue(app(SettleTry::class)->settled($try->id));
+        $this->assertSame(OrderState::Sent, app(MoveOrder::class)($two->id, OrderState::Sent, $two->refresh()->version)->state);
+    }
+
     public function test_two_tabs_at_once_take_the_money_once(): void
     {
         $try = $this->begin($this->order());
