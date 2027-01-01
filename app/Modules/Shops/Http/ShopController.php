@@ -36,19 +36,14 @@ final class ShopController extends Controller
     {
         $invites = DB::select('select * from my_invites()');
 
-        // No shop is chosen here, so this reads the person's own seats. The
-        // database shows nothing else.
-        $shops = DB::table('shop_members')
-            ->join('shops', 'shops.id', '=', 'shop_members.shop_id')
-            ->where('shop_members.user_id', $request->user()?->getAuthIdentifier())
-            ->where('shop_members.status', 'active')
-            ->orderBy('shops.name')
-            ->get(['shops.name', 'shops.slug', 'shops.status', 'shop_members.role']);
+        $shops = DB::select('select name, slug, status, role from my_shops()');
+        // Asked for: who has one shop gets the list as well, to open another.
+        $asked = $request->boolean('all');
 
         return match (true) {
             $invites !== [] => Inertia::render('shops/choose', ['shops' => $shops, 'invites' => $invites]),
-            $shops->isEmpty() => to_route('start.name'),
-            $shops->count() === 1 => to_route('today', $shops->firstOrFail()->slug),
+            $shops === [] => to_route('start.name'),
+            count($shops) === 1 && ! $asked => to_route('today', $shops[0]->slug),
             default => Inertia::render('shops/choose', ['shops' => $shops, 'invites' => []]),
         };
     }

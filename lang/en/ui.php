@@ -52,6 +52,7 @@ return [
     'invite_as' => 'Role: :role',
     'invite_yes' => 'Join',
     'invite_no' => 'No',
+    'shops' => ['title' => 'Your shops', 'change' => 'Change the shop', 'not_open' => 'Not open yet', 'another' => 'Another shop', 'another_hint' => 'A second shop has its own goods, orders, staff and accounts. Your free orders are for all your shops together. With a paid plan a shop counts alone.'],
     'new_shop' => 'Open a new shop',
 
     'name_title' => 'What is your shop called?',
@@ -1797,6 +1798,7 @@ return [
         'no_end' => 'As many orders as you want',
         'all_in' => 'Every plan has everything: products, staff, couriers, accounts. We take nothing from your orders.',
         'used' => ':used orders this month, the plan has :most',
+        'together' => 'These orders are counted together for: :shops. With a paid plan a shop counts alone.',
         'used_free' => ':used orders this month',
         'until' => 'Paid until :day',
         'ended' => 'Ended on :day. The free plan counts now.',
@@ -1830,6 +1832,7 @@ return [
         'back' => 'Back to the plan',
         'notice' => [
             'near' => ':used orders this month, the plan has :most',
+            'shared' => 'Your :shops shops without a paid plan share these orders.',
             'near_hint' => 'With more, everything goes on for a week. After that new orders stop until you choose a bigger plan.',
             'ending' => 'Your plan ends on :until',
             'ending_hint' => 'Then the free plan counts, with 30 orders a month.',

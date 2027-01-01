@@ -11,7 +11,7 @@ type Now = { plan: string; used: number; most: number | null; until: string | nu
 type BillRow = { id: number; number: string; plan: string; amount: number; from: string; until: string };
 
 /** The plan of the shop: what it has, what it has used, and how to pay for more. */
-export default function Plans({ now, plans, terms, ready, open, bills }: { now: Now; plans: Plan[]; terms: Terms[]; ready: boolean; open: { amount: number; asks: boolean } | null; bills: BillRow[] }) {
+export default function Plans({ now, together, plans, terms, ready, open, bills }: { now: Now; together: string[]; plans: Plan[]; terms: Terms[]; ready: boolean; open: { amount: number; asks: boolean } | null; bills: BillRow[] }) {
     const { shop, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/plan`;
@@ -40,6 +40,7 @@ export default function Plans({ now, plans, terms, ready, open, bills }: { now: 
                     <h2 className="text-h2 font-semibold">{t(`plan/name/${now.plan}`)}</h2>
                     <p>{now.most === null ? t('plan/used_free', { used: count(now.used) }) : t('plan/used', { used: count(now.used), most: count(now.most) })}</p>
                     {now.most !== null && <div aria-hidden className="mt-2 h-2 max-w-md overflow-hidden rounded-box bg-sunken"><div className={`h-full ${now.used > now.most ? 'bg-bad' : 'bg-ink'}`} style={{ width: `${Math.min(100, Math.round((now.used / now.most) * 100))}%` }} /></div>}
+                    {together.length > 0 && <p className="mt-2 max-w-prose">{t('plan/together', { shops: together.join(', ') })}</p>}
                     {now.until && <p className="mt-1 text-small text-muted">{t(running ? 'plan/until' : 'plan/ended', { day: day(now.until, locale) })}</p>}
                 </section>
                 {open && <p role="status" className="mt-5 rounded-box bg-warn-soft p-4">{t(open.asks ? 'plan/open' : 'plan/open_long', { amount: taka(open.amount) })}</p>}

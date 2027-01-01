@@ -14,7 +14,9 @@ export type Shared = {
     seat: { name: string | null; role: Role; may: string[]; news: boolean; chats: number; bookings: number | null; posts: boolean } | null;
     /** One of us looks into the shop. Nothing can be changed. */
     looks_until: string | null;
-    plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number; most: number | null; until: string | null; stops: string | null } | null;
+    /** All shops of the person, the open one among them. */
+    shops: { name: string; slug: string; status: string }[];
+    plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number; most: number | null; until: string | null; stops: string | null; shops: number } | null;
 };
 
 export const useShared = () => usePage().props as unknown as Shared;

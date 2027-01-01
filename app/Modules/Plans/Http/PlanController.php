@@ -34,6 +34,7 @@ final class PlanController extends Controller
 
         return Inertia::render('plans/index', [
             'now' => ['plan' => $room->plan, 'used' => $room->used, 'most' => $room->most, 'until' => $room->untilDay, 'state' => $room->state(), 'stops' => $room->stopsAt()?->toIso8601String()],
+            'together' => $room->shops > 1 ? Shop::query()->whereRaw('id in (select plan_pool(?))', [now()->toIso8601String()])->orderBy('name')->pluck('name') : [],
             'plans' => DB::table('plans')->orderBy('sort')->get(['code', 'price', 'orders']),
             // How long each choice would run, worked out by the same rule that counts when it is paid.
             'terms' => DB::select('select p.code, m.months, t.from_day, t.until_day, t.carried from plans p, unnest(?::int[]) m(months), lateral plan_terms(p.code, m.months) t where p.price > 0', ['{'.implode(',', self::MONTHS).'}']),

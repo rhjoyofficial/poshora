@@ -7,6 +7,7 @@ import { Looking } from './looking';
 import { Losing } from './losing';
 import { Logo } from './parts';
 import { Room } from './room';
+import { ShopButton, ShopList } from './shops';
 import { useShared, useText } from './shared';
 import { count } from './shop';
 
@@ -93,7 +94,7 @@ export function Stale({ text, reload }: { text: string; reload?: string }) {
  * A bare page has its own top and bottom on a phone.
  */
 export function Shell({ title, action, bare = false, children }: { title: string; action?: ReactNode; bare?: boolean; children: ReactNode }) {
-    const { shop, seat } = useShared();
+    const { shop, seat, shops } = useShared();
     const { url } = { url: window.location.pathname };
     const t = useText();
     const home = `/s/${shop?.slug}`;
@@ -128,6 +129,8 @@ export function Shell({ title, action, bare = false, children }: { title: string
     const waits = (href: string) => (href === `${home}/inbox` ? seat?.chats : href === `${home}/bookings` ? seat?.bookings : 0) ?? 0;
     const more = useRef<HTMLDialogElement>(null);
     const find = useRef<HTMLDialogElement>(null);
+    const choose = useRef<HTMLDialogElement>(null);
+    const several = shops.length > 1;
     const finds = seat?.role !== 'support' && (seat?.may.includes('orders') ?? false);
     // The page of orders has a search of its own.
     const searches = url === `${home}/orders` || /\/orders\/\d+$/.test(url);
@@ -136,7 +139,8 @@ export function Shell({ title, action, bare = false, children }: { title: string
         <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
             <Head title={title} />
             <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-bar px-3.5 pt-6 pb-5 [scrollbar-width:thin] lg:flex">
-                <Link href={home} className="mb-5 self-start px-2.5"><Logo onBar /></Link>
+                <Link href={home} className={`self-start px-2.5 ${several ? 'mb-2' : 'mb-5'}`}><Logo onBar /></Link>
+                {several && <div className="mb-3"><ShopButton box={choose} onBar /></div>}
                 <nav aria-label={t('menu')} className="grid gap-0.5">
                     {links.map(({ href, label, Icon }) => (
                         <Link
@@ -153,13 +157,14 @@ export function Shell({ title, action, bare = false, children }: { title: string
                     <Link href="/sign-out" method="post" as="button" className="flex min-h-11 items-center gap-2 px-2 text-small text-on-bar-muted hover:text-on-bar">
                         <SignOutIcon size={20} aria-hidden />{t('sign_out')}
                     </Link>
-                    <p className="mt-3 truncate px-2 text-small font-semibold text-on-bar">{shop?.name}</p>
+                    {!several && <p className="mt-3 truncate px-2 text-small font-semibold text-on-bar">{shop?.name}</p>}
                     <p className="truncate px-2 text-tiny text-on-bar-muted">{[seat?.name, t(`role/${seat?.role}`)].filter(Boolean).join(', ')}</p>
                 </div>
             </aside>
 
             <div className={`min-w-0 lg:pb-8 ${bare ? '' : 'pb-24'}`}>
                 <header className={`${bare ? 'hidden lg:flex' : 'flex'} min-h-20 flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 lg:px-8`}>
+                    {several && <div className="-mb-3 basis-full lg:hidden"><ShopButton box={choose} /></div>}
                     <h1 className="min-w-0 grow text-h2 font-semibold wrap-anywhere">{title}</h1>
                     {finds && !searches && <span className="lg:order-last"><FindButton box={find} /></span>}
                     <span className="flex flex-wrap items-center gap-2">{action}</span>
@@ -197,6 +202,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
                 </ul>
                 <button type="button" className="mt-2 min-h-12 w-full text-muted">{t('close')}</button>
             </dialog>
+            {several && <ShopList box={choose} />}
             {finds && <FindOrder box={find} />}
             <Keys find={find} />
             <Note />

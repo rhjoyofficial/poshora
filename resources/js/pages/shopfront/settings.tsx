@@ -1,6 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useRef } from 'react';
-import { Button, Choice, Field, Switch, SwitchLine } from '@/kit/parts';
+import { Button, buttonClass, Choice, Field, Switch, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 
@@ -88,6 +88,13 @@ export default function Settings({ values, can_pay }: { values: Values; can_pay:
                 </div>
             </form>
             {seat?.may.includes('close_shop') && shop?.status !== 'draft' && <OpenOrClosed base={base} open={shop?.status === 'live'} />}
+            {seat?.may.includes('close_shop') && (
+                <section className="mt-10 max-w-xl border-t border-line pt-4">
+                    <h2 className="text-h3 font-semibold">{t('shops/another')}</h2>
+                    <p className="mb-3 text-muted">{t('shops/another_hint')}</p>
+                    <Link href="/start" className={buttonClass('plain')}>{t('new_shop')}</Link>
+                </section>
+            )}
         </Shell>
     );
 }

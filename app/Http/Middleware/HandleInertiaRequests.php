@@ -18,6 +18,7 @@ use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Middleware;
 
 final class HandleInertiaRequests extends Middleware
@@ -38,7 +39,9 @@ final class HandleInertiaRequests extends Middleware
             'seat' => fn () => $this->seat($request->attributes->get('member')),
             // One of us is looking, until then.
             'looks_until' => fn () => ($look = $request->attributes->get('look')) instanceof SupportLook ? $look->until->toIso8601String() : null,
-            'plan' => fn () => $request->attributes->get('member') instanceof Member ? Room::notice() : null,
+            'plan' => fn () => ($member = $request->attributes->get('member')) instanceof Member ? Room::notice($member->role === Role::Owner) : null,
+            // To go from one to the other. One of us who is looking has none here.
+            'shops' => fn () => ($member = $request->attributes->get('member')) instanceof Member && $member->role !== Role::Support ? DB::select('select name, slug, status from my_shops()') : [],
         ];
     }
 
