@@ -29,6 +29,7 @@ return [
         'not_come' => 'Written down. The buyer sees it and can write the TrxID again.',
         'went_back' => 'Written down as sent back.',
         'written' => 'Settled. The order stays as it is.',
+        'much' => 'This is much money. Somebody has to look at it.',
         'used' => 'The money with this TrxID counts already, for this or another order of yours. Look for it before you go on.',
         'full' => 'This order takes no more money. If it came, send it back and answer "I have sent it back".',
     ],

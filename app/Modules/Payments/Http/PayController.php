@@ -43,7 +43,7 @@ final class PayController extends Controller
                 'id' => $one->id, 'name' => $one->name, 'heard' => $one->heard_at?->toIso8601String(), 'silent' => ($one->heard_at ?? $one->created_at)->lessThan(now()->subDay()),
                 'strange' => $one->strange_at !== null && $one->strange_at->greaterThan(now()->subDays(7)) ? $one->strange_how : null,
             ])->all(),
-            'code' => session('phone_code'), 'app' => (string) config('poshora.pay_phones.app'), 'most' => (int) config('poshora.pay_phones.most'),
+            'code' => session('phone_code'), 'app' => (string) config('poshora.pay_phones.app'), 'most' => (int) config('poshora.pay_phones.most'), 'mostADay' => (int) config('poshora.pay_phones.most_a_day'),
             'offered' => config('poshora.pay.driver') !== 'off', 'practice' => config('poshora.pay.driver') === 'practice' && ! app()->isProduction(),
         ]);
     }

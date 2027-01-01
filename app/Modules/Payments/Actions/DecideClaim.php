@@ -36,7 +36,10 @@ final class DecideClaim
                 if ($place < 1 || ($byItself && $place < $sum)) {
                     throw new PayRefused('closed');
                 }
-                $byItself && History::add($order, 'claim_by_phone');
+                if ($byItself) {
+                    self::notTooMuch($order, $came);
+                    History::add($order, 'claim_by_phone');
+                }
                 $claim->update(['state' => 'yes', 'came' => $came, 'by_itself' => $byItself, 'by_name' => History::person()]);
                 try {
                     ($this->take)($order->id, $place, $claim->how, $claim->trx, $claim->once_key, claimId: $claim->id);
@@ -66,6 +69,22 @@ final class DecideClaim
             History::add($order, "claim_$reason");
             $this->audit->write('pay.claim_no', $claim, null, ['order' => $order->number, 'reason' => $reason]);
         });
+    }
+
+    /**
+     * What one order and one shop may get without anybody looking.
+     *
+     * @throws PayRefused
+     */
+    private static function notTooMuch(Order $order, int $came): void
+    {
+        // One after the other, or two at once would each see room for themselves.
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ["by itself $order->shop_id"]);
+        $before = fn () => PayClaim::query()->where('state', 'yes')->where('by_itself', true);
+        if ((int) $before()->where('order_id', $order->id)->sum('came') + $came > (int) config('poshora.pay_phones.most') * 100
+            || (int) $before()->where('decided_at', '>', now()->subDay())->sum('came') + $came > (int) config('poshora.pay_phones.most_a_day') * 100) {
+            throw new PayRefused('much');
+        }
     }
 
     /**

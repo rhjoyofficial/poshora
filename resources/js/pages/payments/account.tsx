@@ -13,7 +13,7 @@ type Phone = { id: number; name: string; heard: string | null; silent: boolean; 
 type Own = Record<string, { number: string; is_on: boolean; charge: string | null; bank: string | null } | undefined>;
 
 /** Where the money of the buyers goes: the seller's own numbers, and the merchant account at bKash. */
-export default function Account({ account, numbers, ways, phones, code, app, most, offered, practice }: { account: { end: string; ready: boolean } | null; numbers: Own; ways: string[]; phones: Phone[] | null; code: string | null; app: string; most: number; offered: boolean; practice: boolean }) {
+export default function Account({ account, numbers, ways, phones, code, app, most, mostADay, offered, practice }: { account: { end: string; ready: boolean } | null; numbers: Own; ways: string[]; phones: Phone[] | null; code: string | null; app: string; most: number; mostADay: number; offered: boolean; practice: boolean }) {
     const { shop } = useShared();
     const t = useText();
     const keys = `/s/${shop?.slug}/pay/keys`;
@@ -43,7 +43,7 @@ export default function Account({ account, numbers, ways, phones, code, app, mos
                         })}
                     </ul>
                 </section>
-                {phones && <Phones phones={phones} code={code} app={app} most={most} />}
+                {phones && <Phones phones={phones} code={code} app={app} most={most} mostADay={mostADay} />}
                 <section className="mt-8 border-y border-line py-4">
                     <h2 className="flex flex-wrap items-center gap-x-3 text-h3 font-semibold">{t('pay/bkash_title')} <Badge tone={!account ? 'quiet' : account.ready ? 'good' : 'bad'}>{t(!account ? 'pay/off' : account.ready ? 'pay/on' : 'pay/stopped')}</Badge></h2>
                     {account
@@ -63,7 +63,7 @@ export default function Account({ account, numbers, ways, phones, code, app, mos
 }
 
 /** The phones that look for the money by themselves. */
-function Phones({ phones, code, app, most }: { phones: Phone[]; code: string | null; app: string; most: number }) {
+function Phones({ phones, code, app, most, mostADay }: { phones: Phone[]; code: string | null; app: string; most: number; mostADay: number }) {
     const { shop, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/pay/phones`;
@@ -74,7 +74,7 @@ function Phones({ phones, code, app, most }: { phones: Phone[]; code: string | n
     return (
         <section className="mt-8 border-t border-line pt-4">
             <h2 className="text-h3 font-semibold">{t('pay/phone/title')}</h2>
-            <p>{t('pay/phone/lead', { most: count(most) })}</p>
+            <p>{t('pay/phone/lead', { most: count(most), day: count(mostADay) })}</p>
             <p className="mt-1 text-small text-muted">{t('pay/phone/private')}</p>
             {code && (
                 <div role="status" className="mt-4 rounded-box bg-warn-soft px-4 py-3.5">

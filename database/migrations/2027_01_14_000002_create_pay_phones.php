@@ -78,19 +78,29 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION phone_said_so() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF NOT EXISTS (SELECT FROM public.pay_texts t WHERE t.shop_id = NEW.shop_id AND t.how = NEW.how AND t.trx = NEW.trx AND t.came = NEW.came) THEN
+                    IF NOT EXISTS (SELECT FROM public.pay_texts t JOIN public.pay_phones p ON p.id = t.phone_id AND p.off_at IS NULL WHERE t.shop_id = NEW.shop_id AND t.how = NEW.how AND t.trx = NEW.trx AND t.came = NEW.came) THEN
                         RAISE EXCEPTION 'No phone has said that this money came' USING ERRCODE = 'PS009';
                     END IF;
                     RETURN NEW;
                 END $$;
-            CREATE TRIGGER by_itself BEFORE UPDATE ON pay_claims FOR EACH ROW WHEN (NEW.by_itself) EXECUTE FUNCTION phone_said_so();
+            CREATE TRIGGER by_itself BEFORE UPDATE ON pay_claims FOR EACH ROW WHEN (NEW.by_itself AND NOT OLD.by_itself) EXECUTE FUNCTION phone_said_so();
+
+            -- A phone may be taken off because somebody else has its key. Then nothing it has said is worth anything,
+            -- and it must not stand in the way of the true message either.
+            CREATE OR REPLACE FUNCTION forget_phone() RETURNS trigger
+                LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+                AS $$ BEGIN
+                    DELETE FROM public.pay_texts t WHERE t.shop_id = NEW.shop_id AND t.phone_id = NEW.id;
+                    RETURN NULL;
+                END $$;
+            CREATE TRIGGER forget_phone AFTER UPDATE ON pay_phones FOR EACH ROW WHEN (NEW.off_at IS NOT NULL AND OLD.off_at IS NULL) EXECUTE FUNCTION forget_phone();
 
             CREATE OR REPLACE FUNCTION forget_pay_texts() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DELETE FROM public.pay_texts t WHERE t.created_at < now() - interval '60 days';
                       DELETE FROM public.pay_phone_codes c WHERE c.ends_at < now() $$;
 
-            REVOKE ALL ON FUNCTION pay_phone(text), join_pay_phone(text, text, text), phone_said_so(), forget_pay_texts() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION pay_phone(text), join_pay_phone(text, text, text), phone_said_so(), forget_phone(), forget_pay_texts() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION pay_phone(text), join_pay_phone(text, text, text), forget_pay_texts() TO poshora_app;
             GRANT SELECT ON pay_phones TO poshora_app;
             GRANT UPDATE (heard_at, strange_at, strange_how, off_at) ON pay_phones TO poshora_app;
@@ -113,6 +123,6 @@ return new class extends Migration
             throw new RuntimeException('There are phones that the older version does not know.');
         }
 
-        DB::unprepared('DROP TRIGGER by_itself ON pay_claims; DROP TABLE pay_texts, pay_phone_codes, pay_phones; DROP FUNCTION pay_phone(text), join_pay_phone(text, text, text), phone_said_so(), forget_pay_texts();');
+        DB::unprepared('DROP TRIGGER by_itself ON pay_claims; DROP TABLE pay_texts, pay_phone_codes, pay_phones; DROP FUNCTION pay_phone(text), join_pay_phone(text, text, text), phone_said_so(), forget_phone(), forget_pay_texts();');
     }
 };

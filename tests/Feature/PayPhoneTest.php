@@ -118,6 +118,7 @@ final class PayPhoneTest extends PlanCase
         $cases = [
             'another sum' => ['SUM123456', ['came' => 56000], 57000],
             'another sender' => ['END123456', ['end' => '9999'], 57000],
+            'no sender in the message' => ['NOEND1234', ['end' => null], 57000],
             'from before the order' => ['OLD123456', ['at' => 0], 57000],
         ];
         foreach ($cases as $why => [$trx, $said, $amount]) {
@@ -132,7 +133,7 @@ final class PayPhoneTest extends PlanCase
             self::assertTrue(PayText::query()->where('trx', $trx)->exists(), $why);
         }
         $this->actingAs($this->owner)->get("/s/{$this->shop->slug}/orders/payments")->assertOk()
-            ->assertInertia(fn ($page) => $page->has('claims', 3)->where('claims.0.phone', 56000)->where('claims.1.phone', 57000));
+            ->assertInertia(fn ($page) => $page->has('claims', 4)->where('claims.0.phone', 56000)->where('claims.1.phone', 57000));
     }
 
     public function test_much_money_and_a_changed_order_are_looked_at(): void
@@ -151,6 +152,36 @@ final class PayPhoneTest extends PlanCase
         self::assertSame([0, 'waiting'], [$order->refresh()->paid, PayClaim::query()->value('state')]);
     }
 
+    public function test_many_small_sums_are_not_a_way_around_the_limit(): void
+    {
+        config(['poshora.pay_phones.most' => 500, 'poshora.pay_phones.most_a_day' => 900]);
+        $pay = function (Order $order, string $trx, int $amount): string {
+            $claim = $this->claim($order, $amount, $trx);
+            $this->hears(['trx' => $trx, 'came' => $amount]);
+            $this->match($trx);
+
+            return $claim->refresh()->state;
+        };
+        [$one, $two, $three, $four] = [$this->written(), $this->written(), $this->written(), $this->written()];
+        self::assertSame(['yes', 'waiting'], [$pay($one, 'PART12345', 30000), $pay($one, 'PART22345', 20001)], 'one order');
+        self::assertSame(['yes', 'waiting', 'yes'], [$pay($two, 'PART32345', 50000), $pay($three, 'PART42345', 10001), $pay($four, 'PART52345', 10000)], 'one shop in a day');
+        self::assertSame([30000, 50000, 0, 10000], [$one->refresh()->paid, $two->refresh()->paid, $three->refresh()->paid, $four->refresh()->paid]);
+    }
+
+    public function test_nothing_that_a_removed_phone_said_counts_or_stands_in_the_way(): void
+    {
+        $claim = $this->claim($this->written());
+        $this->hears(['came' => 57000]);
+        app(PhoneCode::class)->off((int) PayPhone::query()->value('id'));
+        $this->match();
+        self::assertSame(['waiting', 0], [$claim->refresh()->state, PayText::query()->count()]);
+
+        // The true phone, joined anew, is heard.
+        $this->hears(key: $this->joined())->assertOk();
+        $this->match();
+        self::assertSame('yes', $claim->refresh()->state);
+    }
+
     public function test_money_that_was_written_by_hand_does_not_count_again(): void
     {
         [$one, $two] = [$this->written(), $this->written()];
@@ -164,7 +195,7 @@ final class PayPhoneTest extends PlanCase
     public function test_the_same_message_again_and_again_is_one_and_its_sum_stays(): void
     {
         foreach (range(1, 20) as $_) {
-            $this->sends(['texts' => array_fill(0, 50, ['how' => 'nagad', 'trx' => '71ABC234', 'came' => 57000, 'end' => null, 'at' => $this->clockNow()])])->assertOk();
+            $this->sends(['texts' => array_fill(0, 50, ['how' => 'nagad', 'trx' => '71ABC234', 'came' => 57000, 'end' => '0001', 'at' => $this->clockNow()])])->assertOk();
         }
         $this->hears(['came' => 99000])->assertOk();
         self::assertSame([57000], PayText::query()->pluck('came')->all());
