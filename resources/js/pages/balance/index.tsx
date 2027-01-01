@@ -6,9 +6,9 @@ import { day, useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 
-type Move = { id: number; of_name: boolean | null; kind: 'start' | 'gift' | 'paid_in' | 'bonus' | 'held' | 'back'; what: 'sms' | 'wish' | null; units: number | null; amount: number; left_after: number; at: string; order: number | null; number: number | null; bill: number | null; bill_number: string | null };
+type Move = { id: number; of_name: boolean | null; kind: 'start' | 'gift' | 'paid_in' | 'bonus' | 'held' | 'back'; what: 'sms' | 'wish' | 'call' | null; units: number | null; amount: number; left_after: number; at: string; order: number | null; number: number | null; bill: number | null; bill_number: string | null };
 type Props = {
-    left: number; sms: number | null; wishes: number | null; free: number; free_until: string | null; prices: { sms: number; wish: number }; choices: { amount: number; bonus: number }[];
+    left: number; sms: number | null; wishes: number | null; free: number; free_until: string | null; prices: { sms: number; wish: number; call: number | null }; choices: { amount: number; bonus: number }[];
     ready: boolean; open: { amount: number; asks: boolean } | null; moves: Move[]; before: string | null; after: string | null;
 };
 
@@ -35,7 +35,7 @@ export default function Balance({ left, sms, wishes, free, free_until: freeUntil
                     <h2 className="text-small text-muted">{t('balance/left')}</h2>
                     <p className="text-h1 font-bold tabular-nums">৳ {taka(left)}</p>
                     <p>{[sms !== null && t('balance/enough_sms', { count: count(sms) }), wishes !== null && t('balance/enough_wishes', { count: count(wishes) })].filter(Boolean).join(t('balance/or'))}</p>
-                    <p className="mt-1 text-small text-muted">{t('balance/prices', { sms: taka(prices.sms), wish: taka(prices.wish) })}</p>
+                    <p className="mt-1 text-small text-muted">{t('balance/prices', { sms: taka(prices.sms), wish: taka(prices.wish) })}{prices.call !== null && ` ${t('balance/price_call', { price: taka(prices.call) })}`}</p>
                     {free > 0 && <p className="mt-1 text-small">{t(freeUntil ? 'balance/free_until' : 'balance/free', { count: count(free), until: freeUntil ? day(freeUntil, locale) : '' })}</p>}
                 </section>
                 {open && <p role="status" className="mt-5 rounded-box bg-warn-soft p-4">{t(open.asks ? 'plan/open' : 'plan/open_long', { amount: taka(open.amount) })}</p>}

@@ -3,6 +3,7 @@
 namespace App\Modules\Calls\Models;
 
 use App\Modules\Accounts\Models\User;
+use App\Modules\Calls\Contracts\PhoneCompany;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Support\Tenancy\BelongsToShop;
@@ -30,6 +31,12 @@ class CallLine extends Model
     public static function mine(): ?self
     {
         return self::query()->first();
+    }
+
+    /** Null also when we have no telephone company. */
+    public static function live(): ?self
+    {
+        return app(PhoneCompany::class)->isThere() ? self::mine() : null;
     }
 
     /**

@@ -50,6 +50,12 @@ class Call extends Model
         return self::query()->where('way', 'in')->where('state', 'missed')->whereNull('seen_at');
     }
 
+    /** How many people wait to be called back. All who hide their number count as one. */
+    public static function waiting(): int
+    {
+        return self::missed()->toBase()->distinct()->count(DB::raw("coalesce(phone, '')"));
+    }
+
     /** True when this was news. */
     public function become(string $state, int $seconds = 0): bool
     {

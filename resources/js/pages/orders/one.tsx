@@ -9,6 +9,7 @@ import { day, useShared, useText, when } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
+import { type Box as Calls, CallsBox } from '../calls/box';
 import { type NewsBox, NewsLine } from '../messages/box';
 import { OneClaim } from '../payments/claims';
 import { Tries } from '../payments/tries';
@@ -22,7 +23,7 @@ import { type Line, type Order, type Said, type State, tones } from './kinds';
 const ways = ['bkash', 'nagad', 'rocket', 'upay', 'cellfin', 'bank', 'cash'];
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
-export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; earned: Earned | null; asked: Asked[]; keep: string; base: string }) {
+export function OneOrder({ order, courier, sms, calls, earned, asked, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; calls: Calls | null; earned: Earned | null; asked: Asked[]; keep: string; base: string }) {
     const { shop } = useShared();
     const t = useText();
     const here = `${base}/${order.id}`;
@@ -67,6 +68,7 @@ export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { o
                 )}
 
                 {(order.around?.length ?? 0) > 0 && <Others order={order} base={base} />}
+                {calls && <CallsBox box={calls} buyer={{ phone: order.phone, name: order.name, order: order.id }} />}
                 <AskedBox asked={asked} order={order.id} base={`/s/${shop?.slug}`} />
                 <CameBack order={order} base={`/s/${shop?.slug}`} />
                 <Goods lines={order.lines} />

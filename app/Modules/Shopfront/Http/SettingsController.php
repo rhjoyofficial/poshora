@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Calls\Contracts\PhoneCompany;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Shopfront\Actions\SwitchShop;
@@ -53,7 +54,7 @@ final class SettingsController extends Controller
             $values[$name] = $value === null ? '' : Money::show($value);
         }
 
-        return Inertia::render('shopfront/settings', ['values' => $values, 'can_pay' => PayNumber::open()->exists() || PayAccount::current()->where('state', 'ready')->exists()]);
+        return Inertia::render('shopfront/settings', ['calls' => app(PhoneCompany::class)->isThere(), 'values' => $values, 'can_pay' => PayNumber::open()->exists() || PayAccount::current()->where('state', 'ready')->exists()]);
     }
 
     public function save(Request $request, Shop $shop, AuditLog $audit): RedirectResponse

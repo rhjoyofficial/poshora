@@ -47,7 +47,7 @@ final class StartCall
             });
         } catch (QueryException $e) {
             throw match ($e->getCode()) {
-                'PS013' => new CallRefused('money'), '23505' => new CallRefused('busy'), default => $e,
+                'PS013' => new CallRefused(Call::query()->whereNull('ended_at')->exists() ? 'held' : 'money'), '23505' => new CallRefused('busy'), default => $e,
             };
         }
 

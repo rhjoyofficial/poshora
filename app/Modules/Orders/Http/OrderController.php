@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Calls\CallBox;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\ParcelView;
 use App\Modules\Messages\Http\NewsBox;
@@ -168,6 +169,7 @@ final class OrderController extends Controller
             'asked' => fn () => $order === null || ! $view->all() ? [] : ReturnController::of($order),
             'asking' => $view->all() ? Waiting::toAnswer()->count() : 0,
             'sms' => fn () => $order === null || ! $view->all() ? null : NewsBox::of($order, $shop),
+            'calls' => fn () => $order === null ? null : CallBox::of($request, array_values(array_filter([$order->phone, $order->phone2])), $order->id),
         ]);
     }
 

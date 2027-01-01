@@ -10,6 +10,9 @@ use Illuminate\Http\Request;
 /** A company with a licence that has the number of the shop. Each of their own ways stays behind this. */
 interface PhoneCompany
 {
+    /** False as long as there is no company. Then shops see nothing of calls. */
+    public function isThere(): bool;
+
     /**
      * Rings the phone of the shop first and then the buyer. Both see the number of the shop.
      *

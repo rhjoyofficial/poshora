@@ -5,16 +5,17 @@ import { Area, Button, SwitchLine, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
+import { type Box, CallsBox } from '../calls/box';
 import { type State, tones } from './kinds';
 
 type Props = {
     customer: { id: number; name: string; phone: string; address: string | null; bought: number; took: number; parcels: number; first: string | null; no_sms: 'buyer' | 'shop' | null };
     orders: { id: number; number: number; state: State; total: number; at: string; goods: string[]; photo: string | null }[];
     notes: { id: number; text: string; by: string | null; at: string }[];
-    before: string | null; after: string | null;
+    before: string | null; after: string | null; calls: Box | null;
 };
 
-export default function Customer({ customer, orders, notes, before, after }: Props) {
+export default function Customer({ customer, orders, notes, before, after, calls }: Props) {
     const { shop, seat, locale } = useShared();
     const t = useText();
     const home = `/s/${shop?.slug}`;
@@ -57,6 +58,7 @@ export default function Customer({ customer, orders, notes, before, after }: Pro
                         ? <p className="border-b border-line py-3"><b className="block font-semibold">{t('sms/buyer_off')}</b><span className="text-small text-muted">{t('sms/buyer_off_hint')}</span></p>
                         : <div className="-mt-px"><SwitchLine title={t('sms/customer')} hint={t('sms/customer_hint')} on={customer.no_sms === null} onChange={(on) => { sms.transform(() => ({ on })); sms.post(`${home}/customers/${customer.id}/sms`, { preserveScroll: true }); }} /></div>}
                     {smsProblem && <p role="alert" className="mt-1.5 text-small text-bad">{smsProblem}</p>}
+                    {calls && <div className="mt-5"><CallsBox box={calls} buyer={{ phone: customer.phone, name: customer.name }} /></div>}
                 </section>
                 <section className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
                     <h2 className="text-h3 font-semibold">{t('customer/earlier')}</h2>

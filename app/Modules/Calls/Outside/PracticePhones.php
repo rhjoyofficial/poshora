@@ -13,6 +13,11 @@ final class PracticePhones implements PhoneCompany
 {
     private const DAY = 86400;
 
+    public function isThere(): bool
+    {
+        return true;
+    }
+
     public function start(string $key, string $line, string $first, string $then, int $minutes): void
     {
         self::keep($key, ['way' => 'out', 'state' => 'ringing', 'line' => $line, 'phone' => $then, 'seconds' => 0, 'took' => $first]);

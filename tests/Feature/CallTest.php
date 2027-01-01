@@ -273,6 +273,11 @@ final class CallTest extends PlanCase
         {
             public function __construct(private readonly Closure $start, private readonly Closure $look) {}
 
+            public function isThere(): bool
+            {
+                return true;
+            }
+
             public function start(string $key, string $line, string $first, string $then, int $minutes): void
             {
                 ($this->start)();

@@ -11,6 +11,11 @@ use Illuminate\Http\Request;
 /** There is no telephone company yet. */
 final class NoPhones implements PhoneCompany
 {
+    public function isThere(): bool
+    {
+        return false;
+    }
+
     public function start(string $key, string $line, string $first, string $then, int $minutes): void
     {
         throw new CallFailed(true, 'there is none');

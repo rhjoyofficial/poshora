@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, CalendarCheckIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NewspaperIcon, NotebookIcon, PackageIcon, ReceiptIcon, ShoppingCartIcon, ShieldCheckIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowUUpLeftIcon, BarcodeIcon, CalendarCheckIcon, ChatCircleTextIcon, ChatsCircleIcon, DotsThreeIcon, GearIcon, HandCoinsIcon, HouseIcon, NewspaperIcon, NotebookIcon, PackageIcon, PhoneIcon, ReceiptIcon, ShoppingCartIcon, ShieldCheckIcon, SignOutIcon, StarIcon, StorefrontIcon, TagIcon, TranslateIcon, TruckIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FindButton, FindOrder } from './find';
 import { Keys } from './keys';
@@ -104,6 +104,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
         { href: `${home}/orders`, label: t('orders'), Icon: ReceiptIcon, show: seat?.may.includes('orders') || seat?.may.includes('packing') },
         { href: `${home}/inbox`, label: t('inbox/title'), Icon: ChatsCircleIcon, show: seat?.may.includes('inbox') },
         { href: `${home}/bookings`, label: t('booking/title'), Icon: CalendarCheckIcon, show: typeof seat?.bookings === 'number' },
+        { href: `${home}/calls`, label: t('call/title'), Icon: PhoneIcon, show: typeof seat?.calls === 'number' },
         { href: `${home}/products`, label: t('products'), Icon: PackageIcon, show: seat?.may.includes('products') },
         { href: `${home}/stock`, label: t('stock'), Icon: BarcodeIcon, show: seat?.may.includes('products') },
         { href: `${home}/reviews`, label: t('reviews/title'), Icon: StarIcon, show: seat?.may.includes('products') },
@@ -126,7 +127,7 @@ export function Shell({ title, action, bare = false, children }: { title: string
     // A thumb can reach five things in the bar. The rest opens above it.
     const [inBar, inMore] = links.length <= IN_BAR ? [links, []] : [links.slice(0, IN_BAR - 1), links.slice(IN_BAR - 1)];
     const help = `${home}/help`;
-    const waits = (href: string) => (href === `${home}/inbox` ? seat?.chats : href === `${home}/bookings` ? seat?.bookings : 0) ?? 0;
+    const waits = (href: string) => (href === `${home}/inbox` ? seat?.chats : href === `${home}/bookings` ? seat?.bookings : href === `${home}/calls` ? seat?.calls : 0) ?? 0;
     const more = useRef<HTMLDialogElement>(null);
     const find = useRef<HTMLDialogElement>(null);
     const choose = useRef<HTMLDialogElement>(null);
