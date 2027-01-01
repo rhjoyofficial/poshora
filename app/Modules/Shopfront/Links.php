@@ -15,7 +15,13 @@ final class Links
         'whatsapp' => ['wa.me', 'chat.whatsapp.com'],
     ];
 
-    /** Pages of these places that send people on to an address of anybody's choice. */
+    /**
+     * All that is kept after the question mark. Every page that sends people on needs to be told where to, and that
+     * goes with the rest: a list of such pages would never be complete.
+     */
+    private const KEPT = ['id', 'v', 'list', 'q', 'll', 'z', 'cid', 'api', 'query', 'query_place_id', 'place_id', 'mlat', 'mlon'];
+
+    /** These are nobody's page, so they are told to be wrong and not only made harmless. */
     private const ONWARD = '~^/+(?:l\.php|flx|sharer|share\.php|dialog|login|redirect|attribution_link|signin|url|link)(?:[/.]|$)~i';
 
     private const MAPS = ['maps.app.goo.gl', 'maps.google.com', 'google.com', 'goo.gl', 'openstreetmap.org'];
@@ -74,6 +80,9 @@ final class Links
             return null;
         }
 
-        return ['address' => "https://$host$path".(isset($parts['query']) ? "?{$parts['query']}" : ''), 'bare' => $bare, 'path' => $path];
+        parse_str($parts['query'] ?? '', $asked);
+        $kept = array_filter($asked, fn (mixed $value, int|string $key) => in_array($key, self::KEPT, true) && is_string($value) && preg_match('~^[^/:\\\\]{1,200}$~Du', $value) === 1, ARRAY_FILTER_USE_BOTH);
+
+        return ['address' => "https://$host$path".($kept === [] ? '' : '?'.http_build_query($kept)), 'bare' => $bare, 'path' => $path];
     }
 }
