@@ -88,6 +88,15 @@ return [
         'model' => env('WRITER_MODEL'),
     ],
 
+    'signs' => [
+        // Logos that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
+        'driver' => env('SIGNS_DRIVER', 'off'),
+        'company' => env('SIGNS_COMPANY'),
+        'model' => env('SIGNS_MODEL'),
+        // For four signs. Four pictures cost more than four texts, so look at the bill of the company before this is set.
+        'credits' => (int) env('SIGNS_CREDITS', 5),
+    ],
+
     'design' => [
         // Credits a shop gets once, and the most that one wish in the chat can cost.
         'start' => (int) env('DESIGN_START_CREDITS', 300),

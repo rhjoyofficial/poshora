@@ -28,6 +28,10 @@ use App\Modules\Payments\Outside\NoPay;
 use App\Modules\Payments\Outside\PracticePay;
 use App\Modules\Payouts\Charges;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Signs\NoSigns;
+use App\Modules\Signs\PracticeSigns;
+use App\Modules\Signs\RealSigns;
+use App\Modules\Signs\SignMaker;
 use App\Modules\Writing\NoWriter;
 use App\Modules\Writing\PracticeWriter;
 use App\Modules\Writing\RealWriter;
@@ -88,6 +92,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Nobody is stopped if there is no writer, so this one never throws.
+        $this->app->bind(SignMaker::class, fn () => match (true) {
+            config('poshora.signs.driver') === 'practice' && ! $this->app->isProduction() => new PracticeSigns,
+            config('poshora.signs.driver') === 'real' && isset(RealSigns::ASKED[(string) config('poshora.signs.company')]) && filled(config('poshora.signs.model')) => new RealSigns((string) config('poshora.signs.company'), (string) config('poshora.signs.model')),
+            default => new NoSigns,
+        });
         $this->app->bind(Writer::class, fn () => match (true) {
             config('poshora.writer.driver') === 'practice' && ! $this->app->isProduction() => new PracticeWriter,
             config('poshora.writer.driver') === 'real' && isset(RealWriter::KEEPS_NOTHING[(string) config('poshora.writer.company')]) && filled(config('poshora.writer.model')) => new RealWriter((string) config('poshora.writer.company'), (string) config('poshora.writer.model')),

@@ -5,15 +5,16 @@ import { type Mark, marks } from '@/design/marks';
 import { Button, Field, Pick, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
+import { type Drawn, DrawnSigns } from './drawn';
 
 type Values = { seen: string; name: string; motto: string; map: string; links: Record<string, string> };
 type Site = { seen: string; site: string; sells: boolean };
-type Props = { site: Site; sites: { name: string; sells: boolean }[]; values: Values; logo: { url: string; alone: boolean } | null; colour: string | null; look: string };
+type Props = { drawn: Drawn | null; site: Site; sites: { name: string; sells: boolean }[]; values: Values; logo: { url: string; alone: boolean } | null; colour: string | null; look: string };
 
 /** The colour of each look, for a shop that has not chosen its own. */
 const OWN: Record<string, string> = { loom: '#25357f', orchard: '#1f6b3a', reading: '#1c2226' };
 
-export default function Details({ values, logo, colour, look, site, sites }: Props) {
+export default function Details({ drawn, values, logo, colour, look, site, sites }: Props) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/settings`;
@@ -29,7 +30,7 @@ export default function Details({ values, logo, colour, look, site, sites }: Pro
         <Shell title={t('details/title')}>
             <div className="grid gap-10 lg:grid-cols-2 lg:gap-12">
                 <div className="grid content-start gap-10">
-                    <Sign {...{ logo, base }} name={values.name} colour={colour ?? OWN[look] ?? '#25357f'} />
+                    <Sign {...{ logo, base, drawn }} name={values.name} colour={colour ?? OWN[look] ?? '#25357f'} />
                     <Kind {...{ site, sites, base }} />
                 </div>
                 <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }} className="grid content-start gap-5">
@@ -85,7 +86,7 @@ function Kind({ site, sites, base }: { site: Site; sites: Props['sites']; base: 
     );
 }
 
-function Sign({ logo, base, name, colour }: { logo: Props['logo']; base: string; name: string; colour: string }) {
+function Sign({ logo, base, name, colour, drawn }: { logo: Props['logo']; drawn: Drawn | null; base: string; name: string; colour: string }) {
     const t = useText();
     const pick = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
@@ -129,6 +130,7 @@ function Sign({ logo, base, name, colour }: { logo: Props['logo']; base: string;
                     </ul>
                 </div>
             )}
+            {drawn && <DrawnSigns {...{ drawn, base, colour }} />}
             {logo && <div className="mt-5"><SwitchLine title={t('details/alone')} hint={t('details/alone_hint')} on={logo.alone} onChange={(alone) => router.post(`${base}/shop/logo/alone`, { alone }, visit)} /></div>}
         </section>
     );

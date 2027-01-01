@@ -15,6 +15,9 @@ final class DayBook
     /** Wishes in the chat are paid with credits. This only stops a machine that never stops asking. */
     private const WISHES = 200;
 
+    /** Four pictures each, and failed ones count too. */
+    private const LOGOS = 15;
+
     /** Failed ones are not counted for the seller, but they have an end too. */
     private const TRIES = 60;
 
@@ -30,12 +33,22 @@ final class DayBook
         return max(0, self::WISHES - Writing::query()->where('created_at', '>', now()->subDay())->where('kind', 'design')->count());
     }
 
+    public function logosLeft(): int
+    {
+        return max(0, self::LOGOS - Writing::query()->where('created_at', '>', now()->subDay())->where('kind', 'logo')->count());
+    }
+
     public function begin(string $kind, int $personId): Writing
     {
         return DB::transaction(function () use ($kind, $personId): Writing {
             // Two people at once must not both take the last one.
             DB::select('select pg_advisory_xact_lock(7001, ?)', [$this->tenant->requireShopId() % 2_000_000_000]);
-            if (($kind === 'design' ? $this->wishesLeft() : $this->left()) === 0) {
+            $left = match ($kind) {
+                'design' => $this->wishesLeft(),
+                'logo' => $this->logosLeft(),
+                default => $this->left(),
+            };
+            if ($left === 0) {
                 throw ValidationException::withMessages(['writer' => __('writing.enough', ['count' => self::A_DAY])]);
             }
 
@@ -50,6 +63,6 @@ final class DayBook
 
     private function today(bool $good): int
     {
-        return Writing::query()->where('created_at', '>', now()->subDay())->where('kind', '<>', 'design')->when($good, fn ($query) => $query->where('state', '<>', 'failed'))->count();
+        return Writing::query()->where('created_at', '>', now()->subDay())->whereNotIn('kind', ['design', 'logo'])->when($good, fn ($query) => $query->where('state', '<>', 'failed'))->count();
     }
 }

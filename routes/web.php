@@ -372,6 +372,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/settings/shop', [DetailsController::class, 'save'])->middleware('throttle:writes')->name('details.save');
             Route::post('/settings/shop/site', [DetailsController::class, 'site'])->middleware('throttle:writes')->name('details.site');
             Route::post('/settings/shop/logo', [DetailsController::class, 'logo'])->middleware('throttle:writes')->name('details.logo');
+            Route::post('/settings/shop/logo/draw', [DetailsController::class, 'draw'])->middleware(['allow:design', 'throttle:looks'])->name('details.logo.draw');
             Route::post('/settings/shop/logo/alone', [DetailsController::class, 'alone'])->middleware('throttle:writes')->name('details.logo.alone');
             Route::delete('/settings/shop/logo', [DetailsController::class, 'drop'])->middleware('throttle:writes')->name('details.logo.drop');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
