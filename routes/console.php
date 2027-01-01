@@ -164,6 +164,7 @@ Schedule::call(function (PhotoStore $photos): void {
         $photos->drop($row->path);
     }
 })->name('forget-adds')->hourlyAt(25)->onOneServer();
+Schedule::call(fn () => DB::select('select forget_woo_asks()'))->name('forget-woo-asks')->hourlyAt(50)->onOneServer();
 
 Schedule::call(fn () => DB::select('select end_free_credits()'))->name('end-free-credits')->dailyAt('03:40')->onOneServer();
 

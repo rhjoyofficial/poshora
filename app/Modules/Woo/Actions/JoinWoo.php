@@ -31,8 +31,9 @@ final class JoinWoo
     public function __invoke(Shop $shop, string $address): ?string
     {
         $word = bin2hex(random_bytes(32));
+        $back = bin2hex(random_bytes(32));
         $door = bin2hex(random_bytes(20));
-        $asked = DB::transaction(function () use ($shop, $address, $word, $door): bool {
+        $asked = DB::transaction(function () use ($shop, $address, $word, $back, $door): bool {
             Shop::query()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
             $there = WooShop::mine();
             if ($there !== null && in_array($there->state, ['checks', 'on'], true)) {
@@ -41,7 +42,7 @@ final class JoinWoo
             $there?->delete();
             $joined = WooShop::query()->create([
                 'address' => $address, 'state' => 'asked', 'word_hash' => hash('sha256', $word), 'word_until' => now()->addMinutes(self::MINUTES),
-                'door' => $door, 'door_hash' => hash('sha256', $door), 'door_secret' => bin2hex(random_bytes(20)),
+                'back_hash' => hash('sha256', $back), 'back_until' => now()->addMinutes(self::MINUTES), 'door' => $door, 'door_hash' => hash('sha256', $door), 'door_secret' => bin2hex(random_bytes(20)),
             ]);
             $this->audit->write('woo.asked', $joined, null, ['address' => $address]);
 
@@ -50,7 +51,7 @@ final class JoinWoo
 
         return ! $asked ? null : "$address/wc-auth/v1/authorize?".http_build_query([
             'app_name' => config('poshora.company.name'), 'scope' => 'read_write', 'user_id' => (string) $shop->id,
-            'return_url' => url("/s/$shop->slug/woo"), 'callback_url' => route('woo.keys', ['word' => $word]),
+            'return_url' => route('woo.back', ['word' => $back]), 'callback_url' => route('woo.keys', ['word' => $word]),
         ]);
     }
 }

@@ -12,11 +12,13 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property string $address https, without a stroke at the end
- * @property 'asked'|'checks'|'on'|'stopped' $state
+ * @property 'asked'|'came'|'checks'|'on'|'stopped' $state
  * @property 'refused'|'silent'|'gone'|null $fault
  * @property string|null $word_hash
  * @property Carbon|null $word_until
  * @property array{key: string, secret: string}|null $keys
+ * @property string $back_hash
+ * @property Carbon $back_until
  * @property string $door
  * @property string $door_hash
  * @property string $door_secret
@@ -26,11 +28,11 @@ class WooShop extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'door', 'door_hash', 'door_secret', 'heard_at'];
+    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at'];
 
-    protected $hidden = ['word_hash', 'keys', 'door', 'door_hash', 'door_secret'];
+    protected $hidden = ['word_hash', 'keys', 'back_hash', 'door', 'door_hash', 'door_secret'];
 
-    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'heard_at' => 'datetime'];
+    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime'];
 
     public static function mine(): ?self
     {

@@ -4,7 +4,6 @@ namespace App\Modules\Woo\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Shops\Models\Shop;
-use App\Modules\Woo\Jobs\CheckWoo;
 use App\Modules\Woo\Models\WooShop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +15,7 @@ final class WooDoorController extends Controller
 {
     private const MOST_BYTES = 1_048_576;
 
-    /** The keys, once, after the seller said yes over there. */
+    /** The keys, once, after somebody said yes over there. They are not used before the owner has come back. */
     public function keys(Request $request, string $word, Tenant $tenant): JsonResponse
     {
         $shop = $this->shop('woo_word', $word);
@@ -26,15 +25,12 @@ final class WooDoorController extends Controller
         abort_unless(is_string($key) && is_string($secret) && preg_match('/^ck_[a-zA-Z0-9]{20,80}$/D', $key) === 1 && preg_match('/^cs_[a-zA-Z0-9]{20,80}$/D', $secret) === 1 && ($body['key_permissions'] ?? null) === 'read_write', 400);
 
         $tenant->run($shop, function () use ($word, $key, $secret): void {
-            $woo = DB::transaction(function () use ($word, $key, $secret): WooShop {
+            DB::transaction(function () use ($word, $key, $secret): void {
                 $woo = WooShop::query()->where('word_hash', hash('sha256', $word))->lockForUpdate()->first();
                 // The same word a second time at the same moment.
                 abort_if($woo === null, 404);
-                $woo->update(['keys' => ['key' => $key, 'secret' => $secret], 'state' => 'checks', 'word_hash' => null, 'word_until' => null]);
-
-                return $woo;
+                $woo->update(['keys' => ['key' => $key, 'secret' => $secret], 'state' => 'came', 'word_hash' => null, 'word_until' => null]);
             });
-            CheckWoo::dispatch($woo->shop_id, $woo->id);
         });
 
         return response()->json(['status' => 'ok']);

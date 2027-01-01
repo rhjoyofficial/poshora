@@ -11,10 +11,12 @@ use App\Support\StrangerSite;
 use Closure;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as Sent;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Page;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\PlanCase;
@@ -57,7 +59,7 @@ final class WooJoinTest extends PlanCase
 
     public function test_the_seller_says_yes_over_there_and_the_keys_come_once(): void
     {
-        [$to, $word] = $this->asked();
+        [$to, $word, $back] = $this->asked();
         $this->assertStringStartsWith('https://old.example/wc-auth/v1/authorize?', $to);
         parse_str((string) parse_url($to, PHP_URL_QUERY), $with);
         $this->assertSame(['read_write', (string) $this->shop->id], [$with['scope'], $with['user_id']]);
@@ -67,6 +69,11 @@ final class WooJoinTest extends PlanCase
         $this->bring($word, ['consumer_key' => "ck_x\n"])->assertStatus(400);
         $this->bring($word)->assertOk();
         $this->bring($word)->assertNotFound();
+        // Nothing is asked with the keys until the owner is back.
+        $this->assertSame('came', $this->woo()->state);
+        Queue::assertNotPushed(CheckWoo::class);
+        $this->get("$back?success=1&user_id=1")->assertRedirect(self::HOME);
+        $this->get($back)->assertRedirect(self::HOME);
         Queue::assertPushed(CheckWoo::class, 1);
 
         $woo = $this->woo();
@@ -108,8 +115,9 @@ final class WooJoinTest extends PlanCase
     public function test_why_it_was_not_joined(): void
     {
         foreach ([[401, 'refused'], [404, 'gone'], [500, 'silent'], [302, 'gone']] as [$status, $why]) {
-            [, $word] = $this->asked();
+            [, $word, $back] = $this->asked();
             $this->bring($word)->assertOk();
+            $this->get($back)->assertRedirect();
             Http::swap(new Factory);
             Http::fake(['*' => Http::response('{}', $status, ['Location' => 'https://elsewhere.example/'])]);
             $this->check($this->woo());
@@ -121,10 +129,48 @@ final class WooJoinTest extends PlanCase
         $this->assertSame(0, $this->in(fn () => WooShop::query()->count()));
     }
 
+    public function test_when_somebody_else_said_yes_the_keys_are_thrown_away(): void
+    {
+        $other = $this->person('+8801711111113');
+        foreach ([null, $other] as $who) {
+            $this->actingAs($this->owner);
+            [, $word, $back] = $this->asked();
+            $this->bring($word)->assertOk();
+            $who === null ? Auth::logout() : $this->actingAs($who);
+            $this->get($back)->assertOk()->assertInertia(fn (Page $page) => $page->component('problem')->where('status', 'stranger'));
+            $this->assertSame(0, $this->in(fn () => WooShop::query()->count()));
+            $this->get($back)->assertNotFound();
+        }
+        Queue::assertNotPushed(CheckWoo::class);
+
+        // The one who sent it was quicker and came back first. The real owner comes a moment later: it ends, over there too.
+        $this->actingAs($this->owner);
+        $back = null;
+        $this->joined($back);
+        $this->assertCount(2, $this->hooks);
+        $this->actingAs($other)->get((string) $back)->assertOk();
+        $this->assertSame([[], 0], [$this->hooks, $this->in(fn () => WooShop::query()->count())]);
+        // Twice above and once here.
+        $this->assertSame(3, $this->in(fn () => DB::table('audit_entries')->where('action', 'woo.stranger')->count()));
+    }
+
+    public function test_keys_that_nobody_comes_back_for_are_forgotten(): void
+    {
+        [, $word, $back] = $this->asked();
+        $this->bring($word)->assertOk();
+        DB::select('select forget_woo_asks()');
+        $this->assertSame('came', $this->woo()->state);
+        $this->in(fn () => WooShop::query()->update(['back_until' => DB::raw("now() - interval '1 second'")]));
+        $this->get($back)->assertNotFound();
+        DB::select('select forget_woo_asks()');
+        $this->assertSame(0, $this->in(fn () => WooShop::query()->count()));
+    }
+
     public function test_an_address_inside_our_own_network_is_never_asked(): void
     {
-        [, $word] = $this->asked('inside.example');
+        [, $word, $back] = $this->asked('inside.example');
         $this->bring($word)->assertOk();
+        $this->get($back)->assertRedirect();
         Http::fake();
         $this->check($this->woo());
         Http::assertNothingSent();
@@ -153,14 +199,14 @@ final class WooJoinTest extends PlanCase
         $this->actingAs($this->owner)->post(self::HOME, ['address' => 'old.example'])->assertNotFound();
     }
 
-    /** @return array{string, string} where the seller is sent, and the word for the keys */
+    /** @return array{string, string, string} where the seller is sent, the word for the keys, and the address to come back to */
     private function asked(string $address = 'old.example'): array
     {
         $to = (string) $this->post(self::HOME, ['address' => $address])->assertSessionHasNoErrors()->assertRedirect()->headers->get('Location');
         parse_str((string) parse_url($to, PHP_URL_QUERY), $with);
         $door = is_string($with['callback_url'] ?? null) ? $with['callback_url'] : '';
 
-        return [$to, substr($door, -64)];
+        return [$to, substr($door, -64), (string) parse_url(is_string($with['return_url'] ?? null) ? $with['return_url'] : '', PHP_URL_PATH)];
     }
 
     /**
@@ -172,10 +218,12 @@ final class WooJoinTest extends PlanCase
         return $this->postJson("/hooks/woo/keys/$word", $more + ['key_id' => 1, 'user_id' => '1', 'consumer_key' => self::KEY, 'consumer_secret' => self::SECRET, 'key_permissions' => 'read_write']);
     }
 
-    private function joined(): WooShop
+    /** @param-out string $back */
+    private function joined(?string &$back = null): WooShop
     {
-        [, $word] = $this->asked();
+        [, $word, $back] = $this->asked();
         $this->bring($word)->assertOk();
+        $this->get($back)->assertRedirect();
         Http::fake(function (Sent $sent) {
             $path = (string) parse_url($sent->url(), PHP_URL_PATH);
             $id = (int) basename($path);

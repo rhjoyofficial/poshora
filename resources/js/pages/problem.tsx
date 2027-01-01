@@ -2,7 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { buttonClass, Logo, Step } from '@/kit/parts';
 import { useText } from '@/kit/shared';
 
-export default function Problem({ status }: { status: number }) {
+export default function Problem({ status }: { status: number | 'stranger' }) {
     const t = useText();
 
     return (

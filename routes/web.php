@@ -61,6 +61,7 @@ use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use App\Modules\Stock\Http\SheetController;
 use App\Modules\Stock\Http\StockController;
+use App\Modules\Woo\Http\WooBackController;
 use App\Modules\Woo\Http\WooController;
 use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
@@ -86,6 +87,9 @@ Route::middleware('guest')->group(function () {
         Route::post('/auth/google/forget', [GoogleController::class, 'forget'])->name('google.forget');
     });
 });
+
+// Also for a person who has not signed in: see the controller.
+Route::get('/woo/back/{word}', WooBackController::class)->where('word', '[0-9a-f]{64}')->name('woo.back');
 
 Route::middleware('auth')->group(function () {
     Route::post('/sign-out', [SignInController::class, 'out'])->name('sign-out');

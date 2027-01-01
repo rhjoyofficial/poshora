@@ -122,7 +122,7 @@ trait EveryTable
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 
-            WooShop::query()->create(['address' => 'https://old.example', 'word_hash' => hash('sha256', Str::random()), 'word_until' => now(), 'door' => 'd', 'door_hash' => hash('sha256', Str::random()), 'door_secret' => 's']);
+            WooShop::query()->create(['address' => 'https://old.example', 'word_hash' => hash('sha256', Str::random()), 'word_until' => now(), 'back_hash' => hash('sha256', Str::random()), 'back_until' => now(), 'door' => 'd', 'door_hash' => hash('sha256', Str::random()), 'door_secret' => 's']);
             $account = CourierAccount::query()->create([
                 'courier' => 'steadfast', 'keys' => ['api_key' => 'x', 'secret_key' => 'y'], 'key_end' => 'x',
                 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',
