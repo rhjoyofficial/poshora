@@ -88,6 +88,9 @@ return [
         'model' => env('WRITER_MODEL'),
     ],
 
+    // Joining a WooCommerce shop of the same seller.
+    'woo' => (bool) env('WOO_ON', true),
+
     'calls' => [
         // The telephone company with the numbers of the shops. practice = one that exists only in this program (local work only), off = no calls
         'driver' => env('CALLS_DRIVER', 'practice'),

@@ -61,6 +61,7 @@ use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use App\Modules\Stock\Http\SheetController;
 use App\Modules\Stock\Http\StockController;
+use App\Modules\Woo\Http\WooController;
 use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
 
@@ -398,6 +399,8 @@ Route::middleware('auth')->group(function () {
                 Route::patch('/settings/tags/{tag}', [DailyController::class, 'change'])->name('tags.change');
                 Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
             });
+            Route::post('/woo', [WooController::class, 'join'])->middleware('throttle:writes')->name('woo.join');
+            Route::delete('/woo', [WooController::class, 'leave'])->middleware('throttle:writes')->name('woo.leave');
             Route::get('/ads', [AdController::class, 'show'])->name('ads');
             Route::post('/ads', [AdController::class, 'save'])->middleware('throttle:writes')->name('ads.save');
             Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');

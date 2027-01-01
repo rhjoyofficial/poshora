@@ -77,6 +77,7 @@ use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Sheet;
 use App\Modules\Stock\Models\SheetCount;
 use App\Modules\Stock\StockBook;
+use App\Modules\Woo\Models\WooShop;
 use App\Modules\Writing\Models\Writing;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +122,7 @@ trait EveryTable
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 
+            WooShop::query()->create(['address' => 'https://old.example', 'word_hash' => hash('sha256', Str::random()), 'word_until' => now(), 'door' => 'd', 'door_hash' => hash('sha256', Str::random()), 'door_secret' => 's']);
             $account = CourierAccount::query()->create([
                 'courier' => 'steadfast', 'keys' => ['api_key' => 'x', 'secret_key' => 'y'], 'key_end' => 'x',
                 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',

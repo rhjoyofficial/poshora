@@ -2034,6 +2034,8 @@ return [
         'calls.record' => ':by কল রেকর্ডের সেটিং বদলেছেন',
         'calls.heard' => ':by একটা কলের রেকর্ড শুনেছেন',
         'calls.sound_gone' => ':by একটা কলের রেকর্ড মুছেছেন',
+        'woo.asked' => ':by WooCommerce দোকান যুক্ত করতে গেছেন',
+        'woo.left' => ':by WooCommerce দোকানের সংযোগ বন্ধ করেছেন',
         'calls.ring' => ':by কার ফোন বাজবে তা বদলেছেন',
         'staff.invited' => ':by :who-কে যোগ করেছেন',
         'staff.access_changed' => ':by :who-এর কাজ বদলেছেন',

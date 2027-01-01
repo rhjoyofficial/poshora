@@ -2034,6 +2034,8 @@ return [
         'calls.record' => ':by changed whether calls are recorded',
         'calls.heard' => ':by listened to a recorded call',
         'calls.sound_gone' => ':by deleted the recording of a call',
+        'woo.asked' => ':by asked a WooCommerce shop for its keys',
+        'woo.left' => ':by ended the link with a WooCommerce shop',
         'calls.ring' => ':by changed whose phone rings',
         'staff.invited' => ':by added :who',
         'staff.access_changed' => ':by changed what :who can do',
