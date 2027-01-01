@@ -144,12 +144,12 @@ final class PhoneDoorController extends Controller
 
     /**
      * When the money came, by the clock of the network and seen against ours. The clock of the phone is not asked: it may be
-     * wrong by years. A time that cannot be true is never made newer, it counts as old, and then a person looks at it.
+     * wrong by years. A time that cannot be true becomes 1970: that is before every order, so a person looks at it.
      */
     private static function when(int $network): Carbon
     {
-        $oldest = now()->subDays(self::DAYS_BACK)->getTimestamp();
+        $now = now()->getTimestamp();
 
-        return Carbon::createFromTimestamp($network > now()->getTimestamp() + 600 || $network < $oldest ? $oldest : $network);
+        return Carbon::createFromTimestamp($network > $now + 600 || $network < $now - self::DAYS_BACK * 86400 ? 0 : $network);
     }
 }

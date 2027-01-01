@@ -235,8 +235,7 @@ final class PayPhoneTest extends PlanCase
     public function test_a_time_that_cannot_be_true_is_never_made_newer(): void
     {
         $now = $this->clockNow();
-        $old = $now - 14 * 86400;
-        foreach (['just now' => [$now - 60, $now - 60], 'came late through the network' => [$now - 5 * 86400, $now - 5 * 86400], 'ahead by hours' => [$now + 21600, $old], 'years ago' => [0, $old], 'far ahead' => [$now + 90000000, $old]] as $why => [$at, $then]) {
+        foreach (['just now' => [$now - 60, $now - 60], 'came late through the network' => [$now - 5 * 86400, $now - 5 * 86400], 'ahead by hours' => [$now + 21600, 0], 'years ago' => [1000, 0], 'older than we keep' => [$now - 15 * 86400, 0], 'far ahead' => [$now + 90000000, 0]] as $why => [$at, $then]) {
             $order = $this->written();
             $trx = 'CLOCK'.(1000 + $order->id);
             $claim = $this->claim($order, trx: $trx);
