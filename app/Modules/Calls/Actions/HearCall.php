@@ -21,6 +21,9 @@ final class HearCall
     /** Of the same number. Somebody who calls again at once may be faster than the news that the first call ended. */
     private const ONE_AT_ONCE = 2;
 
+    /** They are not one person. But they must not take every place, so that somebody with a number still gets through. */
+    private const HIDDEN_AT_ONCE = 3;
+
     private const ONE_AN_HOUR = 10;
 
     /** A recording that is told of later than this is not fetched any more. */
@@ -107,12 +110,12 @@ final class HearCall
         });
     }
 
-    /** People who hide their number are not one person, so only the hour counts for them. Calls whose end was never told do not count for longer than a call can last. */
+    /** Calls whose end was never told do not count for longer than a call can last. */
     private static function tooMany(Call $call): bool
     {
         $open = Call::query()->where('way', 'in')->whereNull('ended_at')->where('created_at', '>', DB::raw('now() - make_interval(mins => '.(Call::MOST + 5).')'))->pluck('phone');
 
-        return $open->count() > self::AT_ONCE || ($call->phone !== null && $open->filter(fn (?string $phone) => $phone === $call->phone)->count() > self::ONE_AT_ONCE)
+        return $open->count() > self::AT_ONCE || $open->filter(fn (?string $phone) => $phone === $call->phone)->count() > ($call->phone === null ? self::HIDDEN_AT_ONCE : self::ONE_AT_ONCE)
             || Call::query()->where('way', 'in')->where('phone', $call->phone)->where('created_at', '>', DB::raw("now() - interval '1 hour'"))->count() > self::ONE_AN_HOUR;
     }
 
