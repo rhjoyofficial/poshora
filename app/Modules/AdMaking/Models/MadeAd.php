@@ -37,6 +37,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $ad_no
  * @property bool $was_on
  * @property bool $differs
+ * @property bool $seen_off
+ * @property 'off'|'on'|null $told
+ * @property Carbon|null $look_at
  * @property int $tries
  * @property Carbon|null $next_at
  * @property Carbon|null $asked_at
@@ -51,12 +54,12 @@ final class MadeAd extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['turn_id', 'by_name', 'product_id', 'picture_id', 'text', 'day_amount', 'days', 'place', 'age_from', 'age_to', 'state', 'why', 'frozen', 'once_key', 'campaign_no', 'set_no', 'picture_no', 'creative_no', 'ad_no', 'was_on', 'differs', 'tries', 'next_at', 'asked_at', 'ended_at'];
+    protected $fillable = ['turn_id', 'by_name', 'product_id', 'picture_id', 'text', 'day_amount', 'days', 'place', 'age_from', 'age_to', 'state', 'why', 'frozen', 'once_key', 'campaign_no', 'set_no', 'picture_no', 'creative_no', 'ad_no', 'was_on', 'differs', 'seen_off', 'told', 'look_at', 'tries', 'next_at', 'asked_at', 'ended_at'];
 
     protected $hidden = ['frozen', 'once_key'];
 
     protected $casts = [
-        'day_amount' => 'integer', 'days' => 'integer', 'age_from' => 'integer', 'age_to' => 'integer', 'frozen' => 'array', 'was_on' => 'boolean', 'differs' => 'boolean', 'tries' => 'integer',
+        'day_amount' => 'integer', 'days' => 'integer', 'age_from' => 'integer', 'age_to' => 'integer', 'frozen' => 'array', 'was_on' => 'boolean', 'differs' => 'boolean', 'seen_off' => 'boolean', 'look_at' => 'datetime', 'tries' => 'integer',
         'next_at' => 'datetime', 'asked_at' => 'datetime', 'ended_at' => 'datetime', 'created_at' => 'datetime',
     ];
 

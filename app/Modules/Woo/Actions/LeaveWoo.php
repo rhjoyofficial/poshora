@@ -31,7 +31,11 @@ final class LeaveWoo
             }
         }
         DB::transaction(function () use ($shop, $stranger): void {
-            WooShop::query()->whereKey($shop->id)->delete() > 0 && $this->audit->write($stranger ? 'woo.stranger' : 'woo.left', $shop, ['address' => $shop->address], null);
+            // A joining that was begun once more and given up is where it was before: stopped, and it knows which orders are still to come.
+            $ended = in_array($shop->state, ['asked', 'came'], true) && $shop->first_after !== null
+                ? WooShop::query()->whereKey($shop->id)->update(['state' => 'stopped', 'fault' => 'refused', 'keys' => null, 'word_hash' => null, 'word_until' => null])
+                : WooShop::query()->whereKey($shop->id)->delete();
+            $ended > 0 && $this->audit->write($stranger ? 'woo.stranger' : 'woo.left', $shop, ['address' => $shop->address], null);
         });
     }
 }

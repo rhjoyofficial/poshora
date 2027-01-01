@@ -34,8 +34,22 @@ trait WooThere
 
     private int $status = 200;
 
-    /** From this page on their site gives no good answer. */
+    /** @var list<int> products about which their site gives no good answer */
+    private array $broken = [];
+
+    /** @var (\Closure(): void)|null what happens there right after the next answer with orders */
+    private ?\Closure $then = null;
+
+    /** From this answer with orders on their site gives no good one. */
     private ?int $silentFrom = null;
+
+    private int $answers = 0;
+
+    /** @var list<array<string, mixed>>|null what their site answers to every question for orders */
+    private ?array $always = null;
+
+    /** What their site says about its number of pieces, whatever we sent. */
+    private ?int $says = null;
 
     /** @var list<array<mixed>> */
     private array $asked = [];
@@ -49,7 +63,7 @@ trait WooThere
             $this->puts[] = [$id, is_array($one) ? $one['stock_quantity'] ?? null : null];
             if (array_key_exists($id, $this->stock)) {
                 $this->stock[$id] = is_array($one) && is_int($one['stock_quantity'] ?? null) ? $one['stock_quantity'] : 0;
-                $said[] = ['id' => $id, 'stock_quantity' => $this->stock[$id]];
+                $said[] = ['id' => $id, 'stock_quantity' => $this->says ?? $this->stock[$id]];
             } else {
                 $said[] = ['id' => $id, 'error' => ['code' => 'woocommerce_rest_product_invalid_id', 'message' => 'Invalid ID.']];
             }
@@ -110,6 +124,10 @@ trait WooThere
         parse_str((string) parse_url($sent->url(), PHP_URL_QUERY), $with);
         $path = (string) parse_url($sent->url(), PHP_URL_PATH);
         if ($sent->method() === 'POST') {
+            if (preg_match('~/products/(\d+)/variations/batch$~', $path, $of) === 1 && in_array((int) $of[1], $this->broken, true)) {
+                return Http::response('', 500);
+            }
+
             return $this->takeNumbers(is_array($sent->data()['update'] ?? null) ? $sent->data()['update'] : []);
         }
         if (str_ends_with($path, '/products')) {
@@ -119,22 +137,35 @@ trait WooThere
             return Http::response($this->sizes[(int) basename(dirname($path))] ?? []);
         }
         if (str_contains($path, '/products/')) {
+            if (in_array((int) basename($path), $this->broken, true)) {
+                return Http::response('', 500);
+            }
+
             return Http::response(['id' => 1, 'sku' => $this->codes[(int) basename($path)] ?? '']);
         }
         $this->asked[] = $with;
+        if ($this->always !== null) {
+            return Http::response($this->always);
+        }
         $found = $this->there;
         if (is_string($with['include'] ?? null)) {
             $found = array_intersect_key($found, array_flip(explode(',', $with['include'])));
         }
         $since = is_string($with['modified_after'] ?? null) ? $with['modified_after'] : '';
-        $found = array_filter($found, fn (array $one) => $one['date_modified_gmt'] > $since);
-        uasort($found, fn (array $a, array $b) => [$a['date_modified_gmt'], $a['id']] <=> [$b['date_modified_gmt'], $b['id']]);
-        $page = is_numeric($with['page'] ?? null) ? (int) $with['page'] : 1;
+        $before = is_string($with['modified_before'] ?? null) ? $with['modified_before'] : '9';
+        $found = array_filter($found, fn (array $one) => $one['date_modified_gmt'] > $since && $one['date_modified_gmt'] < $before);
+        $byNumber = ($with['orderby'] ?? '') === 'id';
+        uasort($found, fn (array $a, array $b) => $byNumber ? $a['id'] <=> $b['id'] : [$a['date_modified_gmt'], $a['id']] <=> [$b['date_modified_gmt'], $b['id']]);
+        $from = is_numeric($with['offset'] ?? null) ? (int) $with['offset'] : 0;
 
-        if ($this->silentFrom !== null && $page >= $this->silentFrom) {
+        if ($this->silentFrom !== null && ++$this->answers >= $this->silentFrom) {
             return Http::response('', 503);
         }
 
-        return Http::response(array_slice(array_values($found), ($page - 1) * 50, 50), $this->status);
+        $answer = Http::response(array_slice(array_values($found), $from, 50), $this->status);
+        [$then, $this->then] = [$this->then, null];
+        $then === null || $then();
+
+        return $answer;
     }
 }

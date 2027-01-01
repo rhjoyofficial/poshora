@@ -85,6 +85,8 @@ final class WooController extends Controller
             return back()->with('note', __('woo.asked_now'));
         }
         $this->ownerOnly($request);
+        // Without keys there is nothing to try. It has to be joined again.
+        abort_if($woo->keys === null, 409);
         if (WooShop::query()->whereKey($woo->id)->where('state', 'stopped')->update(['state' => 'checks', 'fault' => null]) === 1) {
             CheckWoo::dispatch($woo->shop_id, $woo->id);
         }

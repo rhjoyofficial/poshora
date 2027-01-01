@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
  * @property bool $paid
  * @property int|null $total
  * @property 'waits'|'made'|'left' $state
- * @property 'goods'|'buyer'|'money'|'big'|'plan'|'state'|'fault'|null $why
+ * @property 'goods'|'buyer'|'money'|'big'|'plan'|'state'|'fault'|'silent'|null $why
  * @property list<int> $missing
  * @property array<int, int> $goods pieces by our size, while it waits
  * @property int|null $order_id

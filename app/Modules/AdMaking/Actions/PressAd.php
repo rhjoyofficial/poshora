@@ -34,6 +34,7 @@ final class PressAd
             MadeAd::query()->where('asked_at', '>', now()->subDay())->count() < Making::A_DAY || $no('press', 'enough', ['most' => Making::A_DAY]);
 
             $product = Product::query()->where('status', 'live')->find($ad->product_id) ?? $no('press', 'product_gone');
+            Making::isShown($shop, $product) || $no('press', 'shut');
             foreach (['text' => $ad->text, 'day_amount' => $ad->day_amount, 'days' => $ad->days, 'picture' => $ad->picture_id] as $field => $value) {
                 $value === null && $no($field, "no_$field");
             }

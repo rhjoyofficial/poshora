@@ -139,6 +139,21 @@ final class WooStockTest extends PlanCase
         $this->assertCount(2, $this->puts);
     }
 
+    public function test_a_mad_number_or_one_bad_product_there_stops_nothing(): void
+    {
+        $this->stock = [7 => 1, 91 => 1];
+        $this->says = 99_999_999_999;
+        foreach ([[7, 0], [8, 81], [9, 91]] as [$product, $kind]) {
+            WooGood::query()->updateOrCreate(['address' => 'https://old.example', 'product' => $product, 'kind' => $kind], ['name' => 'x', 'variant_id' => $this->saree->id, 'sent' => null, 'there' => null]);
+        }
+        $this->broken = [8];
+        $this->woo->update(['stock_on' => true]);
+        $this->read();
+        $goods = WooGood::query()->orderBy('product')->get();
+        $this->assertSame([[50, null, true], [null, null, true], [50, null, true]], $goods->map(fn (WooGood $one) => [$one->sent, $one->there, $one->trouble])->all());
+        $this->assertSame([0, 50], [$this->woo->refresh()->fails, $this->stock[91]]);
+    }
+
     public function test_a_change_here_makes_it_their_turn(): void
     {
         DB::statement('set constraints all immediate');

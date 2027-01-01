@@ -23,6 +23,9 @@ final class MetaMaker implements AdMaker
 
     private const PAGES = 50;
 
+    /** Everything else counts as switched on, also a word that is new to us. */
+    private const OFF = ['PAUSED', 'DELETED', 'ARCHIVED'];
+
     public function look(string $code, #[\SensitiveParameter] string $key): array
     {
         $about = $this->ask('get', $key, "/act_$code", ['fields' => 'name,currency,account_status']);
@@ -59,18 +62,24 @@ final class MetaMaker implements AdMaker
         return is_string($hash) && preg_match('/^[0-9a-f]{16,64}$/D', $hash) === 1 ? $hash : throw new AdFailed('away');
     }
 
-    public function read(MakerAccount $account, string $campaign, string $set, string $ad): array
+    public function on(MakerAccount $account, array $numbers): array
     {
-        $parts = $this->ask('get', $account->secret, '/', ['ids' => "$campaign,$set,$ad", 'fields' => 'id,status']);
+        $parts = $this->ask('get', $account->secret, '/', ['ids' => implode(',', $numbers), 'fields' => 'id,status']);
         $on = [];
-        foreach ([$campaign, $set, $ad] as $number) {
+        foreach ($numbers as $number) {
             $status = is_array($parts[$number] ?? null) ? ($parts[$number]['status'] ?? null) : null;
             is_string($status) || throw new AdFailed('away');
-            $status === 'PAUSED' || $on[] = $number;
+            in_array($status, self::OFF, true) || $on[] = $number;
         }
+
+        return $on;
+    }
+
+    public function money(MakerAccount $account, string $set): array
+    {
         $money = $this->ask('get', $account->secret, "/$set", ['fields' => 'daily_budget,end_time']);
 
-        return ['on' => $on, 'day' => is_numeric($money['daily_budget'] ?? null) ? (int) $money['daily_budget'] : 0, 'ends' => is_string($money['end_time'] ?? null) ? (int) strtotime($money['end_time']) : 0];
+        return ['day' => is_numeric($money['daily_budget'] ?? null) ? (int) $money['daily_budget'] : 0, 'ends' => is_string($money['end_time'] ?? null) ? (int) strtotime($money['end_time']) : 0];
     }
 
     public function switchOff(MakerAccount $account, string $number): void

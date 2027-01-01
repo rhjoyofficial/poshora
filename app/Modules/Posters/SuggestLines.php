@@ -19,6 +19,11 @@ final class SuggestLines
 
     public function __construct(private readonly Writer $writer, private readonly DayBook $book) {}
 
+    public static function isHurry(string $text): bool
+    {
+        return preg_match(self::HURRY, $text) === 1;
+    }
+
     /**
      * @param  array<string, string>  $facts
      * @return list<string>
@@ -59,7 +64,7 @@ final class SuggestLines
         foreach (array_slice(is_array($lines) ? $lines : [], 0, self::MANY) as $line) {
             $line = is_string($line) ? Poster::clean(Tidy::text($line, 200)) : '';
             // A number would be a price, a size or a day that nobody checked.
-            if ($line !== '' && mb_strlen($line) <= Poster::LINE && preg_match('/\p{N}/u', $line) !== 1 && preg_match(self::HURRY, $line) !== 1 && Claims::in($line) === []) {
+            if ($line !== '' && mb_strlen($line) <= Poster::LINE && preg_match('/\p{N}/u', $line) !== 1 && ! self::isHurry($line) && Claims::in($line) === []) {
                 $good[] = $line;
             }
         }

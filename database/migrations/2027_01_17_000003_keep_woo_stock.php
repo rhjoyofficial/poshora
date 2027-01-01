@@ -67,6 +67,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Before anything is taken away that a joined shop needs.
+        if (DB::table('woo_shops')->exists()) {
+            throw new RuntimeException('Shops are joined to a WooCommerce shop, which the older version does not know. Set WOO_DRIVER=off and leave the tables.');
+        }
         DB::unprepared(<<<'SQL'
             DROP TRIGGER woo_moved ON stock_levels;
             DROP TRIGGER woo_moved ON orders;

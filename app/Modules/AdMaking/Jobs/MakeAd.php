@@ -11,7 +11,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-/** Makes one ad, or goes on where it stopped. The row says when it is next, so two of these never work on the same one. */
+/** Makes one ad, goes on where it stopped, or looks whether what was made is switched off. The row says when it is next, so two of these never work on the same one. */
 final class MakeAd implements ShouldQueue
 {
     use Queueable;

@@ -7,7 +7,7 @@ import { useFirstError, useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 
-type Woo = { address: string; state: 'asked' | 'came' | 'checks' | 'on' | 'stopped'; fault: 'refused' | 'silent' | 'gone' | null; stock_on: boolean; listed: boolean; answered_at: string | null; fails: boolean };
+type Woo = { address: string; state: 'asked' | 'came' | 'checks' | 'on' | 'stopped'; fault: 'refused' | 'silent' | 'gone' | null; stock_on: boolean; listed: boolean; answered_at: string | null; fails: boolean; was_joined: boolean };
 type Late = { id: number; shown: string; total: number | null; why: string; there: string; paid: boolean; at: string; missing: string[]; url: string };
 export type Counts = { open: number; changes: number; empties: number; trouble: number; all: number };
 type Props = { woo: Woo | null; is_owner: boolean; practice: boolean; counts?: Counts; waiting?: { count: number; rows: Late[] }; ended?: { id: number; number: number; shown: string }[] };
@@ -94,7 +94,7 @@ function State({ woo, home, isOwner }: { woo: Woo; home: string; isOwner: boolea
                 {isOwner && woo.state !== 'checks' && <button type="button" onClick={() => leave.current?.showModal()} className={quiet}>{t(waits ? 'woo/give_up' : 'woo/leave')}</button>}
             </p>
             <Ask box={leave} title={t(waits ? 'woo/give_up_sure' : 'woo/leave_sure')} go={t(waits ? 'woo/give_up' : 'woo/leave')} danger busy={form.processing} onGo={() => form.delete(home, { preserveScroll: true, onSuccess: () => leave.current?.close() })}>
-                <p className="text-muted">{t(waits ? 'woo/give_up_hint' : 'woo/leave_hint')}</p>
+                <p className="text-muted">{t(!waits ? 'woo/leave_hint' : woo.was_joined ? 'woo/give_up_again' : 'woo/give_up_hint')}</p>
             </Ask>
         </section>
     );

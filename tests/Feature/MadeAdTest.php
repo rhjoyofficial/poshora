@@ -8,9 +8,11 @@ use App\Modules\AdMaking\Making;
 use App\Modules\AdMaking\Models\MadeAd;
 use App\Modules\AdMaking\Models\MakerAccount;
 use App\Modules\Ads\Models\Campaign;
+use App\Modules\Design\Amounts;
 use App\Modules\Design\Jobs\WorkOnWish;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Shopfront\Library;
+use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Models\ShopPicture;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
@@ -25,6 +27,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Page;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\PlanCase;
 
 /** Ads in the account of the seller: only what was seen and pressed, once, and always switched off. */
@@ -260,6 +263,152 @@ final class MadeAdTest extends PlanCase
         $this->assertSame([['90004', ['status' => 'PAUSED']]], $off);
         $this->assertCount(1, $this->sms->sent);
         $this->assertStringContainsString('Meta', $this->sms->sent[0]['text'] ?? '');
+    }
+
+    /**
+     * Meta as it may be on a bad day.
+     *
+     * @param  array<int, string>  $status  by number
+     * @param  \Closure(string): (int|null)  $bad  the status of a bad answer to what was asked
+     */
+    private function meta(array &$status, \Closure $bad): void
+    {
+        $this->real();
+        $this->account();
+        Http::fake(function (Request $request) use (&$status, $bad) {
+            $path = (string) strtok($request->url(), '?');
+            $last = basename($path);
+            $what = ($request->method() === 'POST' ? 'make ' : 'read ').(str_ends_with($path, '.0') || $request->method() === 'GET' && str_contains($request->url(), 'ids=') ? 'parts' : $last);
+            $code = $bad($what);
+            if ($code !== null) {
+                return Http::response(['error' => ['code' => $code === 400 ? 100 : 2, 'is_transient' => $code !== 400]], $code);
+            }
+            $new = ['campaigns' => '90001', 'adsets' => '90002', 'adcreatives' => '90003', 'ads' => '90004'][$last] ?? null;
+            if ($request->method() === 'POST' && $new === null && $last !== 'adimages') {
+                $status[(int) $last] = 'PAUSED';
+
+                return Http::response(['success' => true]);
+            }
+
+            return match (true) {
+                $last === 'adimages' => Http::response(['images' => ['bytes' => ['hash' => str_repeat('a', 32)]]]),
+                $new !== null => Http::response(['id' => $new]),
+                $last === '90002' => Http::response(['daily_budget' => '30000', 'end_time' => '2027-03-25T20:00:00+0600']),
+                default => Http::response(array_map(fn (string $one) => ['status' => $one], array_intersect_key($status, array_flip(explode(',', (string) ($request->data()['ids'] ?? '')))))),
+            };
+        });
+    }
+
+    private function later(MadeAd $ad, int $minutes): MadeAd
+    {
+        Carbon::setTestNow(now()->addMinutes($minutes));
+
+        return $this->work($ad);
+    }
+
+    /** @return array<string, array{int}> */
+    public static function answers(): array
+    {
+        return ['no answer' => [503], 'a refusal' => [400]];
+    }
+
+    #[DataProvider('answers')]
+    public function test_what_can_not_be_switched_off_is_told_at_once_and_tried_until_it_is_off(int $code): void
+    {
+        $status = [90001 => 'ACTIVE', 90002 => 'PAUSED', 90004 => 'ACTIVE'];
+        $this->odd = true;
+        $tried = [];
+        $this->meta($status, function (string $what) use ($code, &$tried): ?int {
+            str_starts_with($what, 'make 9') && $tried[] = $what;
+
+            return $this->odd && str_starts_with($what, 'make 9') ? $code : null;
+        });
+        $ad = $this->work($this->pressed());
+        // Both were tried, although the first one failed.
+        $this->assertSame(['make 90001', 'make 90004'], array_values(array_unique($tried)));
+        $this->assertSame(['asked', true, false, 'on'], [$ad->state, $ad->was_on, $ad->seen_off, $ad->told]);
+        $this->assertCount(1, $this->sms->sent);
+        $this->get(self::HOME."/$ad->id")->assertInertia(fn (Page $page) => $page->where('ad.was_on', true)->where('ad.seen_off', false));
+        foreach (range(1, 6) as $n) {
+            $ad = $this->later($ad, 15);
+        }
+        $this->assertSame(['failed', 'away', 'ACTIVE'], [$ad->state, $ad->why, $status[90001]]);
+        $this->assertNotNull($ad->look_at);
+        $this->assertCount(1, $this->sms->sent);
+        // It is over, but not forgotten.
+        $this->odd = false;
+        $ad = $this->later($ad, 15);
+        $this->assertSame(['failed', true, 'off', null, 'PAUSED', 'PAUSED'], [$ad->state, $ad->seen_off, $ad->told, $ad->look_at, $status[90001], $status[90004]]);
+        $this->assertCount(2, $this->sms->sent);
+        $this->assertNotSame($this->sms->sent[0]['text'] ?? '', $this->sms->sent[1]['text'] ?? '');
+    }
+
+    public function test_one_that_was_not_finished_is_looked_at_too_and_only_then_called_switched_off(): void
+    {
+        $status = [90001 => 'PAUSED', 90002 => 'ACTIVE'];
+        $this->meta($status, fn (string $what): ?int => $what === 'make adcreatives' ? 400 : null);
+        $ad = $this->work($this->pressed());
+        $this->assertSame(['failed', 'refused', false, false], [$ad->state, $ad->why, $ad->was_on, $ad->seen_off]);
+        DB::table('made_ads')->where('id', $ad->id)->update(['look_at' => DB::raw("now() - interval '1 minute'")]);
+        app(Tenant::class)->forget();
+        $this->assertSame([$ad->id], array_column(DB::select('select * from ads_to_make(10)'), 'id'));
+        $ad = $this->later($ad, 1);
+        $this->assertSame([true, true, 'off', null, 'PAUSED'], [$ad->was_on, $ad->seen_off, $ad->told, $ad->look_at, $status[90002]]);
+        $this->assertCount(1, $this->sms->sent);
+        // After a day nobody looks any more.
+        $this->enter();
+        $ad->update(['look_at' => now(), 'seen_off' => false]);
+        $ad = $this->later($ad, 60 * 25);
+        $this->assertSame([null, false], [$ad->look_at, $ad->seen_off]);
+    }
+
+    public function test_deleted_there_is_not_on_and_a_lost_campaign_is_said(): void
+    {
+        $status = [90001 => 'DELETED', 90002 => 'PAUSED', 90004 => 'ARCHIVED'];
+        $this->meta($status, fn (string $what): ?int => $this->odd && $what === 'make campaigns' ? 503 : null);
+        $ad = $this->work($this->pressed());
+        foreach (range(1, 6) as $n) {
+            $ad = $this->later($ad, 15);
+        }
+        $this->assertSame(['failed', 'away', null], [$ad->state, $ad->why, $ad->campaign_no]);
+        $this->get(self::HOME."/$ad->id")->assertInertia(fn (Page $page) => $page->where('ad.begun', true)->where('ad.seen_off', false));
+        $this->odd = false;
+        Carbon::setTestNow('2027-03-20 12:00:00');
+        $ad = $this->work($this->pressed());
+        $this->assertSame(['made', false, true], [$ad->state, $ad->was_on, $ad->seen_off]);
+        $this->assertSame([], $this->sms->sent);
+    }
+
+    public function test_no_ad_leads_to_a_page_that_buyers_can_not_open(): void
+    {
+        $this->account();
+        $ad = $this->draft();
+        $no = function () use ($ad): void {
+            $this->get(self::HOME."/$ad->id")->assertInertia(fn (Page $page) => $page->where('ad.shown', false));
+            $this->post(self::HOME."/$ad->id", ['press' => true] + $this->typed())->assertSessionHasErrors(['press' => __('ad_making.shut')]);
+            $this->enter();
+        };
+        foreach (['draft', 'paused'] as $status) {
+            $this->shop->update(['status' => $status]);
+            $no();
+        }
+        $this->shop->update(['status' => 'live']);
+        ShopFront::query()->update(['sells' => false]);
+        $no();
+        ShopFront::query()->update(['sells' => true]);
+        $this->post(self::HOME."/$ad->id", ['press' => true] + $this->typed())->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('asked', $this->now($ad)->state);
+    }
+
+    public function test_the_size_of_a_product_is_not_its_money(): void
+    {
+        $of = fn (string $said, int $taka, string $name = 'Mustard oil 500 ml') => (new Amounts($said))->isOfProduct($taka * 100, $name);
+        $this->assertTrue($of('Make an ad for the oil 500 ml for 5 days', 500));
+        $this->assertTrue($of('৫০০ মিলি তেলের বিজ্ঞাপন', 500));
+        $this->assertTrue($of('Make an ad for lamp 500', 500, 'Lamp 500'));
+        $this->assertFalse($of('Make an ad for the oil 500 ml, 500 taka a day', 500));
+        $this->assertFalse($of('Make an ad for the oil 500 ml, 300 taka a day', 300));
+        $this->assertFalse($of('Make an ad for the saree, 500 a day', 500, 'Red saree'));
     }
 
     public function test_a_key_that_is_refused_is_said_and_one_that_was_changed_meanwhile_is_not(): void

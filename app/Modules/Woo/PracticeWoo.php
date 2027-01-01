@@ -71,8 +71,9 @@ final class PracticeWoo
         if ($path === 'orders') {
             $since = (string) ($query['modified_after'] ?? '');
             $only = isset($query['include']) ? array_map(intval(...), explode(',', (string) $query['include'])) : null;
-            $rows = array_values(array_filter($all['orders'], fn (array $one) => $one['date_modified_gmt'] > $since && ($only === null || in_array($one['id'], $only, true))));
-            usort($rows, fn (array $a, array $b) => ($query['orderby'] ?? '') === 'id' ? $b['id'] <=> $a['id'] : $a['date_modified_gmt'] <=> $b['date_modified_gmt']);
+            $before = (string) ($query['modified_before'] ?? '9');
+            $rows = array_values(array_filter($all['orders'], fn (array $one) => $one['date_modified_gmt'] > $since && $one['date_modified_gmt'] < $before && ($only === null || in_array($one['id'], $only, true))));
+            usort($rows, fn (array $a, array $b) => (($query['order'] ?? '') === 'asc' ? 1 : -1) * (($query['orderby'] ?? '') === 'id' ? $a['id'] <=> $b['id'] : $a['date_modified_gmt'] <=> $b['date_modified_gmt']));
 
             return self::page($rows, $query);
         }
@@ -119,7 +120,7 @@ final class PracticeWoo
     {
         $most = (int) ($query['per_page'] ?? 10);
 
-        return array_slice($rows, ((int) ($query['page'] ?? 1) - 1) * $most, $most);
+        return array_slice($rows, (int) ($query['offset'] ?? ((int) ($query['page'] ?? 1) - 1) * $most), $most);
     }
 
     /** @return array{goods: list<array{id: int, name: string, type: string, sku: string, manage_stock: bool, stock_quantity: int}>, orders: list<array<string, mixed>>, hooks: list<array<string, mixed>>} */

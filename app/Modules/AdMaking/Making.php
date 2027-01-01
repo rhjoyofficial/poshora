@@ -5,6 +5,8 @@ namespace App\Modules\AdMaking;
 use App\Modules\AdMaking\Models\MadeAd;
 use App\Modules\AdMaking\Models\MakerAccount;
 use App\Modules\Ads\FromAd;
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
 use App\Support\Words;
@@ -40,6 +42,13 @@ final class Making
         'adapt_to_placement', 'add_text_overlay', 'creative_stickers', 'description_automation', 'enhance_cta', 'image_animation', 'image_background_gen', 'image_brightness_and_contrast', 'image_templates',
         'image_text_translation', 'image_touchups', 'image_uncrop', 'inline_comment', 'media_type_automation', 'pac_relaxation', 'product_extensions', 'reveal_details_over_time', 'text_optimizations', 'text_translation',
     ];
+
+    /** Whether buyers can open the page to which an ad of this product leads. */
+    public static function isShown(Shop $shop, Product $product): bool
+    {
+        return Shop::query()->whereKey($shop->id)->value('status') === 'live' && ShopFront::mine()->sells
+            && $product->status === 'live' && $product->binned_at === null && $product->variants()->exists();
+    }
 
     public static function isOffered(): bool
     {

@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Makes the parts one after the other and writes each number down before the next. What got no answer
- * is asked again with the same key and the same words, and gives the same part. In the end all is read back.
+ * is asked again with the same key and the same words, and gives the same part. In the end all is read back,
+ * also when it was not finished: nothing of it may stand there switched on.
  */
 final class BuildAd
 {
@@ -23,6 +24,11 @@ final class BuildAd
 
     /** Minutes, longer than a job can live. */
     private const HELD = 5;
+
+    /** Minutes between two looks at one that was not finished, and hours until nobody looks any more. */
+    private const LOOK = 15;
+
+    private const LOOKS = 24;
 
     /** Seconds by which their clock may say another end. */
     private const NEAR = 120;
@@ -34,6 +40,8 @@ final class BuildAd
         $taken = MadeAd::query()->whereKey($id)->where('state', 'asked')->where('next_at', '<=', now())->toBase()
             ->update(['next_at' => now()->addMinutes(self::HELD), 'tries' => DB::raw('tries + 1')]);
         if ($taken !== 1) {
+            $this->look($shop, $id);
+
             return;
         }
         $ad = MadeAd::query()->with('picture')->findOrFail($id);
@@ -89,27 +97,77 @@ final class BuildAd
         $ad->ad_no ?? $ad->update(['ad_no' => $this->maker->make($account, 'ad', $frozen['ad'] + ['adset_id' => $ad->set_no, 'creative' => ['creative_id' => $ad->creative_no]], "$ad->once_key-ad")]);
     }
 
-    /** Nobody has to believe that it is switched off. */
+    /** @throws AdFailed */
     private function readBack(MadeAd $ad, MakerAccount $account, Shop $shop): void
     {
-        $read = fn (): array => $this->maker->read($account, (string) $ad->campaign_no, (string) $ad->set_no, (string) $ad->ad_no);
-        $now = $read();
-        if ($now['on'] !== []) {
-            $told = $ad->was_on;
-            $ad->update(['was_on' => true]);
-            foreach ($now['on'] as $number) {
-                $this->maker->switchOff($account, $number);
-            }
-            $told || $this->sms->send($shop, 'ad_was_on', ['shop' => $shop->name]);
-            $now = $read();
-            $now['on'] === [] || throw new AdFailed('away');
-        }
+        $this->isOff($ad, $account, $shop) || throw new AdFailed('away');
+        $now = $this->maker->money($account, (string) $ad->set_no);
         $set = $ad->frozen['set'] ?? [];
         $ad->update(['differs' => $now['day'] !== ($set['daily_budget'] ?? null) || abs($now['ends'] - (int) strtotime((string) ($set['end_time'] ?? ''))) > self::NEAR]);
     }
 
+    /**
+     * Nobody has to believe that it is switched off. What is not, is switched off, and the owner hears of it
+     * at once, above all when that did not work.
+     *
+     * @throws AdFailed when nobody could look
+     */
+    private function isOff(MadeAd $ad, MakerAccount $account, Shop $shop): bool
+    {
+        $numbers = array_values(array_filter([$ad->campaign_no, $ad->set_no, $ad->ad_no], is_string(...)));
+        $on = $this->maker->on($account, $numbers);
+        if ($on !== []) {
+            $ad->update(['was_on' => true, 'seen_off' => false]);
+            foreach ($on as $number) {
+                try {
+                    $this->maker->switchOff($account, $number);
+                } catch (AdFailed) {
+                    // The others are tried all the same: with one of them off nothing is shown.
+                }
+            }
+            try {
+                $on = $this->maker->on($account, $numbers);
+            } catch (AdFailed) {
+                // Then it counts as it was seen last.
+            }
+            $tell = $on === [] ? 'off' : 'on';
+            if ($ad->told === null || ($ad->told === 'on' && $tell === 'off')) {
+                $this->sms->send($shop, "ad_was_$tell", ['shop' => $shop->name]);
+                $ad->update(['told' => $tell]);
+            }
+        }
+        $ad->update(['seen_off' => $on === []]);
+
+        return $on === [];
+    }
+
+    /** One that was not finished: the parts that were made are looked at until they are seen switched off. */
+    private function look(Shop $shop, int $id): void
+    {
+        $taken = MadeAd::query()->whereKey($id)->where('state', 'failed')->where('look_at', '<=', now())->toBase()->update(['look_at' => now()->addMinutes(self::LOOK)]);
+        if ($taken !== 1) {
+            return;
+        }
+        $ad = MadeAd::query()->findOrFail($id);
+        if ($ad->ended_at?->lt(now()->subHours(self::LOOKS)) === true) {
+            $ad->update(['look_at' => null]);
+
+            return;
+        }
+        $account = MakerAccount::mine();
+        // Another key may come yet, and with it somebody can look.
+        if ($account === null || $account->state !== 'ok' || $account->code !== ($ad->frozen['account'] ?? null)) {
+            return;
+        }
+        try {
+            $this->isOff($ad, $account, $shop) && $ad->update(['look_at' => null]);
+        } catch (AdFailed) {
+            // Once more in a quarter of an hour.
+        }
+    }
+
     private function end(MadeAd $ad, string $state, ?string $why): void
     {
-        $ad->update(['state' => $state, 'why' => $why, 'next_at' => null, 'ended_at' => now()]);
+        $ad->update(['state' => $state, 'why' => $why, 'next_at' => null, 'ended_at' => now(), ...($state === 'failed' && $ad->campaign_no !== null ? ['seen_off' => false, 'look_at' => now()] : [])]);
     }
 }

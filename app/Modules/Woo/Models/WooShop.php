@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $heard_at
  * @property int|null $first_after
  * @property Carbon|null $read_until
+ * @property array{after: string|null, second: string|null, skip: int, last: int, top: string|null}|null $read_mark
  * @property Carbon|null $next_at
  * @property int $fails
  * @property bool $stock_on
@@ -40,11 +41,11 @@ class WooShop extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'next_at', 'fails', 'stock_on', 'goods_at', 'listed_at', 'answered_at'];
+    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'read_mark', 'next_at', 'fails', 'stock_on', 'goods_at', 'listed_at', 'answered_at'];
 
     protected $hidden = ['word_hash', 'keys', 'back_hash', 'door', 'door_hash', 'door_secret'];
 
-    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'next_at' => 'datetime', 'fails' => 'integer', 'stock_on' => 'boolean', 'busy_until' => 'datetime', 'goods_at' => 'datetime', 'listed_at' => 'datetime', 'answered_at' => 'datetime'];
+    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'read_mark' => 'array', 'next_at' => 'datetime', 'fails' => 'integer', 'stock_on' => 'boolean', 'busy_until' => 'datetime', 'goods_at' => 'datetime', 'listed_at' => 'datetime', 'answered_at' => 'datetime'];
 
     /** Whether shops can be joined at all. */
     public static function isOffered(): bool

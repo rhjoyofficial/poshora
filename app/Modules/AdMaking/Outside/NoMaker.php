@@ -24,7 +24,12 @@ final class NoMaker implements AdMaker
         throw new AdFailed('away');
     }
 
-    public function read(MakerAccount $account, string $campaign, string $set, string $ad): array
+    public function on(MakerAccount $account, array $numbers): array
+    {
+        throw new AdFailed('away');
+    }
+
+    public function money(MakerAccount $account, string $set): array
     {
         throw new AdFailed('away');
     }

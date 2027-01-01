@@ -26,5 +26,6 @@ return [
     'name_ending' => 'Poshora: :name ends on :day and is not renewed by itself. Open Settings, Address to pay the next year.',
     'name_ended' => 'Poshora: :name has ended. Until :last you can still pay the next year in Settings, Address. After that anybody can take it.',
     'name_code' => 'Poshora: the code to move :name to another company was just shown. Not you? Sign in, open Safe sign-in and change your key.',
-    'ad_was_on' => 'Poshora: an ad of :shop was switched on at Meta by itself. We switch it off. Please look into your ad account.',
+    'ad_was_off' => 'Poshora: an ad of :shop was switched on at Meta by itself. We switched it off. Please see in your ad account whether it cost anything.',
+    'ad_was_on' => 'Poshora: an ad of :shop is switched on at Meta and we could not switch it off. Please switch it off in your ad account now.',
 ];

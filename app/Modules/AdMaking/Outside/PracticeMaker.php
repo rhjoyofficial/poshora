@@ -41,11 +41,16 @@ final class PracticeMaker implements AdMaker
         return md5($jpeg);
     }
 
-    public function read(MakerAccount $account, string $campaign, string $set, string $ad): array
+    public function on(MakerAccount $account, array $numbers): array
+    {
+        return [];
+    }
+
+    public function money(MakerAccount $account, string $set): array
     {
         $body = Cache::get("practice-ad.$set");
 
-        return is_array($body) ? ['on' => [], 'day' => (int) $body['daily_budget'], 'ends' => (int) strtotime((string) $body['end_time'])] : throw new AdFailed('refused');
+        return is_array($body) ? ['day' => (int) $body['daily_budget'], 'ends' => (int) strtotime((string) $body['end_time'])] : throw new AdFailed('refused');
     }
 
     public function switchOff(MakerAccount $account, string $number): void {}

@@ -20,7 +20,6 @@ final class TakeWooOrder
 {
     public function __construct(private readonly FindGoods $find, private readonly BringOrder $bring) {}
 
-    /** @throws WooFailed */
     public function __invoke(WooShop $shop, TheirOrder $their): void
     {
         $at = ['address' => $shop->address, 'number' => $their->number];
@@ -37,9 +36,17 @@ final class TakeWooOrder
 
         // Their site is asked before anything is locked.
         $goods = $missing = [];
+        $isSilent = false;
         $lines = $their->lines();
         foreach ($lines ?? [] as $line) {
-            $good = ($this->find)($shop, $line);
+            try {
+                $good = ($this->find)($shop, $line);
+            } catch (WooFailed) {
+                // Their site says nothing about this one product. The order waits and is tried again, and the ones behind it come.
+                $isSilent = true;
+
+                continue;
+            }
             if ($good?->variant_id === null) {
                 $missing[] = $good->id ?? 0;
             } else {
@@ -52,13 +59,13 @@ final class TakeWooOrder
         $now = [...$said, 'total' => $their->total(), 'tried_at' => now()];
         WooOrder::query()->insertOrIgnore([...$at, ...$now, 'shop_id' => $shop->shop_id, 'shown' => $their->shown(), 'state' => 'waits', 'why' => 'fault', 'created_at' => DB::raw('now()'), 'updated_at' => DB::raw('now()')]);
         try {
-            DB::transaction(function () use ($at, $now, $their, $lines, $goods, $pieces, $missing): void {
+            DB::transaction(function () use ($at, $now, $their, $lines, $goods, $pieces, $missing, $isSilent): void {
                 $row = WooOrder::query()->where($at)->lockForUpdate()->firstOrFail();
                 // Somebody was quicker.
                 if ($row->state !== 'waits') {
                     return;
                 }
-                [$why, $order] = $this->make($row, $their, $lines, $goods, $missing);
+                [$why, $order] = $this->make($row, $their, $lines, $goods, $missing, $isSilent);
                 $row->update([...$now, 'state' => $order === null ? 'waits' : 'made', 'why' => $why, 'missing' => $missing, 'goods' => (object) ($order === null ? $pieces : []), 'order_id' => $order]);
             }, 3);
         } catch (Throwable $e) {
@@ -74,7 +81,7 @@ final class TakeWooOrder
      * @param  list<int>  $missing
      * @return array{string|null, int|null} what stands in the way, or the order
      */
-    private function make(WooOrder $row, TheirOrder $their, ?array $lines, array $goods, array $missing): array
+    private function make(WooOrder $row, TheirOrder $their, ?array $lines, array $goods, array $missing, bool $isSilent): array
     {
         $buyer = $their->buyer();
         $total = $their->total();
@@ -83,7 +90,9 @@ final class TakeWooOrder
             ! $their->isToSend() => 'state',
             $total === null || $delivery === null => 'money',
             $lines === null || max([0, ...array_column($goods, 'pieces')]) > 1000 => 'big',
-            $missing !== [] || $goods === [] => 'goods',
+            $missing !== [] => 'goods',
+            $isSilent => 'silent',
+            $goods === [] => 'goods',
             $buyer === null => 'buyer',
             default => null,
         };

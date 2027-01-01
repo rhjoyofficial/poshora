@@ -18,6 +18,9 @@ final class WooStock
 {
     private const AT_ONCE = 50;
 
+    /** So many products may refuse our numbers before it is their whole site. */
+    private const BAD = 3;
+
     /** Somebody can type a number over there. So each one is sent again after a day. */
     private const AGAIN_HOURS = 24;
 
@@ -57,6 +60,7 @@ final class WooStock
             $this->put($shop, 'products/batch', $some, 'product');
         }
         $sized = [];
+        $bad = 0;
         foreach ($rows as $row) {
             (int) $row->kind === 0 || $sized[(int) $row->product][] = $row;
         }
@@ -65,8 +69,15 @@ final class WooStock
                 try {
                     $this->put($shop, "products/$product/variations/batch", $some, 'kind');
                 } catch (WooFailed $e) {
-                    // The product was deleted there. The others go on.
-                    $e->why === 'gone' ? $this->note($some, []) : throw $e;
+                    // The product was deleted there, or only this one gives no good answer. The others go on.
+                    if ($e->why === 'gone') {
+                        $this->note($some, []);
+                    } elseif (++$bad < self::BAD) {
+                        // Not written down as sent, so it goes again with the next round.
+                        WooGood::query()->whereKey(array_map(fn (stdClass $row) => (int) $row->id, $some))->update(['trouble' => true]);
+                    } else {
+                        throw $e;
+                    }
                 }
             }
         }
@@ -85,7 +96,7 @@ final class WooStock
         ]);
         $now = [];
         foreach (is_array($said['update'] ?? null) ? $said['update'] : [] as $one) {
-            if (is_array($one) && is_int($one['id'] ?? null) && is_numeric($one['stock_quantity'] ?? null)) {
+            if (is_array($one) && is_int($one['id'] ?? null) && is_numeric($one['stock_quantity'] ?? null) && abs((float) $one['stock_quantity']) < 1_000_000_000) {
                 $now[$one['id']] = (int) $one['stock_quantity'];
             }
         }

@@ -30,6 +30,8 @@ return new class extends Migration
             $table->char('door_hash', 64)->unique();
             $table->text('door_secret');
             $table->timestampTz('heard_at')->nullable();
+            // The newest order there when it was joined. Only later ones are ours to bring.
+            $table->unsignedBigInteger('first_after')->nullable();
             $table->timestampsTz();
         });
 
@@ -37,7 +39,7 @@ return new class extends Migration
             ALTER TABLE woo_shops ADD CONSTRAINT woo_address CHECK (address ~ '^https://[a-z0-9.-]+(/[^?#[:space:]]*[^/?#[:space:]])?$');
             ALTER TABLE woo_shops ADD CONSTRAINT woo_state CHECK (state IN ('asked','came','checks','on','stopped'));
             ALTER TABLE woo_shops ADD CONSTRAINT woo_fault CHECK ((fault IS NOT NULL) = (state = 'stopped') AND fault IN ('refused','silent','gone'));
-            ALTER TABLE woo_shops ADD CONSTRAINT woo_keys CHECK (state = 'asked' OR keys IS NOT NULL);
+            ALTER TABLE woo_shops ADD CONSTRAINT woo_keys CHECK (state IN ('asked','stopped') OR keys IS NOT NULL);
             ALTER TABLE woo_shops ADD CONSTRAINT woo_word CHECK ((word_hash IS NULL) = (word_until IS NULL) AND (word_hash IS NOT NULL) = (state = 'asked'));
 
             ALTER TABLE woo_shops ENABLE ROW LEVEL SECURITY;
@@ -55,10 +57,13 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION woo_back(name_hash text) RETURNS bigint
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT w.shop_id FROM public.woo_shops w WHERE w.back_hash = name_hash AND w.back_until > now() $$;
-            -- Keys that nobody came back for are not kept.
+            -- Keys that nobody came back for are not kept. A shop that was joined before stays, stopped,
+            -- because it knows which orders are still to come.
             CREATE OR REPLACE FUNCTION forget_woo_asks() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DELETE FROM public.woo_shops w WHERE w.state IN ('asked','came') AND w.back_until < now() $$;
+                AS $$ UPDATE public.woo_shops w SET state = 'stopped', fault = 'refused', keys = NULL, word_hash = NULL, word_until = NULL
+                       WHERE w.state IN ('asked','came') AND w.back_until < now() AND w.first_after IS NOT NULL;
+                      DELETE FROM public.woo_shops w WHERE w.state IN ('asked','came') AND w.back_until < now() $$;
             REVOKE ALL ON FUNCTION woo_word(text), woo_door(text), woo_back(text), forget_woo_asks() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION woo_word(text), woo_door(text), woo_back(text), forget_woo_asks() TO poshora_app;
             SQL);

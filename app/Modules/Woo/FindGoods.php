@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\DB;
 /** Finds which of our sizes was sold there: by the code of the goods, or as a person said. It never guesses by name. */
 final class FindGoods
 {
+    /** So many products without a good answer, and the rest is not asked for in this turn. */
+    private const DUMB = 3;
+
+    /** @var array<int, true> */
+    private array $dumb = [];
+
     public function __construct(private readonly WooLine $line) {}
 
     /**
@@ -82,10 +88,18 @@ final class FindGoods
      */
     private function wholeCode(WooShop $shop, int $product): ?string
     {
+        if (isset($this->dumb[$product]) || count($this->dumb) >= self::DUMB) {
+            throw new WooFailed('silent');
+        }
         try {
             $code = $this->line->ask($shop, 'GET', "products/$product", ['_fields' => 'id,sku'])['sku'] ?? '';
         } catch (WooFailed $e) {
-            return $e->why === 'gone' ? null : throw $e;
+            if ($e->why === 'gone') {
+                return null;
+            }
+            $this->dumb[$product] = true;
+
+            throw $e;
         }
 
         return is_string($code) ? $code : '';

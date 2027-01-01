@@ -5,6 +5,7 @@ namespace App\Modules\Design;
 use App\Modules\AdMaking\Making;
 use App\Modules\AdMaking\Models\MadeAd;
 use App\Modules\Catalogue\Models\Product;
+use App\Modules\Posters\SuggestLines;
 
 /** An ad as somebody asked for it in the chat. It becomes a draft; the seller looks at it on its own page and presses there. */
 final class Adverts
@@ -23,12 +24,15 @@ final class Adverts
         MadeAd::query()->where('state', 'draft')->count() < Making::DRAFTS || throw new DesignRefused('ad_many');
         // Money only as the seller typed it. What was not said is asked on the page.
         $day = isset($step['amount']) ? $said->take($step['amount']) : null;
+        // Asked on the page too when it may have been the size of the product.
+        $day = $day !== null && $said->isOfProduct($day, $product->name) ? null : $day;
         $days = isset($step['days']) ? $said->take($step['days']) : null;
         if (($day !== null && ($day < Making::LEAST || $day > Making::MOST || $day % 100 !== 0)) || ($days !== null && ($days % 100 !== 0 || $days < 100 || $days > Making::DAYS * 100))) {
             throw new DesignRefused('ad_bounds');
         }
         $text = is_string($step['text'] ?? null) ? mb_substr($step['text'], 0, Making::TEXT) : '';
 
-        return ['product_id' => $product->id, 'text' => $text === '' ? null : $text, 'day_amount' => $day, 'days' => $days === null ? null : intdiv($days, 100)];
+        // A hurry that the seller did not write into the ad is not put there.
+        return ['product_id' => $product->id, 'text' => $text === '' || SuggestLines::isHurry($text) ? null : $text, 'day_amount' => $day, 'days' => $days === null ? null : intdiv($days, 100)];
     }
 }

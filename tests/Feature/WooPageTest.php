@@ -144,6 +144,39 @@ final class WooPageTest extends PlanCase
         $this->assertSame([null, null, false], [WooShop::query()->sole()->first_after, WooShop::query()->sole()->read_until, WooShop::query()->sole()->refresh()->stock_on]);
     }
 
+    public function test_joining_again_that_nobody_finishes_forgets_nothing(): void
+    {
+        $begin = function (): WooShop {
+            $this->post(self::HOME, ['address' => 'old.example'])->assertRedirect();
+            $this->enter();
+
+            return WooShop::query()->sole();
+        };
+        $is = function (): array {
+            $one = WooShop::query()->sole();
+
+            return [$one->state, $one->fault, $one->keys, $one->first_after, $one->read_until?->utc()->format('H:i:s'), $one->stock_on];
+        };
+        $was = ['stopped', 'refused', null, 100, '05:00:00', true];
+        $this->woo->update(['state' => 'stopped', 'fault' => 'silent', 'read_until' => '2027-03-20 05:00:00+00', 'stock_on' => true]);
+        $begin();
+        DB::table('woo_shops')->update(['back_until' => DB::raw("now() - interval '1 second'")]);
+        DB::select('select forget_woo_asks()');
+        $this->assertSame($was, $is());
+        // Without keys there is nothing to try.
+        $this->post(self::HOME.'/again')->assertStatus(409);
+        $this->get(self::HOME)->assertOk()->assertInertia(fn (Page $page) => $page->where('woo.fault', 'refused')->where('woo.was_joined', true));
+        $this->enter();
+        $begin();
+        $this->delete(self::HOME)->assertRedirect();
+        $this->enter();
+        $this->assertSame($was, $is());
+        // From there the link can be ended for good.
+        $this->delete(self::HOME)->assertRedirect();
+        $this->enter();
+        $this->assertSame(0, WooShop::query()->count());
+    }
+
     public function test_asks_now_and_tries_again_after_a_stop(): void
     {
         $this->woo->update(['goods_at' => now()]);

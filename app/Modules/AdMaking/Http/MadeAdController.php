@@ -82,7 +82,10 @@ final class MadeAdController extends Controller
             'ad' => [
                 ...self::row($ad), 'product_id' => $ad->product_id, 'text' => $ad->text, 'place' => $ad->place, 'age_from' => $ad->age_from, 'age_to' => $ad->age_to, 'picture_id' => $ad->picture_id,
                 'live' => $ad->product->status === 'live' && $ad->product->binned_at === null,
-                'was_on' => $ad->was_on, 'differs' => $ad->differs, 'begun' => $ad->campaign_no !== null,
+                'shown' => $ad->state !== 'draft' || Making::isShown($shop, $ad->product),
+                'was_on' => $ad->was_on, 'seen_off' => $ad->seen_off, 'differs' => $ad->differs,
+                // After the picture the campaign is asked for, and an answer that was lost can have made one.
+                'begun' => $ad->campaign_no !== null || ($ad->picture_no !== null && $ad->why !== 'refused'),
                 'there' => $ad->campaign_no === null || $ad->frozen === null ? null : 'https://www.facebook.com/adsmanager/manage/campaigns?act='.$ad->frozen['account'].'&selected_campaign_ids='.$ad->campaign_no,
                 'ends' => $ad->frozen === null ? null : ($ad->frozen['set']['end_time'] ?? null),
             ],

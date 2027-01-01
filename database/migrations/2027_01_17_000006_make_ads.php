@@ -53,6 +53,10 @@ return new class extends Migration
             // Something stood switched on there and we switched it off; their budget or end is another one than ours.
             $table->boolean('was_on')->default(false);
             $table->boolean('differs')->default(false);
+            // The last look found every part switched off; what the owner was told; when to look again at one that was not finished.
+            $table->boolean('seen_off')->default(false);
+            $table->string('told', 3)->nullable();
+            $table->timestampTz('look_at')->nullable();
             $table->smallInteger('tries')->default(0);
             $table->timestampTz('next_at')->nullable();
             $table->timestampTz('asked_at')->nullable();
@@ -73,11 +77,13 @@ return new class extends Migration
             CREATE INDEX made_ads_turn ON made_ads (turn_id) WHERE turn_id IS NOT NULL;
             CREATE INDEX made_ads_product ON made_ads (product_id);
             CREATE INDEX made_ads_due ON made_ads (next_at) WHERE state = 'asked';
+            CREATE INDEX made_ads_look ON made_ads (look_at) WHERE look_at IS NOT NULL;
             -- The same bounds as on the page, so that no other way gets around them.
             ALTER TABLE made_ads ADD CONSTRAINT made_bounds CHECK (day_amount BETWEEN 20000 AND 500000 AND day_amount % 100 = 0 AND days BETWEEN 1 AND 30
                 AND age_from BETWEEN 18 AND age_to AND age_to <= 65 AND place IN ('all','dhaka','chattogram','rajshahi','khulna','sylhet','barishal','rangpur','mymensingh'));
             ALTER TABLE made_ads ADD CONSTRAINT made_state CHECK (state IN ('draft','asked','made','failed') AND (why IS NOT NULL) = (state = 'failed')
-                AND (state = 'draft') = (asked_at IS NULL) AND (state IN ('made','failed')) = (ended_at IS NOT NULL) AND (state = 'asked') = (next_at IS NOT NULL));
+                AND (state = 'draft') = (asked_at IS NULL) AND (state IN ('made','failed')) = (ended_at IS NOT NULL) AND (state = 'asked') = (next_at IS NOT NULL)
+                AND (look_at IS NULL OR state = 'failed') AND told IN ('off','on'));
             ALTER TABLE made_ads ADD CONSTRAINT made_whole CHECK (state = 'draft' OR num_nulls(text, day_amount, days, frozen, once_key) = 0);
             ALTER TABLE made_ads ADD CONSTRAINT made_done CHECK (state <> 'made' OR num_nulls(campaign_no, set_no, picture_no, creative_no, ad_no) = 0);
 
@@ -103,7 +109,7 @@ return new class extends Migration
             -- Runs as the owner of the tables, because no shop is chosen yet when the clock looks for work. The job itself takes the row.
             CREATE OR REPLACE FUNCTION ads_to_make(most integer) RETURNS TABLE (shop_id bigint, id bigint)
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ SELECT a.shop_id, a.id FROM public.made_ads a WHERE a.state = 'asked' AND a.next_at <= now() ORDER BY a.next_at LIMIT most $$;
+                AS $$ SELECT a.shop_id, a.id FROM public.made_ads a WHERE (a.state = 'asked' AND a.next_at <= now()) OR a.look_at <= now() ORDER BY coalesce(a.next_at, a.look_at) LIMIT most $$;
             CREATE OR REPLACE FUNCTION forget_ad_drafts() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DELETE FROM public.made_ads a WHERE a.state = 'draft' AND a.created_at < now() - interval '30 days' $$;

@@ -10,7 +10,7 @@ import { Shell } from '@/kit/shell';
 import { latin, taka } from '@/kit/shop';
 import type { Row } from './index';
 
-type Ad = Row & { product_id: number; text: string | null; place: string; age_from: number; age_to: number; picture_id: number | null; live: boolean; was_on: boolean; differs: boolean; begun: boolean; there: string | null; ends: string | null };
+type Ad = Row & { product_id: number; text: string | null; place: string; age_from: number; age_to: number; picture_id: number | null; live: boolean; shown: boolean; was_on: boolean; seen_off: boolean; differs: boolean; begun: boolean; there: string | null; ends: string | null };
 type Props = { ad: Ad; account: { name: string; ready: boolean; page: string | null } | null; places: string[]; around: number; bounds: { least: number; most: number; days: number; text: number } };
 
 const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
@@ -50,7 +50,7 @@ function Draft({ ad, account, places, around, bounds, home }: Props & { home: st
             onSuccess: () => { if (how === 'picture') router.visit(`/s/${shop?.slug}/pictures/ad?product=${ad.product_id}`); },
         });
     };
-    const ready = account?.ready === true && ad.live;
+    const ready = account?.ready === true && ad.shown;
 
     return (
         <>
@@ -67,7 +67,7 @@ function Draft({ ad, account, places, around, bounds, home }: Props & { home: st
                 <div className="grid max-w-xl content-start gap-6">
                     <div>
                         <b className="block text-h3 font-semibold wrap-anywhere">{ad.name}</b>
-                        {!ad.live && <p className="text-bad">{t('made_ad/not_live')}</p>}
+                        {!ad.shown && <p className="text-bad">{t(ad.live ? 'made_ad/not_shown' : 'made_ad/not_live')}</p>}
                     </div>
                     <Area label={t('made_ad/text')} hint={t('made_ad/text_hint')} error={errors.text} rows={3} maxLength={bounds.text} className="min-h-28" value={form.data.text} onChange={(event) => type('text', event.target.value)} />
                     <div>
@@ -128,9 +128,9 @@ function Sent({ ad, places: around, home }: { ad: Ad; places: number; home: stri
                 <div aria-live="polite">
                     <h2 className={`text-h2 font-semibold ${ad.state === 'failed' ? 'text-bad' : ''}`}>{t(`made_ad/state/${ad.state}`)}</h2>
                     <p className="mt-1">{t(ad.state === 'failed' ? `made_ad/why/${ad.why}` : `made_ad/about/${ad.state}`)}</p>
-                    {ad.was_on && <p className="mt-2 text-warn">{t(ad.state === 'made' ? 'made_ad/was_on' : 'made_ad/still_on')}</p>}
+                    {ad.was_on && <p className="mt-2 text-warn">{t(ad.seen_off ? 'made_ad/was_on' : 'made_ad/still_on')}</p>}
                     {ad.state === 'made' && ad.differs && <p className="mt-2 text-warn">{t('made_ad/differs')}</p>}
-                    {ad.state === 'failed' && ad.begun && <p className="mt-2 text-muted">{t('made_ad/begun')}</p>}
+                    {ad.state === 'failed' && ad.begun && <p className="mt-2 text-muted">{t(ad.seen_off ? 'made_ad/begun_off' : 'made_ad/begun')}</p>}
                 </div>
                 {problem && <p role="alert" className="mt-3 text-bad">{problem}</p>}
                 <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">

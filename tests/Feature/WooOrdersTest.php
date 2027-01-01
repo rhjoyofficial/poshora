@@ -219,6 +219,65 @@ final class WooOrdersTest extends PlanCase
         $this->assertSame(1, $this->woo->refresh()->fails);
     }
 
+    public function test_an_order_that_changes_while_others_are_read_hides_none_of_them(): void
+    {
+        foreach (range(101, 220) as $number) {
+            $this->sells($number, ['date_modified_gmt' => '2027-03-20T05:'.sprintf('%02d:%02d', intdiv($number - 100, 60), ($number - 100) % 60)]);
+        }
+        // Between two answers the first one is finished there, and everything behind it moves up.
+        $this->then = function (): void {
+            $this->there[101] = ['status' => 'completed', 'date_modified_gmt' => '2027-03-20T05:30:00'] + $this->there[101];
+        };
+        $this->read();
+        $this->assertSame([120, 120], [Order::query()->count(), WooOrder::query()->where('state', 'made')->count()]);
+        $this->assertSame('completed', WooOrder::query()->where('number', 101)->sole()->there);
+        $this->assertSame([null, '05:30:00'], [$this->woo->refresh()->read_mark, $this->woo->read_until?->utc()->format('H:i:s')]);
+    }
+
+    public function test_more_orders_of_one_second_than_fit_into_an_answer_or_a_turn_are_all_read(): void
+    {
+        $this->woo->update(['first_after' => 5000, 'read_until' => '2027-03-20 05:00:00+00']);
+        // A plugin touched all of their old orders at once, and a new one came after that.
+        foreach (range(1, 2100) as $number) {
+            $this->there[$number] = ['id' => $number, 'status' => 'completed', 'date_modified_gmt' => '2027-03-20T05:00:30', 'line_items' => []];
+        }
+        $this->sells(5001, ['date_modified_gmt' => '2027-03-20T05:00:31']);
+        // One of them is changed once more in the middle.
+        $this->then = function (): void {
+            $this->then = function (): void {
+                $this->there[3]['date_modified_gmt'] = '2027-03-20T05:00:40';
+            };
+        };
+        $this->read();
+        $this->assertSame([0, 0], [Order::query()->count(), $this->woo->refresh()->fails]);
+        $this->assertCount(1, DB::select('select * from woo_due(10)'));
+        $this->read();
+        $this->assertSame([1, null, '05:00:40'], [Order::query()->count(), $this->woo->refresh()->read_mark, $this->woo->read_until?->utc()->format('H:i:s')]);
+        $this->assertLessThan(60, count($this->asked));
+    }
+
+    public function test_one_product_without_an_answer_holds_up_only_its_own_orders(): void
+    {
+        $this->broken = [7];
+        $this->sells(101, ['line_items' => [self::line(1, '900.00', ['variation_id' => 71])]]);
+        $this->sells(102, ['line_items' => [self::line(1, '900.00', ['product_id' => 8])]]);
+        $this->read();
+        $row = WooOrder::query()->where('number', 101)->sole();
+        $this->assertSame(['waits', 'silent', 1, 0], [$row->state, $row->why, Order::query()->count(), $this->woo->refresh()->fails]);
+        $this->broken = [];
+        $this->read();
+        $this->assertSame(['made', 2], [$row->refresh()->state, Order::query()->count()]);
+    }
+
+    public function test_a_site_that_can_not_leave_out_old_orders_is_not_read_for_ever(): void
+    {
+        $this->woo->update(['read_until' => '2027-03-20 09:00:00+00']);
+        $old = array_map(fn (int $number) => ['id' => $number, 'status' => 'completed', 'date_modified_gmt' => '2027-03-20T05:00:00'], range(1, 50));
+        $this->always = $old;
+        $this->read();
+        $this->assertSame(1, $this->woo->refresh()->fails);
+    }
+
     public function test_a_knock_makes_it_sooner_and_the_clock_gives_it_to_one_worker(): void
     {
         $this->assertSame([], DB::select('select * from woo_due(10)'));

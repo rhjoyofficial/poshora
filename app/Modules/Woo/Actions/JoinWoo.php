@@ -40,7 +40,7 @@ final class JoinWoo
                 return false;
             }
             // Joined once more after a stop: what was made there in between is still to come.
-            $kept = $there?->address === $address ? $there->only(['first_after', 'read_until', 'stock_on']) : [];
+            $kept = $there?->address === $address ? $there->only(['first_after', 'read_until', 'read_mark', 'stock_on']) : [];
             $there?->delete();
             $joined = WooShop::query()->create([
                 ...$kept,

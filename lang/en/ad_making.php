@@ -15,6 +15,7 @@ return [
     'pressed' => 'This ad was sent already.',
     'enough' => 'That are :most ads within 24 hours. Go on tomorrow.',
     'product_gone' => 'This product is not in the shop right now.',
+    'shut' => 'Buyers can not open this product now, so the ad would lead nowhere. Open the shop for buyers first, and let it sell.',
     'no_text' => 'Write what stands above the picture.',
     'no_day_amount' => 'Write how much a day.',
     'no_days' => 'Write how many days.',

@@ -31,13 +31,21 @@ interface AdMaker
     public function picture(MakerAccount $account, string $jpeg): string;
 
     /**
-     * How it stands there now.
+     * Which of these parts stand there switched on now. What was deleted there is not on.
      *
-     * @return array{on: list<string>, day: int, ends: int} the numbers of the parts that are not switched off, the budget of a day, the end as a time
+     * @param  list<string>  $numbers
+     * @return list<string>
      *
      * @throws AdFailed
      */
-    public function read(MakerAccount $account, string $campaign, string $set, string $ad): array;
+    public function on(MakerAccount $account, array $numbers): array;
+
+    /**
+     * @return array{day: int, ends: int} the budget of a day, and the end as a time
+     *
+     * @throws AdFailed
+     */
+    public function money(MakerAccount $account, string $set): array;
 
     /** @throws AdFailed */
     public function switchOff(MakerAccount $account, string $number): void;

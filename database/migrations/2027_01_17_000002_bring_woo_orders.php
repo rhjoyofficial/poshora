@@ -10,10 +10,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('woo_shops', function (Blueprint $table) {
-            // The newest order there when it was joined. Only later ones are ours to bring.
-            $table->unsignedBigInteger('first_after')->nullable();
             // How far their changes have been read, by their own clock.
             $table->timestampTz('read_until')->nullable();
+            // Where a reading stands that did not fit into one turn.
+            $table->jsonb('read_mark')->nullable();
             $table->timestampTz('next_at')->nullable();
             $table->smallInteger('fails')->default(0);
         });
@@ -61,7 +61,7 @@ return new class extends Migration
             ALTER TABLE woo_goods ADD CONSTRAINT woo_goods_variant FOREIGN KEY (shop_id, variant_id) REFERENCES variants (shop_id, id) ON DELETE SET NULL (variant_id);
             ALTER TABLE woo_orders ADD CONSTRAINT woo_orders_order FOREIGN KEY (shop_id, order_id) REFERENCES orders (shop_id, id) ON DELETE SET NULL (order_id);
             ALTER TABLE woo_orders ADD CONSTRAINT woo_orders_state CHECK (state IN ('waits','made','left') AND (state = 'waits') = (why IS NOT NULL) AND (order_id IS NULL OR state = 'made'));
-            ALTER TABLE woo_orders ADD CONSTRAINT woo_orders_why CHECK (why IN ('goods','buyer','money','big','plan','state','fault'));
+            ALTER TABLE woo_orders ADD CONSTRAINT woo_orders_why CHECK (why IN ('goods','buyer','money','big','plan','state','fault','silent'));
             CREATE INDEX woo_orders_waits ON woo_orders (shop_id, tried_at) WHERE state = 'waits';
             CREATE INDEX woo_shops_next ON woo_shops (next_at) WHERE state = 'on';
             ALTER TABLE orders DROP CONSTRAINT orders_source;
@@ -89,7 +89,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('woo_orders')->exists() || DB::table('woo_goods')->exists() || DB::table('orders')->where('source', 'woo')->exists()) {
+        if (DB::table('woo_shops')->exists() || DB::table('woo_orders')->exists() || DB::table('woo_goods')->exists() || DB::table('orders')->where('source', 'woo')->exists()) {
             throw new RuntimeException('There are orders from WooCommerce shops, which the older version does not know.');
         }
         DB::unprepared(<<<'SQL'
@@ -98,7 +98,7 @@ return new class extends Migration
             ALTER TABLE orders ADD CONSTRAINT orders_source CHECK (source IN ('shop','landing','hand','message'));
             DROP TABLE woo_orders, woo_goods;
             DROP INDEX woo_shops_next;
-            ALTER TABLE woo_shops DROP COLUMN first_after, DROP COLUMN read_until, DROP COLUMN next_at, DROP COLUMN fails;
+            ALTER TABLE woo_shops DROP COLUMN read_until, DROP COLUMN read_mark, DROP COLUMN next_at, DROP COLUMN fails;
             SQL);
     }
 };

@@ -34,7 +34,7 @@ final class WooView
     {
         return [
             'address' => $shop->address, 'state' => $shop->state, 'fault' => $shop->fault, 'stock_on' => $shop->stock_on, 'listed' => $shop->listed_at !== null,
-            'answered_at' => $shop->answered_at?->toIso8601String(), 'fails' => $shop->fails > 0,
+            'answered_at' => $shop->answered_at?->toIso8601String(), 'fails' => $shop->fails > 0, 'was_joined' => $shop->first_after !== null,
         ];
     }
 
