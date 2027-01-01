@@ -3,8 +3,10 @@
 namespace App\Modules\Woo\Models;
 
 use App\Support\Tenancy\BelongsToShop;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The seller's own WooCommerce shop.
@@ -23,20 +25,32 @@ use Illuminate\Support\Carbon;
  * @property string $door_hash
  * @property string $door_secret
  * @property Carbon|null $heard_at
+ * @property int|null $first_after
+ * @property Carbon|null $read_until
+ * @property Carbon|null $next_at
+ * @property int $fails
  */
 class WooShop extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at'];
+    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'next_at', 'fails'];
 
     protected $hidden = ['word_hash', 'keys', 'back_hash', 'door', 'door_hash', 'door_secret'];
 
-    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime'];
+    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'next_at' => 'datetime', 'fails' => 'integer'];
 
     public static function mine(): ?self
     {
         return self::query()->first();
+    }
+
+    /**
+     * For next_at. The column keeps whole seconds and would round up to a moment that is still to come.
+     */
+    public static function now(): Expression
+    {
+        return DB::raw("date_trunc('second', now())");
     }
 
     public function doorAddress(): string

@@ -31,7 +31,7 @@ final class CheckWoo implements ShouldQueue
                 return;
             }
             try {
-                $line->ask($woo, 'GET', 'orders', ['per_page' => 1, '_fields' => 'id']);
+                $newest = $line->ask($woo, 'GET', 'orders', ['per_page' => 1, 'orderby' => 'id', 'order' => 'desc', '_fields' => 'id']);
                 $hooks->set($woo);
             } catch (WooFailed $e) {
                 if ($e->why === 'silent' && $this->job !== null && $this->attempts() < $this->tries) {
@@ -43,13 +43,16 @@ final class CheckWoo implements ShouldQueue
 
                 return;
             }
-            $this->become($woo, 'on', null);
+            $number = is_array($newest[0] ?? null) && is_int($newest[0]['id'] ?? null) ? $newest[0]['id'] : 0;
+            // Joined again after a stop: what was missed in between is still ours.
+            $this->become($woo, 'on', null, ['first_after' => $woo->first_after ?? $number, 'next_at' => WooShop::now(), 'fails' => 0]);
         });
     }
 
-    /** The seller may have left in the meantime. Then there is nothing to change. */
-    private function become(WooShop $woo, string $state, ?string $fault): void
+    /** @param array<string, mixed> $more */
+    private function become(WooShop $woo, string $state, ?string $fault, array $more = []): void
     {
-        WooShop::query()->whereKey($woo->id)->where('state', 'checks')->update(['state' => $state, 'fault' => $fault]);
+        // The seller may have left in the meantime. Then there is nothing to change.
+        WooShop::query()->whereKey($woo->id)->where('state', 'checks')->update(['state' => $state, 'fault' => $fault, ...$more]);
     }
 }

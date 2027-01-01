@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Modules\Woo\Jobs;
+
+use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Actions\TakeWooOrder;
+use App\Modules\Woo\Models\WooOrder;
+use App\Modules\Woo\Models\WooShop;
+use App\Modules\Woo\TheirOrder;
+use App\Modules\Woo\WooFailed;
+use App\Modules\Woo\WooLine;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Asks the WooCommerce shop what has changed, every ten minutes and after each message from there.
+ * A message only makes it sooner: what it says is not used, so a late or double one does no harm.
+ */
+final class ReadWoo implements ShouldQueue
+{
+    use Queueable;
+
+    private const PAGE = 50;
+
+    private const MOST_PAGES = 40;
+
+    /** An order that was being saved when we asked last can carry an earlier time. */
+    private const ONCE_MORE_SECONDS = 120;
+
+    private const SECONDS = 75;
+
+    /** The keys are not taken for an hour, or there is no good answer for a day. A wall in front of their site can say no for a while. */
+    private const REFUSED = 6;
+
+    private const SILENT = 144;
+
+    public int $tries = 1;
+
+    public int $timeout = 110;
+
+    public function __construct(public readonly int $shopId, public readonly int $wooId) {}
+
+    public function handle(Tenant $tenant, WooLine $line, TakeWooOrder $take): void
+    {
+        $shop = Shop::query()->find($this->shopId);
+        $shop === null || $tenant->run($shop, function () use ($line, $take): void {
+            $woo = WooShop::query()->whereKey($this->wooId)->where('state', 'on')->first();
+            if ($woo === null) {
+                return;
+            }
+            $line->until(microtime(true) + self::SECONDS);
+            $from = $woo->read_until;
+            try {
+                $this->changed($woo, $line, $take);
+                $this->waiting($woo, $line, $take);
+                $woo->fails === 0 || $woo->update(['fails' => 0]);
+            } catch (WooFailed $e) {
+                // There was more than fits into one turn.
+                if ($e->why === 'silent' && $woo->read_until?->getTimestamp() !== $from?->getTimestamp()) {
+                    WooShop::query()->whereKey($woo->id)->update(['next_at' => WooShop::now()]);
+
+                    return;
+                }
+                $this->missed($woo, $e->why);
+            }
+        });
+    }
+
+    /** @throws WooFailed */
+    private function changed(WooShop $woo, WooLine $line, TakeWooOrder $take): void
+    {
+        $since = $woo->read_until === null ? [] : ['modified_after' => $woo->read_until->copy()->subSeconds(self::ONCE_MORE_SECONDS)->format('Y-m-d\TH:i:s'), 'dates_are_gmt' => 'true'];
+        for ($page = 1; $page <= self::MOST_PAGES; $page++) {
+            $said = $line->ask($woo, 'GET', 'orders', [...$since, 'orderby' => 'modified', 'order' => 'asc', 'per_page' => self::PAGE, 'page' => $page, 'dp' => 2, '_fields' => TheirOrder::FIELDS]);
+            $until = null;
+            foreach ($said as $one) {
+                $their = is_array($one) ? TheirOrder::read($one) : null;
+                if ($their === null) {
+                    continue;
+                }
+                $their->number > (int) $woo->first_after && $take($woo, $their);
+                $until = max($until, $their->changedAt());
+            }
+            if ($until !== null) {
+                $at = Carbon::parse($until, 'UTC');
+                $woo->read_until !== null && $at->lessThanOrEqualTo($woo->read_until) || $woo->update(['read_until' => $at]);
+            }
+            if (count($said) < self::PAGE) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * The ones that wait are tried again: the goods may be known by now, or the plan is paid.
+     *
+     * @throws WooFailed
+     */
+    private function waiting(WooShop $woo, WooLine $line, TakeWooOrder $take): void
+    {
+        $numbers = WooOrder::query()->where('address', $woo->address)->where('state', 'waits')->where('created_at', '>', DB::raw("now() - interval '30 days'"))
+            ->orderBy('tried_at')->limit(self::PAGE)->pluck('number');
+        if ($numbers->isEmpty()) {
+            return;
+        }
+        foreach ($line->ask($woo, 'GET', 'orders', ['include' => $numbers->implode(','), 'per_page' => self::PAGE, 'dp' => 2, '_fields' => TheirOrder::FIELDS]) as $one) {
+            $their = is_array($one) ? TheirOrder::read($one) : null;
+            $their !== null && $numbers->contains($their->number) && $take($woo, $their);
+        }
+        // Deleted over there: to the end of the line.
+        WooOrder::query()->where('address', $woo->address)->where('state', 'waits')->whereIn('number', $numbers)->update(['tried_at' => now()]);
+    }
+
+    private function missed(WooShop $woo, string $why): void
+    {
+        $fails = $woo->fails + 1;
+        $ends = $fails >= ($why === 'refused' ? self::REFUSED : self::SILENT);
+        WooShop::query()->whereKey($woo->id)->where('state', 'on')->update(['fails' => $ends ? 0 : $fails, ...($ends ? ['state' => 'stopped', 'fault' => $why] : [])]);
+    }
+}

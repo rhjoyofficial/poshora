@@ -77,6 +77,8 @@ use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Sheet;
 use App\Modules\Stock\Models\SheetCount;
 use App\Modules\Stock\StockBook;
+use App\Modules\Woo\Models\WooGood;
+use App\Modules\Woo\Models\WooOrder;
 use App\Modules\Woo\Models\WooShop;
 use App\Modules\Writing\Models\Writing;
 use App\Support\Tenancy\Tenant;
@@ -123,6 +125,8 @@ trait EveryTable
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 
             WooShop::query()->create(['address' => 'https://old.example', 'word_hash' => hash('sha256', Str::random()), 'word_until' => now(), 'back_hash' => hash('sha256', Str::random()), 'back_until' => now(), 'door' => 'd', 'door_hash' => hash('sha256', Str::random()), 'door_secret' => 's']);
+            WooGood::query()->create(['address' => 'https://old.example', 'product' => 1, 'kind' => 0, 'name' => 'Cap']);
+            WooOrder::query()->create(['address' => 'https://old.example', 'number' => 1, 'shown' => '1', 'there' => 'processing', 'why' => 'goods']);
             $account = CourierAccount::query()->create([
                 'courier' => 'steadfast', 'keys' => ['api_key' => 'x', 'secret_key' => 'y'], 'key_end' => 'x',
                 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',

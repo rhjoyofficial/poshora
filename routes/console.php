@@ -23,6 +23,7 @@ use App\Modules\Plans\Jobs\WarnOfPlan;
 use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Jobs\ReadWoo;
 use App\Support\Day;
 use App\Support\Phone;
 use App\Support\Tenancy\Tenant;
@@ -165,6 +166,11 @@ Schedule::call(function (PhotoStore $photos): void {
     }
 })->name('forget-adds')->hourlyAt(25)->onOneServer();
 Schedule::call(fn () => DB::select('select forget_woo_asks()'))->name('forget-woo-asks')->hourlyAt(50)->onOneServer();
+Schedule::call(function (): void {
+    foreach (config('poshora.woo') ? DB::select('select * from woo_due(200)') : [] as $row) {
+        ReadWoo::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('read-woo')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 Schedule::call(fn () => DB::select('select end_free_credits()'))->name('end-free-credits')->dailyAt('03:40')->onOneServer();
 

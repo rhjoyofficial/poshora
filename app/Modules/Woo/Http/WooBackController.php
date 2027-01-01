@@ -20,6 +20,9 @@ use Inertia\Response;
  * Where a person comes back to after saying yes in the WooCommerce shop. Somebody could have sent
  * that page to the owner of another shop, to get the keys of it. So the keys are used only when the
  * owner of this shop comes back, and anybody else who comes back ends it, also for a while after.
+ *
+ * It stops the page as we made it from being passed on. Who changes the addresses in that page can
+ * also have the keys sent to a place of their own, without us, so more than this cannot be checked here.
  */
 final class WooBackController extends Controller
 {

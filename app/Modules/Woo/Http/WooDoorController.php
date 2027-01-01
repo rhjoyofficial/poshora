@@ -36,7 +36,7 @@ final class WooDoorController extends Controller
         return response()->json(['status' => 'ok']);
     }
 
-    /** News about an order. Anything that is not signed with the secret of this shop changes nothing. */
+    /** News about an order: we ask there within a minute. Anything that is not signed with the secret of this shop changes nothing. */
     public function hear(Request $request, string $door, Tenant $tenant): JsonResponse
     {
         $shop = $this->shop('woo_door', $door);
@@ -50,6 +50,7 @@ final class WooDoorController extends Controller
             if ($woo->heard_at === null || $woo->heard_at->diffInSeconds(now()) > 60) {
                 $woo->update(['heard_at' => now()]);
             }
+            WooShop::query()->whereKey($woo->id)->where('state', 'on')->where('next_at', '>', DB::raw('now()'))->update(['next_at' => WooShop::now()]);
         });
 
         return response()->json(['status' => 'ok']);
