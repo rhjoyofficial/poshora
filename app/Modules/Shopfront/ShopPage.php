@@ -134,7 +134,7 @@ final class ShopPage
 
         $answer = response()->view("shopfront.$view", $data + [
             'shop' => $this->shop, 'front' => $this->front, 'preview' => $this->preview, 'framed' => $this->framed, 'style' => $style, 'foot' => $this->foot(),
-            'categories' => $this->shelf->categories(), 'pieces' => $this->basket()->pieces(),
+            'categories' => $this->front->sells ? $this->shelf->categories() : collect(), 'pieces' => $this->basket()->pieces(),
             // Search engines see one address for each page, and no page of a shop that is not open.
             'hidden' => $this->preview || $this->shop->status !== 'live', 'main' => $this->request->getHost(),
             'ads' => $ads, 'counted' => $counted, 'event' => null,

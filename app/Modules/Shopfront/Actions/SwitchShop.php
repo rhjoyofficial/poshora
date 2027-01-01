@@ -14,12 +14,12 @@ final class SwitchShop
 {
     public function __construct(private readonly AuditLog $audit) {}
 
-    /** @return array{product: bool, delivery: bool} what a shop needs before a buyer can order anything */
+    /** @return array{product: bool, delivery: bool} what a shop needs before a buyer can order anything. A site that sells nothing needs neither. */
     public static function ready(ShopFront $front): array
     {
         return [
-            'product' => Product::query()->where('status', 'live')->whereHas('variants')->exists(),
-            'delivery' => $front->delivers(),
+            'product' => ! $front->sells || Product::query()->where('status', 'live')->whereHas('variants')->exists(),
+            'delivery' => ! $front->sells || $front->delivers(),
         ];
     }
 

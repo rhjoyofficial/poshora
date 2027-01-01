@@ -5,9 +5,11 @@ namespace App\Modules\Shopfront\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Colour;
+use App\Modules\Shopfront\Actions\SetSite;
 use App\Modules\Shopfront\Library;
 use App\Modules\Shopfront\Links;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shopfront\Site;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Stamp;
@@ -15,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,6 +40,8 @@ final class DetailsController extends Controller
             // For a first logo out of the name.
             'colour' => $front->colour === null || ! in_array($front->look, ShopFront::LOOKS, true) ? null : Colour::on($front->look, $front->colour)->hex,
             'look' => $front->look,
+            'site' => ['seen' => Stamp::of($front, SetSite::FIELDS), 'site' => $front->site->value, 'sells' => $front->sells],
+            'sites' => array_map(fn (Site $one) => ['name' => $one->value, 'sells' => $one->sells()], Site::cases()),
         ]);
     }
 
@@ -73,6 +78,14 @@ final class DetailsController extends Controller
             $after = ['name' => $held->name, ...$front->only('motto', 'links', 'map')];
             $before === $after || $audit->write('details.changed', $front, $before, $after);
         });
+
+        return back()->with('note', __('seller.saved'));
+    }
+
+    public function site(Request $request, Shop $shop, SetSite $set): RedirectResponse
+    {
+        $typed = $request->validate(['site' => ['required', Rule::enum(Site::class)], 'sells' => ['required', 'boolean'], 'seen' => ['required', 'string']]);
+        $set($shop, Site::from($typed['site']), (bool) $typed['sells'], $typed['seen']);
 
         return back()->with('note', __('seller.saved'));
     }

@@ -1,0 +1,149 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Catalogue\Models\Product;
+use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Design\Models\OwnPage;
+use App\Modules\Shopfront\Actions\SwitchShop;
+use App\Modules\Shopfront\Models\LandingPage;
+use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Enums\Role;
+use App\Modules\Shops\Models\Shop;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Page;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/** Sites of other kinds than a shop, and the switch for selling. */
+final class SiteTest extends TestCase
+{
+    private const AT = 'http://rongdhonu.poshora.test';
+
+    private Shop $shop;
+
+    private int $person;
+
+    private string $home;
+
+    private int $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->home = url('/s/rongdhonu');
+        $person = $this->person();
+        $this->person = $person->id;
+        $this->shop = $this->shop($person);
+        $this->in(function (): void {
+            $this->shop->update(['status' => 'live']);
+            ShopFront::mine()->update(['delivery_dhaka' => 6000, 'delivery_outside' => 12000, 'headline' => 'Clay and jute']);
+            $product = Product::query()->create(['name' => 'Clay cup', 'status' => 'live']);
+            Variant::query()->create(['product_id' => $product->id, 'price' => 25000, 'sell_without_stock' => true]);
+            LandingPage::query()->create(['product_id' => $product->id, 'slug' => 'cup', 'headline' => 'Cup', 'live' => true]);
+            OwnPage::query()->create(['position' => 0, 'address' => 'about', 'title' => 'Who we are', 'text' => 'Potters.', 'foot' => true]);
+            $this->product = $product->id;
+        });
+        $this->actingAs($person);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    private function in(callable $work): mixed
+    {
+        app(Tenant::class)->actAs($this->person);
+
+        return app(Tenant::class)->run($this->shop, $work);
+    }
+
+    private function seen(): string
+    {
+        $seen = '';
+        $this->get("$this->home/settings/shop")->assertInertia(function (Page $page) use (&$seen): void {
+            $seen = (string) $page->toArray()['props']['site']['seen'];
+        });
+
+        return $seen;
+    }
+
+    private function set(string $site, bool $sells): void
+    {
+        $this->post("$this->home/settings/shop/site", ['site' => $site, 'sells' => $sells, 'seen' => $this->seen()])->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function shopAddresses(): array
+    {
+        return [
+            'goods' => ['get', '/products'], 'search' => ['get', '/products?q=cup'], 'one product' => ['get', '/product/PRODUCT'], 'advert page' => ['get', '/offer/cup'],
+            'bag' => ['get', '/basket'], 'into the bag' => ['post', '/basket'], 'change the bag' => ['post', '/basket/change'], 'tidy the bag' => ['post', '/basket/tidy'],
+            'checkout' => ['get', '/checkout'], 'order' => ['post', '/checkout'], 'keep a number' => ['post', '/checkout/keep'],
+        ];
+    }
+
+    #[DataProvider('shopAddresses')]
+    public function test_nothing_of_the_shop_is_left_when_it_sells_nothing(string $how, string $path): void
+    {
+        $at = self::AT.str_replace('PRODUCT', (string) $this->product, $path);
+        $before = $this->call($how, $at, ['product' => $this->product])->getStatusCode();
+        $this->assertLessThan(400, $before);
+
+        $this->set('company', false);
+        $this->call($how, $at, ['product' => $this->product])->assertNotFound();
+
+        $this->set('company', true);
+        $this->assertSame($before, $this->call($how, $at, ['product' => $this->product])->getStatusCode());
+    }
+
+    public function test_the_first_page_has_its_headline_and_its_own_pages_but_no_goods(): void
+    {
+        foreach (ShopFront::LOOKS as $look) {
+            $this->in(fn () => ShopFront::mine()->update(['look' => $look]));
+            $this->set('shop', true);
+            $this->get(self::AT)->assertOk()->assertSee('Clay cup')->assertSee('href="/basket"', false);
+
+            $this->set('company', false);
+            $this->get(self::AT)->assertOk()->assertSee('Clay and jute')->assertSee('Who we are')
+                ->assertDontSee('Clay cup')->assertDontSee('/products')->assertDontSee('/basket')->assertDontSee('ডেলিভারি');
+        }
+        $this->get(self::AT.'/sitemap.xml')->assertOk()->assertSee('/page/about')->assertDontSee('/product')->assertDontSee('/offer/');
+    }
+
+    public function test_such_a_site_opens_without_a_product_or_a_delivery_charge(): void
+    {
+        $this->in(function (): void {
+            Product::query()->update(['status' => 'draft']);
+            ShopFront::mine()->update(['delivery_dhaka' => null, 'delivery_outside' => null]);
+            $this->shop->update(['status' => 'draft']);
+        });
+        $this->post("$this->home/open")->assertSessionHasErrors('open');
+
+        $this->set('doctor', false);
+        $this->assertTrue($this->in(fn () => app(SwitchShop::class)->open($this->shop)));
+        $this->get(self::AT)->assertOk()->assertSee('Clay and jute');
+
+        // While it is open it cannot begin to sell with nothing to send and no charge for it.
+        $this->post("$this->home/settings/shop/site", ['site' => 'shop', 'sells' => true, 'seen' => $this->seen()])->assertRedirect()->assertSessionHasErrors('sells');
+        $this->assertFalse($this->in(fn () => ShopFront::mine()->sells));
+    }
+
+    public function test_it_is_written_down_and_an_old_page_changes_nothing(): void
+    {
+        $old = $this->seen();
+        $this->set('news', false);
+        $this->post("$this->home/settings/shop/site", ['site' => 'school', 'sells' => false, 'seen' => $old])->assertRedirect()->assertSessionHasErrors('seen');
+        $this->post("$this->home/settings/shop/site", ['site' => 'casino', 'sells' => false, 'seen' => $this->seen()])->assertRedirect()->assertSessionHasErrors('site');
+        $this->assertSame('news', $this->in(fn () => ShopFront::mine()->site->value));
+        $entry = $this->in(fn () => DB::table('audit_entries')->where('action', 'site.changed')->first());
+        $this->assertSame(['site' => 'news', 'sells' => false], json_decode((string) $entry?->after, true));
+
+        $packer = $this->person('+8801712000005', 'Rina');
+        $this->seat($this->shop, $packer, Role::Packer);
+        $this->actingAs($packer)->post("$this->home/settings/shop/site", ['site' => 'shop', 'sells' => true, 'seen' => 'x'])->assertForbidden();
+    }
+}

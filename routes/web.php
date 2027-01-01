@@ -345,6 +345,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
             Route::get('/settings/shop', [DetailsController::class, 'show'])->name('details');
             Route::post('/settings/shop', [DetailsController::class, 'save'])->middleware('throttle:writes')->name('details.save');
+            Route::post('/settings/shop/site', [DetailsController::class, 'site'])->middleware('throttle:writes')->name('details.site');
             Route::post('/settings/shop/logo', [DetailsController::class, 'logo'])->middleware('throttle:writes')->name('details.logo');
             Route::post('/settings/shop/logo/alone', [DetailsController::class, 'alone'])->middleware('throttle:writes')->name('details.logo.alone');
             Route::delete('/settings/shop/logo', [DetailsController::class, 'drop'])->middleware('throttle:writes')->name('details.logo.drop');

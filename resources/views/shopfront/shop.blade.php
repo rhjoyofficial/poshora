@@ -59,16 +59,23 @@
         <p class="mr-auto flex min-w-0 items-center gap-2.5 text-h3 leading-11! font-semibold md:text-h2">@include('shopfront.name')</p>
         @else
         <a href="/" class="mr-auto flex min-w-0 items-center gap-2.5 text-h3 leading-11! font-semibold md:text-h2">@include('shopfront.name')</a>
-        <nav aria-label="{{ __('shopfront.kinds') }}" class="hidden md:flex">
+        <nav aria-label="{{ __($front->sells ? 'shopfront.kinds' : 'shopfront.own_pages') }}" class="hidden md:flex">
+            @unless ($front->sells)
+                @foreach (array_slice($foot, 0, 5) as $one)
+                    <a href="/page/{{ $one['address'] }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $one['title'] }}</a>
+                @endforeach
+            @endunless
             @foreach ($categories->take(5) as $kind)
                 <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
             @endforeach
         </nav>
+        @if ($front->sells)
         <a href="/products" class="grid size-11 shrink-0 place-items-center" aria-label="{{ __('shopfront.search') }}">@include('icons.search')</a>
         <a href="/basket" class="-mr-2 flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2" aria-label="{{ trans_choice('shopfront.bag_with', $pieces) }}">
             @include('icons.bag')
             @if ($pieces > 0)<span aria-hidden="true" class="font-semibold">{{ $pieces }}</span>@endif
         </a>
+        @endif
         @endif
     </div>
 </header>

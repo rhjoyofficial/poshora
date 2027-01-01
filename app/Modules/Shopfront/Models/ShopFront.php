@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Models;
 
 use App\Modules\Design\Design;
+use App\Modules\Shopfront\Site;
 use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Model;
 
@@ -52,6 +53,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $logo_alone the name is in the logo already
  * @property array<string, string> $links place => address
  * @property string|null $map
+ * @property Site $site
+ * @property bool $sells off: no goods, basket or checkout for buyers
  * @property bool $ask_phone2 whether the checkout asks for a second number
  */
 class ShopFront extends Model
@@ -74,7 +77,7 @@ class ShopFront extends Model
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
         'advance_on', 'advance_under', 'advance_after', 'ahead', 'ahead_amount', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match', 'colour', 'sections', 'marks', 'ask_phone2',
-        'motto', 'logo', 'logo_width', 'logo_height', 'logo_alone', 'links', 'map',
+        'motto', 'logo', 'logo_width', 'logo_height', 'logo_alone', 'links', 'map', 'site', 'sells',
     ];
 
     protected $casts = [
@@ -84,6 +87,7 @@ class ShopFront extends Model
         'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer', 'ahead_amount' => 'integer', 'return_days' => 'integer',
         'ads_match' => 'boolean', 'sections' => 'array',
         'marks' => 'array', 'ask_phone2' => 'boolean', 'logo_alone' => 'boolean', 'links' => 'array', 'logo_width' => 'integer', 'logo_height' => 'integer',
+        'site' => Site::class, 'sells' => 'boolean',
     ];
 
     public static function mine(): self

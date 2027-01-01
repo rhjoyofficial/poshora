@@ -19,8 +19,7 @@ final class Home
         foreach ($front->sections as $section) {
             isset($section['goods']) && $wanted[] = $section['goods'];
         }
-        $groups = $page->shelf->groups($wanted);
-        $newest = $groups[0];
+        $groups = $front->sells ? $page->shelf->groups($wanted) : [];
 
         $tools = Tools::there($front->sections);
         $tools === [] || $page->hasTools();
@@ -40,6 +39,12 @@ final class Home
 
                 continue;
             }
+            if (! $front->sells) {
+                // The headline stays, rows of goods wait until the site sells again.
+                $section['kind'] === Design::MAIN && $sections[] = $section;
+
+                continue;
+            }
             $goods = $section['goods'];
             $group = $groups[++$n];
             if ($section['kind'] !== Design::MAIN) {
@@ -49,7 +54,7 @@ final class Home
                 continue;
             }
             if ($group['products']->isEmpty()) {
-                $group = $newest;
+                $group = $groups[0];
                 $goods = ['many' => $goods['many']] + Design::NEWEST;
             }
             $main = self::shown($goods, $group['products'], true) + ['more' => $group['more']];

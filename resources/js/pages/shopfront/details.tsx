@@ -2,17 +2,18 @@ import { router, useForm } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { small } from '@/design/photo';
 import { type Mark, marks } from '@/design/marks';
-import { Button, Field, SwitchLine } from '@/kit/parts';
+import { Button, Field, Pick, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 
 type Values = { seen: string; name: string; motto: string; map: string; links: Record<string, string> };
-type Props = { values: Values; logo: { url: string; alone: boolean } | null; colour: string | null; look: string };
+type Site = { seen: string; site: string; sells: boolean };
+type Props = { site: Site; sites: { name: string; sells: boolean }[]; values: Values; logo: { url: string; alone: boolean } | null; colour: string | null; look: string };
 
 /** The colour of each look, for a shop that has not chosen its own. */
 const OWN: Record<string, string> = { loom: '#25357f', orchard: '#1f6b3a', reading: '#1c2226' };
 
-export default function Details({ values, logo, colour, look }: Props) {
+export default function Details({ values, logo, colour, look, site, sites }: Props) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/settings`;
@@ -27,7 +28,10 @@ export default function Details({ values, logo, colour, look }: Props) {
     return (
         <Shell title={t('details/title')}>
             <div className="grid gap-10 lg:grid-cols-2 lg:gap-12">
-                <Sign {...{ logo, base }} name={values.name} colour={colour ?? OWN[look] ?? '#25357f'} />
+                <div className="grid content-start gap-10">
+                    <Sign {...{ logo, base }} name={values.name} colour={colour ?? OWN[look] ?? '#25357f'} />
+                    <Kind {...{ site, sites, base }} />
+                </div>
                 <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }} className="grid content-start gap-5">
                     <Field label={t('details/name')} error={errors.name} maxLength={80} autoComplete="off" value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} />
                     <Field label={t('details/motto')} hint={t('details/motto_hint')} error={errors.motto} maxLength={80} autoComplete="off" value={form.data.motto} onChange={(event) => form.setData('motto', event.target.value)} />
@@ -49,6 +53,31 @@ export default function Details({ values, logo, colour, look }: Props) {
                 </form>
             </div>
         </Shell>
+    );
+}
+
+/** A kind brings its own habit about selling. The switch below it still decides. */
+function Kind({ site, sites, base }: { site: Site; sites: Props['sites']; base: string }) {
+    const t = useText();
+    const form = useForm<Site>(site);
+    const errors = form.errors as Record<string, string | undefined>;
+
+    return (
+        <form
+            noValidate className="grid gap-4"
+            onSubmit={(event) => { event.preventDefault(); form.post(`${base}/shop/site`, { preserveScroll: true, onSuccess: (page) => form.setData((page.props as unknown as Props).site) }); }}
+        >
+            <h2 className="text-h3 font-semibold">{t('details/site')}</h2>
+            <Pick label={t('details/site_kind')} hint={t('details/site_hint')} error={errors.site} value={form.data.site} onChange={(event) => form.setData({ ...form.data, site: event.target.value, sells: sites.find((one) => one.name === event.target.value)?.sells ?? true })}>
+                {sites.map(({ name }) => <option key={name} value={name}>{t(`details/sites/${name}`)}</option>)}
+            </Pick>
+            <SwitchLine title={t('details/sells')} hint={t('details/sells_hint')} on={form.data.sells} onChange={(sells) => form.setData('sells', sells)} />
+            <div>
+                {errors.sells && <p role="alert" className="mb-2 text-small text-bad">{errors.sells}</p>}
+                {errors.seen && <Stale text={errors.seen} reload={`${base}/shop`} />}
+                <Button busy={form.processing}>{t('save')}</Button>
+            </div>
+        </form>
     );
 }
 

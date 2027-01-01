@@ -9,6 +9,7 @@ use App\Modules\Reviews\Stars;
 use App\Modules\Shopfront\Card;
 use App\Modules\Shopfront\Home;
 use App\Modules\Shopfront\Models\LandingPage;
+use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Picture;
 use App\Modules\Shopfront\Preview;
 use App\Modules\Shopfront\ShopPage;
@@ -109,16 +110,17 @@ final class ShopfrontController extends Controller
     public function sitemap(Request $request): Response
     {
         $host = $request->getHost();
-        $paths = ['/' => null, '/products' => null];
+        $sells = ShopFront::mine()->sells;
+        $paths = $sells ? ['/' => null, '/products' => null] : ['/' => null];
 
         foreach (OwnPage::query()->orderBy('position')->pluck('address') as $address) {
             $paths["/page/$address"] = null;
         }
-        foreach (LandingPage::query()->where('live', true)->whereHas('product', fn ($product) => $product->where('status', 'live')->whereHas('variants'))
+        foreach (! $sells ? [] : LandingPage::query()->where('live', true)->whereHas('product', fn ($product) => $product->where('status', 'live')->whereHas('variants'))
             ->orderByDesc('id')->limit(500)->toBase()->pluck('updated_at', 'slug') as $slug => $changed) {
             $paths["/offer/$slug"] = substr((string) $changed, 0, 10);
         }
-        foreach (Product::query()->where('status', 'live')->whereHas('variants')
+        foreach (! $sells ? [] : Product::query()->where('status', 'live')->whereHas('variants')
             ->orderByDesc('id')->limit(self::IN_SITEMAP)->toBase()->pluck('updated_at', 'id') as $id => $changed) {
             $paths["/product/$id"] = substr((string) $changed, 0, 10);
         }

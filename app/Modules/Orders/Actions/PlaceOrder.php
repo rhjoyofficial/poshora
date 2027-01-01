@@ -62,7 +62,7 @@ final class PlaceOrder
         $shop = Shop::query()->whereKey($this->tenant->requireShopId())->firstOrFail();
         $front = ShopFront::mine();
 
-        if ($shop->status !== 'live' || ! $front->delivers() || Room::shut()) {
+        if ($shop->status !== 'live' || ! $front->sells || ! $front->delivers() || Room::shut()) {
             throw new OrderRefused('closed');
         }
 
