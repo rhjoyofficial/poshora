@@ -66,6 +66,14 @@ return [
             'throw' => true,
         ],
 
+        // Calls that were recorded. Closed in the same way.
+        'call_sounds' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/call-sounds'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
         // All data of a shop in one file, for a day. Like the photos above: closed to the public.
         'exports' => [
             'driver' => 'local',

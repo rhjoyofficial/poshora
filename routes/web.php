@@ -13,6 +13,8 @@ use App\Modules\Bin\Http\BinController;
 use App\Modules\Bookings\Http\BookingsController;
 use App\Modules\Buying\Http\PurchaseController;
 use App\Modules\Buying\Http\SupplierController;
+use App\Modules\Calls\Http\CallsController;
+use App\Modules\Calls\Http\SoundController;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\AccountController;
 use App\Modules\Couriers\Http\ParcelController;
@@ -205,6 +207,17 @@ Route::middleware('auth')->group(function () {
             Route::middleware('throttle:writes')->group(function () {
                 Route::post('/bookings/{booking}', [BookingsController::class, 'save'])->name('bookings.save');
                 Route::delete('/bookings/{booking}', [BookingsController::class, 'drop'])->name('bookings.drop');
+            });
+            Route::pattern('call', '[0-9]{1,18}');
+            Route::get('/calls', [CallsController::class, 'index'])->name('calls');
+            Route::get('/calls/{call}/sound', [SoundController::class, 'hear'])->name('calls.sound');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/calls', [CallsController::class, 'start'])->name('calls.start');
+                Route::post('/calls/ring', [CallsController::class, 'ring'])->middleware('allow:settings')->name('calls.ring');
+                Route::post('/calls/practice', [CallsController::class, 'practice'])->middleware('allow:settings')->name('calls.practice');
+                Route::post('/calls/record', [SoundController::class, 'switch'])->name('calls.record');
+                Route::post('/calls/{call}', [CallsController::class, 'save'])->name('calls.save');
+                Route::delete('/calls/{call}/sound', [SoundController::class, 'drop'])->name('calls.sound.drop');
             });
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');

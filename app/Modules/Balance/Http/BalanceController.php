@@ -4,6 +4,7 @@ namespace App\Modules\Balance\Http;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Balance\Wallet;
+use App\Modules\Calls\Models\CallLine;
 use App\Modules\Design\Credits;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayRefused;
@@ -32,7 +33,7 @@ final class BalanceController extends Controller
             ->orderByDesc('m.id')->select(['m.id', 'm.kind', 'm.what', 'm.units', 'm.amount', 'm.left_after', 'm.created_at as at', 'o.id as order', 'o.number', 'b.id as bill', 'b.number as bill_number', DB::raw("b.what in ('name', 'renew') as of_name")])->simplePaginate(40);
 
         return Inertia::render('balance/index', [
-            'left' => Wallet::left(), 'sms' => Wallet::enoughFor('sms'), 'wishes' => Wallet::enoughFor('wish'), 'prices' => ['sms' => Wallet::price('sms'), 'wish' => Wallet::price('wish')],
+            'left' => Wallet::left(), 'sms' => Wallet::enoughFor('sms'), 'wishes' => Wallet::enoughFor('wish'), 'prices' => ['sms' => Wallet::price('sms'), 'wish' => Wallet::price('wish'), 'call' => CallLine::live() === null ? null : Wallet::price('call')],
             'free' => $free = $credits->free(), 'free_until' => $free > 0 ? $credits->freeUntil() : null,
             'choices' => DB::table('top_up_choices')->orderBy('amount')->get(['amount', 'bonus']), 'ready' => Ours::ready(),
             'open' => $open === null ? null : ['amount' => $open->amount, 'asks' => $open->next_ask_at !== null],

@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\SecondStep;
 use App\Modules\Bookings\Booking;
+use App\Modules\Calls\Models\Call;
+use App\Modules\Calls\Models\CallLine;
 use App\Modules\Help\SupportLook;
 use App\Modules\Help\Talk;
 use App\Modules\Inbox\Models\Chat;
@@ -79,6 +81,8 @@ final class HandleInertiaRequests extends Middleware
             ? ['name' => $member->name, 'role' => $member->role->value, 'may' => $member->permissions(), 'news' => $member->role !== Role::Support && $member->may(Permission::Settings) && Talk::hasNews(),
                 'chats' => $member->may(Permission::Inbox) ? Chat::query()->where('unread', '>', 0)->count() : 0,
                 'bookings' => $member->role !== Role::Support && $member->may(Permission::Orders) ? $this->bookings() : null,
+                // Null when the shop has no number to be called on.
+                'calls' => $member->role !== Role::Support && $member->may(Permission::Orders) && CallLine::live() !== null ? Call::waiting() : null,
                 'posts' => $member->may(Permission::Design) && (Post::query()->exists() || ShopFront::mine()->site === Site::News)]
             : null;
     }
