@@ -131,7 +131,7 @@ final class PhoneDoorController extends Controller
         if (! is_array($text)) {
             return null;
         }
-        [$how, $trx, $came, $end, $at, $ago] = [$text['how'] ?? null, $text['trx'] ?? null, $text['came'] ?? null, $text['end'] ?? null, $text['at'] ?? null, $text['ago'] ?? null];
+        [$how, $trx, $came, $end, $at] = [$text['how'] ?? null, $text['trx'] ?? null, $text['came'] ?? null, $text['end'] ?? null, $text['at'] ?? null];
         if (! is_string($how) || ! in_array($how, PayNumber::WAYS, true) || ! is_string($trx) || strlen($trx) > 40
             || ! is_int($came) || $came < 100 || $came > 100_000_000_00 || ! is_int($at)
             || ($end !== null && (! is_string($end) || preg_match('/^\d{3,4}$/D', $end) !== 1))) {
@@ -139,22 +139,17 @@ final class PhoneDoorController extends Controller
         }
         $trx = Trx::read($how, $trx);
 
-        return $trx === null ? null : ['how' => $how, 'trx' => $trx, 'came' => $came, 'sender_end' => $end, 'sent_at' => self::when($at, is_int($ago) ? $ago : null)];
+        return $trx === null ? null : ['how' => $how, 'trx' => $trx, 'came' => $came, 'sender_end' => $end, 'sent_at' => self::when($at)];
     }
 
     /**
-     * When the money came. The message has the time of the network, and the phone says how long ago it got it; the clock
-     * of the phone itself may be wrong by years. Where neither can be true the line counts as old, so a person looks at it.
+     * When the money came, by the clock of the network and seen against ours. The clock of the phone is not asked: it may be
+     * wrong by years. A time that cannot be true is never made newer, it counts as old, and then a person looks at it.
      */
-    private static function when(int $network, ?int $ago): Carbon
+    private static function when(int $network): Carbon
     {
-        $now = now()->getTimestamp();
-        $oldest = $now - self::DAYS_BACK * 86400;
-        $got = $ago !== null && $ago >= 0 && $ago <= self::DAYS_BACK * 86400 ? $now - $ago : null;
+        $oldest = now()->subDays(self::DAYS_BACK)->getTimestamp();
 
-        return Carbon::createFromTimestamp(match (true) {
-            $network <= $now + 600 && $network >= ($got === null ? $oldest : $got - 3 * 86400) => $network,
-            default => $got ?? $oldest,
-        });
+        return Carbon::createFromTimestamp($network > now()->getTimestamp() + 600 || $network < $oldest ? $oldest : $network);
     }
 }

@@ -232,15 +232,18 @@ final class PayPhoneTest extends PlanCase
         self::assertSame('waiting', $claim->refresh()->state);
     }
 
-    public function test_the_clock_of_the_phone_may_be_wrong(): void
+    public function test_a_time_that_cannot_be_true_is_never_made_newer(): void
     {
         $now = $this->clockNow();
-        $cases = ['right' => [$now - 60, 60, -60], 'old app' => [$now - 60, null, -60], 'network ahead by hours' => [$now + 21600, 30, -30], 'network says 1970' => [0, 30, -30],
-            'nothing is right' => [$now + 90000, null, -14 * 86400], 'the clock went back' => [$now - 60, -500, -60]];
-        foreach ($cases as $why => [$at, $ago, $then]) {
-            $trx = 'CLOCK'.(1000 + (int) array_search($why, array_keys($cases), true));
-            $this->hears(['trx' => $trx, 'at' => $at] + ($ago === null ? [] : ['ago' => $ago]))->assertOk();
-            self::assertEqualsWithDelta($now + $then, PayText::query()->where('trx', $trx)->firstOrFail()->sent_at->getTimestamp(), 5, $why);
+        $old = $now - 14 * 86400;
+        foreach (['just now' => [$now - 60, $now - 60], 'came late through the network' => [$now - 5 * 86400, $now - 5 * 86400], 'ahead by hours' => [$now + 21600, $old], 'years ago' => [0, $old], 'far ahead' => [$now + 90000000, $old]] as $why => [$at, $then]) {
+            $order = $this->written();
+            $trx = 'CLOCK'.(1000 + $order->id);
+            $claim = $this->claim($order, trx: $trx);
+            $this->hears(['trx' => $trx, 'at' => $at])->assertOk();
+            self::assertEqualsWithDelta($then, PayText::query()->where('trx', $trx)->firstOrFail()->sent_at->getTimestamp(), 5, $why);
+            $this->match($trx);
+            self::assertSame($why === 'just now' ? 'yes' : 'waiting', $claim->refresh()->state, $why);
         }
     }
 

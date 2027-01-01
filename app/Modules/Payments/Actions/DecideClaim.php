@@ -12,6 +12,7 @@ use App\Support\Audit\AuditLog;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** Somebody has looked whether the money of a buyer is there. */
 final class DecideClaim
@@ -43,7 +44,9 @@ final class DecideClaim
                 }
                 $claim->update(['state' => 'yes', 'came' => $came, 'by_itself' => $byItself, 'by_name' => History::person()]);
                 try {
-                    ($this->take)($order->id, $place, $claim->how, $claim->trx, $claim->once_key, claimId: $claim->id);
+                    // The key of the claim came from the buyer's form and may stand on another line already. This claim is
+                    // locked and still waiting, so it cannot be counted twice without it.
+                    ($this->take)($order->id, $place, $claim->how, $claim->trx, (string) Str::uuid(), claimId: $claim->id);
                 } catch (OrderRefused) {
                     throw new PayRefused('closed');
                 }

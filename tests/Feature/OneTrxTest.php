@@ -136,6 +136,17 @@ final class OneTrxTest extends PlanCase
         }
     }
 
+    public function test_a_claim_with_the_form_key_of_another_line_can_be_accepted(): void
+    {
+        $order = $this->written();
+        $claim = $this->claim($order, trx: 'AB12CD34EF');
+        app(TakePayment::class)($order->id, 7000, 'nagad', 'FIRST12345', $claim->once_key);
+        self::assertSame(0, app(DecideClaim::class)->yes($claim->id, 50000));
+        self::assertSame(['yes', 57000], [$claim->refresh()->state, $order->refresh()->paid]);
+        self::assertSame('decided', $this->why(fn () => app(DecideClaim::class)->yes($claim->id, 50000)));
+        self::assertSame(1, OrderPayment::query()->where('claim_id', $claim->id)->count());
+    }
+
     public function test_the_same_number_by_hand_twice_has_to_be_meant(): void
     {
         [$one, $two] = [$this->written(), $this->written()];
@@ -186,11 +197,12 @@ final class OneTrxTest extends PlanCase
         self::assertSame(7000, $one->refresh()->paid);
         self::assertSame('payment', $this->why(fn () => app(TakePayment::class)($two->id, 7000, 'cash', null, $key)));
 
-        // A buyer knows the key of their claim. Somebody used it for a line by hand: the claim is not paid by that.
+        // A buyer knows the key of their claim. Somebody used it for a line by hand: the claim is not paid by that, and it is not stuck either.
         $claim = $this->claim($two);
         app(TakePayment::class)($two->id, 100, 'cash', null, $claim->once_key);
-        self::assertSame('closed', $this->why(fn () => app(DecideClaim::class)->yes($claim->id, 57000)));
         self::assertSame(['waiting', 100], [$claim->refresh()->state, $two->refresh()->paid]);
+        self::assertSame(100, app(DecideClaim::class)->yes($claim->id, 57000));
+        self::assertSame(['yes', 57000], [$claim->refresh()->state, $two->refresh()->paid]);
     }
 
     public function test_a_parcel_of_the_own_rider_waits_for_the_answer_too(): void

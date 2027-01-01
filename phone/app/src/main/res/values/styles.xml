@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Poshora" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light</item>
         <item name="android:windowLightStatusBar">@bool/light</item>
         <item name="android:colorAccent">@color/ink</item>
         <item name="android:textColorHighlight">@color/brand</item>

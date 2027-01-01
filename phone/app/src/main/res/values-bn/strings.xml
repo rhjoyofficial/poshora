@@ -8,12 +8,12 @@
     <string name="code_hint">পসরায় \"ক্রেতার টাকা\" পাতায় \"ফোন যোগ করুন\" চাপলে কোডটা পাবেন।</string>
     <string name="join">দোকানের সঙ্গে যোগ করুন</string>
     <string name="joining">যোগ হচ্ছে...</string>
-    <string name="code_short">কোডে 8টা অক্ষর থাকে।</string>
+    <string name="code_short">কোডে 8টা অক্ষর আর সংখ্যা থাকে।</string>
     <string name="code_wrong">কোডটা মিলল না। একটা কোড 10 মিনিট থাকে, একবারই কাজ করে। নতুন একটা নিন।</string>
     <string name="code_often">অনেকবার চেষ্টা হয়েছে। এক মিনিট পরে আবার দিন।</string>
-    <string name="no_line">ইন্টারনেট পাওয়া যাচ্ছে না। সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="no_line">পসরার সঙ্গে যোগাযোগ করা যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।</string>
     <string name="no_answer">পসরা এখন সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করুন।</string>
-    <string name="taken_off">এই ফোনটা দোকান থেকে বাদ দেওয়া হয়েছে। আবার চালাতে নতুন কোড লাগবে।</string>
+    <string name="taken_off">এই ফোনটা দোকান থেকে বাদ দেওয়া হয়েছে। আবার চালাতে নতুন কোড লাগবে। এর মধ্যে টাকা এসে থাকলে নিজের মেসেজে দেখে নিন।</string>
     <string name="allow_title">মেসেজ পাওয়ার অনুমতি দিন</string>
     <string name="allow_lead">ফোন জিজ্ঞেস করলে \"Allow\" চাপুন। অ্যাপটা শুধু নতুন মেসেজ দেখতে পারে, পুরোনোগুলো নয়।</string>
     <string name="allow_blocked">ফোন অনুমতিটা আটকে রেখেছে। সেটিংস খুলে \"Permissions\" থেকে SMS চালু করুন। চালু না হলে আগে উপরের তিন ফোঁটা থেকে \"Allow restricted settings\" চাপুন।</string>
@@ -30,11 +30,14 @@
     <string name="battery">ব্যাটারি সেটিংস</string>
     <string name="leave">এই ফোন বাদ দিন</string>
     <string name="leave_sure">এই ফোন বাদ দেবেন?</string>
-    <string name="leave_hint">এরপর এই ফোনে টাকা এলে দোকান জানবে না।</string>
+    <string name="leave_hint">এরপর এই ফোনে টাকা এলে দোকান জানবে না। যে খবর এখনো পাঠানো হয়নি, সেগুলোও মুছে যাবে।</string>
     <string name="stay">থাক</string>
     <string name="bkash">বিকাশ</string>
     <string name="nagad">নগদ</string>
     <string name="rocket">রকেট</string>
     <string name="upay">উপায়</string>
     <string name="cellfin">সেলফিন</string>
+    <string name="code_full">দোকানে আগেই 5টা ফোন আছে। পসরা থেকে একটা বাদ দিয়ে আবার চাপুন। কোডটা নষ্ট হয়নি।</string>
+    <string name="silent_title">অনেকক্ষণ দোকানের সঙ্গে কথা হয়নি</string>
+    <string name="sleep_why">কয়েক মাস অ্যাপটা না খুললে Android মেসেজ দেখার অনুমতি তুলে নেয়। সেটিংসে গিয়ে \"Pause app activity if unused\" বা \"Manage app if unused\" বন্ধ করে দিন।</string>
 </resources>

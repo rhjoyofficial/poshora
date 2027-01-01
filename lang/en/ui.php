@@ -1546,7 +1546,7 @@ return [
         ],
         'phone' => [
             'title' => 'Let a phone look for you',
-            'lead' => 'A small Android app reads the "money received" messages of your wallets. When number and sum agree, the order is paid without you. More than BDT :most for one order, or BDT :day in a day, waits for you.',
+            'lead' => 'A small Android app reads the "money received" messages of your wallets. When TrxID, sum and sender agree, the order is paid without you. More than BDT :most for one order, or BDT :day in a day, waits for you.',
             'private' => 'All other messages stay on the phone. Even of these only the TrxID, the sum, the time and the last digits of the sender are sent.',
             'soon' => 'The app cannot be downloaded yet.',
             'get' => 'Get the app',

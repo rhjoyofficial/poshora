@@ -9,7 +9,7 @@
             <TextView style="@style/Text" android:layout_marginTop="12dp" android:text="@string/join_lead" />
             <TextView style="@style/Text.Small" android:layout_marginTop="12dp" android:text="@string/join_private" />
             <TextView style="@style/Text.Label" android:layout_marginTop="28dp" android:labelFor="@id/code" android:text="@string/code" />
-            <EditText android:id="@+id/code" style="@style/Field" android:layout_marginTop="6dp" android:autofillHints="" android:hint="" android:imeOptions="actionDone" android:inputType="textCapCharacters|textNoSuggestions|textVisiblePassword" android:maxLength="12" />
+            <EditText android:id="@+id/code" style="@style/Field" android:layout_marginTop="6dp" android:autofillHints="" android:imeOptions="actionDone" android:inputType="textCapCharacters|textNoSuggestions|textVisiblePassword" android:maxLength="12" />
             <TextView android:id="@+id/problem" style="@style/Text.Bad" android:layout_marginTop="6dp" android:accessibilityLiveRegion="polite" android:visibility="gone" />
             <TextView style="@style/Text.Small" android:layout_marginTop="6dp" android:text="@string/code_hint" />
             <Button android:id="@+id/join" style="@style/Main" android:layout_marginTop="20dp" android:text="@string/join" />
@@ -23,6 +23,10 @@
         <LinearLayout android:id="@+id/working" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <TextView android:id="@+id/told" style="@style/Text" android:layout_marginTop="8dp" />
             <TextView android:id="@+id/waiting" style="@style/Text.Notice" android:layout_marginTop="16dp" />
+            <LinearLayout android:id="@+id/sleeping" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:background="@drawable/notice" android:orientation="vertical" android:padding="14dp">
+                <TextView style="@style/Text" android:text="@string/sleep_why" />
+                <Button android:id="@+id/sleep" style="@style/Plain" android:layout_marginTop="12dp" android:text="@string/open_settings" />
+            </LinearLayout>
             <TextView android:id="@+id/lines_title" style="@style/Text.Label" android:layout_marginTop="28dp" />
             <LinearLayout android:id="@+id/lines" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="vertical" />
             <TextView style="@style/Text.Small" android:layout_marginTop="28dp" android:text="@string/battery_why" />
