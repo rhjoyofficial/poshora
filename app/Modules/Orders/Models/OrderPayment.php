@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $try_id
  * @property int|null $back_id
  * @property int|null $claim_id
+ * @property bool $again one payment for more than one order, as somebody has said
  * @property Carbon $created_at
  */
 class OrderPayment extends Model
@@ -29,7 +30,7 @@ class OrderPayment extends Model
 
     public const WAYS = ['bkash', 'nagad', 'rocket', 'upay', 'cellfin', 'bank', 'cash'];
 
-    protected $fillable = ['order_id', 'once_key', 'amount', 'how', 'reference', 'by_name', 'try_id', 'back_id', 'claim_id'];
+    protected $fillable = ['order_id', 'once_key', 'amount', 'how', 'reference', 'by_name', 'try_id', 'back_id', 'claim_id', 'again'];
 
-    protected $casts = ['amount' => 'integer'];
+    protected $casts = ['amount' => 'integer', 'again' => 'boolean'];
 }

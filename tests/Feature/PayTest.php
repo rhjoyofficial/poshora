@@ -17,6 +17,7 @@ use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Payments\Actions\BeginPay;
 use App\Modules\Payments\Actions\ClaimPaid;
@@ -182,6 +183,28 @@ final class PayTest extends TestCase
         $this->paidTry();
         PayNumber::query()->create(['how' => 'bkash', 'kind' => 'personal', 'number' => '01712000001']);
         $this->assertSame('used', $this->refused(fn () => app(ClaimPaid::class)($this->order()->id, 'bkash', '01712000001', 107000, 0, 'GATE1234', null, (string) Str::uuid())));
+    }
+
+    public function test_money_from_the_page_and_by_hand_is_one(): void
+    {
+        $hand = fn (Order $order) => app(TakePayment::class)($order->id, 7000, 'nagad', 'bkash gate-1234 Labonee', (string) Str::uuid());
+        $this->door->change = ['trx' => 'GATE1234'];
+        [$one, $two] = [$this->order(), $this->order()];
+        $hand($one);
+        $try = $this->paidTry($two);
+        $this->assertSame(['paid', null, 'counted', 0], [$try->state, $try->placed_at, $try->reason, $two->refresh()->paid]);
+        $this->actingAs($this->owner)->post("/s/{$this->shop->slug}/orders/$two->id/payments/$try->id/place")->assertSessionHasErrors(['payment' => __('payments.counted')]);
+        $this->enter();
+
+        $this->door->change = ['trx' => 'GATE5678'];
+        $this->paidTry($three = $this->order());
+        $this->assertSame(107000, $three->refresh()->paid);
+        try {
+            app(TakePayment::class)($this->order()->id, 7000, 'bkash', 'GATE5678', (string) Str::uuid());
+            $this->fail('It counts twice.');
+        } catch (OrderRefused $e) {
+            $this->assertSame('used', $e->reason);
+        }
     }
 
     public function test_two_tabs_at_once_take_the_money_once(): void

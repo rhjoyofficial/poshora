@@ -5,6 +5,12 @@ return [
     'off' => 'Buyers can no longer pay with bKash.',
     'placed' => 'The money now stands on the order.',
     'still_no_place' => 'This order cannot take the money now. Open it again first, or give the money back.',
+    'counted' => 'The money with this TrxID is counted already. If it is the same money, choose "Settled with the buyer".',
+    'again' => [
+        'other' => 'This number is written on order :number already. If it is one payment for both orders, tick below and save again.',
+        'same' => 'This number is written on this order already. If more came with the same number, tick below and save again.',
+        'shop' => 'This number is written down in another shop of yours already. If it is one payment for both, tick below and save again.',
+    ],
     'part_went_back' => 'Some of this money went back already, so it can no longer stand on the order. Give back the rest too.',
     'answered' => 'bKash has answered. See what it says.',
     'no_answer' => 'bKash still gives no clear answer.',

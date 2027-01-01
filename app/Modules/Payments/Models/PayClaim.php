@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property value-of<PayNumber::WAYS> $how
  * @property string $sent_to
  * @property string $trx capitals, without blanks
+ * @property string $trx_key the same with one sign for those that look alike
  * @property string|null $sender
  * @property int $asked poisha for the order
  * @property int $charge what the sending costs, on top of it

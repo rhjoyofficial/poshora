@@ -35,7 +35,7 @@ function One({ one, at }: { one: Try; at: string }) {
     const settled = gone >= one.amount;
     const open = one.backs.some((some) => some.state === 'asking' || some.state === 'unsure');
     const why = one.state === 'paid' || one.state === 'settled' || (one.state === 'no_place' && settled) ? null
-        : one.state === 'no_place' ? (gone === 0 ? 'no_place' : one.may_back >= 100 || !owner || open ? 'part' : 'rest')
+        : one.state === 'no_place' ? (gone === 0 ? (one.why === 'counted' ? 'counted' : 'no_place') : one.may_back >= 100 || !owner || open ? 'part' : 'rest')
             : one.state === 'failed' ? (known.includes(one.why ?? '') ? one.why : ['away', 'busy', 'keys'].includes(one.why ?? '') ? 'away' : 'changed')
                 : one.asks ? 'asks' : one.why === 'differs' ? 'differs' : 'silent';
     const go = (to: string) => router.post(to, {}, { preserveScroll: true, onStart: () => { setBusy(true); setWrong(undefined); }, onError: (errors) => setWrong(errors.payment), onFinish: () => { setBusy(false); never.current?.close(); outside.current?.close(); } });
@@ -54,7 +54,7 @@ function One({ one, at }: { one: Try; at: string }) {
             ))}
             {wrong && <p role="alert" className="text-small text-bad">{wrong}</p>}
             <p className="flex flex-wrap gap-x-5">
-                {one.state === 'no_place' && gone === 0 && <button type="button" disabled={busy} onClick={() => go(`${at}/place`)} className={quiet}>{t('pay/place')}</button>}
+                {one.state === 'no_place' && one.why !== 'counted' && gone === 0 && <button type="button" disabled={busy} onClick={() => go(`${at}/place`)} className={quiet}>{t('pay/place')}</button>}
                 {one.may_back >= 100 && <button type="button" onClick={() => { form.setData({ amount: taka(one.may_back), key: crypto.randomUUID() }); form.clearErrors(); back.current?.showModal(); }} className={quiet}>{t('pay/back')}</button>}
                 {one.state === 'no_place' && owner && !settled && !open && <button type="button" onClick={() => outside.current?.showModal()} className={quiet}>{t('pay/outside')}</button>}
                 {one.state === 'unsure' && !one.asks && <button type="button" disabled={busy} onClick={() => go(`${at}/again`)} className={quiet}>{t('pay/again')}</button>}

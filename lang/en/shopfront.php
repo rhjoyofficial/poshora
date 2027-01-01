@@ -174,7 +174,7 @@ return [
         'branch' => 'Branch:',
         'routing' => 'Routing number:',
         'for_order' => 'For the order',
-        'charge' => 'Charge of :way',
+        'charge' => 'Charge for :way, set by the shop',
         'total' => 'Send in all',
         'after' => 'Then tell us that you sent it',
         'after_hint' => 'The TrxID stands in the SMS and in the :way app.',
@@ -189,10 +189,11 @@ return [
         'trx_used' => 'This TrxID was given already. Look at it again. If it is right, call the shop.',
         'sender_wrong' => 'Write the 11 digits of the number, like 01712345678.',
         'said' => [
-            'waiting' => ['The shop is looking for your BDT :amount', 'TrxID :trx. Please do not send it again.'],
+            'waiting' => ['The shop is looking for your BDT :amount', 'TrxID ending in :trx. Please do not send it again.'],
             'yes' => ['BDT :amount received', 'Thank you.'],
-            'not_come' => ['The shop did not find TrxID :trx', 'Compare it with your SMS and write it again. If the money left your account, do not send it twice: call the shop.'],
-            'went_back' => ['The shop has sent your money back', 'TrxID :trx. If it is not with you yet, call the shop.'],
+            'written' => ['The shop has written down your payment', 'You see it below, under what you have paid.'],
+            'not_come' => ['The shop did not find the TrxID ending in :trx', 'Compare it with your SMS and write it again. If the money left your account, do not send it twice: call the shop.'],
+            'went_back' => ['The shop has sent your money back', 'TrxID ending in :trx. If it is not with you yet, call the shop.'],
         ],
     ],
     'bkash' => [
@@ -202,6 +203,7 @@ return [
         'rest' => 'The rest you pay the rider.',
         'or' => 'You can also pay the rider when the parcel comes.',
         'asked' => 'The shop asks for BDT :amount before it sends the parcel.',
+        'asked_where' => 'You can pay it on the page of your order.',
         'again' => 'See if it is settled',
         'amount' => 'BDT :amount',
         'said' => [

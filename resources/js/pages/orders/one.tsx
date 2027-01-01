@@ -198,7 +198,7 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
     const { locale } = useShared();
     const t = useText();
     const box = useRef<HTMLDialogElement>(null);
-    const fresh = (back: boolean) => ({ amount: !back && order.ask ? taka(order.ask) : '', how: 'bkash', reference: '', back, key: crypto.randomUUID(), keep });
+    const fresh = (back: boolean) => ({ amount: !back && order.ask ? taka(order.ask) : '', how: 'bkash', reference: '', again: false, back, key: crypto.randomUUID(), keep });
     const form = useForm(fresh(false));
     const open = (back: boolean) => { form.setData(fresh(back)); form.clearErrors(); box.current?.showModal(); };
     const back = form.data.back;
@@ -222,7 +222,16 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
                     <legend className="mb-1.5 text-small font-semibold">{t('order/how')}</legend>
                     <div className="flex flex-wrap gap-2">{ways.map((way) => <Choice key={way} name="how" on={form.data.how === way} onChoose={() => form.setData('how', way)}>{t(`order/ways/${way}`)}</Choice>)}</div>
                 </fieldset>
-                <Field label={t('order/reference')} hint={t('order/reference_hint')} error={form.errors.reference} maxLength={60} autoComplete="off" value={form.data.reference} onChange={(event) => form.setData('reference', event.target.value)} />
+                <Field label={t('order/reference')} hint={t('order/reference_hint')} error={form.errors.reference} maxLength={60} autoComplete="off" value={form.data.reference} onChange={(event) => form.setData((data) => ({ ...data, reference: event.target.value, again: false }))} />
+                {(form.errors.again || form.data.again) && (
+                    <div>
+                        <p role="alert" className="text-small text-bad">{form.errors.again}</p>
+                        <label className="flex min-h-12 cursor-pointer items-center gap-3 py-1">
+                            <input type="checkbox" checked={form.data.again} onChange={(event) => form.setData('again', event.target.checked)} className="size-6 shrink-0 accent-good" />
+                            <span>{t('order/again')}</span>
+                        </label>
+                    </div>
+                )}
             </Ask>
         </div>
     );

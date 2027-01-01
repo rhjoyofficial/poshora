@@ -22,6 +22,8 @@ return new class extends Migration
             // A wallet wrote something that the app does not know. The text itself never comes here.
             $table->timestampTz('strange_at')->nullable();
             $table->string('strange_how', 10)->nullable();
+            // Whether the phone lets the app see messages. It can be alive and deaf.
+            $table->boolean('reads')->nullable();
             $table->timestampTz('off_at')->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->unique(['shop_id', 'id']);
@@ -47,11 +49,12 @@ return new class extends Migration
             $table->timestampTz('sent_at');
             $table->timestampTz('created_at')->useCurrent();
             $table->foreign(['shop_id', 'phone_id'])->references(['shop_id', 'id'])->on('pay_phones')->cascadeOnDelete();
-            $table->unique(['shop_id', 'how', 'trx']);
             $table->index('created_at');
         });
 
         DB::unprepared(<<<'SQL'
+            ALTER TABLE pay_texts ADD COLUMN trx_key text GENERATED ALWAYS AS (public.trx_key(trx)) STORED;
+            CREATE UNIQUE INDEX texts_one_trx ON pay_texts (shop_id, how, trx_key);
             ALTER TABLE pay_texts ADD CONSTRAINT texts_words CHECK (how IN ('bkash','nagad','rocket','upay','cellfin','bank') AND trx ~ '^[A-Z0-9/-]{4,40}$' AND came > 0 AND (sender_end IS NULL OR sender_end ~ '^[0-9]{3,4}$'));
 
             -- Whose key it is. The door knows no shop before it has asked this.
@@ -64,21 +67,26 @@ return new class extends Migration
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ DECLARE c public.pay_phone_codes;
                 BEGIN
+                    -- A shop with enough phones keeps its code: they take one off and try again.
+                    SELECT x.* INTO c FROM public.pay_phone_codes x WHERE x.code_hash = code AND x.ends_at > clock_timestamp() FOR UPDATE;
+                    IF FOUND AND (SELECT count(*) FROM public.pay_phones p WHERE p.shop_id = c.shop_id AND p.off_at IS NULL) >= 5 THEN
+                        RETURN QUERY SELECT c.shop_id, 0::bigint;
+                        RETURN;
+                    END IF;
                     DELETE FROM public.pay_phone_codes x WHERE x.code_hash = code RETURNING x.* INTO c;
                     IF NOT FOUND OR c.ends_at <= clock_timestamp()
                        OR NOT EXISTS (SELECT FROM public.shop_members m WHERE m.shop_id = c.shop_id AND m.user_id = c.user_id AND m.role = 'owner' AND m.status = 'active')
-                       OR NOT EXISTS (SELECT FROM public.shops s WHERE s.id = c.shop_id AND s.status <> 'closed')
-                       OR (SELECT count(*) FROM public.pay_phones p WHERE p.shop_id = c.shop_id AND p.off_at IS NULL) >= 5 THEN
+                       OR NOT EXISTS (SELECT FROM public.shops s WHERE s.id = c.shop_id AND s.status <> 'closed') THEN
                         RETURN;
                     END IF;
                     RETURN QUERY INSERT INTO public.pay_phones AS n (shop_id, name, key_hash) VALUES (c.shop_id, called, hash) RETURNING n.shop_id, n.id;
                 END $$;
 
-            -- "By itself" means that a phone of this shop has said the same sum.
+            -- "By itself" means that a phone of this shop has said the same sum. The key is read from the old line: in the new one it is not worked out yet.
             CREATE OR REPLACE FUNCTION phone_said_so() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    IF NOT EXISTS (SELECT FROM public.pay_texts t JOIN public.pay_phones p ON p.id = t.phone_id AND p.off_at IS NULL WHERE t.shop_id = NEW.shop_id AND t.how = NEW.how AND t.trx = NEW.trx AND t.came = NEW.came) THEN
+                    IF NOT EXISTS (SELECT FROM public.pay_texts t JOIN public.pay_phones p ON p.id = t.phone_id AND p.off_at IS NULL WHERE t.shop_id = NEW.shop_id AND t.how = NEW.how AND t.trx_key = OLD.trx_key AND t.came = NEW.came) THEN
                         RAISE EXCEPTION 'No phone has said that this money came' USING ERRCODE = 'PS009';
                     END IF;
                     RETURN NEW;
@@ -97,13 +105,13 @@ return new class extends Migration
 
             CREATE OR REPLACE FUNCTION forget_pay_texts() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DELETE FROM public.pay_texts t WHERE t.created_at < now() - interval '60 days';
+                AS $$ DELETE FROM public.pay_texts t WHERE t.created_at < now() - interval '30 days';
                       DELETE FROM public.pay_phone_codes c WHERE c.ends_at < now() $$;
 
             REVOKE ALL ON FUNCTION pay_phone(text), join_pay_phone(text, text, text), phone_said_so(), forget_phone(), forget_pay_texts() FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION pay_phone(text), join_pay_phone(text, text, text), forget_pay_texts() TO poshora_app;
             GRANT SELECT ON pay_phones TO poshora_app;
-            GRANT UPDATE (heard_at, strange_at, strange_how, off_at) ON pay_phones TO poshora_app;
+            GRANT UPDATE (heard_at, strange_at, strange_how, reads, off_at) ON pay_phones TO poshora_app;
             GRANT SELECT, INSERT, DELETE ON pay_phone_codes TO poshora_app;
             GRANT SELECT, INSERT ON pay_texts TO poshora_app;
             GRANT USAGE ON SEQUENCE pay_phone_codes_id_seq, pay_texts_id_seq TO poshora_app;

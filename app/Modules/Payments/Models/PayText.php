@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int $phone_id
  * @property value-of<PayNumber::WAYS> $how
  * @property string $trx
+ * @property string $trx_key the same with one sign for those that look alike
  * @property int $came poisha
  * @property string|null $sender_end the last digits of the number it came from
  * @property Carbon $sent_at

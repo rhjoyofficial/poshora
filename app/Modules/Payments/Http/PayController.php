@@ -41,6 +41,7 @@ final class PayController extends Controller
             'numbers' => PayNumber::query()->get()->mapWithKeys(fn (PayNumber $one) => [$one->how => ['number' => $one->number, 'is_on' => $one->is_on, 'charge' => $one->charge === 0 ? null : NumberController::percent($one->charge), 'bank' => $one->bank]])->all(), 'ways' => PayNumber::WAYS,
             'phones' => ! config('poshora.pay_phones.on') ? null : PayPhone::working()->orderBy('id')->get()->map(fn (PayPhone $one) => [
                 'id' => $one->id, 'name' => $one->name, 'heard' => $one->heard_at?->toIso8601String(), 'silent' => ($one->heard_at ?? $one->created_at)->lessThan(now()->subDay()),
+                'deaf' => $one->reads === false,
                 'strange' => $one->strange_at !== null && $one->strange_at->greaterThan(now()->subDays(7)) ? $one->strange_how : null,
             ])->all(),
             'code' => session('phone_code'), 'app' => (string) config('poshora.pay_phones.app'), 'most' => (int) config('poshora.pay_phones.most'), 'mostADay' => (int) config('poshora.pay_phones.most_a_day'),
@@ -116,7 +117,7 @@ final class PayController extends Controller
         $try = $this->find($order, $payment);
         $settle->place($try->id);
         if ($try->refresh()->placed_at === null) {
-            throw ValidationException::withMessages(['payment' => __($try->backs()->where('state', '<>', 'failed')->exists() ? 'payments.part_went_back' : 'payments.still_no_place')]);
+            throw ValidationException::withMessages(['payment' => __($try->backs()->where('state', '<>', 'failed')->exists() ? 'payments.part_went_back' : ($try->reason === 'counted' ? 'payments.counted' : 'payments.still_no_place'))]);
         }
 
         return back()->with('note', __('payments.placed'));

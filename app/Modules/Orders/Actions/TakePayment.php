@@ -17,17 +17,19 @@ final class TakePayment
      * @param  int|null  $tryId  the payment page it came through
      * @param  int|null  $backId  what was sent back the same way
      * @param  int|null  $claimId  the word of the buyer that it was sent
+     * @param  bool  $again  somebody has said that this payment is for another order as well
      *
      * @throws OrderRefused
      */
-    public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey, ?int $tryId = null, ?int $backId = null, ?int $claimId = null): Order
+    public function __invoke(int $orderId, int $amount, string $how, ?string $reference, string $onceKey, ?int $tryId = null, ?int $backId = null, ?int $claimId = null, bool $again = false): Order
     {
-        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey, $tryId, $backId, $claimId): Order {
+        return OrderRefused::whenWithCourier(fn () => DB::transaction(function () use ($orderId, $amount, $how, $reference, $onceKey, $tryId, $backId, $claimId, $again): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($orderId);
 
-            // The same form sent twice: the second one finds the line of the first.
-            if (OrderPayment::query()->where('once_key', $onceKey)->exists()) {
-                return $order;
+            // The same form sent twice: the second one finds the line of the first. A key that stands at other money is no second time.
+            $same = OrderPayment::query()->where('once_key', $onceKey)->first();
+            if ($same !== null) {
+                return [$same->order_id, $same->try_id, $same->back_id, $same->claim_id] === [$order->id, $tryId, $backId, $claimId] ? $order : throw new OrderRefused('payment');
             }
 
             $open = in_array($order->state, [OrderState::New, OrderState::Confirmed, OrderState::Packed], true);
@@ -37,7 +39,7 @@ final class TakePayment
 
             OrderPayment::query()->create([
                 'order_id' => $order->id, 'once_key' => $onceKey, 'amount' => $amount, 'how' => $how,
-                'reference' => $reference, 'by_name' => History::person(), 'try_id' => $tryId, 'back_id' => $backId, 'claim_id' => $claimId,
+                'reference' => $reference, 'by_name' => History::person(), 'try_id' => $tryId, 'back_id' => $backId, 'claim_id' => $claimId, 'again' => $again,
             ]);
             History::add($order, $amount > 0 ? 'paid' : 'paid_back');
 

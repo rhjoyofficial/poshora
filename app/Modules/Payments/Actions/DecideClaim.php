@@ -9,6 +9,7 @@ use App\Modules\Orders\OrderRefused;
 use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\PayRefused;
 use App\Support\Audit\AuditLog;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -53,6 +54,9 @@ final class DecideClaim
         } catch (UniqueConstraintViolationException) {
             // It counts already, here or in another shop of the same owner.
             throw new PayRefused('used');
+        } catch (QueryException $e) {
+            // A person has said of this number that nothing came. No machine knows better.
+            throw $byItself && $e->getCode() === 'PS006' ? new PayRefused('decided') : $e;
         }
     }
 

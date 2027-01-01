@@ -14,9 +14,9 @@
         @endif
     @endif
     @if ($pay['sums'])
-        @isset ($pay['sums']['asked'])<p @class(['font-semibold', 'mt-4' => $pay['said']])>{{ __('shopfront.bkash.asked', ['amount' => Money::show($pay['sums']['asked'])]) }}</p>@endisset
+        @if ($pay['due'] > 0)<p @class(['font-semibold', 'mt-4' => $pay['said']])>{{ __('shopfront.bkash.asked', ['amount' => Money::show($pay['due'])]) }}</p>@endif
         @if ($pay['page'])
-        <div @class(['grid gap-3', 'mt-4' => $pay['said'] || isset($pay['sums']['asked'])])>
+        <div @class(['grid gap-3', 'mt-4' => $pay['said'] || $pay['due'] > 0])>
             @foreach ($pay['sums'] as $what => $amount)
                 <form method="post" action="/o/{{ $order->token }}/pay">
                     <input type="hidden" name="once" value="{{ $pay['once'][$what] }}"><input type="hidden" name="what" value="{{ $what }}"><input type="hidden" name="amount" value="{{ $amount }}">
@@ -28,7 +28,7 @@
         </div>
         @endif
         @if ($pay['ways'])
-            <form method="get" action="/o/{{ $order->token }}/send" @class(['grid gap-3', 'mt-6' => $pay['page'], 'mt-4' => ! $pay['page'] && ($pay['said'] || isset($pay['sums']['asked']))])>
+            <form method="get" action="/o/{{ $order->token }}/send" @class(['grid gap-3', 'mt-6' => $pay['page'], 'mt-4' => ! $pay['page'] && ($pay['said'] || $pay['due'] > 0)])>
                 <p class="font-semibold">{{ __($pay['page'] ? 'shopfront.by_hand.or_self' : 'shopfront.by_hand.self') }}</p>
                 @if (count($pay['sums']) > 1)
                     <div class="grid gap-2 md:grid-cols-2">
@@ -45,6 +45,7 @@
                 </div>
             </form>
         @endif
-        <p class="mt-3 text-small text-muted">{{ __(isset($pay['sums']['asked']) ? 'shopfront.bkash.rest' : 'shopfront.bkash.or') }}</p>
+        {{-- Where all of it is asked for first, nothing is left for the rider. --}}
+        @if ($pay['due'] === 0 || isset($pay['sums']['asked']))<p class="mt-3 text-small text-muted">{{ __($pay['due'] > 0 ? 'shopfront.bkash.rest' : 'shopfront.bkash.or') }}</p>@endif
     @endif
 </section>
