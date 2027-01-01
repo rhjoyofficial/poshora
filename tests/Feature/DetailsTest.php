@@ -134,6 +134,16 @@ final class DetailsTest extends TestCase
             'map' => ['map', 'https://www.google.com/maps/place/Dhaka/@23.7,90.4,15z', 'https://www.google.com/maps/place/Dhaka/@23.7,90.4,15z'],
             'google but no map' => ['map', 'https://www.google.com/url?q=https://evil.example', null],
             'short link but no map' => ['map', 'https://goo.gl/abc123', null],
+            'back out of the maps' => ['map', 'https://www.google.com/maps/../url?q=https://evil.example', null],
+            'back out, written out' => ['map', 'https://www.google.com/maps/%2e%2E/url?q=https://evil.example', null],
+            'back out, written out twice' => ['map', 'https://www.google.com/maps/%252e%252e/url?q=https://evil.example', null],
+            'google on a phone' => ['map', 'https://m.google.com/url?q=https://evil.example', null],
+            'the maps host sends on too' => ['map', 'https://maps.google.com/url?q=https://evil.example', null],
+            'maps with a question' => ['map', 'https://maps.google.com/?q=23.7,90.4', 'https://maps.google.com/?q=23.7,90.4'],
+            'maps with a question on google' => ['map', 'https://www.google.com/maps?q=23.7,90.4', 'https://www.google.com/maps?q=23.7,90.4'],
+            'facebook sends on' => ['facebook', 'https://www.facebook.com/l.php?u=https://evil.example', null],
+            'facebook sends on, two strokes' => ['facebook', 'https://www.facebook.com//l.php?u=https://evil.example', null],
+            'youtube sends on' => ['youtube', 'https://www.youtube.com/redirect?q=https://evil.example', null],
         ];
     }
 

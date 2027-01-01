@@ -15,6 +15,9 @@ final class Links
         'whatsapp' => ['wa.me', 'chat.whatsapp.com'],
     ];
 
+    /** Pages of these places that send people on to an address of anybody's choice. */
+    private const ONWARD = '~^/+(?:l\.php|flx|sharer|share\.php|dialog|login|redirect|attribution_link|signin|url|link)(?:[/.]|$)~i';
+
     private const MAPS = ['maps.app.goo.gl', 'maps.google.com', 'google.com', 'goo.gl', 'openstreetmap.org'];
 
     public const LONG = 300;
@@ -25,19 +28,28 @@ final class Links
             return 'https://wa.me/'.preg_replace('/\D/', '', $phone);
         }
 
-        return self::address($typed, self::PLACES[$place] ?? []);
+        return self::address($typed, self::PLACES[$place] ?? [])['address'] ?? null;
     }
 
     public static function map(string $typed): ?string
     {
-        $address = self::address($typed, self::MAPS);
+        $found = self::address($typed, self::MAPS);
+        // Google has more than maps, and some of it sends people on to anywhere.
+        $isMap = match ($found['bare'] ?? null) {
+            null => false,
+            'google.com', 'goo.gl' => preg_match('~^/maps(?:[/@]|$)~D', $found['path']) === 1,
+            'maps.google.com' => preg_match('~^/?$|^/maps(?:[/@]|$)~D', $found['path']) === 1,
+            default => true,
+        };
 
-        // Google has more than maps.
-        return $address !== null && preg_match('~^https://(?:www\.)?(?:google\.com|goo\.gl)/(?!maps(?:[/?@]|$))~', $address) === 1 ? null : $address;
+        return $found !== null && $isMap ? $found['address'] : null;
     }
 
-    /** @param list<string> $hosts */
-    private static function address(string $typed, array $hosts): ?string
+    /**
+     * @param  list<string>  $hosts
+     * @return array{address: string, bare: string, path: string}|null
+     */
+    private static function address(string $typed, array $hosts): ?array
     {
         $typed = trim($typed);
         $typed = preg_match('~^https?://~i', $typed) === 1 ? $typed : "https://$typed";
@@ -52,11 +64,16 @@ final class Links
         $host = strtolower($parts['host'] ?? '');
         $bare = (string) preg_replace('/^(?:www|m|web|mobile|bn-in|en-gb)\./', '', $host);
         $path = $parts['path'] ?? '';
+        // A browser walks back over dots before it asks, also over written out ones, so the page would be another one than we looked at.
+        $plain = str_replace('\\', '/', rawurldecode(rawurldecode($path)));
+        if (preg_match('~(?:^|/)\.{1,2}(?:/|$)|//~', $plain) === 1 || preg_match(self::ONWARD, $plain) === 1) {
+            return null;
+        }
         // The front page of such a place is not a page of this shop.
         if (! in_array($bare, $hosts, true) || ($path === '' || $path === '/') && ! isset($parts['query'])) {
             return null;
         }
 
-        return "https://$host$path".(isset($parts['query']) ? "?{$parts['query']}" : '');
+        return ['address' => "https://$host$path".(isset($parts['query']) ? "?{$parts['query']}" : ''), 'bare' => $bare, 'path' => $path];
     }
 }
