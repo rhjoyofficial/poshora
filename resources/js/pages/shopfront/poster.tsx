@@ -8,22 +8,23 @@ import { Button, Choice, Field } from '@/kit/parts';
 import { useRefused, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
+import { AskDrawing, type Drawn } from './drawn';
 
 type Product = { id: number; name: string; price: number; from: boolean; was: number | null; photos: { id: number; url: string; width: number; height: number }[]; seen: string };
 type Good = { id: number; name: string; label: string; photo: string | null; price: number; from: boolean };
 type SignOf = { name: string; colour: string; logo: { url: string; width: number; height: number } | null };
-type Props = { product: Product | null; newest: Good[]; sign: SignOf; writer: number | null };
+type Props = { product: Product | null; newest: Good[]; sign: SignOf; writer: number | null; scenes: Drawn | null };
 
 const quiet = 'inline-flex min-h-11 min-w-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
-export default function PosterPage({ product, newest, sign, writer }: Props) {
+export default function PosterPage({ product, newest, sign, writer, scenes }: Props) {
     const { shop } = useShared();
     const t = useText();
     const home = `/s/${shop?.slug}/pictures/ad`;
 
     return (
         <Shell title={t('poster/title')} action={<Link href={`/s/${shop?.slug}/pictures`} className={quiet}>{t('library/title')}</Link>}>
-            {product ? <Drawing key={product.id} {...{ product, sign, writer, home }} /> : <Goods newest={newest} home={home} />}
+            {product ? <Drawing key={product.id} {...{ product, sign, writer, scenes, home }} /> : <Goods newest={newest} home={home} />}
         </Shell>
     );
 }
@@ -44,13 +45,15 @@ function Goods({ newest, home }: { newest: Good[]; home: string }) {
         );
 }
 
-function Drawing({ product, sign, writer, home }: { product: Product; sign: SignOf; writer: number | null; home: string }) {
+function Drawing({ product, sign, writer, scenes, home }: { product: Product; sign: SignOf; writer: number | null; scenes: Drawn | null; home: string }) {
     const t = useText();
     const canvas = useRef<HTMLCanvasElement>(null);
     const [photo, setPhoto] = useState(product.photos[0]?.id ?? null);
     const [shape, setShape] = useState<Shape>('tall');
     const [fill, setFill] = useState(true);
     const [ground, setGround] = useState<'light' | 'colour'>('light');
+    const [scene, setScene] = useState<number | null>(null);
+    const [behind, setBehind] = useState<ImageBitmap | null>(null);
     const [line, setLine] = useState('');
     const [opens, setOpens] = useState<{ photo: ImageBitmap | null; logo: ImageBitmap | null } | null>(null);
     const [lost, setLost] = useState(false);
@@ -72,6 +75,20 @@ function Drawing({ product, sign, writer, home }: { product: Product; sign: Sign
         return () => { here = false; };
     }, [photo, home, sign.logo?.url]);
 
+    useEffect(() => {
+        let here = true;
+        setBehind(null);
+        if (scene !== null) {
+            void opened(`${home.replace(/\/ad$/, '')}/${scene}/file`).then((picture) => {
+                if (!here) return;
+                setBehind(picture);
+                if (!picture) { setScene(null); setErrors({ all: t('poster/photo_lost') }); }
+            });
+        }
+
+        return () => { here = false; };
+    }, [scene, home]);
+
     const words = line.replace(/\s+/g, ' ').trim();
     const price = t(product.from ? 'poster/from' : 'poster/price', { amount: taka(product.price) });
     const was = product.was === null ? null : t('poster/price', { amount: taka(product.was) });
@@ -80,11 +97,11 @@ function Drawing({ product, sign, writer, home }: { product: Product; sign: Sign
         void ready(`${product.name}${price}${was ?? ''}${words}${sign.name}`).then(() => {
             if (!here || !canvas.current || !opens) return;
             const logo = opens.logo;
-            drawPoster(canvas.current, { shape, fill, ground, line: words }, { name: product.name, price, was }, { ...sign, logo, logoSize: logo ?? { width: 1, height: 1 } }, opens.photo, opens.photo ?? { width: 1, height: 1 });
+            drawPoster(canvas.current, { shape, fill, ground, line: words }, { name: product.name, price, was }, { ...sign, logo, logoSize: logo ?? { width: 1, height: 1 } }, opens.photo, opens.photo ?? { width: 1, height: 1 }, behind && { picture: behind, size: behind });
         });
 
         return () => { here = false; };
-    }, [opens, shape, fill, ground, words, product.name, price, was, sign]);
+    }, [opens, behind, shape, fill, ground, words, product.name, price, was, sign]);
 
     /** Name, price and words are looked at once more by the shop before the picture leaves this page. */
     const wrong = (all: Record<string, string>) => {
@@ -118,7 +135,7 @@ function Drawing({ product, sign, writer, home }: { product: Product; sign: Sign
         router.post(home, { file, product: product.id, seen: product.seen, line: words }, { forceFormData: true, preserveScroll: true, preserveState: true, onError: wrong, onFinish: () => setBusy(null) });
     };
     const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'ad.jpg', { type: 'image/jpeg' })] });
-    const blocked = !opens || lost || busy !== null;
+    const blocked = !opens || lost || busy !== null || (scene !== null && !behind);
     const problem = errors.seen ?? errors.product ?? errors.file ?? errors.all;
 
     return (
@@ -151,8 +168,11 @@ function Drawing({ product, sign, writer, home }: { product: Product; sign: Sign
                     </fieldset>
                 )}
                 <Options name="shape" title={t('poster/shape')} now={shape} all={['tall', 'square', 'story'] as const} text={(one) => t(`poster/shapes/${one}`)} onChoose={setShape} />
-                <Options name="fill" title={t('poster/fill')} now={fill ? 'full' : 'whole'} all={['full', 'whole'] as const} text={(one) => t(`poster/fills/${one}`)} onChoose={(one) => setFill(one === 'full')} />
-                <Options name="ground" title={t('poster/ground')} now={ground} all={['light', 'colour'] as const} text={(one) => t(`poster/grounds/${one}`)} onChoose={setGround} />
+                {scene === null && <Options name="fill" title={t('poster/fill')} now={fill ? 'full' : 'whole'} all={['full', 'whole'] as const} text={(one) => t(`poster/fills/${one}`)} onChoose={(one) => setFill(one === 'full')} />}
+                <div>
+                    <Options name="ground" title={t('poster/ground')} now={scene === null ? ground : null} all={['light', 'colour'] as const} text={(one) => t(`poster/grounds/${one}`)} onChoose={(one) => { setGround(one); setScene(null); }} />
+                    {scenes && <Scenes {...{ scenes, scene, home }} onChoose={setScene} />}
+                </div>
                 <div>
                     <Field label={t('poster/line')} hint={t('poster/line_hint', { count: count(60) })} error={errors.line} maxLength={60} value={line} onChange={(event) => { setLine(event.target.value); setErrors({}); }} />
                     {writer !== null && <Lines product={product.id} from={`${home}/lines`} left={writer} onUse={(text) => { setLine(text); setErrors({}); }} />}
@@ -171,12 +191,40 @@ function Drawing({ product, sign, writer, home }: { product: Product; sign: Sign
     );
 }
 
-function Options<One extends string>({ name, title, now, all, text, onChoose }: { name: string; title: string; now: One; all: readonly One[]; text: (one: One) => string; onChoose: (one: One) => void }) {
+function Options<One extends string>({ name, title, now, all, text, onChoose }: { name: string; title: string; now: One | null; all: readonly One[]; text: (one: One) => string; onChoose: (one: One) => void }) {
     return (
         <fieldset>
             <legend className="mb-1.5 text-small font-semibold">{title}</legend>
             <div className="flex flex-wrap gap-2">{all.map((one) => <Choice key={one} name={name} on={one === now} onChoose={() => onChoose(one)}>{text(one)}</Choice>)}</div>
         </fieldset>
+    );
+}
+
+/** Places that are drawn to stand behind the photo. */
+function Scenes({ scenes, scene, home, onChoose }: { scenes: Drawn; scene: number | null; home: string; onChoose: (scene: number) => void }) {
+    const t = useText();
+    const [open, setOpen] = useState(scenes.state === 'waiting' || scenes.state === 'working');
+
+    return (
+        <div className="mt-2">
+            {scenes.pictures.length > 0 && (
+                <div role="group" aria-label={t('poster/scenes')} className="flex flex-wrap gap-2">
+                    {scenes.pictures.map((one, i) => (
+                        <label key={one.id} className="cursor-pointer overflow-hidden rounded-box border-2 border-transparent has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
+                            <input type="radio" name="ground" checked={one.id === scene} onChange={() => onChoose(one.id)} className="sr-only" />
+                            <img src={one.url} alt={t('poster/scene', { number: String(i + 1) })} className="h-24 w-16 object-cover" />
+                        </label>
+                    ))}
+                </div>
+            )}
+            {open ? (
+                <div className="mt-3 rounded-box border border-line bg-surface p-4">
+                    <h3 className="font-semibold">{t('poster/scene_title')}</h3>
+                    <p className="text-small text-muted">{t('poster/scene_lead')}</p>
+                    <AskDrawing drawn={scenes} prop="scenes" to={`${home}/scene`} words={{ about: t('poster/scene_about'), hint: t('poster/scene_hint'), go: t('poster/scene_go'), wait: t('details/draw_wait') }} />
+                </div>
+            ) : <button type="button" onClick={() => setOpen(true)} className={quiet}>{t('poster/scene_title')}</button>}
+        </div>
     );
 }
 

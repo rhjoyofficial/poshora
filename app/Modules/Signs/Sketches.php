@@ -21,12 +21,10 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-/** Four signs for a shop, drawn for credits. They are kept with its pictures, because they were paid for. */
+/** Signs for a shop and backgrounds for its ads, drawn for credits. They are kept with its pictures, because they were paid for. */
 final class Sketches
 {
     public const LONG = 200;
-
-    private const MANY = 4;
 
     /** That long they stand on the page to choose from. */
     private const DAYS = 30;
@@ -45,14 +43,14 @@ final class Sketches
     }
 
     /** @throws DesignRefused */
-    public function ask(Member $by, string $about, string $colour): Turn
+    public function ask(Member $by, string $about, string $colour = '', Subject $what = Subject::Logo): Turn
     {
         $about = trim(Words::clean($about));
         if (! $this->maker->isThere() || $about === '' || mb_strlen($about) > self::LONG) {
             throw new DesignRefused('off');
         }
 
-        $turn = DB::transaction(function () use ($by, $about): Turn {
+        $turn = DB::transaction(function () use ($by, $about, $what): Turn {
             // The same lock as in the chat, so a shop has one wish at a time.
             ShopFront::query()->lockForUpdate()->firstOrFail();
             if (Turn::busy()) {
@@ -61,7 +59,7 @@ final class Sketches
             if ($this->book->logosLeft() === 0) {
                 throw new DesignRefused('enough');
             }
-            $turn = Turn::query()->create(['user_id' => (int) $by->user_id, 'by_name' => (string) $by->name, 'way' => 'logo', 'said' => $about, 'state' => 'waiting', 'base' => $this->drafts->base()]);
+            $turn = Turn::query()->create(['user_id' => (int) $by->user_id, 'by_name' => (string) $by->name, 'way' => $what->value, 'said' => $about, 'state' => 'waiting', 'base' => $this->drafts->base()]);
             $this->credits->hold($turn->id, self::price());
 
             return $turn;
@@ -75,16 +73,18 @@ final class Sketches
     public function work(int $id, Member $by, string $colour): void
     {
         // Only one worker gets it, and only once.
-        if (Turn::query()->whereKey($id)->where('way', 'logo')->where('state', 'waiting')->update(['state' => 'working']) !== 1) {
+        if (Turn::query()->whereKey($id)->whereIn('way', Subject::cases())->where('state', 'waiting')->update(['state' => 'working']) !== 1) {
             return;
         }
         $turn = Turn::query()->findOrFail($id);
+        $what = Subject::from($turn->way);
+        // Both count as drawing, and share the number of times in a day.
         $entry = $this->book->begin('logo', (int) $by->user_id);
         $drawn = null;
 
         try {
-            $drawn = $this->maker->draw((string) $turn->said, $colour);
-            $this->finish($turn, $drawn->files);
+            $drawn = $what === Subject::Logo ? $this->maker->draw((string) $turn->said, $colour) : $this->maker->scenes((string) $turn->said);
+            $this->finish($turn, $what, $drawn->files);
             $this->book->end($entry, true, $drawn->read, $drawn->wrote);
         } catch (Throwable $e) {
             $this->book->end($entry, false, $drawn->read ?? 0, $drawn->wrote ?? 0);
@@ -95,18 +95,18 @@ final class Sketches
     }
 
     /** @param list<string> $files */
-    private function finish(Turn $turn, array $files): void
+    private function finish(Turn $turn, Subject $what, array $files): void
     {
         $paths = [];
         try {
-            foreach (array_slice($files, 0, self::MANY) as $file) {
-                $paths[] = $this->keep($file);
+            foreach (array_slice($files, 0, $what->many()) as $file) {
+                $paths[] = $this->keep($file, $what);
             }
             $paths = array_values(array_filter($paths));
             $paths === [] && throw new WriterFailed('away');
-            $late = $this->settle($turn, $paths);
+            $late = $this->settle($turn, $what, $paths);
         } catch (Throwable $e) {
-            // The credits go back, so the signs go too.
+            // The credits go back, so the pictures go too.
             array_walk($paths, fn (?string $path) => $path === null || $this->library->drop($path));
 
             throw $e;
@@ -118,19 +118,19 @@ final class Sketches
      * @param  list<string>  $paths
      * @return bool whether it came too late
      */
-    private function settle(Turn $turn, array $paths): bool
+    private function settle(Turn $turn, Subject $what, array $paths): bool
     {
-        return DB::transaction(function () use ($turn, $paths): bool {
-            // The clock may have given it up meanwhile. Then its credits are back and nobody waits for the signs.
+        return DB::transaction(function () use ($turn, $what, $paths): bool {
+            // The clock may have given it up meanwhile. Then its credits are back and nobody waits for the pictures.
             $now = Turn::query()->lockForUpdate()->findOrFail($turn->id);
             if ($now->state !== 'working') {
                 return true;
             }
             $now->update([
                 'state' => 'done', 'ended_at' => now(), 'closed_at' => now(),
-                'answer' => [['say' => 'logo', 'pictures' => array_map(intval(...), ShopPicture::query()->whereIn('path', $paths)->orderBy('id')->pluck('id')->all())]],
-                // For fewer signs less is paid.
-                'used' => $this->credits->settle($turn->id, intdiv(self::price() * count($paths), self::MANY)),
+                'answer' => [['say' => $what->value, 'pictures' => array_map(intval(...), ShopPicture::query()->whereIn('path', $paths)->orderBy('id')->pluck('id')->all())]],
+                // For fewer pictures less is paid.
+                'used' => $this->credits->settle($turn->id, intdiv(self::price() * count($paths), $what->many())),
             ]);
 
             return false;
@@ -138,9 +138,10 @@ final class Sketches
     }
 
     /** @return string|null its path in the store */
-    private function keep(string $file): ?string
+    private function keep(string $file, Subject $what): ?string
     {
-        $cut = Trim::around($file);
+        $logo = $what === Subject::Logo;
+        $cut = $logo ? Trim::around($file) : $file;
         $at = $cut === null ? false : tempnam(sys_get_temp_dir(), 'sign');
         if ($at === false) {
             return null;
@@ -148,25 +149,25 @@ final class Sketches
         try {
             file_put_contents($at, $cut);
 
-            return $this->library->add(new UploadedFile($at, 'sign.png', 'image/png', null, true), sign: true)['path'] ?? null;
+            return $this->library->add(new UploadedFile($at, 'drawn', null, null, true), sign: $logo, whole: ! $logo)['path'] ?? null;
         } finally {
             unlink($at);
         }
     }
 
     /** @return array{credits: int, left: int, about: string, state: string|null, why: string|null, pictures: list<array{id: int, url: string}>}|null null when nothing is drawn here */
-    public function view(): ?array
+    public function view(Subject $what = Subject::Logo): ?array
     {
         if (! $this->maker->isThere()) {
             return null;
         }
-        $last = self::recent()->first();
+        $last = self::recent($what)->first();
         $say = (string) ($last->answer[0]['say'] ?? '');
 
         return [
             'credits' => self::price(), 'left' => $this->credits->balance(), 'about' => (string) $last?->said, 'state' => $last?->state,
             'why' => str_starts_with($say, 'failed.') ? self::line($say === 'failed.busy' ? 'sign_busy_there' : str_replace('failed.', 'sign_', $say)) : null,
-            'pictures' => array_values(ShopPicture::query()->whereIn('id', self::offered())->orderByDesc('id')->get()->map(fn (ShopPicture $one) => ['id' => $one->id, 'url' => PhotoStore::url($one->path, 480)])->all()),
+            'pictures' => array_values(ShopPicture::query()->whereIn('id', self::offered($what))->orderByDesc('id')->get()->map(fn (ShopPicture $one) => ['id' => $one->id, 'url' => PhotoStore::url($one->path, 480)])->all()),
         ];
     }
 
@@ -175,15 +176,15 @@ final class Sketches
         return __('seller.'.$key);
     }
 
-    /** @return list<int> the pictures of the last times, which can become the logo */
-    public static function offered(): array
+    /** @return list<int> the pictures of the last times, to choose from */
+    public static function offered(Subject $what = Subject::Logo): array
     {
-        return array_values(self::recent()->where('state', 'done')->limit(self::TIMES)->get()->flatMap(fn (Turn $one) => array_map(intval(...), (array) ($one->answer[0]['pictures'] ?? [])))->all());
+        return array_values(self::recent($what)->where('state', 'done')->limit(self::TIMES)->get()->flatMap(fn (Turn $one) => array_map(intval(...), (array) ($one->answer[0]['pictures'] ?? [])))->all());
     }
 
     /** @return Builder<Turn> */
-    private static function recent(): Builder
+    private static function recent(Subject $what): Builder
     {
-        return Turn::query()->where('way', 'logo')->where('created_at', '>', now()->subDays(self::DAYS))->orderByDesc('id');
+        return Turn::query()->where('way', $what)->where('created_at', '>', now()->subDays(self::DAYS))->orderByDesc('id');
     }
 }

@@ -372,6 +372,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/pictures/ad/photo/{photo}', [PosterController::class, 'photo'])->where('photo', '[0-9]{1,18}')->name('posters.photo');
             Route::get('/pictures/ad/logo', [PosterController::class, 'logo'])->name('posters.logo');
             Route::post('/pictures/ad/lines', [PosterController::class, 'lines'])->middleware('throttle:looks')->name('posters.lines');
+            Route::post('/pictures/ad/scene', [PosterController::class, 'draw'])->middleware('throttle:looks')->name('posters.scene');
             Route::post('/pictures/ad/check', [PosterController::class, 'check'])->middleware('throttle:writes')->name('posters.check');
             Route::post('/pictures/ad', [PosterController::class, 'keep'])->middleware('throttle:writes')->name('posters.keep');
             Route::get('/pictures/pick', [LibraryController::class, 'pick'])->name('pictures.pick');

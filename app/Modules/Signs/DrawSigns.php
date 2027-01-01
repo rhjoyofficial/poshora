@@ -2,6 +2,7 @@
 
 namespace App\Modules\Signs;
 
+use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Wishes;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
@@ -32,9 +33,9 @@ final class DrawSigns implements ShouldQueue
         if ($shop === null) {
             return;
         }
-        $member = $tenant->run($shop, fn () => Member::query()->with('adjustments')->find($this->memberId));
+        [$member, $logo] = $tenant->run($shop, fn () => [Member::query()->with('adjustments')->find($this->memberId), Turn::query()->whereKey($this->turnId)->where('way', Subject::Logo)->exists()]);
         // The right may have been taken away while it was waiting.
-        $may = $member?->user_id !== null && $member->may(Permission::Design) && $member->may(Permission::Settings);
+        $may = $member?->user_id !== null && $member->may(Permission::Design) && (! $logo || $member->may(Permission::Settings));
         if ($shop->status === 'closed' || ! $may) {
             $tenant->run($shop, fn () => $wishes->fail($this->turnId, $shop->status === 'closed' ? 'stopped' : 'no_right'));
 

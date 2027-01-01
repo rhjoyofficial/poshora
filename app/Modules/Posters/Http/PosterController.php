@@ -7,12 +7,16 @@ use App\Modules\Catalogue\Models\Photo;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Colour;
+use App\Modules\Design\DesignRefused;
 use App\Modules\Posters\Poster;
 use App\Modules\Posters\SuggestLines;
 use App\Modules\Shopfront\Card;
 use App\Modules\Shopfront\Library;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Signs\Sketches;
+use App\Modules\Signs\Subject;
 use App\Modules\Writing\DayBook;
 use App\Modules\Writing\Writer;
 use App\Modules\Writing\WriterFailed;
@@ -36,7 +40,7 @@ final class PosterController extends Controller
 
     private const OWN = ['loom' => '#25357f', 'orchard' => '#1f6b3a', 'reading' => '#1c2226'];
 
-    public function show(Request $request, Shop $shop, Writer $writer, DayBook $book): Response
+    public function show(Request $request, Shop $shop, Writer $writer, DayBook $book, Sketches $sketches): Response
     {
         $wanted = $request->validate(['product' => ['nullable', 'integer', 'min:1', 'max:999999999999999999']])['product'] ?? null;
         $product = $wanted === null ? null : Poster::product((int) $wanted);
@@ -51,6 +55,7 @@ final class PosterController extends Controller
             ],
             // How many times a line can be asked for today. Null: there is no writer.
             'writer' => $writer->isThere() ? $book->left() : null,
+            'scenes' => $sketches->view(Subject::Ground),
         ]);
     }
 
@@ -85,6 +90,20 @@ final class PosterController extends Controller
         }
 
         return response()->json(['lines' => $lines, 'left' => $book->left()]);
+    }
+
+    /** Asks for two backgrounds. It takes credits, and the page waits for them. */
+    public function draw(Request $request, Shop $shop, Sketches $sketches): RedirectResponse
+    {
+        $about = $request->validate(['about' => ['required', 'string', 'min:2', 'max:'.Sketches::LONG]], attributes: ['about' => __('ui.poster.scene_about')])['about'];
+        $member = $request->attributes->get('member');
+        try {
+            $sketches->ask($member instanceof Member ? $member : abort(403), $about, what: Subject::Ground);
+        } catch (DesignRefused $e) {
+            throw ValidationException::withMessages(['about' => __('seller.sign_'.$e->reason, ['count' => Sketches::price()])]);
+        }
+
+        return back();
     }
 
     /** Asked before the picture is given to the seller. */

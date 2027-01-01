@@ -3,9 +3,12 @@
  * together the right way. The photo is never changed: it is made smaller, and "fill" cuts its edges.
  */
 export type Shape = 'square' | 'tall' | 'story';
+export type Size = { width: number; height: number };
 export type Facts = { name: string; price: string; was: string | null };
 export type Sign = { name: string; colour: string; logo: CanvasImageSource | null; logoSize: { width: number; height: number } };
 export type Plan = { shape: Shape; fill: boolean; ground: 'light' | 'colour'; line: string };
+/** A drawn place behind the photo. The photo is laid on it like a print, so nobody takes the two for one. */
+export type Scene = { picture: CanvasImageSource; size: Size } | null;
 
 export const SHAPES: Record<Shape, { width: number; height: number }> = { square: { width: 1080, height: 1080 }, tall: { width: 1080, height: 1350 }, story: { width: 1080, height: 1920 } };
 
@@ -18,7 +21,6 @@ const PAPER = '#fdfefd';
 const font = (size: number, weight: number) => `${weight} ${size}px "Anek Bangla Variable"`;
 const LINE = 1.24;
 
-type Size = { width: number; height: number };
 type Block = { rows: string[]; size: number; weight: number; colour: string };
 
 const letters = new Intl.Segmenter('bn', { granularity: 'grapheme' });
@@ -74,13 +76,24 @@ function cover(pen: CanvasRenderingContext2D, photo: CanvasImageSource, from: Si
 }
 
 /** All of it, with room around. */
-function inside(pen: CanvasRenderingContext2D, photo: CanvasImageSource, from: Size, x: number, y: number, room: Size) {
+function inside(pen: CanvasRenderingContext2D, photo: CanvasImageSource, from: Size, x: number, y: number, room: Size, print = false) {
     const scale = Math.min(room.width / from.width, room.height / from.height);
     const [width, height] = [from.width * scale, from.height * scale];
     const [left, top] = [x + (room.width - width) / 2, y + (room.height - height) / 2];
+    if (print) {
+        pen.save();
+        pen.shadowColor = 'rgb(21 32 27 / 0.28)';
+        pen.shadowBlur = 36;
+        pen.shadowOffsetY = 14;
+        pen.fillStyle = PAPER;
+        pen.beginPath();
+        pen.roundRect(left - 14, top - 14, width + 28, height + 28, 26);
+        pen.fill();
+        pen.restore();
+    }
     pen.save();
     pen.beginPath();
-    pen.roundRect(left, top, width, height, 20);
+    pen.roundRect(left, top, width, height, print ? 14 : 20);
     pen.clip();
     pen.drawImage(photo, left, top, width, height);
     pen.restore();
@@ -90,13 +103,13 @@ export async function ready(text: string): Promise<void> {
     await Promise.all([500, 700].map((weight) => document.fonts.load(font(60, weight), text)));
 }
 
-export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, sign: Sign, photo: CanvasImageSource | null, size: Size): void {
+export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, sign: Sign, photo: CanvasImageSource | null, size: Size, scene: Scene = null): void {
     const pen = canvas.getContext('2d');
     if (!pen) return;
     const { width, height } = SHAPES[plan.shape];
     [canvas.width, canvas.height] = [width, height];
     const story = plan.shape === 'story';
-    const dark = plan.ground === 'colour';
+    const dark = plan.ground === 'colour' && !scene;
     const [ground, ink, soft, strong] = dark ? [sign.colour, PAPER, PAPER, PAPER] : [PAPER, INK, MUTED, sign.colour];
     const room = width - PAD * 2;
 
@@ -121,7 +134,11 @@ export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, 
 
     pen.fillStyle = ground;
     pen.fillRect(0, 0, width, height);
-    if (photo) {
+    if (scene) cover(pen, scene.picture, scene.size, 0, 0, { width, height: top });
+    if (photo && scene) {
+        const edge = story ? COVERED.top : 84;
+        inside(pen, photo, size, 110, edge, { width: width - 220, height: top - edge - 84 }, true);
+    } else if (photo) {
         if (plan.fill) cover(pen, photo, size, 0, 0, { width, height: top });
         else inside(pen, photo, size, PAD, story ? COVERED.top : PAD, { width: room, height: top - (story ? COVERED.top : PAD) });
     }

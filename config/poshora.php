@@ -97,11 +97,11 @@ return [
     ],
 
     'signs' => [
-        // Logos that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
+        // Logos and backgrounds for ads that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
         'driver' => env('SIGNS_DRIVER', 'off'),
         'company' => env('SIGNS_COMPANY'),
         'model' => env('SIGNS_MODEL'),
-        // For four signs. Four pictures cost more than four texts, so look at the bill of the company before this is set.
+        // For four signs or two backgrounds. Four pictures cost more than four texts, so look at the bill of the company before this is set.
         'credits' => (int) env('SIGNS_CREDITS', 5),
     ],
 

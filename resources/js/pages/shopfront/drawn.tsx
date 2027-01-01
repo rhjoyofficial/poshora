@@ -5,14 +5,14 @@ import { useText } from '@/kit/shared';
 
 export type Drawn = { credits: number; left: number; about: string; state: 'waiting' | 'working' | 'done' | 'failed' | null; why: string | null; pictures: { id: number; url: string }[] };
 
-/** Four signs that are drawn for credits, and the choice between them. */
-export function DrawnSigns({ drawn, base, colour }: { drawn: Drawn; base: string; colour: string }) {
+type Words = Record<'about' | 'hint' | 'go' | 'wait', string>;
+
+/** Asks for something that is drawn for credits, and waits for it. */
+export function AskDrawing({ drawn, prop, to, words, extra = {} }: { drawn: Drawn; prop: string; to: string; words: Words; extra?: Record<string, string> }) {
     const t = useText();
-    const form = useForm({ about: drawn.about, colour });
-    const [busy, setBusy] = useState(false);
-    const [problem, setProblem] = useState('');
+    const form = useForm({ about: drawn.about, ...extra });
     const waiting = drawn.state === 'waiting' || drawn.state === 'working';
-    const { start, stop } = usePoll(2000, { only: ['drawn'] }, { autoStart: false });
+    const { start, stop } = usePoll(2000, { only: [prop] }, { autoStart: false });
     const poll = useRef({ start, stop });
     poll.current = { start, stop };
     useEffect(() => {
@@ -23,6 +23,29 @@ export function DrawnSigns({ drawn, base, colour }: { drawn: Drawn; base: string
         return () => current.stop();
     }, [waiting]);
 
+    return (
+        <>
+            <form noValidate className="mt-4 grid gap-3" onSubmit={(event) => { event.preventDefault(); form.post(to, { preserveScroll: true, preserveState: true }); }}>
+                <Field label={words.about} hint={words.hint} error={form.errors.about} maxLength={200} autoComplete="off" value={form.data.about} onChange={(event) => form.setData('about', event.target.value)} />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button look="plain" busy={form.processing || waiting}>{words.go}</Button>
+                    <p className="text-small text-muted">{t('details/draw_cost', { count: String(drawn.credits), left: String(drawn.left) })}</p>
+                </div>
+            </form>
+            <div role="status">
+                {waiting && <p className="mt-4">{words.wait}</p>}
+                {drawn.why !== null && <p className="mt-4 text-bad">{drawn.why}</p>}
+            </div>
+        </>
+    );
+}
+
+/** Four signs that are drawn for credits, and the choice between them. */
+export function DrawnSigns({ drawn, base, colour }: { drawn: Drawn; base: string; colour: string }) {
+    const t = useText();
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState('');
+
     const choose = (picture: number) => router.post(`${base}/shop/logo`, { picture, alone: false }, {
         preserveScroll: true, onStart: () => { setBusy(true); setProblem(''); }, onFinish: () => setBusy(false), onError: (all) => setProblem(Object.values(all)[0] ?? ''),
     });
@@ -31,17 +54,7 @@ export function DrawnSigns({ drawn, base, colour }: { drawn: Drawn; base: string
         <div className="mt-5 rounded-box border border-line bg-surface p-4">
             <h3 className="font-semibold">{t('details/draw')}</h3>
             <p className="text-small text-muted">{t('details/draw_lead')}</p>
-            <form noValidate className="mt-4 grid gap-3" onSubmit={(event) => { event.preventDefault(); form.post(`${base}/shop/logo/draw`, { preserveScroll: true }); }}>
-                <Field label={t('details/draw_about')} hint={t('details/draw_about_hint')} error={form.errors.about} maxLength={200} autoComplete="off" value={form.data.about} onChange={(event) => form.setData('about', event.target.value)} />
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <Button look="plain" busy={form.processing || waiting}>{t('details/draw_go')}</Button>
-                    <p className="text-small text-muted">{t('details/draw_cost', { count: String(drawn.credits), left: String(drawn.left) })}</p>
-                </div>
-            </form>
-            <div role="status">
-                {waiting && <p className="mt-4">{t('details/draw_wait')}</p>}
-                {drawn.why !== null && <p className="mt-4 text-bad">{drawn.why}</p>}
-            </div>
+            <AskDrawing {...{ drawn }} prop="drawn" to={`${base}/shop/logo/draw`} extra={{ colour }} words={{ about: t('details/draw_about'), hint: t('details/draw_about_hint'), go: t('details/draw_go'), wait: t('details/draw_wait') }} />
             {drawn.pictures.length > 0 && (
                 <div className="mt-5">
                     <h4 className="font-semibold">{t('details/draw_choose')}</h4>

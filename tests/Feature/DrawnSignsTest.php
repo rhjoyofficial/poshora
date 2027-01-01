@@ -111,6 +111,11 @@ final class DrawnSignsTest extends TestCase
             {
                 return ($this->draws)();
             }
+
+            public function scenes(string $about): Drawn
+            {
+                return ($this->draws)();
+            }
         });
     }
 
@@ -448,6 +453,54 @@ final class DrawnSignsTest extends TestCase
     public static function answers(): array
     {
         return ['it will not draw this' => [400, 'sign_refused'], 'too many' => [429, 'sign_busy_there'], 'a wrong key' => [401, 'sign_away'], 'it is down' => [500, 'sign_away']];
+    }
+
+    public function test_two_backgrounds_for_an_ad_cost_the_same_and_are_kept_whole(): void
+    {
+        $this->post('/s/rongdhonu/pictures/ad/scene', ['about' => 'কাঠের টেবিল'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(295, $this->left());
+        $turn = $this->in(fn () => Turn::query()->sole());
+        $this->assertSame(['ground', 'waiting'], [$turn->way, $turn->state]);
+        $this->work();
+        $this->get('/s/rongdhonu/pictures/ad')->assertInertia(fn (Page $page) => $page->where('scenes.state', 'done')->where('scenes.left', 295)->has('scenes.pictures', 2));
+        // They are no logos, neither on that page nor by their number.
+        $this->get('/s/rongdhonu/settings/shop')->assertInertia(fn (Page $page) => $page->where('drawn.pictures', [])->where('drawn.state', null));
+        $this->post('/s/rongdhonu/settings/shop/logo', ['picture' => $this->pictures()[0], 'alone' => false])->assertNotFound();
+        $one = $this->in(fn () => ShopPicture::query()->orderBy('id')->firstOrFail());
+        $this->assertSame([1024, 1536], [$one->width, $one->height]);
+        $this->assertNull($this->in(fn () => Turn::withDraft()));
+        $this->assertSame(14, $this->in(fn () => app(DayBook::class)->logosLeft()));
+    }
+
+    public function test_a_background_that_fails_is_given_back_and_for_one_only_a_part_is_paid(): void
+    {
+        $this->post('/s/rongdhonu/pictures/ad/scene', ['about' => 'practice refused']);
+        $this->work();
+        $this->assertSame(300, $this->left());
+        $this->get('/s/rongdhonu/pictures/ad')->assertInertia(fn (Page $page) => $page->where('scenes.why', __('seller.sign_refused')));
+        Queue::fake([DrawSigns::class]);
+        $this->post('/s/rongdhonu/pictures/ad/scene', ['about' => 'practice one']);
+        $this->work();
+        $this->assertSame(298, $this->left());
+        $this->assertCount(1, $this->pictures());
+    }
+
+    public function test_the_company_gets_the_place_but_nothing_of_the_shop(): void
+    {
+        config(['ai.providers.openai.key' => 'secret-key-1234']);
+        $this->app->instance(SignMaker::class, new RealSigns('openai', 'gpt-image-test'));
+        $files = (new PracticeSigns)->scenes('x')->files;
+        Http::fake(['api.openai.com/*' => Http::response(['created' => 1, 'data' => array_map(fn (string $one) => ['b64_json' => base64_encode($one)], $files), 'usage' => ['input_tokens' => 90, 'output_tokens' => 4200]])]);
+        $this->post('/s/rongdhonu/pictures/ad/scene', ['about' => 'কাঠের টেবিল']);
+        $this->work();
+        $this->assertCount(2, $this->pictures());
+        Http::assertSent(function (Request $request): bool {
+            $order = is_string($request['prompt']) ? $request['prompt'] : '';
+            $this->assertStringContainsString('কাঠের টেবিল', $order);
+            $this->assertStringNotContainsStringIgnoringCase('rongdhonu', $order);
+
+            return $request['n'] === 2 && $request['background'] === 'opaque' && $request['output_format'] === 'jpeg' && $request['moderation'] === 'auto' && $request['size'] === '1024x1536';
+        });
     }
 
     public function test_a_drawn_logo_is_no_draft_of_the_shop_and_no_line_in_the_chat(): void

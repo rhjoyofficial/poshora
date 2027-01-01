@@ -559,6 +559,8 @@ return [
         'ground' => 'Background', 'grounds' => ['light' => 'Light', 'colour' => 'Colour of the shop'],
         'line' => 'A line under the name', 'line_hint' => 'You can leave it empty. :count letters at most.',
         'ask' => 'Suggest three lines', 'ask_again' => 'Three other lines', 'asking' => 'Writing', 'asked_enough' => 'No more lines today. Tomorrow you can ask again.',
+        'scenes' => 'Drawn backgrounds', 'scene' => 'Background :number', 'scene_title' => 'Have a background drawn', 'scene_lead' => 'A computer draws two empty places. Your own photo is laid over it and is not changed.',
+        'scene_about' => 'What should it look like', 'scene_hint' => 'For example: a wooden table by the window, morning light', 'scene_go' => 'Draw two',
         'take' => 'Download', 'share' => 'Share', 'keep' => 'Keep with my pictures',
         'later' => 'Name and price are those of your shop now. If you change the price later, make a new picture.',
     ],
