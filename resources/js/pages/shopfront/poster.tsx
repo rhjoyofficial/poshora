@@ -1,7 +1,8 @@
 import { Link, router, useHttp } from '@inertiajs/react';
 import { DownloadSimpleIcon, ShareNetworkIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { drawPoster, opened, ready, SHAPES, type Shape, toFile } from '@/design/poster';
+import { canFilm, film, long, MOST_PHOTOS } from '@/design/film';
+import { type Area, drawPoster, opened, type Plan, ready, SHAPES, type Shape, toFile } from '@/design/poster';
 import { Finder, GoodList } from '@/kit/finder';
 import { Nothing } from '@/kit/lists';
 import { Button, Choice, Field } from '@/kit/parts';
@@ -48,6 +49,7 @@ function Goods({ newest, home }: { newest: Good[]; home: string }) {
 function Drawing({ product, sign, writer, scenes, home }: { product: Product; sign: SignOf; writer: number | null; scenes: Drawn | null; home: string }) {
     const t = useText();
     const canvas = useRef<HTMLCanvasElement>(null);
+    const [moves, setMoves] = useState(false);
     const [photo, setPhoto] = useState(product.photos[0]?.id ?? null);
     const [shape, setShape] = useState<Shape>('tall');
     const [fill, setFill] = useState(true);
@@ -58,7 +60,11 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
     const [opens, setOpens] = useState<{ photo: ImageBitmap | null; logo: ImageBitmap | null } | null>(null);
     const [lost, setLost] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [busy, setBusy] = useState<'take' | 'share' | 'keep' | null>(null);
+    const [busy, setBusy] = useState<'take' | 'share' | 'keep' | 'film' | null>(null);
+    const [part, setPart] = useState(0);
+    const [made, setMade] = useState<{ file: File; url: string } | null>(null);
+    const [able, setAble] = useState<boolean | null>(null);
+    const stop = useRef<AbortController | null>(null);
     const refused = useRefused();
     const http = useHttp<{ product: number; seen: string; line: string }, { ok: boolean }>({ product: product.id, seen: product.seen, line: '' });
 
@@ -92,38 +98,85 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
     const words = line.replace(/\s+/g, ' ').trim();
     const price = t(product.from ? 'poster/from' : 'poster/price', { amount: taka(product.price) });
     const was = product.was === null ? null : t('poster/price', { amount: taka(product.was) });
+    const drawOn = (on: HTMLCanvasElement, one: ImageBitmap | null): Area | null => {
+        const plan: Plan = { shape, fill, ground, line: words };
+        const logo = opens?.logo ?? null;
+
+        return drawPoster(on, plan, { name: product.name, price, was }, { ...sign, logo, logoSize: logo ?? { width: 1, height: 1 } }, one, one ?? { width: 1, height: 1 }, behind && { picture: behind, size: behind });
+    };
     useEffect(() => {
         let here = true;
         void ready(`${product.name}${price}${was ?? ''}${words}${sign.name}`).then(() => {
-            if (!here || !canvas.current || !opens) return;
-            const logo = opens.logo;
-            drawPoster(canvas.current, { shape, fill, ground, line: words }, { name: product.name, price, was }, { ...sign, logo, logoSize: logo ?? { width: 1, height: 1 } }, opens.photo, opens.photo ?? { width: 1, height: 1 }, behind && { picture: behind, size: behind });
+            if (here && canvas.current && opens) drawOn(canvas.current, opens.photo);
         });
 
         return () => { here = false; };
     }, [opens, behind, shape, fill, ground, words, product.name, price, was, sign]);
+
+    // A film shows what was chosen when it was made.
+    useEffect(() => () => { stop.current?.abort(); setMade(null); }, [moves, behind, shape, fill, ground, words, product.seen]);
+    // The player may still be reading it when it goes.
+    useEffect(() => () => { if (made) setTimeout(() => URL.revokeObjectURL(made.url), 10_000); }, [made]);
+    useEffect(() => {
+        if (!moves) return;
+        let here = true;
+        setAble(null);
+        void canFilm(shape).then((can) => { if (here) setAble(can); });
+
+        return () => { here = false; };
+    }, [moves, shape]);
 
     /** Name, price and words are looked at once more by the shop before the picture leaves this page. */
     const wrong = (all: Record<string, string>) => {
         setErrors(all);
         if (all.seen || all.product) router.reload({ only: ['product'] });
     };
+    const allowed = async (): Promise<boolean> => {
+        let good = false;
+        http.transform(() => ({ product: product.id, seen: product.seen, line: words }));
+        await http.post(`${home}/check`, { onSuccess: () => { good = true; }, onError: (all) => wrong(all as Record<string, string>), onHttpException: (answer) => setErrors({ all: refused(answer) }), onNetworkError: () => setErrors({ all: t('no_line') }) }).catch(() => undefined);
+
+        return good;
+    };
     const give = async (how: 'take' | 'share', then: (file: File) => Promise<void> | void) => {
         setErrors({});
         setBusy(how);
-        http.transform(() => ({ product: product.id, seen: product.seen, line: words }));
         try {
-            let good = false;
-            await http.post(`${home}/check`, { onSuccess: () => { good = true; }, onError: (all) => wrong(all as Record<string, string>), onHttpException: (answer) => setErrors({ all: refused(answer) }), onNetworkError: () => setErrors({ all: t('no_line') }) }).catch(() => undefined);
-            const file = good && canvas.current ? await toFile(canvas.current) : null;
+            const file = (await allowed()) && canvas.current ? await toFile(canvas.current) : null;
             if (file) await then(file);
         } finally {
             setBusy(null);
         }
     };
+    const make = async () => {
+        setErrors({});
+        setMade(null);
+        setPart(0);
+        setBusy('film');
+        const stops = new AbortController();
+        stop.current = stops;
+        const photos: ImageBitmap[] = [];
+        try {
+            if (!(await allowed()) || stops.signal.aborted) return;
+            for (const one of product.photos.slice(0, MOST_PHOTOS)) {
+                const picture = await opened(`${home}/photo/${one.id}`);
+                if (picture) photos.push(picture);
+            }
+            const base = document.createElement('canvas');
+            const area = drawOn(base, null);
+            if (!area || photos.length === 0) { setErrors({ all: t('poster/photo_lost') }); return; }
+            const file = await film(base, area, photos, stops.signal, setPart);
+            if (file) setMade({ file, url: URL.createObjectURL(file) });
+        } catch {
+            if (!stops.signal.aborted) setErrors({ all: t('poster/film_failed') });
+        } finally {
+            photos.forEach((one) => one.close());
+            setBusy(null);
+        }
+    };
     const take = (file: File) => {
         const address = URL.createObjectURL(file);
-        const link = Object.assign(document.createElement('a'), { href: address, download: `${shape}-${product.id}.jpg` });
+        const link = Object.assign(document.createElement('a'), { href: address, download: `${shape}-${product.id}.${file.type === 'video/mp4' ? 'mp4' : 'jpg'}` });
         link.click();
         setTimeout(() => URL.revokeObjectURL(address), 10_000);
     };
@@ -134,7 +187,8 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
         if (!file) { setBusy(null); return; }
         router.post(home, { file, product: product.id, seen: product.seen, line: words }, { forceFormData: true, preserveScroll: true, preserveState: true, onError: wrong, onFinish: () => setBusy(null) });
     };
-    const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'ad.jpg', { type: 'image/jpeg' })] });
+    const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], moves ? 'ad.mp4' : 'ad.jpg', { type: moves ? 'video/mp4' : 'image/jpeg' })] });
+    const shared = Math.min(MOST_PHOTOS, product.photos.length);
     const blocked = !opens || lost || busy !== null || (scene !== null && !behind);
     const problem = errors.seen ?? errors.product ?? errors.file ?? errors.all;
 
@@ -143,8 +197,9 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
             <div className="lg:sticky lg:top-6 lg:self-start">
                 <canvas
                     ref={canvas} role="img" aria-label={t('poster/shows', { name: product.name, price, line: words })} width={SHAPES[shape].width} height={SHAPES[shape].height}
-                    className={`mx-auto block h-auto rounded-box bg-sunken ${shape === 'story' ? 'max-h-[70dvh] w-auto' : 'max-h-[70dvh] max-w-full'}`}
+                    className={`mx-auto h-auto rounded-box bg-sunken ${made ? 'hidden' : 'block'} ${shape === 'story' ? 'max-h-[70dvh] w-auto' : 'max-h-[70dvh] max-w-full'}`}
                 />
+                {made && <video src={made.url} controls playsInline muted aria-label={t('poster/shows', { name: product.name, price, line: words })} className="mx-auto block max-h-[70dvh] max-w-full rounded-box bg-sunken" />}
                 {lost && <p role="alert" className="mt-2 text-small text-bad">{t('poster/photo_lost')}</p>}
             </div>
             <div className="grid content-start gap-6">
@@ -154,7 +209,8 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
                     <Link href={home} className={quiet}>{t('poster/other')}</Link>
                 </div>
                 {product.photos.length === 0 && <p className="text-warn">{t('poster/no_photo')} <Link href={home.replace(/pictures\/ad$/, `products/${product.id}`)} className={quiet}>{t('poster/add_photo')}</Link></p>}
-                {product.photos.length > 1 && (
+                {product.photos.length > 0 && <Options name="kind" title={t('poster/kind')} now={moves ? 'film' : 'picture'} all={['picture', 'film'] as const} text={(one) => t(`poster/kinds/${one}`)} onChoose={(one) => setMoves(one === 'film')} />}
+                {product.photos.length > 1 && !moves && (
                     <fieldset>
                         <legend className="mb-1.5 text-small font-semibold">{t('poster/photo')}</legend>
                         <div className="flex flex-wrap gap-2">
@@ -179,12 +235,23 @@ function Drawing({ product, sign, writer, scenes, home }: { product: Product; si
                 </div>
                 <div>
                     {problem && <p role="alert" className="mb-3 text-bad">{problem}</p>}
-                    <div className="flex flex-wrap gap-2.5">
+                    {moves ? (
+                        <>
+                            {made ? (
+                                <div className="flex flex-wrap gap-2.5">
+                                    <Button type="button" onClick={() => take(made.file)}><DownloadSimpleIcon size={20} aria-hidden />{t('poster/take')}</Button>
+                                    {canShare && <Button type="button" look="plain" onClick={() => void navigator.share({ files: [made.file] }).catch(() => undefined)}><ShareNetworkIcon size={20} aria-hidden />{t('poster/share')}</Button>}
+                                </div>
+                            ) : <Button type="button" busy={busy === 'film'} disabled={blocked || !able} onClick={() => void make()}>{t('poster/film_make')}</Button>}
+                            <p role="status" className="mt-3">{busy === 'film' ? t('poster/film_part', { part: String(Math.round(part * 100)) }) : ''}</p>
+                            {able === false && <p className="mt-3 text-warn">{t('poster/film_not_here')}</p>}
+                        </>
+                    ) : <div className="flex flex-wrap gap-2.5">
                         <Button type="button" busy={busy === 'take'} disabled={blocked} onClick={() => void give('take', take)}><DownloadSimpleIcon size={20} aria-hidden />{t('poster/take')}</Button>
                         {canShare && <Button type="button" look="plain" busy={busy === 'share'} disabled={blocked} onClick={() => void give('share', (file) => navigator.share({ files: [file] }).catch(() => undefined))}><ShareNetworkIcon size={20} aria-hidden />{t('poster/share')}</Button>}
                         <Button type="button" look="plain" busy={busy === 'keep'} disabled={blocked} onClick={() => void keep()}>{t('poster/keep')}</Button>
-                    </div>
-                    <p className="mt-3 max-w-[60ch] text-small text-muted">{t('poster/later')}</p>
+                    </div>}
+                    <p className="mt-3 max-w-[60ch] text-small text-muted">{moves && t('poster/film_about', { seconds: String(long(shared)), count: count(shared) })} {t('poster/later')}</p>
                 </div>
             </div>
         </div>

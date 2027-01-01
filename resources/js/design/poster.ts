@@ -68,19 +68,18 @@ function write(pen: CanvasRenderingContext2D, one: Block, left: number, top: num
     return top + high(one);
 }
 
-/** The whole room, edges cut off where needed. */
-function cover(pen: CanvasRenderingContext2D, photo: CanvasImageSource, from: Size, x: number, y: number, room: Size) {
-    const scale = Math.max(room.width / from.width, room.height / from.height);
-    const [width, height] = [room.width / scale, room.height / scale];
-    pen.drawImage(photo, (from.width - width) / 2, (from.height - height) / 2, width, height, x, y, room.width, room.height);
-}
+/** Where the photo stands: up to the edges, in whole, or as a print on a drawn place. */
+export type Area = Size & { x: number; y: number; way: 'fill' | 'whole' | 'print' };
 
-/** All of it, with room around. */
-function inside(pen: CanvasRenderingContext2D, photo: CanvasImageSource, from: Size, x: number, y: number, room: Size, print = false) {
-    const scale = Math.min(room.width / from.width, room.height / from.height);
-    const [width, height] = [from.width * scale, from.height * scale];
-    const [left, top] = [x + (room.width - width) / 2, y + (room.height - height) / 2];
-    if (print) {
+/** @param zoom 1 or a little more, for a film. Only the cut gets smaller, the photo keeps its shape. */
+export function lay(pen: CanvasRenderingContext2D, area: Area, photo: CanvasImageSource, from: Size, zoom = 1, alpha = 1): void {
+    const scale = (area.way === 'fill' ? Math.max : Math.min)(area.width / from.width, area.height / from.height);
+    const [width, height] = area.way === 'fill' ? [area.width, area.height] : [from.width * scale, from.height * scale];
+    const [left, top] = [area.x + (area.width - width) / 2, area.y + (area.height - height) / 2];
+    const [cutWidth, cutHeight] = [width / scale / zoom, height / scale / zoom];
+    pen.save();
+    pen.globalAlpha = alpha;
+    if (area.way === 'print') {
         pen.save();
         pen.shadowColor = 'rgb(21 32 27 / 0.28)';
         pen.shadowBlur = 36;
@@ -91,11 +90,12 @@ function inside(pen: CanvasRenderingContext2D, photo: CanvasImageSource, from: S
         pen.fill();
         pen.restore();
     }
-    pen.save();
-    pen.beginPath();
-    pen.roundRect(left, top, width, height, print ? 14 : 20);
-    pen.clip();
-    pen.drawImage(photo, left, top, width, height);
+    if (area.way !== 'fill') {
+        pen.beginPath();
+        pen.roundRect(left, top, width, height, area.way === 'print' ? 14 : 20);
+        pen.clip();
+    }
+    pen.drawImage(photo, (from.width - cutWidth) / 2, (from.height - cutHeight) / 2, cutWidth, cutHeight, left, top, width, height);
     pen.restore();
 }
 
@@ -103,9 +103,9 @@ export async function ready(text: string): Promise<void> {
     await Promise.all([500, 700].map((weight) => document.fonts.load(font(60, weight), text)));
 }
 
-export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, sign: Sign, photo: CanvasImageSource | null, size: Size, scene: Scene = null): void {
+export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, sign: Sign, photo: CanvasImageSource | null, size: Size, scene: Scene = null): Area | null {
     const pen = canvas.getContext('2d');
-    if (!pen) return;
+    if (!pen) return null;
     const { width, height } = SHAPES[plan.shape];
     [canvas.width, canvas.height] = [width, height];
     const story = plan.shape === 'story';
@@ -134,14 +134,13 @@ export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, 
 
     pen.fillStyle = ground;
     pen.fillRect(0, 0, width, height);
-    if (scene) cover(pen, scene.picture, scene.size, 0, 0, { width, height: top });
-    if (photo && scene) {
-        const edge = story ? COVERED.top : 84;
-        inside(pen, photo, size, 110, edge, { width: width - 220, height: top - edge - 84 }, true);
-    } else if (photo) {
-        if (plan.fill) cover(pen, photo, size, 0, 0, { width, height: top });
-        else inside(pen, photo, size, PAD, story ? COVERED.top : PAD, { width: room, height: top - (story ? COVERED.top : PAD) });
-    }
+    const all: Area = { x: 0, y: 0, width, height: top, way: 'fill' };
+    const edge = story ? COVERED.top : scene ? 84 : PAD;
+    const area: Area = scene
+        ? { x: 110, y: edge, width: width - 220, height: top - edge - 84, way: 'print' }
+        : plan.fill ? all : { x: PAD, y: edge, width: room, height: top - edge, way: 'whole' };
+    if (scene) lay(pen, all, scene.picture, scene.size);
+    if (photo) lay(pen, area, photo, size);
 
     let y = write(pen, name, PAD, top + 48);
     if (line) y = write(pen, line, PAD, y + 8);
@@ -165,6 +164,8 @@ export function drawPoster(canvas: HTMLCanvasElement, plan: Plan, facts: Facts, 
     const markLeft = beside ? width - PAD - markWidth : PAD;
     if (logo && sign.logo) pen.drawImage(sign.logo, markLeft, markTop, logo.width, logo.height);
     else write(pen, mark, markLeft, markTop);
+
+    return area;
 }
 
 function fitted(from: Size, room: Size): Size {
