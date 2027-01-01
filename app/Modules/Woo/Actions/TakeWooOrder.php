@@ -38,7 +38,7 @@ final class TakeWooOrder
         // Their site is asked before anything is locked.
         $goods = $missing = [];
         $lines = $their->lines();
-        foreach ($their->isToSend() ? $lines ?? [] : [] as $line) {
+        foreach ($lines ?? [] as $line) {
             $good = ($this->find)($shop, $line);
             if ($good?->variant_id === null) {
                 $missing[] = $good->id ?? 0;
@@ -48,22 +48,23 @@ final class TakeWooOrder
             }
         }
 
+        $pieces = array_map(fn (array $one) => $one['pieces'], $goods);
         $now = [...$said, 'total' => $their->total(), 'tried_at' => now()];
-        WooOrder::query()->insertOrIgnore([...$at, ...$now, 'shop_id' => $shop->shop_id, 'shown' => $their->shown(), 'state' => 'waits', 'why' => 'fault']);
+        WooOrder::query()->insertOrIgnore([...$at, ...$now, 'shop_id' => $shop->shop_id, 'shown' => $their->shown(), 'state' => 'waits', 'why' => 'fault', 'created_at' => DB::raw('now()'), 'updated_at' => DB::raw('now()')]);
         try {
-            DB::transaction(function () use ($at, $now, $their, $lines, $goods, $missing): void {
+            DB::transaction(function () use ($at, $now, $their, $lines, $goods, $pieces, $missing): void {
                 $row = WooOrder::query()->where($at)->lockForUpdate()->firstOrFail();
                 // Somebody was quicker.
                 if ($row->state !== 'waits') {
                     return;
                 }
                 [$why, $order] = $this->make($row, $their, $lines, $goods, $missing);
-                $row->update([...$now, 'state' => $order === null ? 'waits' : 'made', 'why' => $why, 'missing' => $missing, 'order_id' => $order]);
+                $row->update([...$now, 'state' => $order === null ? 'waits' : 'made', 'why' => $why, 'missing' => $missing, 'goods' => (object) ($order === null ? $pieces : []), 'order_id' => $order]);
             }, 3);
         } catch (Throwable $e) {
             // One bad order does not hold up the ones behind it. When it is the database itself, this line fails too.
             report($e);
-            WooOrder::query()->where($at)->where('state', 'waits')->update([...$now, 'why' => 'fault']);
+            WooOrder::query()->where($at)->where('state', 'waits')->update([...$now, 'why' => 'fault', 'goods' => json_encode((object) $pieces)]);
         }
     }
 

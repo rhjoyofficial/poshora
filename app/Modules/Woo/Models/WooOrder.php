@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property 'waits'|'made'|'left' $state
  * @property 'goods'|'buyer'|'money'|'big'|'plan'|'state'|'fault'|null $why
  * @property list<int> $missing
+ * @property array<int, int> $goods pieces by our size, while it waits
  * @property int|null $order_id
  * @property string $once_key
  * @property Carbon $tried_at
@@ -28,9 +29,9 @@ class WooOrder extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['address', 'number', 'shown', 'there', 'paid', 'total', 'state', 'why', 'missing', 'order_id', 'tried_at'];
+    protected $fillable = ['address', 'number', 'shown', 'there', 'paid', 'total', 'state', 'why', 'missing', 'goods', 'order_id', 'tried_at'];
 
     protected $hidden = ['once_key'];
 
-    protected $casts = ['number' => 'integer', 'paid' => 'boolean', 'total' => 'integer', 'missing' => 'array', 'order_id' => 'integer', 'tried_at' => 'datetime'];
+    protected $casts = ['number' => 'integer', 'paid' => 'boolean', 'total' => 'integer', 'missing' => 'array', 'goods' => 'array', 'order_id' => 'integer', 'tried_at' => 'datetime'];
 }

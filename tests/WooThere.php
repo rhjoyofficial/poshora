@@ -20,6 +20,18 @@ trait WooThere
     /** @var array<int, string> the code of each whole product there */
     private array $codes = [];
 
+    /** @var array<int, int> their number of pieces, by product or by size */
+    private array $stock = [];
+
+    /** @var list<array{int, mixed}> what we sent */
+    private array $puts = [];
+
+    /** @var list<mixed> */
+    private array $list = [];
+
+    /** @var array<int, list<array<string, mixed>>> */
+    private array $sizes = [];
+
     private int $status = 200;
 
     /** From this page on their site gives no good answer. */
@@ -27,6 +39,24 @@ trait WooThere
 
     /** @var list<array<mixed>> */
     private array $asked = [];
+
+    /** @param array<mixed> $update */
+    private function takeNumbers(array $update): mixed
+    {
+        $said = [];
+        foreach ($update as $one) {
+            $id = is_array($one) && is_int($one['id'] ?? null) ? $one['id'] : 0;
+            $this->puts[] = [$id, is_array($one) ? $one['stock_quantity'] ?? null : null];
+            if (array_key_exists($id, $this->stock)) {
+                $this->stock[$id] = is_array($one) && is_int($one['stock_quantity'] ?? null) ? $one['stock_quantity'] : 0;
+                $said[] = ['id' => $id, 'stock_quantity' => $this->stock[$id]];
+            } else {
+                $said[] = ['id' => $id, 'error' => ['code' => 'woocommerce_rest_product_invalid_id', 'message' => 'Invalid ID.']];
+            }
+        }
+
+        return Http::response(['update' => $said]);
+    }
 
     private function openWoo(): void
     {
@@ -79,6 +109,15 @@ trait WooThere
     {
         parse_str((string) parse_url($sent->url(), PHP_URL_QUERY), $with);
         $path = (string) parse_url($sent->url(), PHP_URL_PATH);
+        if ($sent->method() === 'POST') {
+            return $this->takeNumbers(is_array($sent->data()['update'] ?? null) ? $sent->data()['update'] : []);
+        }
+        if (str_ends_with($path, '/products')) {
+            return Http::response(array_slice($this->list, ((int) ($with['page'] ?? 1) - 1) * 10, 10));
+        }
+        if (str_ends_with($path, '/variations')) {
+            return Http::response($this->sizes[(int) basename(dirname($path))] ?? []);
+        }
         if (str_contains($path, '/products/')) {
             return Http::response(['id' => 1, 'sku' => $this->codes[(int) basename($path)] ?? '']);
         }

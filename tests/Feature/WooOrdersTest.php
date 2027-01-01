@@ -158,12 +158,16 @@ final class WooOrdersTest extends PlanCase
         $good = WooGood::query()->sole();
         $this->assertSame([[$good->id], 'Blue - M'], [WooOrder::query()->sole()->missing, str_replace("\u{2013}", '-', $good->name)]);
 
+        // Long after, so their list of changes does not hold it any more.
+        $this->woo->update(['read_until' => '2027-03-20 09:00:00+00']);
+        $this->read();
+        $this->assertSame(0, Order::query()->count());
         $good->update(['variant_id' => $this->saree->id, 'by_hand' => true]);
         $this->read();
         $this->assertSame([1, 'made', []], [Order::query()->count(), WooOrder::query()->sole()->state, WooOrder::query()->sole()->missing]);
 
         // Or the code is given to one of ours afterwards, in other letters.
-        $this->sells(102, ['line_items' => [self::line(1, '900.00', ['product_id' => 10, 'sku' => 'Green-5'])]]);
+        $this->sells(102, ['date_modified_gmt' => '2027-03-20T10:00:00', 'line_items' => [self::line(1, '900.00', ['product_id' => 10, 'sku' => 'Green-5'])]]);
         $this->read();
         $this->assertSame(1, Order::query()->count());
         Variant::query()->create(['product_id' => Product::query()->create(['name' => 'Green', 'status' => 'draft'])->id, 'price' => 100, 'sku' => 'GREEN-5']);

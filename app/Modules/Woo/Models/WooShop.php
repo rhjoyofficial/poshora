@@ -29,16 +29,19 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $read_until
  * @property Carbon|null $next_at
  * @property int $fails
+ * @property bool $stock_on
+ * @property Carbon|null $busy_until
+ * @property Carbon|null $goods_at
  */
 class WooShop extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'next_at', 'fails'];
+    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'next_at', 'fails', 'stock_on', 'goods_at'];
 
     protected $hidden = ['word_hash', 'keys', 'back_hash', 'door', 'door_hash', 'door_secret'];
 
-    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'next_at' => 'datetime', 'fails' => 'integer'];
+    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'next_at' => 'datetime', 'fails' => 'integer', 'stock_on' => 'boolean', 'busy_until' => 'datetime', 'goods_at' => 'datetime'];
 
     public static function mine(): ?self
     {

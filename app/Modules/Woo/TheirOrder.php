@@ -18,7 +18,7 @@ final class TheirOrder
     private const OURS = ['processing', 'on-hold', 'completed'];
 
     /** Not an order yet, or not any more. */
-    private const NOTHING = ['pending', 'failed', 'cancelled', 'refunded', 'trash', 'draft', 'auto-draft', 'checkout-draft'];
+    public const NOTHING = ['pending', 'failed', 'cancelled', 'refunded', 'trash', 'draft', 'auto-draft', 'checkout-draft'];
 
     /** @param array<mixed> $said */
     private function __construct(private readonly array $said, public readonly int $number, public readonly string $there) {}
@@ -102,6 +102,12 @@ final class TheirOrder
         }
 
         return $lines === [] || count($lines) > Basket::MOST_LINES ? null : $lines;
+    }
+
+    /** @return list<array{int, int}> product and kind of everything in it, also when the rest cannot be read */
+    public function touches(): array
+    {
+        return array_map(fn (array $line) => [is_int($line['product_id'] ?? null) ? $line['product_id'] : 0, is_int($line['variation_id'] ?? null) ? $line['variation_id'] : 0], $this->rows('line_items'));
     }
 
     /** Null when nobody could send a parcel with it. */
