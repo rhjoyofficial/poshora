@@ -153,7 +153,7 @@ final class SeveralShopsTest extends PlanCase
         $this->enter();
         $manager = $this->person('+8801819336298');
         $this->seat($this->first, $manager, Role::Manager);
-        $this->actingAs($manager)->get('/s/rongdhonu')->assertOk()->assertInertia(fn (Page $page) => $page->where('plan.shops', 1)->has('shops', 1));
+        $this->actingAs($manager)->get('/s/rongdhonu')->assertOk()->assertInertia(fn (Page $page) => $page->where('plan.shops', 1)->where('plan.used', null)->has('shops', 1));
     }
 
     public function test_the_menu_has_all_shops_of_the_person_and_no_other(): void

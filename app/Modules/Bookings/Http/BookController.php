@@ -26,8 +26,11 @@ final class BookController extends Controller
 
     private const A_DAY = 60;
 
-    /** For one number. */
-    private const A_NUMBER = 8;
+    /**
+     * From one address for the same number and day: as many as the shop can read. It never depends on what others
+     * have sent, or anybody could find out by trying whether a number is on the list.
+     */
+    private const THE_SAME = Booking::AGAIN + 1;
 
     /** From everybody together. Far above what one person gets to, or that one could shut the form for all others. */
     private const A_SHOP = 1000;
@@ -80,22 +83,21 @@ final class BookController extends Controller
             return $this->form($page, $typed, $problems, 422);
         }
         $shop = $page->shop->id;
+        $has = fn (string $what, mixed $value): mixed => in_array($what, $ask, true) ? $value : null;
         $phone = (string) Phone::normalise($typed['phone']);
         $from = Network::of((string) $request->ip());
-        $many = fn (): Response => $this->form($page, $typed, ['top' => __('shopfront.book.many')], 429);
         if (Counter::hit("book:$shop:$from", 3600) > self::AN_HOUR || Counter::hit("book-day:$shop:$from", 86400) > self::A_DAY
-            || Counter::hit("book:$shop:phone:$phone", 86400) > self::A_NUMBER || Counter::hit("book:$shop", 86400) > self::A_SHOP) {
-            return $many();
+            || Counter::hit("book-same:$shop:$from:$phone:".($has('date', $typed['day']) ?? $today), 86400) > self::THE_SAME || Counter::hit("book:$shop", 86400) > self::A_SHOP) {
+            return $this->form($page, $typed, ['top' => __('shopfront.book.many')], 429);
         }
 
-        $has = fn (string $what, mixed $value): mixed => in_array($what, $ask, true) ? $value : null;
-        $kept = $take([
+        $take([
             'title' => $form['title'], 'name' => $typed['name'], 'phone' => $phone,
             'day' => $has('date', $typed['day']), 'at_time' => $has('time', $typed['at']), 'people' => $has('people', $people), 'message' => $has('message', $typed['message'] === '' ? null : $typed['message']),
         ]);
 
-        // The same answer whether this number has written before or not, as long as we could keep it.
-        return ! $kept ? $many() : redirect('/book/done', 303);
+        // The same answer whether this number has written before or not.
+        return redirect('/book/done', 303);
     }
 
     /** @return array{name: string, phone: string, day: string, at: string, people: string, message: string} */

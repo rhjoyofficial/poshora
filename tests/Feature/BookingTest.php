@@ -14,6 +14,7 @@ use App\Modules\Messages\OwnerSms;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
+use App\Support\OlderVersion;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
@@ -126,7 +128,7 @@ final class BookingTest extends TestCase
 
         // Somebody who was here wants to come once more on the same day.
         $this->in(fn () => Booking::query()->update(['state' => 'done', 'wrote_again' => false, 'again' => '[]']));
-        $this->send(['at' => '22:00']);
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->send(['at' => '22:00'])->assertRedirect('/book/done');
         $this->assertSame('new', $this->one()->state);
         // Another day is another line.
         $this->send(['day' => '2027-03-27']);
@@ -210,12 +212,45 @@ final class BookingTest extends TestCase
         foreach (['one', 'two', 'three', 'four'] as $words) {
             $this->send(['message' => $words])->assertRedirect('/book/done');
         }
-        $this->send(['message' => 'two'])->assertRedirect('/book/done');
         $this->send(['message' => 'five'])->assertStatus(429)->assertSee('five');
         $this->send(['message' => 'six', 'day' => '2027-03-27'])->assertRedirect('/book/done');
-        $this->send(['message' => 'seven', 'day' => '2027-03-28'])->assertRedirect('/book/done');
-        $this->send(['message' => 'eight', 'day' => '2027-03-29'])->assertStatus(429);
-        $this->assertSame([['two', 'three', 'four'], 3], $this->in(fn () => [array_column(Booking::query()->orderBy('id')->firstOrFail()->again, 'message'), Booking::query()->count()]));
+        $this->assertSame([['two', 'three', 'four'], 2], $this->in(fn () => [array_column(Booking::query()->orderBy('id')->firstOrFail()->again, 'message'), Booking::query()->count()]));
+    }
+
+    public function test_nobody_finds_out_by_trying_whether_a_number_is_on_the_list(): void
+    {
+        foreach (['one', 'two', 'three', 'four'] as $words) {
+            $this->send(['message' => $words]);
+        }
+        $this->in(fn () => Booking::query()->update(['wrote_again' => false, 'state' => 'agreed']));
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+        $answers = fn (string $phone): array => array_map(fn (string $words) => $this->send(['phone' => $phone, 'message' => $words])->getStatusCode(), ['a', 'b', 'c', 'd', 'e']);
+        $this->assertSame([303, 303, 303, 303, 429], $answers('01812345678'));
+        $this->assertSame([303, 303, 303, 303, 429], $answers('01812345679'));
+        // What could not be kept is at least seen by the shop.
+        $this->assertTrue($this->in(fn () => Booking::query()->orderBy('id')->firstOrFail()->wrote_again));
+    }
+
+    public function test_nobody_goes_back_to_an_older_version_over_what_visitors_wrote(): void
+    {
+        $refused = function (): ?string {
+            try {
+                $this->in(fn () => OlderVersion::refuseIfSites());
+
+                return null;
+            } catch (RuntimeException $e) {
+                return $e->getMessage();
+            }
+        };
+        $this->assertStringContainsString('shop_fronts.sections', (string) $refused());
+        $this->in(fn () => ShopFront::mine()->update(['sections' => [['id' => 'main', 'kind' => 'main', 'goods' => Design::NEWEST]]]));
+        $this->assertNull($refused());
+        $this->in(fn () => ShopFront::mine()->update(['sells' => false]));
+        $this->assertStringContainsString('shop_fronts.site', (string) $refused());
+        $this->in(fn () => ShopFront::mine()->update(['sells' => true]));
+        $this->form(['message']);
+        $this->send();
+        $this->assertStringContainsString('bookings', (string) $refused());
     }
 
     public function test_the_lines_of_a_message_stay(): void

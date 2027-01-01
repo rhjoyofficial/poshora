@@ -32,7 +32,7 @@ class Booking extends Model
 
     public const STATES = ['new', 'called', 'agreed', 'done', 'not_coming'];
 
-    /** With the first one that makes four. Who sends more is asked to call. */
+    /** With the first one that makes four. Of more the shop sees only that somebody wrote again. */
     public const AGAIN = 3;
 
     /** What two people at the shop could change at the same time. */
