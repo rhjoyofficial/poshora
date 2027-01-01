@@ -82,6 +82,7 @@ final class OlderVersion
             'bookings' => fn (): bool => DB::table('bookings')->exists(),
             'posts' => fn (): bool => DB::table('posts')->exists(),
             'bought_names' => fn (): bool => DB::table('bought_names')->exists(),
+            'design_versions.design' => fn (): bool => DB::table('design_versions')->whereRaw("jsonb_path_exists(design, '$.sections[*] ? (@.kind == \"list\" || @.kind == \"form\" || @.kind == \"posts\")')")->exists(),
             'shop_fronts.site' => fn (): bool => DB::table('shop_fronts')->where('site', '<>', 'shop')->orWhere('sells', false)->exists(),
             'shop_fronts.motto' => fn (): bool => DB::table('shop_fronts')->whereRaw("num_nonnulls(motto, logo, map) > 0 or links <> '{}'")->exists(),
             'shop_fronts.sections' => fn (): bool => DB::table('shop_fronts')->whereRaw("jsonb_path_exists(sections, '$[*] ? (@.kind == \"list\" || @.kind == \"form\" || @.kind == \"posts\")')")->exists(),

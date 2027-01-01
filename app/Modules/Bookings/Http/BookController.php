@@ -24,11 +24,11 @@ final class BookController extends Controller
     /** From one address. Many phones can stand behind one, so it is not tight. */
     private const AN_HOUR = 20;
 
-    private const A_DAY = 60;
+    private const A_DAY = 120;
 
     /**
-     * From one address for the same number and day: as many as the shop can read. It never depends on what others
-     * have sent, or anybody could find out by trying whether a number is on the list.
+     * From one address for the same number and day: as many as the shop can read. It never depends on what came
+     * from other addresses, or anybody could find out by trying whether a number is on the list.
      */
     private const THE_SAME = 4;
 
@@ -36,7 +36,7 @@ final class BookController extends Controller
     private const ONE_NUMBER = 8;
 
     /** From everybody together. Far above what one person gets to, or that one could shut the form for all others. */
-    private const A_SHOP = 1000;
+    private const A_SHOP = 3000;
 
     public function show(ShopPage $page): Response
     {

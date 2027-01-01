@@ -3,6 +3,7 @@
 namespace App\Modules\Plans\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Names\Models\BoughtName;
 use App\Modules\Payments\Actions\FinishPay;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\Outside\PracticePay;
@@ -78,10 +79,11 @@ final class PlanController extends Controller
         };
 
         // A name can be gone in the very moment of paying. Then the money stands in the balance.
+        // A year can be paid twice from two pages.
         $missed = $page === 'domain' && DB::table('wallet_moves')->where('bill_id', $try->bill_id)->where('kind', 'paid_in')->exists();
 
         return to_route($page, $shop)->with('note', match (true) {
-            $missed => __('domains.missed', ['name' => Bill::query()->whereKey($try->bill_id)->value('name')]),
+            $missed => __($paid === 'domains.year_paid' && BoughtName::mine()->where('state', 'ours')->exists() ? 'domains.year_twice' : 'domains.missed', ['name' => Bill::query()->whereKey($try->bill_id)->value('name')]),
             $try->placed_at !== null => __($paid),
             in_array($try->state, ['paying', 'unsure', 'paid'], true) => null,
             $try->state === 'made' => __('plans.left'),

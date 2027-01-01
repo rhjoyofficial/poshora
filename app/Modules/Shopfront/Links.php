@@ -53,6 +53,9 @@ final class Links
 
     public static function map(string $typed): ?string
     {
+        // A name copied as it is read. And with a photo open the link carries the address of the photo, which leads away.
+        $typed = strtr(trim($typed), [' ' => '%20', '|' => '%7C', '’' => '%E2%80%99', '‘' => '%E2%80%98']);
+        $typed = preg_replace('~/data=[^/?#]*https?:%2F%2F[^/?#]*~i', '', $typed) ?? '';
         $found = self::address($typed, self::MAPS);
         // Google has more than maps, and some of it sends people on to anywhere.
         $isMap = match ($found['bare'] ?? null) {
