@@ -17,6 +17,8 @@ use App\Modules\Woo\Models\WooOrder;
 use App\Modules\Woo\Models\WooShop;
 use App\Modules\Woo\PracticeWoo;
 use App\Support\Audit\AuditLog;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as Sent;
 use Illuminate\Support\Facades\DB;
@@ -192,6 +194,29 @@ final class WooPageTest extends PlanCase
         app()->call([new ReadWooGoods($this->shop->id, $this->woo->id), 'handle']);
         $this->enter();
         $this->assertSame(109, WooGood::query()->count());
+    }
+
+    public function test_switched_off_for_all_nothing_is_asked_any_more(): void
+    {
+        $this->sells(101);
+        WooShop::query()->whereKey($this->woo->id)->update(['next_at' => WooShop::now()]);
+        $read = collect(app(Schedule::class)->events())->first(fn (Event $one) => $one->description === 'read-woo') ?? $this->fail('There is no such clock.');
+        config(['poshora.woo' => 'off']);
+        $read->run($this->app);
+        Queue::assertNotPushed(ReadWoo::class);
+        foreach ([new ReadWoo($this->shop->id, $this->woo->id), new ReadWooGoods($this->shop->id, $this->woo->id)] as $job) {
+            app()->call([$job, 'handle']);
+        }
+        $this->woo->update(['state' => 'checks']);
+        app()->call([new CheckWoo($this->shop->id, $this->woo->id), 'handle']);
+        Http::assertNothingSent();
+        $this->enter();
+        $this->assertSame([0, 'checks'], [Order::query()->count(), $this->woo->refresh()->state]);
+
+        $this->woo->update(['state' => 'on']);
+        config(['poshora.woo' => 'real']);
+        $read->run($this->app);
+        Queue::assertPushed(ReadWoo::class, 1);
     }
 
     public function test_the_practice_shop_works_only_where_nothing_is_real(): void

@@ -25,7 +25,8 @@ final class CheckWoo implements ShouldQueue
 
     public function handle(Tenant $tenant, WooLine $line, WooHooks $hooks): void
     {
-        $shop = Shop::query()->find($this->shopId);
+        // Switched off for all: also what was waiting already goes nowhere.
+        $shop = WooShop::isOffered() ? Shop::query()->find($this->shopId) : null;
         $shop === null || $tenant->run($shop, function () use ($line, $hooks): void {
             $woo = WooShop::query()->whereKey($this->wooId)->where('state', 'checks')->first();
             if ($woo === null) {

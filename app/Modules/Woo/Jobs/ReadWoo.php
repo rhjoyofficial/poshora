@@ -49,7 +49,8 @@ final class ReadWoo implements ShouldQueue
 
     public function handle(Tenant $tenant, WooLine $line, TakeWooOrder $take, WooStock $stock): void
     {
-        $shop = Shop::query()->find($this->shopId);
+        // Switched off for all: also what was waiting already goes nowhere.
+        $shop = WooShop::isOffered() ? Shop::query()->find($this->shopId) : null;
         $shop === null || $tenant->run($shop, function () use ($line, $take, $stock): void {
             $woo = WooShop::query()->whereKey($this->wooId)->where('state', 'on')->first();
             if ($woo === null) {
