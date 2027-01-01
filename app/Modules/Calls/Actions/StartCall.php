@@ -11,6 +11,7 @@ use App\Modules\Calls\Models\CallLine;
 use App\Modules\Calls\OrderOfCall;
 use App\Modules\Orders\Models\Order;
 use App\Support\Counter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,13 +34,16 @@ final class StartCall
         $line = CallLine::mine() ?? throw new CallRefused('line');
         $person->phone !== $phone && $phone !== $line->number || throw new CallRefused('self');
         Counter::hit("calls person $person->id", 600) <= self::IN_TEN_MINUTES || throw new CallRefused('often');
-        Counter::hit("calls buyer $line->shop_id $phone", 86400) <= self::A_BUYER_A_DAY || throw new CallRefused('buyer');
-        Counter::hit("calls shop $line->shop_id", 86400) <= self::A_SHOP_A_DAY || throw new CallRefused('day');
 
         try {
             $call = DB::transaction(function () use ($person, $phone, $order, $line): Call {
+                // One after the other, so that two people do not pass a limit together. Calls that never rang do not count.
+                CallLine::query()->lockForUpdate()->findOrFail($line->id);
+                $today = fn (): Builder => Call::query()->where('way', 'out')->where('state', '<>', 'failed')->where('created_at', '>', DB::raw("now() - interval '1 day'"));
+                $today()->where('phone', $phone)->count() < self::A_BUYER_A_DAY || throw new CallRefused('buyer');
+                $today()->count() < self::A_SHOP_A_DAY || throw new CallRefused('day');
                 $call = Call::query()->create([
-                    'key' => (string) Str::uuid(), 'way' => 'out', 'phone' => $phone, 'order_id' => $order->id ?? OrderOfCall::find($phone), 'user_id' => $person->id, 'record' => $line->record, 'ask_at' => now()->addMinute(),
+                    'key' => (string) Str::uuid(), 'way' => 'out', 'phone' => $phone, 'order_id' => $order->id ?? OrderOfCall::find($phone), 'user_id' => $person->id, 'record' => $line->record, 'ask_at' => now()->addMinutes(3),
                 ]);
                 DB::select('select hold_call(?, ?)', [$call->id, Call::MOST]);
 
@@ -59,6 +63,7 @@ final class StartCall
                 $call->become('failed');
                 throw new CallRefused('company');
             }
+            $call->update(['ask_at' => now()->addMinute()]);
 
             return $call;
         }

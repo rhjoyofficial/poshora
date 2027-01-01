@@ -132,7 +132,7 @@ final class CallsController extends Controller
         $member = self::member($request);
         $data = $request->validate(['what' => ['required', Rule::in(['line', 'in', 'took', 'nobody'])], 'call' => ['nullable', 'integer'], 'phone' => ['nullable', 'string', 'max:30']]);
         if ($data['what'] === 'line') {
-            CallLine::mine() ?? CallLine::query()->create(['number' => '+8809600'.str_pad((string) ($shop->id % 1000000), 6, '0', STR_PAD_LEFT), 'ring' => [$member->id]]);
+            DB::select('select practice_line(?)', [$member->id]);
 
             return back();
         }

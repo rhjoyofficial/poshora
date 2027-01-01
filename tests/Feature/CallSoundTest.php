@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\PlanCase;
 
@@ -131,6 +132,36 @@ final class CallSoundTest extends PlanCase
         SoundStore::dropLost();
         $this->assertSame([0, 1], $this->in(fn () => [CallSound::query()->count(), Call::query()->count()]));
         $this->assertSame([], Storage::disk(SoundStore::DISK)->allFiles());
+    }
+
+    public function test_what_was_deleted_does_not_come_back(): void
+    {
+        $sound = $this->sound();
+        $call = $this->in(fn () => Call::query()->findOrFail($sound->call_id));
+        $this->actingAs($this->owner)->delete(self::HOME."/calls/$call->id/sound")->assertRedirect()->assertSessionHasNoErrors();
+        $this->hear($call, 'rec-1', true);
+        $this->hear($call, 'rec-9', true);
+        $this->assertSame([0, true], [$this->in(fn () => CallSound::query()->count()), $this->in(fn () => $call->refresh()->sound_gone)]);
+
+        // Told for the first time when it would be gone already.
+        $this->in(fn () => DB::table('calls')->where('id', $call->id)->update(['sound_gone' => false, 'created_at' => now()->subDays(91)]));
+        $this->hear($call, 'rec-1', true);
+        $this->assertSame(0, $this->in(fn () => CallSound::query()->count()));
+    }
+
+    public function test_half_a_recording_is_none_and_any_fault_ends_the_asking(): void
+    {
+        $sound = $this->sound();
+        Storage::disk(SoundStore::DISK)->put('half.wav', 'RIFF');
+        $this->in(fn () => $sound->update(['name' => 'half.wav', 'tries' => CallSound::MOST_TRIES - 2]));
+        $broken = $this->createStub(PhoneCompany::class);
+        $broken->method('sound')->willThrowException(new RuntimeException('the line broke'));
+        $this->app->instance(PhoneCompany::class, $broken);
+        $this->take($sound);
+        $this->assertSame('waits', $this->in(fn () => $sound->refresh()->state()));
+        $this->take($sound);
+        $this->assertSame(['lost', null, CallSound::MOST_TRIES], $this->in(fn () => [$sound->refresh()->state(), $sound->name, $sound->tries]));
+        Storage::disk(SoundStore::DISK)->assertMissing('half.wav');
     }
 
     public function test_what_is_no_sound_is_not_kept_and_asking_ends(): void

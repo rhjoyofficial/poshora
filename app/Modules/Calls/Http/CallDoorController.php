@@ -41,9 +41,9 @@ final class CallDoorController extends Controller
         return response()->json(['status' => 'ok']);
     }
 
-    /** 09617123456, 8809617123456 and +8809617123456 are the same. */
+    /** A number of an office, never of a person. 09617123456, 8809617123456 and +8809617123456 are the same. */
     public static function line(?string $typed): ?string
     {
-        return preg_match('/^(?:\+?88)?0([0-9]{8,10})$/D', (string) preg_replace('/[\s\-().]/', '', Phone::latinDigits($typed ?? '')), $found) === 1 ? '+880'.$found[1] : null;
+        return preg_match('/^(?:\+?88)?0([2-9][0-9]{7,9})$/D', (string) preg_replace('/[\s\-().]/', '', Phone::latinDigits($typed ?? '')), $found) === 1 ? '+880'.$found[1] : null;
     }
 }

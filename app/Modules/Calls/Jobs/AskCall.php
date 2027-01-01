@@ -10,7 +10,9 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /** The end of a call was not told in time, so we ask for it. */
 final class AskCall implements ShouldQueue
@@ -22,7 +24,7 @@ final class AskCall implements ShouldQueue
     public int $timeout = 60;
 
     /** After that nobody will tell us any more, and the shop gets back what was held. */
-    private const HOURS = 6;
+    private const MINUTES = 60;
 
     public function __construct(public readonly int $shopId, public readonly int $callId) {}
 
@@ -39,12 +41,15 @@ final class AskCall implements ShouldQueue
             }
             try {
                 $told = $company->look($call->key);
-                $told === null ? $call->become($call->way === 'in' ? 'missed' : 'failed') : $hear->tell($told);
+                DB::transaction(fn () => $told === null ? $call->become($call->way === 'in' ? 'missed' : 'failed') : $hear->tell($told));
             } catch (CallFailed $e) {
                 Log::warning('The telephone company does not say how a call ended', ['call' => $call->id]);
+            } catch (Throwable $e) {
+                // Whatever is wrong, the money must not stay away for ever.
+                report($e);
             }
             $call->refresh();
-            if ($call->ended_at === null && $call->created_at->lt(now()->subHours(self::HOURS)) && $call->become('unsure')) {
+            if ($call->ended_at === null && $call->created_at->lt(now()->subMinutes(self::MINUTES)) && $call->become('unsure')) {
                 Log::error('The end of a call was never told', ['call' => $call->id]);
             }
         });

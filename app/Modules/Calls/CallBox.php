@@ -58,7 +58,7 @@ final class CallBox
         $people = Member::query()->whereIn('user_id', array_filter(array_map(fn (Call $call) => $call->user_id, $calls)))->pluck('name', 'user_id');
 
         return array_map(fn (Call $call) => [
-            'id' => $call->id, 'way' => $call->way, 'phone' => $call->phone === null ? null : Phone::local($call->phone), 'state' => $call->state, 'seconds' => $call->seconds,
+            'id' => $call->id, 'way' => $call->way, 'phone' => $call->phone === null ? null : Phone::local($call->phone), 'can' => Phone::normalise($call->phone) !== null, 'state' => $call->state, 'seconds' => $call->seconds,
             'who' => $call->user_id === null ? null : $people->get($call->user_id), 'note' => $call->note, 'at' => $call->created_at->toIso8601String(),
             'waits' => $call->way === 'in' && $call->state === 'missed' && $call->seen_at === null, 'open' => $call->ended_at === null, 'seen' => Stamp::of($call, ['note']), 'sound' => $sounds->get($call->id)?->state(),
         ], $calls);

@@ -66,7 +66,7 @@ final class CustomerController extends Controller
             ], $page->items()),
             'notes' => $found->notes()->limit(50)->get()->map(fn (CustomerNote $note) => ['id' => $note->id, 'text' => $note->text, 'by' => $note->by_name, 'at' => $note->created_at->toIso8601String()]),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
-            'calls' => fn () => CallBox::of($request, [$found->phone]),
+            'calls' => fn () => CallBox::of($request, array_values(array_unique([$found->phone, ...Order::query()->where('customer_id', $found->id)->whereNotNull('phone2')->distinct()->pluck('phone2')->all()]))),
         ]);
     }
 

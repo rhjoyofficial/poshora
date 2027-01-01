@@ -7,7 +7,7 @@ import { useShared, useText, when } from '@/kit/shared';
 
 export type Start = { line: string; mine: string; price: string | null; minutes: number; record: boolean };
 type State = 'starting' | 'ringing' | 'talking' | 'done' | 'missed' | 'failed' | 'unsure';
-export type Call = { id: number; way: 'in' | 'out'; phone: string | null; state: State; seconds: number; who: string | null; note: string | null; at: string; waits: boolean; open: boolean; seen: string; sound: 'ready' | 'waits' | 'lost' | null };
+export type Call = { id: number; way: 'in' | 'out'; phone: string | null; can: boolean; state: State; seconds: number; who: string | null; note: string | null; at: string; waits: boolean; open: boolean; seen: string; sound: 'ready' | 'waits' | 'lost' | null };
 export type Box = Start & { rows: Call[]; missed: number };
 export type Buyer = { phone: string; name: string | null; order?: number };
 

@@ -11,7 +11,6 @@ use App\Modules\Bookings\Booking;
 use App\Modules\Buying\Actions\Buy;
 use App\Modules\Buying\Models\Supplier;
 use App\Modules\Calls\Models\Call;
-use App\Modules\Calls\Models\CallLine;
 use App\Modules\Calls\Models\CallSound;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Catalogue\Models\Photo;
@@ -192,7 +191,7 @@ trait EveryTable
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
             Post::query()->create(['title' => 'We are open', 'text' => 'From nine.', 'for_day' => '2027-01-01', 'live' => true]);
             Booking::query()->create(['title' => 'A table', 'name' => 'Labonee', 'phone' => '+8801812000001', 'for_day' => '2027-01-31']);
-            CallLine::query()->create(['number' => '+8809617'.str_pad((string) $turn->shop_id, 6, '0', STR_PAD_LEFT)]);
+            DB::select('select practice_line(0)');
             $call = Call::query()->create(['key' => (string) Str::uuid(), 'way' => 'in', 'phone' => '+8801812000001']);
             CallSound::query()->create(['call_id' => $call->id, 'ref' => 'x']);
             $campaign = Campaign::query()->create(['place' => 'other', 'name' => 'Eid']);

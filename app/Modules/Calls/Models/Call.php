@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $minutes the longest it may last
  * @property int $seconds
  * @property bool $record
+ * @property bool $sound_gone there was a recording and it was deleted
  * @property string|null $note
  * @property Carbon|null $seen_at
  * @property Carbon $created_at
@@ -43,9 +44,12 @@ class Call extends Model
     /** The longest call, in minutes. So much is held. */
     public const MOST = 15;
 
+    /** More seconds than a day has are a mistake of whoever tells them. */
+    private const A_DAY = 86400;
+
     protected $fillable = ['key', 'way', 'phone', 'order_id', 'user_id', 'record', 'note', 'seen_at', 'ask_at'];
 
-    protected $casts = ['record' => 'boolean', 'minutes' => 'integer', 'seconds' => 'integer', 'seen_at' => 'datetime', 'created_at' => 'datetime', 'ended_at' => 'datetime', 'ask_at' => 'datetime'];
+    protected $casts = ['record' => 'boolean', 'sound_gone' => 'boolean', 'minutes' => 'integer', 'seconds' => 'integer', 'seen_at' => 'datetime', 'created_at' => 'datetime', 'ended_at' => 'datetime', 'ask_at' => 'datetime'];
 
     /** @return Builder<self> somebody called, nobody took it, and nobody has looked after it */
     public static function missed(): Builder
@@ -62,7 +66,7 @@ class Call extends Model
     /** True when this was news. */
     public function become(string $state, int $seconds = 0): bool
     {
-        return (bool) DB::scalar('select move_call(?, ?, ?)', [$this->id, $state, $seconds]);
+        return (bool) DB::scalar('select move_call(?, ?, ?)', [$this->id, $state, max(0, min($seconds, self::A_DAY))]);
     }
 
     /** @return BelongsTo<Order, $this> */

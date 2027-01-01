@@ -50,7 +50,7 @@ export default function Calls({ tab, q, waiting, start, rows, before, after, peo
                                 <Sound call={row} />
                                 {row.note && <p className="mt-1 ml-7.5 wrap-anywhere">{row.note}</p>}
                                 <p className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1">
-                                    {row.phone && <button type="button" onClick={() => call({ phone: row.phone ?? '', name: row.name, ...(row.order ? { order: row.order.id } : {}) })} className={row.waits ? buttonClass('main') : quiet}>{t(row.waits ? 'call/back' : 'call/go')}</button>}
+                                    {row.can && <button type="button" onClick={() => call({ phone: row.phone ?? '', name: row.name, ...(row.order ? { order: row.order.id } : {}) })} className={row.waits ? buttonClass('main') : quiet}>{t(row.waits ? 'call/back' : 'call/go')}</button>}
                                     {row.order && <Link href={`${home}/orders/${row.order.id}`} className={quiet}>{t('call/order', { number: row.order.number })}</Link>}
                                     <button type="button" onClick={() => { setAbout(row); note.current?.showModal(); }} className={quiet}>{t('call/write')}</button>
                                     {row.waits && <button type="button" onClick={() => router.post(`${home}/calls/${row.id}`, { done: true }, { preserveScroll: true })} className={quiet}>{t('call/done')}</button>}

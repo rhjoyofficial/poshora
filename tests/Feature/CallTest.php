@@ -138,9 +138,9 @@ final class CallTest extends PlanCase
     {
         [$old, $new] = [$this->written()->id, $this->written()->id];
         $key = (string) Str::uuid();
-        $this->knock($key, 'asks')->assertOk()->assertExactJson(['ring' => [$this->owner->phone], 'minutes' => 10, 'record' => false]);
-        $this->knock($key, 'asks')->assertJson(['minutes' => 10]);
-        $this->assertSame(0, $this->left(), 'asked twice, held once');
+        $this->knock($key, 'asks')->assertOk()->assertExactJson(['ring' => [$this->owner->phone], 'minutes' => 5, 'record' => false]);
+        $this->knock($key, 'asks')->assertJson(['minutes' => 5]);
+        $this->assertSame(500, $this->left(), 'asked twice, held once, and half of it stays for others');
         $this->knock($key, 'missed')->assertOk();
         $call = $this->in(fn () => Call::missed()->sole());
         $this->assertSame(['in', self::BUYER, $new, 1000], [$call->way, $call->phone, $call->order_id, $this->left()]);
@@ -200,10 +200,10 @@ final class CallTest extends PlanCase
     public function test_the_website_cannot_write_how_a_call_went(): void
     {
         $call = $this->start();
-        foreach (['state', 'seconds', 'minutes', 'held_move', 'phone', 'way', 'ended_at'] as $column) {
+        foreach (['state', 'seconds', 'minutes', 'held_move', 'phone', 'way', 'ended_at', 'sound_gone'] as $column) {
             $this->assertFalse(DB::scalar("select has_column_privilege('poshora_app', 'calls', ?, 'update')", [$column]), $column);
         }
-        foreach ([['call_lines', 'delete'], ['calls', 'delete']] as [$table, $right]) {
+        foreach ([['call_lines', 'insert'], ['call_lines', 'delete'], ['calls', 'delete']] as [$table, $right]) {
             $this->assertFalse(DB::scalar("select has_table_privilege('poshora_app', ?, ?)", [$table, $right]), "$right $table");
         }
         $this->assertFalse(DB::scalar("select has_column_privilege('poshora_app', 'call_lines', 'number', 'update')"));
