@@ -345,7 +345,8 @@ final class LeavingTest extends TestCase
 
     public function test_every_picture_that_would_be_deleted_is_in_the_file(): void
     {
-        foreach (['line', 'version', 'section', 'turn', 'draft'] as $name) {
+        $places = ['line', 'version', 'section', 'turn', 'draft', 'logo', 'news', str_repeat('k', 32)];
+        foreach ($places as $name) {
             Storage::disk('photos')->put("$name-1200.webp", $name);
         }
         // The picture of the day of the order. The product shows another one since.
@@ -357,8 +358,10 @@ final class LeavingTest extends TestCase
         $this->assertSame(1, DB::table('order_lines')->where('photo', 'line')->count());
         DB::table('design_versions')->where('shop_id', $this->shop->id)->update(['design' => json_encode(['photo' => ['path' => 'version'], 'sections' => [['photo' => ['path' => 'section']]]])]);
         DB::table('design_turns')->where('shop_id', $this->shop->id)->update(['photo' => json_encode(['path' => 'turn']), 'draft' => json_encode(['photo' => ['path' => 'draft'], 'sections' => []])]);
+        DB::table('shop_pictures')->insert(['shop_id' => $this->shop->id, 'path' => $places[7], 'width' => 10, 'height' => 10]);
+        DB::table('posts')->insert(['shop_id' => $this->shop->id, 'title' => 'Holiday', 'text' => 'Closed.', 'for_day' => '2027-01-01', 'photo' => 'news', 'photo_width' => 1, 'photo_height' => 1]);
         $files = $this->packed();
-        foreach (['line', 'version', 'section', 'turn', 'draft'] as $name) {
+        foreach (array_diff($places, ['logo']) as $name) {
             $this->assertContains($name, $files);
         }
     }
@@ -419,7 +422,7 @@ final class LeavingTest extends TestCase
 
         $left = array_filter($this->rows($this->shop));
         ksort($left);
-        $this->assertSame(['audit_entries' => 1, 'bills' => 2, 'pay_tries' => 2], $left);
+        $this->assertSame(['audit_entries' => 1, 'bills' => 3, 'pay_tries' => 2], $left);
         $this->assertSame($neighbour, $this->rows($this->other));
         $this->assertSame($people, DB::table('users')->count());
         // A new shop of the same person gets no second money to try.

@@ -40,7 +40,7 @@ final class WarnOfPlan implements ShouldQueue
         $room = Room::now();
         $state = $room->state();
         $month = now('Asia/Dhaka')->format('Y-m ').$room->plan;
-        $said = fn (string $kind): bool => DB::table('plan_warnings')->where('shop_id', $this->shopId)->where('kind', $kind)->where('about', $month)->exists();
+        $said = fn (string $kind): bool => (bool) DB::scalar('select plan_told(?, ?, ?)', [$kind, $month, now()->toIso8601String()]);
         if ($room->overAt === null && ($said('over') || $said('crossed'))) {
             // Put right. If it happens again in this month there is one more word and one more week, and no third.
             $this->first('under', $month);
@@ -51,11 +51,14 @@ final class WarnOfPlan implements ShouldQueue
         $new = $this->first($state, $state === 'ending' ? (string) $room->untilDay : $month.($said('under') ? ' 2' : ''));
         $day = $state === 'ending' ? Carbon::parse((string) $room->untilDay) : $room->stopsAt()?->copy()->setTimezone('Asia/Dhaka');
 
-        return $new ? ["plan_$state", ['day' => $day?->format('j/n') ?? '', 'used' => $room->used, 'most' => $room->most ?? 0]] : null;
+        // Shops without a paid plan share the free orders, and the owner hears of it once for all of them.
+        $text = "plan_$state".($room->shops > 1 && $state !== 'ending' ? '_all' : '');
+
+        return $new ? [$text, ['day' => $day?->format('j/n') ?? '', 'used' => $room->used, 'most' => $room->most ?? 0]] : null;
     }
 
     private function first(string $kind, string $about): bool
     {
-        return DB::table('plan_warnings')->insertOrIgnore(['shop_id' => $this->shopId, 'kind' => $kind, 'about' => $about, 'created_at' => now()]) === 1;
+        return (bool) DB::scalar('select plan_tell(?, ?, ?)', [$kind, $about, now()->toIso8601String()]);
     }
 }

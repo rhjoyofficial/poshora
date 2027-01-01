@@ -1,18 +1,18 @@
 import { Head, Link, useForm, useHttp } from '@inertiajs/react';
 import { MicrophoneIcon, StopIcon } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Area, Button, buttonClass, Field, Logo, Step, SwitchLine } from '@/kit/parts';
 import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
 import { Stale } from '@/kit/shell';
 
 type Now = { delivery_dhaka: string; delivery_outside: string; show_phone: boolean; seen: string };
-type Props = { kinds: string[]; looks: string[]; most: number; phone: string; now: Now };
-type Draft = { look: string; headline: string; intro: string; categories: string[]; written: boolean };
+type Props = { kinds: string[]; sites: string[]; looks: string[]; most: number; phone: string; now: Now };
+type Draft = { look: string; headline: string; intro: string; categories: string[]; written: boolean; site: string | null; sells: boolean };
 
 const site = /^\s*(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?\s*$/i;
 
 export default function Begin(props: Props) {
-    const [said, setSaid] = useState({ about: '', kind: '' });
+    const [said, setSaid] = useState({ about: '', kind: '', site: '' });
     const [draft, setDraft] = useState<Draft | null>(null);
 
     return draft
@@ -20,9 +20,9 @@ export default function Begin(props: Props) {
         : <Say {...props} said={said} onSaid={setSaid} onDraft={(found) => { setDraft(found); window.scrollTo(0, 0); }} />;
 }
 
-type Said = { about: string; kind: string };
+type Said = { about: string; kind: string; site: string };
 
-function Say({ kinds, said, onSaid, onDraft }: Props & { said: Said; onSaid: (said: Said) => void; onDraft: (draft: Draft) => void }) {
+function Say({ kinds, sites, said, onSaid, onDraft }: Props & { said: Said; onSaid: (said: Said) => void; onDraft: (draft: Draft) => void }) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
@@ -76,14 +76,13 @@ function Say({ kinds, said, onSaid, onDraft }: Props & { said: Said; onSaid: (sa
                 <fieldset className="mt-6">
                     <legend className="mb-2 text-small font-semibold">{t('first/or_tap')}</legend>
                     <div className="flex flex-wrap gap-2">
-                        {kinds.map((kind) => (
-                            <button
-                                key={kind} type="button" aria-pressed={said.kind === kind} onClick={() => onSaid({ ...said, kind: said.kind === kind ? '' : kind })}
-                                className={`min-h-11 rounded-box border px-3.5 py-2 text-small font-semibold ${said.kind === kind ? 'border-ink bg-ink text-surface' : 'border-line bg-surface hover:bg-sunken'}`}
-                            >
-                                {t(`first/kinds/${kind}`)}
-                            </button>
-                        ))}
+                        {kinds.map((kind) => <Tap key={kind} on={said.kind === kind} onTap={() => onSaid({ ...said, site: '', kind: said.kind === kind ? '' : kind })}>{t(`first/kinds/${kind}`)}</Tap>)}
+                    </div>
+                </fieldset>
+                <fieldset className="mt-6">
+                    <legend className="mb-2 text-small font-semibold">{t('first/no_shop')}</legend>
+                    <div className="flex flex-wrap gap-2">
+                        {sites.map((one) => <Tap key={one} on={said.site === one} onTap={() => onSaid({ ...said, kind: '', site: said.site === one ? '' : one })}>{t(`details/sites/${one}`)}</Tap>)}
                     </div>
                 </fieldset>
                 <p role="status" className="mt-3 text-small text-muted">{http.processing && t('first/works')}</p>
@@ -92,13 +91,17 @@ function Say({ kinds, said, onSaid, onDraft }: Props & { said: Said; onSaid: (sa
     );
 }
 
+function Tap({ on, onTap, children }: { on: boolean; onTap: () => void; children: ReactNode }) {
+    return <button type="button" aria-pressed={on} onClick={onTap} className={`min-h-11 rounded-box border px-3.5 py-2 text-small font-semibold ${on ? 'border-ink bg-ink text-surface' : 'border-line bg-surface hover:bg-sunken'}`}>{children}</button>;
+}
+
 function Look({ looks, most, phone, now, draft, onBack }: Props & { draft: Draft; onBack: () => void }) {
     const { shop } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
     const form = useForm({
         look: draft.look, headline: draft.headline, intro: draft.intro,
-        categories: Array.from({ length: most }, (_, i) => draft.categories[i] ?? ''), ...now,
+        categories: Array.from({ length: most }, (_, i) => draft.categories[i] ?? ''), ...now, ...(draft.site ? { site: draft.site } : {}), sells: draft.sells,
     });
     const errors = form.errors as Record<string, string | undefined>;
     useFirstError(form.errors);
@@ -119,7 +122,7 @@ function Look({ looks, most, phone, now, draft, onBack }: Props & { draft: Draft
                 <Logo />
                 <h1 className="mt-6 text-h1 font-bold">{t('first/look_title')}</h1>
                 <p className="mt-1 text-muted">{t('first/look_lead')}</p>
-                {!draft.written && <p className="mt-3 border-l-3 border-brand pl-3.5">{t('first/from_list')}</p>}
+                {!draft.written && <p className="mt-3 border-l-3 border-brand pl-3.5">{t(draft.site ? 'first/from_site' : 'first/from_list')}</p>}
 
                 <h2 id="looks" className={`${title} mt-7`}>{t('first/which_look')}</h2>
                 <div role="radiogroup" aria-labelledby="looks" className="mt-4 grid grid-cols-3 gap-2.5">
@@ -143,6 +146,8 @@ function Look({ looks, most, phone, now, draft, onBack }: Props & { draft: Draft
                     <Area label={t('look_intro')} {...(errors.intro ? { error: errors.intro } : {})} rows={2} maxLength={200} value={form.data.intro} onChange={(event) => form.setData('intro', event.target.value)} />
                 </div>
 
+                {draft.site && <div className="mt-7"><SwitchLine title={t('details/sells')} hint={t('first/sells_hint')} on={form.data.sells} onChange={(on) => form.setData('sells', on)} /></div>}
+                {form.data.sells && <>
                 <h2 className={`${title} mt-7`}>{t('first/categories')}</h2>
                 <p className="mt-2 text-small text-muted">{t('first/categories_hint')}</p>
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -163,6 +168,8 @@ function Look({ looks, most, phone, now, draft, onBack }: Props & { draft: Draft
                         <Field key={name} label={t(name)} {...(errors[name] ? { error: errors[name] } : {})} after={t('taka')} inputMode="decimal" maxLength={20} value={form.data[name]} onChange={(event) => form.setData(name, event.target.value)} />
                     ))}
                 </div>
+
+                </>}
 
                 <div className="mt-7"><SwitchLine title={t('first/phone')} hint={phone} on={form.data.show_phone} onChange={(on) => form.setData('show_phone', on)} /></div>
             </Step>

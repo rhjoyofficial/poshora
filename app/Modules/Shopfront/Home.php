@@ -5,11 +5,15 @@ namespace App\Modules\Shopfront;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Design\Design;
 use App\Modules\Design\Tools;
+use App\Modules\News\Post;
 use Illuminate\Database\Eloquent\Collection;
 
 /** The first page of a shop: its sections, each with what it shows. */
 final class Home
 {
+    /** So many news stand on the first page: a large one and two rows. */
+    private const POSTS = 5;
+
     /** @return array<string, mixed> */
     public static function of(ShopPage $page): array
     {
@@ -19,8 +23,7 @@ final class Home
         foreach ($front->sections as $section) {
             isset($section['goods']) && $wanted[] = $section['goods'];
         }
-        $groups = $page->shelf->groups($wanted);
-        $newest = $groups[0];
+        $groups = $front->sells ? $page->shelf->groups($wanted) : [];
 
         $tools = Tools::there($front->sections);
         $tools === [] || $page->hasTools();
@@ -35,8 +38,23 @@ final class Home
 
                 continue;
             }
+            if ($section['kind'] === 'posts') {
+                $posts = Post::shown()->limit(self::POSTS + 1)->get();
+                // Without any news there is nothing to see, except for the seller who has just put it in.
+                if ($posts->isNotEmpty() || $page->preview) {
+                    $sections[] = $section + ['posts' => $posts->take(self::POSTS), 'more' => $posts->count() > self::POSTS];
+                }
+
+                continue;
+            }
             if (! isset($section['goods'])) {
                 $sections[] = $section;
+
+                continue;
+            }
+            if (! $front->sells) {
+                // The headline stays, rows of goods wait until the site sells again.
+                $section['kind'] === Design::MAIN && $sections[] = $section;
 
                 continue;
             }
@@ -49,11 +67,11 @@ final class Home
                 continue;
             }
             if ($group['products']->isEmpty()) {
-                $group = $newest;
+                $group = $groups[0];
                 $goods = ['many' => $goods['many']] + Design::NEWEST;
             }
             $main = self::shown($goods, $group['products'], true) + ['more' => $group['more']];
-            if ($main['cards'] === [] && $page->preview) {
+            if ($main['cards'] === [] && $page->preview && $front->site->isShop()) {
                 $main['cards'] = Samples::cards();
             }
             $sections[] = $section;

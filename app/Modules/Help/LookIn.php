@@ -28,7 +28,7 @@ final class LookIn
         'today', 'orders', 'orders.show', 'orders.later', 'orders.payments', 'orders.unfinished', 'payouts', 'payouts.owed', 'payouts.show',
         'returns', 'returns.show', 'couriers', 'purchases', 'purchases.show', 'suppliers', 'suppliers.show',
         'accounts', 'accounts.products', 'accounts.costs', 'accounts.ads', 'accounts.missing', 'customers', 'customers.show',
-        'look', 'look.frame', 'preview', 'settings', 'daily', 'sms', 'sms.texts', 'offers', 'coupons.edit', 'landing.edit',
+        'look', 'pictures', 'posts', 'posts.edit', 'details', 'look.frame', 'preview', 'settings', 'daily', 'sms', 'sms.texts', 'offers', 'coupons.edit', 'landing.edit',
         'products', 'products.edit', 'imports', 'stock', 'stock.show', 'sheets', 'sheets.show', 'sheets.review', 'reviews', 'reviews.photo', 'bin',
     ];
 

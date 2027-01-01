@@ -836,6 +836,45 @@ final class ChatTest extends TestCase
         }
     }
 
+    /**
+     * @param  list<array{string, string|null}>  $lines
+     * @return array<string, mixed>
+     */
+    private static function menu(array $lines): array
+    {
+        return ['do' => 'section_add', 'kind' => 'list', 'title' => 'Menu', 'groups' => [['name' => null, 'lines' => array_map(fn (array $one) => ['name' => $one[0], 'text' => null, 'price' => $one[1]], $lines)]]];
+    }
+
+    public function test_a_price_in_a_list_was_typed_by_the_seller_or_stood_there_before(): void
+    {
+        $this->assertSame(['section_add'], $this->lines($this->say('Add a menu: kacchi 380, borhani 60.50 and firni', [self::menu([['Kacchi', '380'], ['Borhani', '60.50'], ['Firni', null]])])));
+        $list = array_last($this->draft()->sections);
+        $this->assertTrue($list !== null && $list['kind'] === 'list');
+        $this->assertSame([38000, 6050, null], array_column($list['groups'][0]['lines'], 'price'));
+
+        $this->assertSame(['no.number'], $this->lines($this->say('Add a second menu with tea', [self::menu([['Tea', '20']])])));
+
+        // One line more: the others come along with the prices that stand there, and the writer sees them in taka.
+        $more = ['section' => $list['id'], 'do' => 'section_change', 'kind' => null, 'title' => null] + self::menu([['Kacchi', '380.00'], ['Borhani', '60.50'], ['Firni', null], ['Tea', '40']]);
+        $this->assertSame(['section_change'], $this->lines($this->say('tea is 40', [$more])));
+        $this->assertStringContainsString('"380.00"', (string) json_encode($this->told));
+        $this->assertSame([38000, 6050, null, 4000], array_column(array_last($this->draft()->sections)['groups'][0]['lines'] ?? [], 'price'));
+
+        // A price may go with a name that is put right, but not to another thing in the list.
+        $turned = ['groups' => self::menu([['Kacchi', '60.50'], ['Borhani', '380']])['groups']] + $more;
+        $this->assertSame(['no.number'], $this->lines($this->say('sort it', [$turned])));
+        $named = ['groups' => self::menu([['Kacchi biryani', '380'], ['Borhani', '60.50']])['groups']] + $more;
+        $this->assertSame(['section_change'], $this->lines($this->say('call it kacchi biryani', [$named])));
+    }
+
+    public function test_a_list_and_a_form_promise_no_healing_and_there_is_one_form(): void
+    {
+        $this->assertSame(['no.unproved'], $this->lines($this->say('add our services', [self::menu([['100% cure for diabetes', null]])])));
+        $form = ['do' => 'section_add', 'kind' => 'form', 'title' => 'Ask for a time', 'text' => null, 'ask' => ['time', 'date']];
+        $this->assertSame(['section_add', 'no.one_form'], $this->lines($this->say('a form for appointments', [$form, $form])));
+        $this->assertSame(['date', 'time'], array_last($this->draft()->sections)['ask'] ?? null);
+    }
+
     public function test_the_company_gets_a_closed_form_and_is_told_to_keep_nothing(): void
     {
         config(['ai.providers.openai.key' => 'secret-key-1234']);

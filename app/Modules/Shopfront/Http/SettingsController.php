@@ -65,7 +65,7 @@ final class SettingsController extends Controller
             Stamp::check($front, self::FIELDS, $request->input('seen'));
 
             // An open shop without a delivery charge could not take one order.
-            if ($new['delivery_dhaka'] === null && Shop::query()->whereKey($shop->id)->value('status') === 'live') {
+            if ($new['delivery_dhaka'] === null && $front->sells && Shop::query()->whereKey($shop->id)->value('status') === 'live') {
                 throw ValidationException::withMessages(['delivery_dhaka' => __('seller.delivery_needed')]);
             }
 

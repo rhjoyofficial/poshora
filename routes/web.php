@@ -10,6 +10,7 @@ use App\Modules\Ads\Http\CampaignController;
 use App\Modules\Balance\Http\BalanceController;
 use App\Modules\Beginning\Http\BeginController;
 use App\Modules\Bin\Http\BinController;
+use App\Modules\Bookings\Http\BookingsController;
 use App\Modules\Buying\Http\PurchaseController;
 use App\Modules\Buying\Http\SupplierController;
 use App\Modules\Catalogue\Http\ProductController;
@@ -25,6 +26,8 @@ use App\Modules\Inbox\Http\LineController;
 use App\Modules\Leaving\Http\LeavingController;
 use App\Modules\Messages\Http\NewsController;
 use App\Modules\Messages\Http\TextController;
+use App\Modules\Names\Http\NameController;
+use App\Modules\News\Http\PostsController;
 use App\Modules\Orders\Http\AroundController;
 use App\Modules\Orders\Http\CouponController;
 use App\Modules\Orders\Http\CustomerController;
@@ -46,7 +49,9 @@ use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Reviews\Http\ReviewController;
 use App\Modules\Shopfront\Http\ChatController;
+use App\Modules\Shopfront\Http\DetailsController;
 use App\Modules\Shopfront\Http\LandingController;
+use App\Modules\Shopfront\Http\LibraryController;
 use App\Modules\Shopfront\Http\LookController;
 use App\Modules\Shopfront\Http\OfferController;
 use App\Modules\Shopfront\Http\SettingsController;
@@ -195,6 +200,12 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::middleware('allow:orders')->group(function () {
+            Route::pattern('booking', '[0-9]{1,18}');
+            Route::get('/bookings', [BookingsController::class, 'index'])->name('bookings');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/bookings/{booking}', [BookingsController::class, 'save'])->name('bookings.save');
+                Route::delete('/bookings/{booking}', [BookingsController::class, 'drop'])->name('bookings.drop');
+            });
             Route::get('/orders/new', [OrderFormController::class, 'create'])->name('orders.new');
             Route::get('/orders/message', [OrderFormController::class, 'message'])->name('orders.message');
             Route::get('/orders/goods', [OrderFormController::class, 'goods'])->middleware('throttle:typing')->name('orders.goods');
@@ -302,6 +313,13 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:domain')->group(function () {
             Route::get('/address', [DomainController::class, 'show'])->name('domain');
+            Route::get('/address/buy', [NameController::class, 'show'])->middleware('throttle:names')->name('name.buy');
+            Route::middleware('allow:billing')->group(function () {
+                Route::post('/address/buy', [NameController::class, 'buy'])->middleware('throttle:looks');
+                Route::post('/address/name/renew', [NameController::class, 'renew'])->middleware('throttle:looks')->name('name.renew');
+            });
+            Route::post('/address/name/connect', [NameController::class, 'connect'])->middleware('throttle:looks')->name('name.connect');
+            Route::post('/address/name/code', [NameController::class, 'code'])->middleware(['proved:key,fresh', 'throttle:looks'])->name('name.code');
             Route::middleware('throttle:looks')->group(function () {
                 Route::post('/address', [DomainController::class, 'add'])->name('domain.add');
                 Route::post('/address/check', [DomainController::class, 'check'])->name('domain.check');
@@ -320,6 +338,20 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:design')->group(function () {
             Route::get('/look', [LookController::class, 'show'])->name('look');
+            Route::pattern('post', '[0-9]{1,18}');
+            Route::get('/news', [PostsController::class, 'index'])->name('posts');
+            Route::get('/news/new', [PostsController::class, 'create'])->name('posts.new');
+            Route::get('/news/{post}', [PostsController::class, 'edit'])->name('posts.edit');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/news', [PostsController::class, 'store'])->name('posts.store');
+                Route::post('/news/{post}', [PostsController::class, 'update'])->name('posts.update');
+                Route::delete('/news/{post}', [PostsController::class, 'drop'])->name('posts.drop');
+            });
+            Route::get('/pictures', [LibraryController::class, 'index'])->name('pictures');
+            Route::get('/pictures/pick', [LibraryController::class, 'pick'])->name('pictures.pick');
+            Route::get('/pictures/{picture}/file', [LibraryController::class, 'file'])->where('picture', '[0-9]{1,18}')->name('pictures.file');
+            Route::post('/pictures', [LibraryController::class, 'add'])->middleware('throttle:writes')->name('pictures.add');
+            Route::delete('/pictures/{picture}', [LibraryController::class, 'drop'])->where('picture', '[0-9]{1,18}')->middleware('throttle:writes')->name('pictures.drop');
             Route::get('/look/frame/{shows}/{page?}', [LookController::class, 'frame'])
                 ->where(['shows' => 'live|(?:draft|version)-[1-9][0-9]{0,17}', 'page' => '[a-z0-9-]{1,40}'])->name('look.frame');
             Route::middleware('throttle:writes')->group(function () {
@@ -337,6 +369,13 @@ Route::middleware('auth')->group(function () {
 
         Route::middleware('allow:settings')->group(function () {
             Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
+            Route::get('/settings/shop', [DetailsController::class, 'show'])->name('details');
+            Route::post('/settings/shop', [DetailsController::class, 'save'])->middleware('throttle:writes')->name('details.save');
+            Route::post('/settings/shop/site', [DetailsController::class, 'site'])->middleware('throttle:writes')->name('details.site');
+            Route::post('/settings/shop/logo', [DetailsController::class, 'logo'])->middleware('throttle:writes')->name('details.logo');
+            Route::post('/settings/shop/logo/draw', [DetailsController::class, 'draw'])->middleware(['allow:design', 'throttle:looks'])->name('details.logo.draw');
+            Route::post('/settings/shop/logo/alone', [DetailsController::class, 'alone'])->middleware('throttle:writes')->name('details.logo.alone');
+            Route::delete('/settings/shop/logo', [DetailsController::class, 'drop'])->middleware('throttle:writes')->name('details.logo.drop');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('throttle:writes')->name('settings.save');
             Route::pattern('tag', '[0-9]{1,18}');
             Route::get('/settings/daily', [DailyController::class, 'show'])->name('daily');

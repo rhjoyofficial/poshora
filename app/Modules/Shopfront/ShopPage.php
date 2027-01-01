@@ -11,6 +11,7 @@ use App\Modules\Design\LiveDesign;
 use App\Modules\Design\Models\OwnPage;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
+use App\Modules\News\Post;
 use App\Modules\Orders\Basket;
 use App\Modules\Shopfront\Http\ShopPageRules;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -37,6 +38,9 @@ final class ShopPage
 
     public readonly bool $preview;
 
+    /** A piece of news that is looked at before visitors can read it. */
+    public readonly ?int $news;
+
     /** It stands beside the tools of the seller: to look at, and nothing in it can be pressed. */
     public readonly bool $framed;
 
@@ -49,7 +53,8 @@ final class ShopPage
         $shows = Preview::shows($request, $this->shop);
         $this->preview = $shows !== null;
         $this->framed = $request->attributes->has(Preview::FRAME);
-        $this->other = $shows === null || $shows === Preview::LIVE ? null : $this->other($shows);
+        $this->news = Preview::news($shows);
+        $this->other = $shows === null || $shows === Preview::LIVE || $this->news !== null ? null : $this->other($shows);
         // Only for this page; it is never saved.
         $this->other === null || LiveDesign::fill($this->front, $this->other);
     }
@@ -134,10 +139,11 @@ final class ShopPage
 
         $answer = response()->view("shopfront.$view", $data + [
             'shop' => $this->shop, 'front' => $this->front, 'preview' => $this->preview, 'framed' => $this->framed, 'style' => $style, 'foot' => $this->foot(),
-            'categories' => $this->shelf->categories(), 'pieces' => $this->basket()->pieces(),
+            'categories' => $this->front->sells ? $this->shelf->categories() : collect(), 'pieces' => $this->basket()->pieces(),
             // Search engines see one address for each page, and no page of a shop that is not open.
             'hidden' => $this->preview || $this->shop->status !== 'live', 'main' => $this->request->getHost(),
-            'ads' => $ads, 'counted' => $counted, 'event' => null,
+            'book' => $this->front->form()['title'] ?? null, 'news' => $this->shop->status !== 'closed' && Post::shown()->exists(), 'ads' => $ads, 'counted' => $counted, 'event' => null,
+            'logo' => $this->front->logo === null ? null : Picture::of($this->front->logo, (int) $this->front->logo_width, (int) $this->front->logo_height),
         ], $status);
 
         $click = $this->request->query(AdsOnPage::CLICK);

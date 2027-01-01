@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { useShared } from '@/kit/shared';
 
 export type Goods = { which: 'newest' | 'category' | 'chosen'; category: number | null; products: number[]; many: number };
-export type Kind = 'main' | 'goods' | 'text' | 'picture' | 'notice' | 'tool';
-export type Section = { id: string; kind: Kind; title?: string; text?: string; photo?: string; goods?: Goods };
+export type Kind = 'main' | 'goods' | 'text' | 'picture' | 'notice' | 'tool' | 'list' | 'form' | 'posts';
+export type Line = { name: string; text: string; price: number | null };
+export type Group = { name: string; lines: Line[] };
+export type Section = { id: string; kind: Kind; title?: string; text?: string; photo?: string; goods?: Goods; groups?: Group[]; ask?: string[] };
 export type OwnPage = { address: string; title: string; text: string; foot: boolean };
 export type Design = {
     look: string; colour: string | null; colour_used: string | null; headline: string; intro: string; photo: string | null;
@@ -12,7 +14,7 @@ export type Design = {
 };
 export type Named = { id: number; name: string };
 
-type More = { file?: File | null; spot?: string; page?: string | null; done?: () => void };
+type More = { file?: File | null; picture?: number | null; spot?: string; page?: string | null; done?: () => void };
 export type Step = {
     /** The place on this page that is being saved now. */
     busy: string | null;
@@ -27,8 +29,8 @@ export function useStep(seen: number, show: (spot: string, page: string | null) 
     const [busy, setBusy] = useState<string | null>(null);
     const [problem, setProblem] = useState<Step['problem']>(null);
 
-    const take: Step['take'] = (at, step, { file, spot = '', page = null, done } = {}) => {
-        router.post(`/s/${shop?.slug}/look/step`, { seen, step: JSON.stringify(step), ...(file ? { file } : {}) }, {
+    const take: Step['take'] = (at, step, { file, picture, spot = '', page = null, done } = {}) => {
+        router.post(`/s/${shop?.slug}/look/step`, { seen, step: JSON.stringify(step), ...(file ? { file } : picture ? { picture } : {}) }, {
             preserveScroll: true, preserveState: true, forceFormData: true,
             onStart: () => { setBusy(at); setProblem(null); },
             onFinish: () => setBusy(null),

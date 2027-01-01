@@ -14,6 +14,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderList;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Phone;
+use App\Support\Words;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -70,6 +71,8 @@ final class CustomerController extends Controller
     public function note(Request $request, Shop $shop, int $customer): RedirectResponse
     {
         $text = $request->validate(['text' => ['required', 'string', 'max:300']], attributes: ['text' => __('ui.customer.note')])['text'];
+        // Notes stand in a list, one line each.
+        $text = Words::clean($text);
         CustomerNote::query()->create(['customer_id' => Customer::query()->findOrFail($customer)->id, 'text' => $text, 'by_name' => History::person()]);
 
         return back()->with('note', __('seller.saved'));

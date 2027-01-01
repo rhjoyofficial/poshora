@@ -6,12 +6,13 @@
     @endif
     <div class="px-4 pt-5 pb-6 md:flex md:flex-col md:justify-end md:bg-brand md:p-14 md:text-on-brand">
         <h1 class="text-h1 font-bold lg:text-[4.25rem] lg:leading-[5rem]">{{ $headline }}</h1>
-        <p class="mt-1 text-muted md:mt-4 md:text-h3 md:text-on-brand">@if ($front->intro){{ $front->intro }}@else @include('shopfront.parts.delivery')@endif</p>
+        <p class="mt-1 text-muted md:mt-4 md:text-h3 md:text-on-brand">@if ($front->intro){{ $front->intro }}@elseif ($front->sells) @include('shopfront.parts.delivery')@endif</p>
         @if ($cards !== [])
             <p class="mt-8 hidden md:block"><a href="/products" class="button bg-page! text-brand!">{{ __('shopfront.see_all') }}</a></p>
         @endif
     </div>
 </section>
+@if ($cards !== [])
 <div class="wide pb-8 md:px-14 md:py-14">
     <div class="weave">
         @foreach ($cards as $card)
@@ -26,3 +27,4 @@
     </div>
     @if ($more)<p class="mt-8 md:hidden"><a href="{{ $all }}" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif
 </div>
+@endif

@@ -6,6 +6,7 @@ use App\Modules\Design\Models\OwnPage;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Models\Version;
 use App\Modules\Shopfront\Models\ShopFront;
+use App\Modules\Shopfront\Models\ShopPicture;
 use App\Support\Audit\AuditLog;
 use Illuminate\Support\Facades\DB;
 
@@ -56,6 +57,7 @@ final class LiveDesign
             Version::query()->orderByDesc('id')->value('sign') === $old->sign() || Version::query()->create(['by_name' => null, 'sign' => $old->sign(), 'design' => $old->kept()]);
             Version::query()->create(['by_name' => $byName, 'sign' => $new->sign(), 'design' => $new->kept()]);
             $this->write($front, $new);
+            $this->remember($new);
             $this->close();
             $this->audit->write('design.live', $front, ['sign' => $old->sign()], ['sign' => $new->sign()]);
         });
@@ -93,6 +95,14 @@ final class LiveDesign
             'picture' => $design->photo['path'] ?? null, 'picture_width' => $design->photo['width'] ?? null, 'picture_height' => $design->photo['height'] ?? null,
             'sections' => $design->sections,
         ]);
+    }
+
+    /** A picture that came by the chat is in the library too, once buyers see it. */
+    private function remember(Design $new): void
+    {
+        foreach ([$new->photo, ...array_column($new->sections, 'photo')] as $photo) {
+            $photo === null || ShopPicture::query()->firstOrCreate(['path' => $photo['path']], $photo);
+        }
     }
 
     private function write(ShopFront $front, Design $new): void

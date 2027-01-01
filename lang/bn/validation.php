@@ -17,6 +17,8 @@ return [
     'regex' => ':attribute ঠিক নেই।',
     'file' => ':attribute ঠিক নেই।',
     'uploaded' => 'ছবিটা পাঠানো গেল না। আরেকবার চেষ্টা করুন।',
+    'required_if' => ':attribute লিখুন।',
+    'email' => 'ইমেইল ঠিকানাটা আবার দেখুন।',
     'required_without' => ':attribute লিখুন।',
     'between' => ['numeric' => ':attribute :min থেকে :max এর মধ্যে হতে হবে।', 'string' => ':attribute :min থেকে :max অক্ষরের হতে হবে।', 'array' => ':attribute :min থেকে :max টির মধ্যে হতে হবে।', 'file' => 'ছবিটা বেশি বড়। ছোট করে দিন।'],
     'date_format' => ':attribute ঠিক নেই।',
@@ -31,5 +33,6 @@ return [
         'address' => 'ঠিকানা', 'area' => 'এলাকা', 'note' => 'নোট', 'text' => 'নোট', 'body' => 'মেসেজ', 'delivery' => 'ডেলিভারি চার্জ', 'lowered' => 'ছাড়', 'total' => 'মোট',
         'lines' => 'পণ্য', 'lines.*.id' => 'পণ্য', 'lines.*.pieces' => 'কয় পিস', 'amount' => 'টাকার অঙ্ক', 'how' => 'কীভাবে দিয়েছেন', 'reference' => 'লেনদেন নম্বর',
         'key' => 'এই পাতা', 'source' => 'এই পাতা', 'seen' => 'এই পাতা', 'to' => 'ধাপ', 'what' => 'এটা', 'q' => 'খোঁজার শব্দ', 'ids' => 'পণ্য', 'ids.*' => 'পণ্য', 'day' => 'দিন', 'names' => 'ট্যাগ', 'names.*' => 'ট্যাগ', 'tags' => 'ট্যাগ', 'tags.*' => 'ট্যাগ', 'back.*' => 'ফেরত আসা সংখ্যা', 'took' => 'টাকার অঙ্ক', 'phone2' => 'আরেকটা নম্বর', 'mark' => 'অবস্থা', 'marks' => 'অবস্থা', 'back' => 'এটা', 'without' => 'এটা',
+        'mail' => 'ইমেইল', 'city' => 'শহর', 'postcode' => 'পোস্টকোড', 'company' => 'কোম্পানির নাম', 'wanted' => 'নাম', 'kind' => 'এটা',
     ],
 ];

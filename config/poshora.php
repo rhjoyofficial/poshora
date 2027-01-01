@@ -14,6 +14,11 @@ return [
         'driver' => env('DOMAIN_DRIVER', 'local'),
     ],
 
+    'names' => [
+        // Where shops buy a name of their own. practice = a seller that exists only in this program (local work only), off = not offered
+        'driver' => env('NAME_DRIVER', 'practice'),
+    ],
+
     'couriers' => [
         // practice = a courier that exists only in this program (local work only), real = the true ones
         'driver' => env('COURIER_DRIVER', 'practice'),
@@ -81,6 +86,15 @@ return [
         // The name of the company as the package knows it, and its model. The key has its own line for each company.
         'company' => env('WRITER_COMPANY'),
         'model' => env('WRITER_MODEL'),
+    ],
+
+    'signs' => [
+        // Logos that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
+        'driver' => env('SIGNS_DRIVER', 'off'),
+        'company' => env('SIGNS_COMPANY'),
+        'model' => env('SIGNS_MODEL'),
+        // For four signs. Four pictures cost more than four texts, so look at the bill of the company before this is set.
+        'credits' => (int) env('SIGNS_CREDITS', 5),
     ],
 
     'design' => [

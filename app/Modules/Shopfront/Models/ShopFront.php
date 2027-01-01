@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Models;
 
 use App\Modules\Design\Design;
+use App\Modules\Shopfront\Site;
 use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Database\Eloquent\Model;
 
@@ -45,6 +46,15 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $colour null: the colour of the look
  * @property list<Section> $sections
  * @property list<string> $marks the finer states of an order that this shop uses
+ * @property string|null $motto
+ * @property string|null $logo
+ * @property int|null $logo_width
+ * @property int|null $logo_height
+ * @property bool $logo_alone the name is in the logo already
+ * @property array<string, string> $links place => address
+ * @property string|null $map
+ * @property Site $site
+ * @property bool $sells off: no goods, basket or checkout for buyers
  * @property bool $ask_phone2 whether the checkout asks for a second number
  */
 class ShopFront extends Model
@@ -67,6 +77,7 @@ class ShopFront extends Model
         'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
         'advance_on', 'advance_under', 'advance_after', 'ahead', 'ahead_amount', 'bill_foot', 'return_days', 'ads_count_on', 'ads_match', 'colour', 'sections', 'marks', 'ask_phone2',
+        'motto', 'logo', 'logo_width', 'logo_height', 'logo_alone', 'links', 'map', 'site', 'sells',
     ];
 
     protected $casts = [
@@ -75,7 +86,8 @@ class ShopFront extends Model
         'delivery_dhaka' => 'integer', 'delivery_outside' => 'integer', 'free_from' => 'integer',
         'advance_on' => 'boolean', 'advance_under' => 'integer', 'advance_after' => 'integer', 'ahead_amount' => 'integer', 'return_days' => 'integer',
         'ads_match' => 'boolean', 'sections' => 'array',
-        'marks' => 'array', 'ask_phone2' => 'boolean',
+        'marks' => 'array', 'ask_phone2' => 'boolean', 'logo_alone' => 'boolean', 'links' => 'array', 'logo_width' => 'integer', 'logo_height' => 'integer',
+        'site' => Site::class, 'sells' => 'boolean',
     ];
 
     public static function mine(): self
@@ -89,6 +101,18 @@ class ShopFront extends Model
         return in_array($contact, self::CONTACTS, true) && $this->getAttribute("show_$contact") === true
             ? $this->getAttribute($contact)
             : null;
+    }
+
+    /** @return array{id: string, kind: 'form', title: string, text: string, ask: list<string>}|null with what visitors can ask for a table or an appointment */
+    public function form(): ?array
+    {
+        foreach ($this->sections as $section) {
+            if ($section['kind'] === 'form') {
+                return $section;
+            }
+        }
+
+        return null;
     }
 
     public function delivers(): bool

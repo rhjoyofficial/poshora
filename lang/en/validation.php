@@ -17,6 +17,8 @@ return [
     'regex' => 'Check :attribute.',
     'file' => 'Check :attribute.',
     'uploaded' => 'The photo could not be sent. Try again.',
+    'required_if' => 'Fill in :attribute.',
+    'email' => 'Check the email address.',
     'required_without' => 'Fill in :attribute.',
     'between' => ['numeric' => 'Write :attribute from :min to :max.', 'string' => 'Write :min to :max letters for :attribute.', 'array' => 'Choose :min to :max: :attribute.', 'file' => 'This photo is too big. Make it smaller.'],
     'date_format' => 'Check :attribute.',
@@ -31,5 +33,6 @@ return [
         'address' => 'the address', 'area' => 'the area', 'note' => 'the note', 'text' => 'the note', 'body' => 'the message', 'delivery' => 'the delivery charge', 'lowered' => 'the discount', 'total' => 'the total',
         'lines' => 'the products', 'lines.*.id' => 'the product', 'lines.*.pieces' => 'the number of pieces', 'amount' => 'the amount', 'how' => 'how it was paid', 'reference' => 'the transaction number',
         'key' => 'this page', 'source' => 'this page', 'seen' => 'this page', 'to' => 'the step', 'what' => 'this', 'q' => 'the search', 'ids' => 'the products', 'ids.*' => 'the product', 'day' => 'the day', 'names' => 'tags', 'names.*' => 'the tag', 'tags' => 'tags', 'tags.*' => 'the tag', 'back.*' => 'the number that came back', 'took' => 'the amount', 'phone2' => 'the other number', 'mark' => 'the state', 'marks' => 'the states', 'back' => 'this', 'without' => 'this',
+        'mail' => 'the email', 'city' => 'the city', 'postcode' => 'the postcode', 'company' => 'the name of the company', 'wanted' => 'the name', 'kind' => 'this',
     ],
 ];

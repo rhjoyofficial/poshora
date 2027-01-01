@@ -10,7 +10,8 @@ use Illuminate\Support\Carbon;
  * What a shop pays us. The sums are set by the database, and only a payment makes it a paid one.
  *
  * @property int $id
- * @property 'plan'|'balance' $what
+ * @property 'plan'|'balance'|'name'|'renew' $what
+ * @property string|null $name
  * @property string|null $plan
  * @property int $months
  * @property int $price
@@ -31,7 +32,7 @@ class Bill extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['once_key', 'what', 'plan', 'months', 'price'];
+    protected $fillable = ['once_key', 'what', 'plan', 'months', 'price', 'name'];
 
     protected $casts = ['months' => 'integer', 'price' => 'integer', 'amount' => 'integer', 'vat' => 'integer', 'carried' => 'integer', 'paid_at' => 'datetime'];
 }

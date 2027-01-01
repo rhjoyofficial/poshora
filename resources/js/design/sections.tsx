@@ -1,14 +1,18 @@
+import { Link } from '@inertiajs/react';
 import { ArrowDownIcon, ArrowUpIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { type FormEvent, useState } from 'react';
 import { Area, Button, Field, Pick } from '@/kit/parts';
-import { useText } from '@/kit/shared';
-import { PhotoPick, small } from './photo';
+import { useShared, useText } from '@/kit/shared';
+import { Listing, typed } from './listing';
+import { type Kept, PhotoPick, small } from './photo';
 import type { Goods, Kind, Named, Section, Step } from './step';
 
 const icon = 'grid size-11 shrink-0 place-items-center rounded-box hover:bg-sunken disabled:opacity-35';
 /** What can be put in by hand. A tool is asked for in the chat. */
-const KINDS: Kind[] = ['goods', 'text', 'picture', 'notice'];
-const LONG = { title: 80, text: 600, picture: 200, notice: 120 };
+const KINDS: Kind[] = ['goods', 'text', 'picture', 'notice', 'list', 'form', 'posts'];
+/** What a form can ask for, next to name and number. */
+const ASK = ['date', 'time', 'people', 'message'];
+const LONG = { title: 80, text: 600, picture: 200, notice: 120, form: 300 };
 /** As many products as one section may show. */
 const MOST = 12;
 
@@ -53,7 +57,7 @@ export function Sections({ sections, categories, goods, step }: Props) {
                 <fieldset className="mt-4">
                     <legend className="mb-2 text-small font-semibold">{t('design/add')}</legend>
                     <div className="flex flex-wrap gap-2">
-                        {KINDS.map((kind) => <button key={kind} type="button" onClick={() => setOpen(`new-${kind}`)} className={small}>{t(`design/kind/${kind}`)}</button>)}
+                        {KINDS.filter((kind) => !['form', 'posts'].includes(kind) || !sections.some((one) => one.kind === kind)).map((kind) => <button key={kind} type="button" onClick={() => setOpen(`new-${kind}`)} className={small}>{t(`design/kind/${kind}`)}</button>)}
                     </div>
                 </fieldset>
             )}
@@ -65,32 +69,45 @@ type FormProps = { section: Section; categories: Named[]; goods: Named[]; step: 
 
 function SectionForm({ section, categories, goods, step, place, onDone }: FormProps) {
     const t = useText();
+    const { shop } = useShared();
     const { kind } = section;
     const isNew = section.id === '';
     const [title, setTitle] = useState(section.title ?? '');
     const [text, setText] = useState(section.text ?? '');
     const [file, setFile] = useState<File | null>(null);
+    const [kept, setKept] = useState<Kept | null>(null);
     const [shown, setShown] = useState<Goods>(section.goods ?? { which: 'newest', category: null, products: [], many: 6 });
-    const hasTitle = kind === 'goods' || kind === 'text' || kind === 'tool';
+    const [groups, setGroups] = useState(() => typed(section.groups));
+    const [ask, setAsk] = useState(section.ask ?? ['date', 'time']);
+    const hasTitle = ['goods', 'text', 'tool', 'list', 'form', 'posts'].includes(kind);
+    const hasText = ['text', 'picture', 'notice', 'form'].includes(kind);
     const hasGoods = kind === 'main' || kind === 'goods';
-    const room = kind === 'text' ? LONG.text : kind === 'picture' ? LONG.picture : LONG.notice;
+    const room = LONG[kind as keyof typeof LONG] ?? LONG.text;
 
     const save = (event: FormEvent) => {
         event.preventDefault();
         step.take(place, {
             ...(isNew ? { do: 'section_add', kind } : { do: 'section_change', section: section.id }),
             ...(hasTitle ? { title } : {}),
-            ...(hasGoods ? shown : kind === 'tool' ? {} : { text }),
-        }, { file, spot: section.id || 'end', done: onDone });
+            ...(hasGoods ? shown : {}), ...(hasText ? { text } : {}), ...(kind === 'list' ? { groups } : {}), ...(kind === 'form' ? { ask } : {}),
+        }, { file, picture: kept?.id ?? null, spot: section.id || 'end', done: onDone });
     };
 
     return (
         <form noValidate onSubmit={save} className="grid gap-4 pb-4">
             {hasTitle && <Field label={t('design/title')} value={title} maxLength={LONG.title} onChange={(event) => setTitle(event.target.value)} />}
             {hasGoods && <GoodsPick {...{ shown, setShown, categories, goods }} name={place} />}
-            {kind === 'picture' && <PhotoPick now={section.photo ?? null} file={file} onFile={setFile} />}
+            {kind === 'picture' && <PhotoPick now={kept?.url ?? section.photo ?? null} file={file} onFile={(one) => { setFile(one); setKept(null); }} onPicture={(one) => { setKept(one); setFile(null); }} />}
             {kind === 'tool' && <p className="text-small text-muted">{t('design/tool_hint')}</p>}
-            {!hasGoods && kind !== 'tool' && <Area label={t(kind === 'picture' ? 'design/under_photo' : kind === 'notice' ? 'design/notice' : 'design/text')} rows={kind === 'text' ? 4 : 2} maxLength={room} value={text} onChange={(event) => setText(event.target.value)} />}
+            {kind === 'posts' && <p className="text-small text-muted">{t('design/posts_hint')} <Link href={`/s/${shop?.slug}/news`} className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">{t('design/posts_open')}</Link></p>}
+            {kind === 'list' && <Listing groups={groups} onChange={setGroups} />}
+            {hasText && <Area label={t(kind === 'picture' ? 'design/under_photo' : kind === 'notice' ? 'design/notice' : 'design/text')} rows={kind === 'text' ? 4 : 2} {...(kind === 'form' ? { hint: t('design/form/hint') } : {})} maxLength={room} value={text} onChange={(event) => setText(event.target.value)} />}
+            {kind === 'form' && (
+                <fieldset>
+                    <legend className="mb-1 text-small font-semibold">{t('design/form/ask')}</legend>
+                    {ASK.map((one) => <label key={one} className="flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" checked={ask.includes(one)} onChange={() => setAsk(ask.includes(one) ? ask.filter((other) => other !== one) : [...ask, one])} className="size-4.5 shrink-0 accent-ink" />{t(`design/form/${one}`)}</label>)}
+                </fieldset>
+            )}
             {step.problem?.at === place && <p role="alert" className="text-small text-bad">{step.problem.text}</p>}
             <div className="flex gap-2.5">
                 <Button busy={step.busy === place} disabled={step.busy !== null}>{t(isNew ? 'design/put_in' : 'design/take')}</Button>

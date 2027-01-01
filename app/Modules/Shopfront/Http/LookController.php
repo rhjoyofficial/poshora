@@ -17,6 +17,7 @@ use App\Modules\Design\Models\Version;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Help\SupportLook;
 use App\Modules\Shopfront\Chat;
+use App\Modules\Shopfront\Library;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Preview;
 use App\Modules\Shops\Enums\Permission;
@@ -28,6 +29,7 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -75,13 +77,15 @@ final class LookController extends Controller
         ]);
     }
 
-    public function step(Request $request, Shop $shop, PhotoStore $store): RedirectResponse
+    public function step(Request $request, Shop $shop, Library $library): RedirectResponse
     {
         $typed = $request->validate([
             'seen' => ['required', 'integer', 'min:0'],
             // One text, so that numbers stay numbers also when a photo comes along.
             'step' => ['required', 'string', 'json', 'max:60000'],
             'file' => ['nullable', 'file', 'max:8192'],
+            // One that is in the library already.
+            'picture' => ['nullable', 'integer', 'min:1'],
         ], attributes: ['file' => __('ui.photo')]);
         $step = json_decode($typed['step'], true);
         if (! is_array($step) || array_is_list($step)) {
@@ -91,13 +95,18 @@ final class LookController extends Controller
         $file = $typed['file'] ?? null;
         $photo = null;
         if ($file instanceof UploadedFile) {
-            $photo = $store->put($file) ?? throw ValidationException::withMessages(['file' => __('products.photo_wrong')]);
+            $photo = $library->add($file) ?? throw ValidationException::withMessages(['file' => __('products.photo_wrong')]);
         }
 
         try {
-            $this->drafts->hand($this->member($request), $step, $photo, (int) $typed['seen']);
+            DB::transaction(function () use ($request, $library, $step, $photo, $typed): void {
+                $chosen = $photo === null && isset($typed['picture'])
+                    ? $library->choose((int) $typed['picture']) ?? throw ValidationException::withMessages(['file' => __('seller.picture_missing')])
+                    : $photo;
+                $this->drafts->hand($this->member($request), $step, $chosen, (int) $typed['seen']);
+            });
         } catch (Throwable $e) {
-            $photo === null || $store->drop($photo['path']);
+            $photo === null || $library->drop($photo['path']);
 
             $e instanceof DesignRefused ? $this->say($e) : throw $e;
         }
@@ -138,6 +147,12 @@ final class LookController extends Controller
     {
         $member = $this->member($request);
         abort_unless($member->may(Permission::Design) || $member->may(Permission::Products) || $member->may(Permission::Settings), 403);
+
+        // Who may not write the news sees no draft of it either, so the pass names the one it is for.
+        $news = $member->may(Permission::Design) ? $request->integer('news') : 0;
+        if ($news > 0) {
+            return redirect()->away(Preview::link($shop, "news-$news", null, self::look($request)));
+        }
 
         $turn = $request->boolean('draft') && $member->may(Permission::Design) ? Turn::withDraft() : null;
         // A new shop looks at the looks before it takes one.

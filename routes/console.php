@@ -10,6 +10,8 @@ use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Jobs\TellBuyers;
+use App\Modules\Names\Jobs\GetName;
+use App\Modules\Names\Jobs\TellOfName;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
@@ -36,6 +38,10 @@ Schedule::call(fn () => DB::select('select forget_unfinished_orders()'))->name('
 Schedule::call(fn () => DB::select('select forget_courier_messages()'))->name('forget-courier-messages')->dailyAt('03:40')->onOneServer();
 
 Schedule::call(fn () => DB::select('select forget_pay_texts()'))->name('forget-pay-texts')->dailyAt('03:45')->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_names()'))->name('forget-names')->dailyAt('03:35')->onOneServer();
+
+Schedule::call(fn () => DB::select('select forget_old_bookings()'))->name('forget-old-bookings')->dailyAt('03:55')->onOneServer();
 
 Schedule::call(fn () => DB::select('select give_up_messages()'))->name('give-up-messages')->everyFiveMinutes()->onOneServer();
 
@@ -92,6 +98,19 @@ Schedule::call(function (): void {
         CheckOneDomain::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+// A name that is paid is got, and sent to its shop.
+Schedule::call(function (): void {
+    foreach (DB::select('select * from names_due(50)') as $row) {
+        GetName::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('get-names')->everyMinute()->withoutOverlapping(5)->onOneServer();
+
+Schedule::call(function (): void {
+    foreach (DB::select('select * from names_to_tell()') as $row) {
+        TellOfName::dispatch((int) $row->shop_id, (int) $row->id, (int) $row->step);
+    }
+})->name('tell-of-names')->dailyAt('10:10')->timezone('Asia/Dhaka')->onOneServer();
 
 // A payment without a clear answer is asked about until it has one.
 Schedule::call(function (): void {
@@ -253,6 +272,30 @@ Artisan::command('bills:never {try}', function (Tenant $tenant, SettleTry $settl
 
     return $done ? 0 : 1;
 })->purpose('A payment of a bill did not come, seen in our bKash account');
+
+Artisan::command('names:look', function (): int {
+    $rows = DB::connection('owner')->table('bought_names as n')->join('shops as s', 's.id', '=', 'n.shop_id')->where(fn ($some) => $some->where('n.state', 'waiting')->orWhereNotNull('n.renew_bill_id'))
+        ->where('n.paid_at', '<', now()->subDay())->orderBy('n.id')->get(['n.id', 's.slug', 'n.name', DB::raw("case when n.renew_bill_id is null then 'name' else 'year' end as what"), 'n.tries', 'n.paid_at']);
+    $this->table(['id', 'shop', 'name', 'paid for', 'tries', 'since'], $rows->map(fn (stdClass $row) => array_values((array) $row))->all());
+
+    return 0;
+})->purpose('Names that are paid for more than a day and not there. Look for them in our account at the seller of names');
+
+Artisan::command('names:give-back {id}', function (): int {
+    $id = (int) (is_string($typed = $this->argument('id')) ? $typed : 0);
+    $row = fn (): ?stdClass => DB::connection('owner')->table('bought_names')->where('id', $id)->where('paid_at', '<', now()->subDay())->where(fn ($some) => $some->where('state', 'waiting')->orWhereNotNull('renew_bill_id'))->first(['shop_id', 'name', 'until_day']);
+    $before = $row();
+    $before === null || app()->call([new GetName((int) $before->shop_id, $id, true), 'handle']);
+    $done = $before !== null && $row() === null;
+    $got = $done && DB::connection('owner')->table('bought_names')->where('id', $id)->where('state', 'ours')->whereRaw('until_day is distinct from ?::date', [$before->until_day])->exists();
+    $this->line(match (true) {
+        $got => "The seller has $before->name for us after all. It is written down as got, and no money went back.",
+        $done => "The money for $before->name is in the balance of the shop.",
+        default => 'Nothing was changed: it is not on the list of names:look, or it is being worked on just now.',
+    });
+
+    return $done ? 0 : 1;
+})->purpose('A name that was paid for is not in our account at the seller, seen there by a person');
 
 // Only here: no page of the website can make somebody one of us.
 Artisan::command('help:person {phone} {--off : take the right away}', function (): int {

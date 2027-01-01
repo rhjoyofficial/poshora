@@ -17,6 +17,10 @@ use App\Modules\Inbox\Outside\MetaMailbox;
 use App\Modules\Inbox\Outside\PracticeMailbox;
 use App\Modules\Messages\Contracts\SmsSender;
 use App\Modules\Messages\Senders\LogSmsSender;
+use App\Modules\Names\Contracts\NameSeller;
+use App\Modules\Names\Outside\NoSeller;
+use App\Modules\Names\Outside\PracticeDns;
+use App\Modules\Names\Outside\PracticeSeller;
 use App\Modules\Orders\Models\OrderEvent;
 use App\Modules\Payments\Contracts\PayDoor;
 use App\Modules\Payments\Outside\Bkash;
@@ -24,6 +28,10 @@ use App\Modules\Payments\Outside\NoPay;
 use App\Modules\Payments\Outside\PracticePay;
 use App\Modules\Payouts\Charges;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Signs\NoSigns;
+use App\Modules\Signs\PracticeSigns;
+use App\Modules\Signs\RealSigns;
+use App\Modules\Signs\SignMaker;
 use App\Modules\Writing\NoWriter;
 use App\Modules\Writing\PracticeWriter;
 use App\Modules\Writing\RealWriter;
@@ -84,6 +92,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Nobody is stopped if there is no writer, so this one never throws.
+        $this->app->bind(SignMaker::class, fn () => match (true) {
+            config('poshora.signs.driver') === 'practice' && ! $this->app->isProduction() => new PracticeSigns,
+            config('poshora.signs.driver') === 'real' && isset(RealSigns::ASKED[(string) config('poshora.signs.company')]) && filled(config('poshora.signs.model')) => new RealSigns((string) config('poshora.signs.company'), (string) config('poshora.signs.model')),
+            default => new NoSigns,
+        });
         $this->app->bind(Writer::class, fn () => match (true) {
             config('poshora.writer.driver') === 'practice' && ! $this->app->isProduction() => new PracticeWriter,
             config('poshora.writer.driver') === 'real' && isset(RealWriter::KEEPS_NOTHING[(string) config('poshora.writer.company')]) && filled(config('poshora.writer.model')) => new RealWriter((string) config('poshora.writer.company'), (string) config('poshora.writer.model')),
@@ -91,7 +104,9 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(StrangerSite::class, fn () => new StrangerSite(StrangerSite::addressesOf(...)));
-        $this->app->bind(Dns::class, SystemDns::class);
+        $names = fn (): bool => config('poshora.names.driver') === 'practice' && ! $this->app->isProduction();
+        $this->app->bind(NameSeller::class, fn () => $names() ? new PracticeSeller : new NoSeller);
+        $this->app->bind(Dns::class, fn () => $names() ? new PracticeDns(new SystemDns) : new SystemDns);
         $this->app->bind(DomainHost::class, fn () => match (true) {
             config('poshora.domains.driver') === 'local' && ! $this->app->isProduction() => new LocalDomainHost,
             config('poshora.domains.driver') === 'cloudflare' && filled(config('services.cloudflare.token')) && filled(config('services.cloudflare.zone')) => new CloudflareDomainHost((string) config('services.cloudflare.token'), (string) config('services.cloudflare.zone')),
@@ -127,6 +142,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
+        // Each one is a question to another company.
+        RateLimiter::for('names', fn (Request $request) => Limit::perMinute(20)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));
         // One courier may have a lot to say, a stranger who guesses addresses may not.
         // Many phones share one address on mobile internet, so each key is counted by itself.

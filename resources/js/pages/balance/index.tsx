@@ -6,7 +6,7 @@ import { day, useShared, useText, when } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 
-type Move = { id: number; kind: 'start' | 'gift' | 'paid_in' | 'bonus' | 'held' | 'back'; what: 'sms' | 'wish' | null; units: number | null; amount: number; left_after: number; at: string; order: number | null; number: number | null; bill: number | null; bill_number: string | null };
+type Move = { id: number; of_name: boolean | null; kind: 'start' | 'gift' | 'paid_in' | 'bonus' | 'held' | 'back'; what: 'sms' | 'wish' | null; units: number | null; amount: number; left_after: number; at: string; order: number | null; number: number | null; bill: number | null; bill_number: string | null };
 type Props = {
     left: number; sms: number | null; wishes: number | null; free: number; free_until: string | null; prices: { sms: number; wish: number }; choices: { amount: number; bonus: number }[];
     ready: boolean; open: { amount: number; asks: boolean } | null; moves: Move[]; before: string | null; after: string | null;
@@ -61,7 +61,7 @@ export default function Balance({ left, sms, wishes, free, free_until: freeUntil
                                 {moves.map((move) => (
                                     <tr key={move.id} className="border-b border-line align-top">
                                         <th scope="row" className="py-2.5 pr-3 text-left font-normal">
-                                            <span className="block font-semibold">{t(`balance/kind/${move.what === null ? move.kind : `${move.what}_${move.kind}`}`, { count: count(move.units ?? 0) })}</span>
+                                            <span className="block font-semibold">{t(`balance/kind/${move.of_name ? 'name_back' : move.what === null ? move.kind : `${move.what}_${move.kind}`}`, { count: count(move.units ?? 0) })}</span>
                                             <span className="flex flex-wrap items-center gap-x-3"><span className="text-small text-muted">{when(move.at, locale)}</span>
                                             {move.order !== null && <Link href={`${base}/orders/${move.order}`} className="inline-flex min-h-11 items-center text-small underline underline-offset-4">{t('balance/order', { number: String(move.number) })}</Link>}
                                             {move.bill !== null && <Link href={`${base}/plan/bills/${move.bill}`} className="inline-flex min-h-11 items-center text-small underline underline-offset-4">{move.bill_number}</Link>}</span>

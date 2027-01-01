@@ -1,4 +1,8 @@
-{{-- The pictures, the choice and the order button. Used by a product and by a landing page. --}}
+{{-- The pictures, the choice and the order button. Used by a product, by a landing page and by the first page of a shop for one product. --}}
+@php
+    $says = $landing->headline ?? $headline ?? null;
+    $texts = array_filter([$landing->body ?? $intro ?? null, isset($landing->body) ? null : $product->description], filled(...));
+@endphp
 <form method="post" action="/basket" @if ($counted) data-ad-goods="{{ json_encode(['id' => (string) $product->id, 'name' => $product->name, 'price' => $card->price / 100], JSON_THROW_ON_ERROR) }}" @endif class="md:wide md:grid md:grid-cols-2 md:gap-14 md:px-14 md:py-10">
     <input type="hidden" name="product" value="{{ $product->id }}">
     @isset($landing)<input type="hidden" name="landing" value="{{ $landing->id }}">@endisset
@@ -12,12 +16,12 @@
     @endif
     <div class="grid content-start gap-5 px-4 py-4 md:p-0">
         <div>
-            @isset($landing)
-                <h1 class="text-h1 font-bold">{{ $landing->headline }}</h1>
+            @if (filled($says))
+                <h1 class="text-h1 font-bold">{{ $says }}</h1>
                 <p class="mt-2 text-h3 font-semibold">{{ $product->name }}</p>
             @else
                 <h1 class="text-h2 font-semibold md:text-h1">{{ $product->name }}</h1>
-            @endisset
+            @endif
             <p class="flex flex-wrap items-baseline gap-x-3 text-h2">@include('shopfront.parts.price')</p>
             @if (! isset($landing) && $product->tags->isNotEmpty())
                 <p class="mt-1 flex flex-wrap gap-x-4 text-small">
@@ -26,9 +30,9 @@
             @endif
         </div>
         @include('shopfront.parts.choose')
-        @if (filled($landing->body ?? $product->description))
-            <p class="max-w-[60ch] whitespace-pre-line text-muted">{{ $landing->body ?? $product->description }}</p>
-        @endif
+        @foreach ($texts as $text)
+            <p class="max-w-[60ch] whitespace-pre-line text-muted">{{ $text }}</p>
+        @endforeach
         <div class="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-page px-4 pt-3 pb-4 md:static md:border-0 md:p-0">
             <p class="mb-2 text-small text-muted">@include('shopfront.parts.delivery')</p>
             @if ($card->out)

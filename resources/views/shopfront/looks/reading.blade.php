@@ -5,9 +5,10 @@
             @if ($picture)
                 @include('shopfront.parts.picture', ['wide' => 35, 'phone' => 45, 'frame' => 170 / 230, 'wideFrame' => 0.8, 'first' => true, 'class' => 'aspect-[170/230] w-[170px] shrink-0 rounded-box object-cover md:aspect-[4/5] md:w-full'])
             @endif
-            <p class="text-muted md:mt-4">@if ($front->intro){{ $front->intro }}@else @include('shopfront.parts.delivery')@endif</p>
+            <p class="text-muted md:mt-4">@if ($front->intro){{ $front->intro }}@elseif ($front->sells) @include('shopfront.parts.delivery')@endif</p>
         </div>
     </section>
+    @if ($cards !== [])
     <section class="mt-6 md:mt-0">
         <ul class="border-b border-ink">
             @foreach ($cards as $card)
@@ -24,4 +25,5 @@
         </ul>
         @if ($more)<p class="mt-5"><a href="{{ $all }}" class="button w-full">{{ __('shopfront.see_all') }}</a></p>@endif
     </section>
+    @endif
 </div>

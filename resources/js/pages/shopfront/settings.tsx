@@ -1,6 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useRef } from 'react';
-import { Button, Choice, Field, Switch, SwitchLine } from '@/kit/parts';
+import { Button, buttonClass, Choice, Field, Switch, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 
@@ -31,7 +31,7 @@ export default function Settings({ values, can_pay }: { values: Values; can_pay:
     );
 
     return (
-        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['settings/daily', 'daily/title'], ['ads', 'ads/title'], ['sms/texts', 'sms/texts_title'], ...(seat?.may.includes('billing') ? [['pay', 'pay/title'] as const, ['plan', 'plan/title'] as const, ['balance', 'balance/title'] as const] : []), ...(seat?.may.includes('close_shop') ? [['data', 'leaving/title'] as const] : [])] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 min-w-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
+        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['settings/shop', 'details/title'], ['settings/daily', 'daily/title'], ['ads', 'ads/title'], ['sms/texts', 'sms/texts_title'], ...(seat?.may.includes('billing') ? [['pay', 'pay/title'] as const, ['plan', 'plan/title'] as const, ['balance', 'balance/title'] as const] : []), ...(seat?.may.includes('close_shop') ? [['data', 'leaving/title'] as const] : [])] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 min-w-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
             <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
                 <div className="grid gap-9 lg:grid-cols-2 lg:gap-12">
                     <section>
@@ -88,6 +88,13 @@ export default function Settings({ values, can_pay }: { values: Values; can_pay:
                 </div>
             </form>
             {seat?.may.includes('close_shop') && shop?.status !== 'draft' && <OpenOrClosed base={base} open={shop?.status === 'live'} />}
+            {seat?.may.includes('close_shop') && (
+                <section className="mt-10 max-w-xl border-t border-line pt-4">
+                    <h2 className="text-h3 font-semibold">{t('shops/another')}</h2>
+                    <p className="mb-3 text-muted">{t('shops/another_hint')}</p>
+                    <Link href="/start" className={buttonClass('plain')}>{t('new_shop')}</Link>
+                </section>
+            )}
         </Shell>
     );
 }

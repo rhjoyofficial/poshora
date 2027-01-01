@@ -7,6 +7,7 @@
         @include('shopfront.parts.picture', ['wide' => 50, 'phone' => 100, 'frame' => 390 / 360, 'wideFrame' => 1.25, 'first' => true, 'class' => 'aspect-[390/360] w-full object-cover md:max-h-[560px]'])
     @endif
 </section>
+@if ($cards !== [])
 <div class="wide grid gap-10 py-6 md:grid-cols-2 md:px-14 md:py-14">
     @if ($first)
         <form method="post" action="/basket" @if ($counted) data-ad-goods="{{ json_encode(['id' => (string) $first->id, 'name' => $first->name, 'price' => $cards[0]->price / 100], JSON_THROW_ON_ERROR) }}" @endif class="grid content-start gap-3">
@@ -28,3 +29,4 @@
     </div>
     @if ($more)<p class="md:col-span-2"><a href="{{ $all }}" class="button button-plain w-full md:w-auto">{{ __('shopfront.see_all') }}</a></p>@endif
 </div>
+@endif

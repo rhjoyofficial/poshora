@@ -39,10 +39,11 @@ final class SupportLookTest extends TestCase
     /** Never for us, with the reason in the name of the group. */
     private const CLOSED_TO_US = [
         'inbox' => ['inbox', 'inbox.lines', 'inbox.photo', 'inbox.chat'],
+        'people who asked for a call' => ['bookings'],
         'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys', 'pay.number'],
         'files and papers with full numbers' => ['accounts.file', 'orders.print', 'data', 'data.take', 'imports.sheet', 'stock.labels', 'returns.photo'],
-        'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count'],
-        'for the owner' => ['staff', 'domain', 'begin', 'plan', 'plan.back', 'plan.bill', 'balance', 'closed', 'help', 'help.photo'],
+        'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count', 'pictures.pick', 'pictures.file', 'posts.new'],
+        'for the owner' => ['staff', 'domain', 'name.buy', 'begin', 'plan', 'plan.back', 'plan.bill', 'balance', 'closed', 'help', 'help.photo'],
     ];
 
     private User $owner;
@@ -157,7 +158,7 @@ final class SupportLookTest extends TestCase
         $first = fn (string $table): int => (int) DB::table($table)->min('id');
         $ids = [
             'order' => $first('orders'), 'payout' => $first('payouts'), 'purchase' => $first('purchases'), 'supplier' => $first('suppliers'), 'customer' => $first('customers'),
-            'coupon' => $first('coupons'), 'landing' => $first('landing_pages'), 'product' => $first('products'), 'variant' => $first('variants'), 'sheet' => $first('stock_sheets'), 'review' => $first('reviews'),
+            'coupon' => $first('coupons'), 'landing' => $first('landing_pages'), 'product' => $first('products'), 'variant' => $first('variants'), 'sheet' => $first('stock_sheets'), 'review' => $first('reviews'), 'post' => $first('posts'),
             'which' => 0, 'shows' => 'live',
         ];
         $rows = fn (): array => collect($this->shopTables())->reject(fn (string $table) => $table === 'audit_entries')->mapWithKeys(fn (string $table) => [$table => md5((string) json_encode(DB::table($table)->where('shop_id', $this->shop->id)->get()->sort()->values()))])->all();

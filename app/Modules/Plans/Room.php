@@ -27,14 +27,16 @@ final class Room
         public readonly int $used,
         public readonly ?string $untilDay,
         public readonly ?Carbon $overAt,
+        /** How many shops share this number: all of the owner's that have no paid plan. */
+        public readonly int $shops = 1,
     ) {}
 
     public static function now(): self
     {
-        /** @var object{plan: string, most: int|null, used: int, until_day: string|null, over_at: string|null} $use */
-        $use = DB::selectOne('select * from plan_use(?)', [now()->toIso8601String()]);
+        /** @var object{plan: string, most: int|null, used: int, until_day: string|null, over_at: string|null, shops: int} $use */
+        $use = DB::selectOne('select u.*, (select count(*) from plan_pool(?)) as shops from plan_use(?) u', [$now = now()->toIso8601String(), $now]);
 
-        return new self($use->plan, $use->most, (int) $use->used, $use->until_day, $use->over_at === null ? null : Carbon::parse($use->over_at));
+        return new self($use->plan, $use->most, (int) $use->used, $use->until_day, $use->over_at === null ? null : Carbon::parse($use->over_at), (int) $use->shops);
     }
 
     /** Whether no new order can be made in the open shop. */
@@ -63,17 +65,20 @@ final class Room
         };
     }
 
-    /** @return array{state: string, plan: string, used: int, most: int|null, until: string|null, stops: string|null}|null what the pages of the seller say, if anything */
-    public static function notice(): ?array
+    /** @return array{state: string, plan: string, used: int|null, most: int|null, until: string|null, stops: string|null, shops: int}|null what the pages of the seller say, if anything */
+    public static function notice(bool $owner): ?array
     {
         if (! Ours::ready()) {
             return null;
         }
         $room = self::now();
         $state = $room->state();
+        // That there are other shops is for the owner to know, so the others get no number that fits no order list.
+        $tells = $owner || $room->shops === 1;
 
         return $state === 'fine' ? null : [
-            'state' => $state, 'plan' => $room->plan, 'used' => $room->used, 'most' => $room->most, 'until' => $room->untilDay, 'stops' => $room->stopsAt()?->toIso8601String(),
+            'state' => $state, 'plan' => $room->plan, 'used' => $tells ? $room->used : null, 'most' => $room->most, 'until' => $room->untilDay, 'stops' => $room->stopsAt()?->toIso8601String(),
+            'shops' => $owner ? $room->shops : 1,
         ];
     }
 }
