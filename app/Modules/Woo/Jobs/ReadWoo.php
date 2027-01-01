@@ -28,6 +28,9 @@ final class ReadWoo implements ShouldQueue
 
     private const MOST_PAGES = 40;
 
+    /** So often one second is begun again. */
+    private const AGAIN = 5;
+
     private const AT = 'Y-m-d\TH:i:s';
 
     /** An order that was being saved when we asked last can carry an earlier time. */
@@ -42,6 +45,9 @@ final class ReadWoo implements ShouldQueue
 
     /** Longer than this work may take. */
     private const BUSY_SECONDS = 130;
+
+    /** Reading goes round in a circle. That is no progress, although the place is another one. */
+    private bool $lost = false;
 
     public int $tries = 1;
 
@@ -85,12 +91,12 @@ final class ReadWoo implements ShouldQueue
                 return;
             }
             $this->waiting($woo, $line, $take);
+            WooShop::query()->whereKey($woo->id)->update(['fails' => 0, 'answered_at' => DB::raw('now()')]);
             // Only now: a number that leaves out a sale of a minute ago would sell the same piece twice.
             $woo->stock_on && $stock->send($woo);
-            WooShop::query()->whereKey($woo->id)->update(['fails' => 0, 'answered_at' => DB::raw('now()')]);
         } catch (WooFailed $e) {
             // There was more than fits into one turn.
-            $e->why === 'silent' && self::place($woo) !== $from ? $this->again($woo) : $this->missed($woo, $e->why);
+            $e->why === 'silent' && ! $this->lost && self::place($woo) !== $from ? $this->again($woo) : $this->missed($woo, $e->why);
 
             return;
         }
@@ -121,17 +127,23 @@ final class ReadWoo implements ShouldQueue
     private function changed(WooShop $woo, WooLine $line, TakeWooOrder $take, WooStock $stock): bool
     {
         $before = $woo->read_until?->copy()->utc()->format(self::AT) ?? '';
-        $mark = $woo->read_mark ?? ['after' => $before === '' ? null : self::later($before, -self::ONCE_MORE_SECONDS), 'second' => null, 'skip' => 0, 'last' => 0, 'top' => null];
+        $mark = $woo->read_mark ?? ['after' => $before === '' ? null : self::later($before, -self::ONCE_MORE_SECONDS), 'second' => null, 'skip' => 0, 'last' => 0, 'again' => 0, 'top' => null];
         for ($turn = 1; $turn <= self::MOST_PAGES; $turn++) {
             $said = $line->ask($woo, 'GET', 'orders', [...self::part($mark), 'per_page' => self::PAGE, 'dp' => 2, '_fields' => TheirOrder::FIELDS]);
-            if ($mark['skip'] > 0 && self::number($said[0] ?? null) !== $mark['last']) {
+            if ($mark['last'] > 0 && self::number($said[0] ?? null) !== $mark['last']) {
                 // One of this second was changed meanwhile, and the others moved up. So this second from its beginning.
-                $mark = ['skip' => 0, 'last' => 0] + $mark;
+                // A site that does not know how to go on from the middle would keep us there for ever.
+                $this->lost = $mark['again'] >= self::AGAIN;
+                $mark = ['skip' => 0, 'last' => 0, 'again' => $this->lost ? 0 : $mark['again'] + 1] + $mark;
                 $woo->update(['read_mark' => $mark]);
+                if ($this->lost) {
+                    throw new WooFailed('silent');
+                }
 
                 continue;
             }
-            $top = null;
+            $top = $real = null;
+            $now = now()->utc()->format(self::AT);
             foreach ($said as $one) {
                 $their = is_array($one) ? TheirOrder::read($one) : null;
                 if ($their === null) {
@@ -141,8 +153,13 @@ final class ReadWoo implements ShouldQueue
                 // Also an old order: when it is cancelled, the goods go back on their shelf.
                 $their->changedAt() !== null && $their->changedAt() <= $before || $stock->touched($woo, $their);
                 $top = max($top, $their->changedAt());
+                // A wrong clock can have written a day that is still to come. Going on from there, no new order would be seen.
+                $real = $their->changedAt() > $now ? $real : max($real, $their->changedAt());
             }
-            $mark = self::next($mark, $top, count($said) >= self::PAGE, self::number(array_last($said)));
+            $isWhole = count($said) >= self::PAGE;
+            // WooCommerce can leave out an order that it can not open. Then there are less than asked for, and still more to come.
+            $isFull = $isWhole || (($said !== [] || $mark['second'] !== null) && $line->total() > max(0, $mark['skip'] - 1) + self::PAGE);
+            $mark = self::next(['top' => max($mark['top'], $real)] + $mark, $top, $isFull, $isWhole ? self::number(array_last($said)) : 0);
             if ($mark['after'] === 'end') {
                 $at = $mark['top'] === null ? null : Carbon::parse($mark['top'], 'UTC');
                 $woo->update(['read_mark' => null, ...($at === null || ($woo->read_until !== null && $at->lessThanOrEqualTo($woo->read_until)) ? [] : ['read_until' => $at])]);
@@ -159,7 +176,7 @@ final class ReadWoo implements ShouldQueue
      * What is asked for next. When more orders were changed in one second than fit into one answer, that
      * second is read by the numbers of the orders. Each answer then begins with the last one of the answer before.
      *
-     * @param  array{after: string|null, second: string|null, skip: int, last: int, top: string|null}  $mark
+     * @param  array{after: string|null, second: string|null, skip: int, last: int, again: int, top: string|null}  $mark
      * @return array<string, string|int>
      */
     private static function part(array $mark): array
@@ -172,18 +189,18 @@ final class ReadWoo implements ShouldQueue
     }
 
     /**
-     * @param  array{after: string|null, second: string|null, skip: int, last: int, top: string|null}  $mark
+     * @param  array{after: string|null, second: string|null, skip: int, last: int, again: int, top: string|null}  $mark
      * @param  string|null  $top  the latest change in this answer
-     * @return array{after: string|null, second: string|null, skip: int, last: int, top: string|null} "end" when there is nothing more
+     * @param  int  $last  the number of its last order, 0 when some were left out and the place is not sure
+     * @return array{after: string|null, second: string|null, skip: int, last: int, again: int, top: string|null} "end" when there is nothing more
      *
      * @throws WooFailed
      */
     private static function next(array $mark, ?string $top, bool $isFull, int $last): array
     {
         $after = $mark['after'];
-        $mark['top'] = max($mark['top'], $top);
         if ($mark['second'] !== null) {
-            return $isFull ? ['skip' => max(0, $mark['skip'] - 1) + self::PAGE, 'last' => $last] + $mark : ['after' => $mark['second'], 'second' => null, 'skip' => 0, 'last' => 0] + $mark;
+            return $isFull ? ['skip' => max(0, $mark['skip'] - 1) + self::PAGE, 'last' => $last] + $mark : ['after' => $mark['second'], 'second' => null, 'skip' => 0, 'last' => 0, 'again' => 0] + $mark;
         }
         if (! $isFull) {
             return ['after' => 'end'] + $mark;

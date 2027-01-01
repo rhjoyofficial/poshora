@@ -102,8 +102,10 @@ final class StrangerSite
         if ($answer->status() >= 300 && $answer->status() < 400) {
             throw new SiteFailed('jumps');
         }
+        // WordPress says here how many there are altogether.
+        $total = $answer->header('X-WP-Total');
 
-        return new Page(self::whole($parts), $answer->status(), $answer->body(), strtolower($answer->header('Content-Type')));
+        return new Page(self::whole($parts), $answer->status(), $answer->body(), strtolower($answer->header('Content-Type')), preg_match('/^\d{1,9}$/D', $total) === 1 ? (int) $total : null);
     }
 
     /** The full address of a link found on a page. */

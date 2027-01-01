@@ -222,4 +222,25 @@ final class WooStockTest extends PlanCase
         $this->actingAs($this->owner)->post("/s/rongdhonu/orders/$order->id/move", ['to' => $step, 'version' => $order->version, 'seen' => $order->version])->assertRedirect()->assertSessionHasNoErrors();
         $this->enter();
     }
+
+    public function test_products_that_break_their_answer_keep_no_other_from_its_number(): void
+    {
+        // Forty bad ones with sizes come first, and among the whole ones one is bad.
+        $this->broken = [...range(11, 50), 8];
+        $rows = array_map(fn (int $product) => [$product, $product * 10], range(11, 51));
+        foreach ([...$rows, [7, 0], [8, 0], [9, 0]] as [$product, $kind]) {
+            WooGood::query()->updateOrCreate(['address' => 'https://old.example', 'product' => $product, 'kind' => $kind], ['name' => 'x', 'variant_id' => $this->saree->id, 'sent' => null]);
+            $this->stock[$kind ?: $product] = 3;
+        }
+        $this->read();
+        $this->assertSame([50, 3, 50, 3], [$this->stock[7], $this->stock[8], $this->stock[9], $this->stock[510]]);
+        $this->read();
+        $this->assertSame(50, $this->stock[510]);
+        $this->assertSame(['on', 0], [$this->woo->refresh()->state, $this->woo->fails]);
+        $this->assertEqualsCanonicalizing([8, ...range(11, 50)], WooGood::query()->where('trouble', true)->pluck('product')->all());
+        // When it is good again over there, it goes.
+        $this->broken = [];
+        $this->read();
+        $this->assertSame([50, 50, 0], [$this->stock[8], $this->stock[110], WooGood::query()->where('trouble', true)->count()]);
+    }
 }

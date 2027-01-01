@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $heard_at
  * @property int|null $first_after
  * @property Carbon|null $read_until
- * @property array{after: string|null, second: string|null, skip: int, last: int, top: string|null}|null $read_mark
+ * @property array{after: string|null, second: string|null, skip: int, last: int, again: int, top: string|null}|null $read_mark
  * @property Carbon|null $next_at
  * @property int $fails
  * @property bool $stock_on

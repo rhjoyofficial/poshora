@@ -8,6 +8,7 @@ use App\Modules\AdMaking\Making;
 use App\Modules\AdMaking\Models\MadeAd;
 use App\Modules\AdMaking\Models\MakerAccount;
 use App\Modules\Ads\Models\Campaign;
+use App\Modules\Design\Adverts;
 use App\Modules\Design\Amounts;
 use App\Modules\Design\Jobs\WorkOnWish;
 use App\Modules\Design\Models\Turn;
@@ -360,6 +361,41 @@ final class MadeAdTest extends PlanCase
         $ad->update(['look_at' => now(), 'seen_off' => false]);
         $ad = $this->later($ad, 60 * 25);
         $this->assertSame([null, false], [$ad->look_at, $ad->seen_off]);
+    }
+
+    public function test_what_the_owner_heard_last_is_true_also_when_it_comes_on_again(): void
+    {
+        $this->odd = false;
+        $status = [90001 => 'ACTIVE', 90002 => 'PAUSED'];
+        $this->meta($status, fn (string $what): ?int => $what === 'make adcreatives' || ($this->odd && str_starts_with($what, 'make 9')) ? 400 : null);
+        $ad = $this->later($this->work($this->pressed()), 1);
+        $this->assertSame(['off', null, 1], [$ad->told, $ad->look_at, count($this->sms->sent)]);
+        // Somebody over there puts it on again before the next look.
+        $this->odd = true;
+        $status[90001] = 'ACTIVE';
+        $this->enter();
+        $ad->update(['look_at' => now()]);
+        $ad = $this->later($ad, 1);
+        $this->assertSame(['on', false, 2], [$ad->told, $ad->seen_off, count($this->sms->sent)]);
+        $this->assertNotNull($ad->look_at);
+        // Each change is told, but not for ever.
+        foreach (range(1, 6) as $n) {
+            $this->odd = $n % 2 === 0;
+            $status[90001] = 'ACTIVE';
+            $this->enter();
+            $ad->update(['look_at' => now()]);
+            $ad = $this->later($ad, 1);
+        }
+        $this->assertCount(4, $this->sms->sent);
+    }
+
+    public function test_hurry_stays_when_the_seller_wrote_it_and_unlimited_is_none(): void
+    {
+        $said = fn (string $text, string $typed): ?string => Adverts::plan(['products' => [$this->saree->product_id], 'text' => $text], new Amounts($typed), $typed)['text'];
+        $this->assertSame('Last chance, order today', $said('Last chance, order today', 'Ad for the saree, write "Last chance, order today"'));
+        $this->assertNull($said('Last chance, order today', 'Ad for the saree'));
+        $this->assertSame('Unlimited colours', $said('Unlimited colours', 'Ad for the saree'));
+        $this->assertNull($said('Limited stock', 'Ad for the saree'));
     }
 
     public function test_deleted_there_is_not_on_and_a_lost_campaign_is_said(): void

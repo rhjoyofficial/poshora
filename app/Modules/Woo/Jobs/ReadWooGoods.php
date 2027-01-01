@@ -26,9 +26,6 @@ final class ReadWooGoods implements ShouldQueue
 
     private const MOST_GOODS = 20_000;
 
-    /** So many products of a page may give no good answer before it is their whole site. */
-    private const BAD = 3;
-
     public int $tries = 3;
 
     public int $timeout = 110;
@@ -47,13 +44,12 @@ final class ReadWooGoods implements ShouldQueue
             $line->until(microtime(true) + 90);
             try {
                 $goods = $line->ask($woo, 'GET', 'products', ['per_page' => self::PAGE, 'page' => $this->page, 'orderby' => 'id', 'order' => 'asc', '_fields' => 'id,name,type,sku,manage_stock,stock_quantity']);
-                $bad = 0;
                 foreach ($goods as $one) {
                     try {
                         is_array($one) && $this->keep($woo, $one, $line, $find);
                     } catch (WooFailed $e) {
                         // One product that they can not show does not keep the seller from the others.
-                        ++$bad < self::BAD || throw $e;
+                        $line->isLate() && throw $e;
                     }
                 }
             } catch (WooFailed $e) {

@@ -56,6 +56,7 @@ return new class extends Migration
             // The last look found every part switched off; what the owner was told; when to look again at one that was not finished.
             $table->boolean('seen_off')->default(false);
             $table->string('told', 3)->nullable();
+            $table->smallInteger('told_times')->default(0);
             $table->timestampTz('look_at')->nullable();
             $table->smallInteger('tries')->default(0);
             $table->timestampTz('next_at')->nullable();

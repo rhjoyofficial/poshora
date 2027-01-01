@@ -15,7 +15,7 @@ final class SuggestLines
     private const MANY = 3;
 
     /** A hurry that we know nothing about is a lie. */
-    private const HURRY = '/শেষ সুযোগ|সীমিত|আজই শেষ|শেষ হয়ে|শেষ হওয়ার|দেরি (?:করলে|না)|তাড়াতাড়ি|hurry|last chance|limited|ends (?:today|soon)|selling (?:out|fast)|only .{0,12}left/iu';
+    private const HURRY = '/(?<![\p{L}\p{M}])(?:শেষ সুযোগ|সীমিত|আজই শেষ|শেষ হয়ে|শেষ হওয়ার|দেরি (?:করলে|না)|তাড়াতাড়ি|hurry|last chance|limited|ends (?:today|soon)|selling (?:out|fast)|only .{0,12}left)/iu';
 
     public function __construct(private readonly Writer $writer, private readonly DayBook $book) {}
 

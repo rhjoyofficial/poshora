@@ -12,11 +12,12 @@ final class Adverts
 {
     /**
      * @param  array<string, mixed>  $step  its text was made clean already
+     * @param  string  $typed  what the seller wrote
      * @return array{product_id: int, text: string|null, day_amount: int|null, days: int|null}
      *
      * @throws DesignRefused
      */
-    public static function plan(array $step, Amounts $said): array
+    public static function plan(array $step, Amounts $said, string $typed): array
     {
         $ids = is_array($step['products'] ?? null) ? array_values(array_filter($step['products'], is_int(...))) : [];
         count($ids) === 1 || throw new DesignRefused('ad_product');
@@ -33,6 +34,6 @@ final class Adverts
         $text = is_string($step['text'] ?? null) ? mb_substr($step['text'], 0, Making::TEXT) : '';
 
         // A hurry that the seller did not write into the ad is not put there.
-        return ['product_id' => $product->id, 'text' => $text === '' || SuggestLines::isHurry($text) ? null : $text, 'day_amount' => $day, 'days' => $days === null ? null : intdiv($days, 100)];
+        return ['product_id' => $product->id, 'text' => $text === '' || (SuggestLines::isHurry($text) && ! SuggestLines::isHurry($typed)) ? null : $text, 'day_amount' => $day, 'days' => $days === null ? null : intdiv($days, 100)];
     }
 }

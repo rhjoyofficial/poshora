@@ -62,9 +62,9 @@ final class Carry
                 } elseif ($do === 'ad') {
                     $ad === null || throw new DesignRefused('ad_one');
                     [$step, $cut] = $this->texts($step, $said, $design);
-                    $ad = Adverts::plan($step, $amounts);
+                    $ad = Adverts::plan($step, $amounts, $said);
                     $lines[] = ['say' => 'ad'];
-                    $cut && $lines[] = ['say' => 'left_out'];
+                    ($cut || ($ad['text'] === null && ($step['text'] ?? '') !== '')) && $lines[] = ['say' => 'left_out'];
                     $done++;
                 } elseif ($do === 'offer') {
                     $by->may(Permission::Products) || throw new DesignRefused('no_right');

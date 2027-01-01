@@ -51,6 +51,11 @@ trait WooThere
     /** What their site says about its number of pieces, whatever we sent. */
     private ?int $says = null;
 
+    /** An order that their site can not open, and so leaves out after it has counted it. */
+    private ?int $leftOut = null;
+
+    private bool $knowsOffset = true;
+
     /** @var list<array<mixed>> */
     private array $asked = [];
 
@@ -128,7 +133,12 @@ trait WooThere
                 return Http::response('', 500);
             }
 
-            return $this->takeNumbers(is_array($sent->data()['update'] ?? null) ? $sent->data()['update'] : []);
+            $update = is_array($sent->data()['update'] ?? null) ? $sent->data()['update'] : [];
+            if (array_intersect(array_column($update, 'id'), $this->broken) !== []) {
+                return Http::response('', 500);
+            }
+
+            return $this->takeNumbers($update);
         }
         if (str_ends_with($path, '/products')) {
             return Http::response(array_slice($this->list, ((int) ($with['page'] ?? 1) - 1) * 10, 10));
@@ -155,14 +165,15 @@ trait WooThere
         $before = is_string($with['modified_before'] ?? null) ? $with['modified_before'] : '9';
         $found = array_filter($found, fn (array $one) => $one['date_modified_gmt'] > $since && $one['date_modified_gmt'] < $before);
         $byNumber = ($with['orderby'] ?? '') === 'id';
-        uasort($found, fn (array $a, array $b) => $byNumber ? $a['id'] <=> $b['id'] : [$a['date_modified_gmt'], $a['id']] <=> [$b['date_modified_gmt'], $b['id']]);
-        $from = is_numeric($with['offset'] ?? null) ? (int) $with['offset'] : 0;
+        $down = ($with['order'] ?? '') === 'desc' ? -1 : 1;
+        uasort($found, fn (array $a, array $b) => $down * ($byNumber ? $a['id'] <=> $b['id'] : [$a['date_modified_gmt'], $a['id']] <=> [$b['date_modified_gmt'], $b['id']]));
+        $from = $this->knowsOffset && is_numeric($with['offset'] ?? null) ? (int) $with['offset'] : 0;
 
         if ($this->silentFrom !== null && ++$this->answers >= $this->silentFrom) {
             return Http::response('', 503);
         }
 
-        $answer = Http::response(array_slice(array_values($found), $from, 50), $this->status);
+        $answer = Http::response(array_values(array_filter(array_slice(array_values($found), $from, 50), fn (array $one) => $one['id'] !== $this->leftOut)), $this->status, ['X-WP-Total' => (string) count($found)]);
         [$then, $this->then] = [$this->then, null];
         $then === null || $then();
 

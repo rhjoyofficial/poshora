@@ -18,8 +18,10 @@ final class WooStock
 {
     private const AT_ONCE = 50;
 
-    /** So many products may refuse our numbers before it is their whole site. */
-    private const BAD = 3;
+    /** So many bad answers, and nothing more is sent in this round. */
+    private const BAD = 30;
+
+    private int $bad = 0;
 
     /** Somebody can type a number over there. So each one is sent again after a day. */
     private const AGAIN_HOURS = 24;
@@ -51,35 +53,63 @@ final class WooStock
         }
     }
 
-    /** @throws WooFailed */
+    /**
+     * What their site does not take is marked and goes again with the next round. It never ends the
+     * joining: the orders have just been read, so their shop is there.
+     */
     public function send(WooShop $shop): void
     {
+        $this->bad = 0;
         $rows = $this->wanted($shop);
         $simple = array_filter($rows, fn (stdClass $row) => (int) $row->kind === 0);
         foreach (array_chunk($simple, self::AT_ONCE) as $some) {
-            $this->put($shop, 'products/batch', $some, 'product');
+            $this->some($shop, 'products/batch', $some, 'product');
         }
         $sized = [];
-        $bad = 0;
         foreach ($rows as $row) {
             (int) $row->kind === 0 || $sized[(int) $row->product][] = $row;
         }
         foreach ($sized as $product => $sizes) {
             foreach (array_chunk($sizes, self::AT_ONCE) as $some) {
-                try {
-                    $this->put($shop, "products/$product/variations/batch", $some, 'kind');
-                } catch (WooFailed $e) {
-                    // The product was deleted there, or only this one gives no good answer. The others go on.
-                    if ($e->why === 'gone') {
-                        $this->note($some, []);
-                    } elseif (++$bad < self::BAD) {
-                        // Not written down as sent, so it goes again with the next round.
-                        WooGood::query()->whereKey(array_map(fn (stdClass $row) => (int) $row->id, $some))->update(['trouble' => true]);
-                    } else {
-                        throw $e;
-                    }
-                }
+                $this->some($shop, "products/$product/variations/batch", $some, 'kind');
             }
+        }
+    }
+
+    /**
+     * One bad product can spoil the answer for all that were sent with it. So they are parted until it stands alone.
+     *
+     * @param  list<stdClass>  $rows
+     * @param  'product'|'kind'  $by
+     */
+    private function some(WooShop $shop, string $path, array $rows, string $by): void
+    {
+        // What was not tried is not marked. So it comes first in the next round.
+        if ($this->bad >= self::BAD || $this->line->isLate()) {
+            return;
+        }
+        try {
+            $this->put($shop, $path, $rows, $by);
+        } catch (WooFailed $e) {
+            if ($this->line->isLate()) {
+                return;
+            }
+            if ($e->why === 'gone' && $by === 'kind') {
+                // The product was deleted there.
+                $this->note($rows, []);
+
+                return;
+            }
+            // Keys that are not taken are not the fault of one product.
+            $this->bad += $e->why === 'refused' ? self::BAD : 1;
+            if (count($rows) > 1) {
+                foreach (array_chunk($rows, intdiv(count($rows) + 1, 2)) as $half) {
+                    $this->some($shop, $path, $half, $by);
+                }
+
+                return;
+            }
+            WooGood::query()->whereKey(array_map(fn (stdClass $row) => (int) $row->id, $rows))->update(['trouble' => true]);
         }
     }
 
@@ -125,7 +155,7 @@ final class WooStock
     private function wanted(WooShop $shop): array
     {
         return array_values(DB::select('with numbers as ('.self::NUMBERS.') select id, product, kind, wanted from numbers
-            where kept and (sent is distinct from wanted or sent_at < now() - make_interval(hours => :hours)) order by product, kind limit 2000', [...self::of($shop), 'hours' => self::AGAIN_HOURS]));
+            where kept and (sent is distinct from wanted or sent_at < now() - make_interval(hours => :hours)) order by trouble, case when trouble then updated_at end, product, kind limit 2000', [...self::of($shop), 'hours' => self::AGAIN_HOURS]));
     }
 
     /** @return array<string, string> what NUMBERS asks for */

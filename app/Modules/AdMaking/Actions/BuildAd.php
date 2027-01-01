@@ -30,6 +30,9 @@ final class BuildAd
 
     private const LOOKS = 24;
 
+    /** So many SMS about one ad. */
+    private const TELL = 4;
+
     /** Seconds by which their clock may say another end. */
     private const NEAR = 120;
 
@@ -130,11 +133,12 @@ final class BuildAd
             } catch (AdFailed) {
                 // Then it counts as it was seen last.
             }
-            $tell = $on === [] ? 'off' : 'on';
-            if ($ad->told === null || ($ad->told === 'on' && $tell === 'off')) {
-                $this->sms->send($shop, "ad_was_$tell", ['shop' => $shop->name]);
-                $ad->update(['told' => $tell]);
-            }
+        }
+        $tell = $on === [] ? 'off' : 'on';
+        // What the owner heard last has to be true.
+        if ($ad->was_on && $ad->told !== $tell && $ad->told_times < self::TELL) {
+            $this->sms->send($shop, "ad_was_$tell", ['shop' => $shop->name]);
+            $ad->update(['told' => $tell, 'told_times' => $ad->told_times + 1]);
         }
         $ad->update(['seen_off' => $on === []]);
 

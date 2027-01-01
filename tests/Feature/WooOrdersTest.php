@@ -306,4 +306,53 @@ final class WooOrdersTest extends PlanCase
         $this->read();
         $this->assertSame([], $this->asked);
     }
+
+    public function test_an_order_with_a_day_still_to_come_hides_no_other(): void
+    {
+        foreach (range(101, 170) as $number) {
+            $this->sells($number, ['date_modified_gmt' => '2031-01-01T00:00:00', 'line_items' => []]);
+        }
+        $this->sells(200);
+        $this->read();
+        $this->assertSame('2027-03-20 05:00:00', $this->woo->refresh()->read_until?->utc()->format('Y-m-d H:i:s'));
+        $this->sells(201, ['date_modified_gmt' => '2027-03-20T05:10:00']);
+        $this->read();
+        $this->assertSame(2, Order::query()->count());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function times(): array
+    {
+        return ['one after the other' => [false], 'all in the same second' => [true]];
+    }
+
+    #[DataProvider('times')]
+    public function test_an_order_that_their_site_can_not_open_does_not_end_the_reading(bool $same): void
+    {
+        foreach (range(1, 60) as $n) {
+            $this->sells(100 + $n, ['date_modified_gmt' => '2027-03-20T05:0'.($same ? '0:00' : intdiv($n, 60).sprintf(':%02d', $n % 60)), 'line_items' => []]);
+        }
+        $this->leftOut = 110;
+        $this->read();
+        $this->assertSame(59, WooOrder::query()->count());
+        $this->assertNull($this->woo->refresh()->read_mark);
+    }
+
+    public function test_a_site_that_can_not_go_on_from_the_middle_is_not_read_for_ever(): void
+    {
+        foreach (range(101, 220) as $number) {
+            $this->sells($number, ['line_items' => []]);
+        }
+        $this->knowsOffset = false;
+        foreach ([1, 2] as $fails) {
+            $this->asked = [];
+            $this->read();
+            $this->assertSame($fails, $this->woo->refresh()->fails);
+            $this->assertLessThan(20, count($this->asked));
+        }
+        // It was only for a while: nothing is lost.
+        $this->knowsOffset = true;
+        $this->read();
+        $this->assertSame([120, 0, null], [WooOrder::query()->count(), $this->woo->refresh()->fails, $this->woo->read_mark]);
+    }
 }

@@ -37,7 +37,8 @@ final class CheckWoo implements ShouldQueue
             try {
                 $newest = $line->ask($woo, 'GET', 'orders', ['per_page' => 1, 'orderby' => 'id', 'order' => 'desc', '_fields' => 'id']);
                 // What was changed before the joining is none of ours. A large shop would be read for hours.
-                $latest = $woo->read_until !== null ? [] : $line->ask($woo, 'GET', 'orders', ['per_page' => 1, 'orderby' => 'modified', 'order' => 'desc', '_fields' => 'id,status,date_modified_gmt']);
+                // Only the first time: after a stop all that was made in between is still to come.
+                $latest = $woo->first_after !== null ? [] : $line->ask($woo, 'GET', 'orders', ['per_page' => 1, 'orderby' => 'modified', 'order' => 'desc', '_fields' => 'id,status,date_modified_gmt']);
                 $hooks->set($woo);
             } catch (WooFailed $e) {
                 if ($e->why === 'silent' && $this->job !== null && $this->attempts() < $this->tries) {
@@ -54,7 +55,7 @@ final class CheckWoo implements ShouldQueue
             // Nobody knows what happened to their numbers in the meantime.
             WooGood::query()->where('address', $woo->address)->whereNotNull('sent')->update(['sent' => null]);
             // Joined again after a stop: what was missed in between is still ours.
-            $this->become($woo, 'on', null, ['first_after' => $woo->first_after ?? $number, 'read_until' => $woo->read_until ?? ($changed === null ? null : Carbon::parse($changed, 'UTC')), 'next_at' => WooShop::now(), 'fails' => 0]);
+            $this->become($woo, 'on', null, ['first_after' => $woo->first_after ?? $number, 'read_until' => $woo->read_until ?? ($changed === null ? null : self::past(Carbon::parse($changed, 'UTC'))), 'read_mark' => null, 'next_at' => WooShop::now(), 'fails' => 0]);
         });
     }
 
@@ -63,5 +64,11 @@ final class CheckWoo implements ShouldQueue
     {
         // The seller may have left in the meantime. Then there is nothing to change.
         WooShop::query()->whereKey($woo->id)->where('state', 'checks')->update(['state' => $state, 'fault' => $fault, ...$more]);
+    }
+
+    /** A wrong clock can have written a day that is still to come. Then a day back: theirs may also be slow. */
+    private static function past(Carbon $at): Carbon
+    {
+        return $at->isFuture() ? now()->subDay() : $at;
     }
 }

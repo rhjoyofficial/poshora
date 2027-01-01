@@ -9,14 +9,35 @@ use App\Support\StrangerSite;
 /** Speaks with the WooCommerce shop of a seller. */
 final class WooLine
 {
+    private ?float $end = null;
+
+    private ?int $total = null;
+
     public function __construct(private readonly StrangerSite $site, private readonly PracticeWoo $practice) {}
 
     /** From then on nothing more is asked. */
     public function until(float $end): self
     {
+        $this->end = $end;
         $this->site->until($end);
 
         return $this;
+    }
+
+    /**
+     * Whether the time is over. Then no answer says nothing about what was asked.
+     *
+     * @phpstan-impure
+     */
+    public function isLate(): bool
+    {
+        return $this->end !== null && microtime(true) > $this->end - 1;
+    }
+
+    /** How many there are of what was asked for last, if their site said so. */
+    public function total(): ?int
+    {
+        return $this->total;
     }
 
     /**
@@ -29,6 +50,7 @@ final class WooLine
      */
     public function ask(WooShop $shop, string $method, string $path, array $query = [], ?array $body = null): array
     {
+        $this->total = null;
         if (PracticeWoo::is($shop->address)) {
             return $this->practice->answer($shop, $method, $path, $query, $body) ?? throw new WooFailed('gone');
         }
@@ -38,6 +60,7 @@ final class WooLine
         } catch (SiteFailed $e) {
             throw new WooFailed(in_array($e->why, ['address', 'unknown', 'jumps'], true) ? 'gone' : 'silent');
         }
+        $this->total = $page->total;
         $said = json_decode($page->body, true, 64);
 
         return match (true) {
