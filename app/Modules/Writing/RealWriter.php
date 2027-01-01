@@ -2,6 +2,7 @@
 
 namespace App\Modules\Writing;
 
+use App\Modules\Writing\Agents\AdLines;
 use App\Modules\Writing\Agents\DesignSteps;
 use App\Modules\Writing\Agents\FirstShop;
 use App\Modules\Writing\Agents\ProductText;
@@ -37,6 +38,11 @@ final class RealWriter implements Writer
     public function shop(array $facts): Written
     {
         return $this->ask(new FirstShop, $facts, []);
+    }
+
+    public function lines(array $facts): Written
+    {
+        return $this->ask(new AdLines, $facts, []);
     }
 
     public function design(array $facts): Written

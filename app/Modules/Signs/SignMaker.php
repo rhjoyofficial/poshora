@@ -17,4 +17,13 @@ interface SignMaker
      * @throws WriterFailed
      */
     public function draw(string $about, string $colour): Drawn;
+
+    /**
+     * Two empty scenes, higher than wide. Never a product, text or a person: what is sold is shown as it is, on its own photo.
+     *
+     * @param  string  $about  the place or the mood, in the words of the seller
+     *
+     * @throws WriterFailed
+     */
+    public function scenes(string $about): Drawn;
 }

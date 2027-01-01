@@ -1,12 +1,12 @@
 import { Link, useForm } from '@inertiajs/react';
-import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CalendarCheckIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, MoneyIcon, PackageIcon, PhoneIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowUUpLeftIcon, CalendarCheckIcon, CaretRightIcon, ChatTextIcon, CheckIcon, GlobeSimpleIcon, HandWavingIcon, type Icon, MoneyIcon, PackageIcon, PhoneIcon, PlugsIcon, StorefrontIcon, SwatchesIcon, TruckIcon, UsersIcon, WarningIcon } from '@phosphor-icons/react';
 import { Button } from '@/kit/parts';
 import { Room } from '@/kit/room';
 import { useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
 
-type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number; asked?: number; asked_since?: string | null; back?: number; later?: number; money?: number };
+type Waiting = { pack: number; pack_since: string | null; packed: number; any?: boolean; call?: number; call_since?: string | null; unfinished?: number; look?: number; asked?: number; asked_since?: string | null; back?: number; later?: number; money?: number; woo?: { waits: number; ended: number; stopped: boolean } | null };
 
 export default function Today({ has_products: hasProducts, ready, work, fresh }: { has_products: boolean; fresh: boolean; ready: { product: boolean; delivery: boolean }; work: Waiting | null }) {
     const { shop, seat } = useShared();
@@ -77,6 +77,9 @@ function Work({ work, base }: { work: Waiting; base: string }) {
         { Icon: PackageIcon, number: work.pack, text: 'work_pack', hint: age(work.pack_since), href: `${orders}?tab=confirmed` },
         { Icon: TruckIcon, number: work.packed, text: 'work_send', hint: t('work_send_hint'), href: `${orders}?tab=packed` },
         { Icon: ArrowUUpLeftIcon, number: work.back ?? 0, text: 'work_back', hint: t('work_back_hint'), href: `${base}/returns` },
+        { Icon: PlugsIcon, number: work.woo?.stopped ? 1 : 0, text: 'woo/work_stopped', hint: t('woo/work_stopped_hint'), href: `${base}/woo` },
+        { Icon: PlugsIcon, number: work.woo?.ended ?? 0, text: 'woo/work_ended', hint: t('woo/work_ended_hint'), href: `${base}/woo` },
+        { Icon: PlugsIcon, number: work.woo?.waits ?? 0, text: 'woo/work_waits', hint: t('woo/work_waits_hint'), href: `${base}/woo` },
         { Icon: HandWavingIcon, number: work.unfinished ?? 0, text: 'work_left', hint: t('work_left_hint'), href: `${orders}/unfinished` },
     ].filter((line) => line.number > 0);
 

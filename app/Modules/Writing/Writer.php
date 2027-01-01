@@ -26,6 +26,15 @@ interface Writer
     public function shop(array $facts): Written;
 
     /**
+     * Three short lines for an ad picture.
+     *
+     * @param  array<string, string>  $facts  the product as it stands in the shop
+     *
+     * @throws WriterFailed
+     */
+    public function lines(array $facts): Written;
+
+    /**
      * A wish about the looks of a shop, turned into steps from our own list.
      *
      * @param  array<string, mixed>  $facts  the design, the names of the goods and what the seller said

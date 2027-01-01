@@ -5,6 +5,7 @@ use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SecondStepController;
 use App\Modules\Accounts\Http\SecurityController;
 use App\Modules\Accounts\Http\SignInController;
+use App\Modules\AdMaking\Http\MadeAdController;
 use App\Modules\Ads\Http\AdController;
 use App\Modules\Ads\Http\CampaignController;
 use App\Modules\Balance\Http\BalanceController;
@@ -46,6 +47,7 @@ use App\Modules\Payments\Http\PayController;
 use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Plans\Http\PlanController;
+use App\Modules\Posters\Http\PosterController;
 use App\Modules\Profit\Http\AccountsController;
 use App\Modules\Returns\Http\RequestController;
 use App\Modules\Returns\Http\ReturnController;
@@ -61,6 +63,8 @@ use App\Modules\Shops\Http\ShopController;
 use App\Modules\Shops\Http\StaffController;
 use App\Modules\Stock\Http\SheetController;
 use App\Modules\Stock\Http\StockController;
+use App\Modules\Woo\Http\WooBackController;
+use App\Modules\Woo\Http\WooController;
 use App\Modules\Writing\Http\ProductTextController;
 use Illuminate\Support\Facades\Route;
 
@@ -85,6 +89,9 @@ Route::middleware('guest')->group(function () {
         Route::post('/auth/google/forget', [GoogleController::class, 'forget'])->name('google.forget');
     });
 });
+
+// Also for a person who has not signed in: see the controller.
+Route::get('/woo/back/{word}', WooBackController::class)->where('word', '[0-9a-f]{64}')->name('woo.back');
 
 Route::middleware('auth')->group(function () {
     Route::post('/sign-out', [SignInController::class, 'out'])->name('sign-out');
@@ -360,7 +367,28 @@ Route::middleware('auth')->group(function () {
                 Route::post('/news/{post}', [PostsController::class, 'update'])->name('posts.update');
                 Route::delete('/news/{post}', [PostsController::class, 'drop'])->name('posts.drop');
             });
+            Route::pattern('made', '[0-9]{1,18}');
+            Route::get('/made-ads', [MadeAdController::class, 'index'])->name('made-ads');
+            Route::get('/made-ads/{made}', [MadeAdController::class, 'show'])->name('made-ads.one');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/made-ads', [MadeAdController::class, 'start'])->name('made-ads.start');
+                Route::post('/made-ads/{made}', [MadeAdController::class, 'save'])->name('made-ads.save');
+                Route::post('/made-ads/{made}/again', [MadeAdController::class, 'again'])->name('made-ads.again');
+                Route::delete('/made-ads/{made}', [MadeAdController::class, 'drop'])->name('made-ads.drop');
+                Route::post('/made-ads/account/page', [MadeAdController::class, 'page'])->name('made-ads.page');
+                Route::delete('/made-ads/account', [MadeAdController::class, 'leave'])->name('made-ads.leave');
+            });
+            // Each try asks Meta, so a key can not be guessed here.
+            Route::post('/made-ads/account', [MadeAdController::class, 'join'])->middleware('throttle:looks')->name('made-ads.join');
             Route::get('/pictures', [LibraryController::class, 'index'])->name('pictures');
+            Route::get('/pictures/ad', [PosterController::class, 'show'])->name('posters');
+            Route::get('/pictures/ad/goods', [PosterController::class, 'goods'])->middleware('throttle:typing')->name('posters.goods');
+            Route::get('/pictures/ad/photo/{photo}', [PosterController::class, 'photo'])->where('photo', '[0-9]{1,18}')->name('posters.photo');
+            Route::get('/pictures/ad/logo', [PosterController::class, 'logo'])->name('posters.logo');
+            Route::post('/pictures/ad/lines', [PosterController::class, 'lines'])->middleware('throttle:looks')->name('posters.lines');
+            Route::post('/pictures/ad/scene', [PosterController::class, 'draw'])->middleware('throttle:looks')->name('posters.scene');
+            Route::post('/pictures/ad/check', [PosterController::class, 'check'])->middleware('throttle:writes')->name('posters.check');
+            Route::post('/pictures/ad', [PosterController::class, 'keep'])->middleware('throttle:writes')->name('posters.keep');
             Route::get('/pictures/pick', [LibraryController::class, 'pick'])->name('pictures.pick');
             Route::get('/pictures/{picture}/file', [LibraryController::class, 'file'])->where('picture', '[0-9]{1,18}')->name('pictures.file');
             Route::post('/pictures', [LibraryController::class, 'add'])->middleware('throttle:writes')->name('pictures.add');
@@ -398,6 +426,17 @@ Route::middleware('auth')->group(function () {
                 Route::patch('/settings/tags/{tag}', [DailyController::class, 'change'])->name('tags.change');
                 Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
             });
+            Route::get('/woo', [WooController::class, 'show'])->name('woo');
+            Route::get('/woo/goods', [WooController::class, 'goods'])->name('woo.goods');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/woo', [WooController::class, 'join'])->name('woo.join');
+                Route::delete('/woo', [WooController::class, 'leave'])->name('woo.leave');
+                Route::post('/woo/stock', [WooController::class, 'stock'])->name('woo.stock');
+                Route::post('/woo/goods/{good}', [WooController::class, 'match'])->where('good', '[0-9]{1,18}')->name('woo.match');
+                Route::post('/woo/orders/{row}', [WooController::class, 'handled'])->where('row', '[0-9]{1,18}')->name('woo.handled');
+                Route::post('/woo/practice', [WooController::class, 'practice'])->name('woo.practice');
+            });
+            Route::post('/woo/again', [WooController::class, 'again'])->middleware('throttle:looks')->name('woo.again');
             Route::get('/ads', [AdController::class, 'show'])->name('ads');
             Route::post('/ads', [AdController::class, 'save'])->middleware('throttle:writes')->name('ads.save');
             Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');

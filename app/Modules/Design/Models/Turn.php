@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $user_id
  * @property string $by_name
- * @property 'chat'|'hand'|'back'|'logo' $way
+ * @property 'chat'|'hand'|'back'|'logo'|'ground' $way
  * @property string|null $said
  * @property Photo|null $photo
  * @property 'waiting'|'working'|'done'|'failed'|'undone' $state

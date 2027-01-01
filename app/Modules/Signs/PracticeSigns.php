@@ -16,15 +16,44 @@ final class PracticeSigns implements SignMaker
 
     public function draw(string $about, string $colour): Drawn
     {
-        // Words that let us see what happens on a bad day.
+        self::badDay($about);
+        $files = array_map(fn (int $which): string => self::shape($which, $colour), [0, 1, 2, 3]);
+
+        return new Drawn(str_contains($about, 'practice two') ? [$files[0], 'no picture', $files[2], ''] : $files, 60, 4000);
+    }
+
+    public function scenes(string $about): Drawn
+    {
+        self::badDay($about);
+
+        return new Drawn([self::scene([214, 224, 221], [160, 176, 170]), str_contains($about, 'practice one') ? 'no picture' : self::scene([226, 214, 198], [150, 118, 88])], 60, 3000);
+    }
+
+    /** Words that let us see what happens on a bad day. */
+    private static function badDay(string $about): void
+    {
         foreach (['away', 'busy', 'refused'] as $why) {
             if (str_contains($about, "practice $why")) {
                 throw new WriterFailed($why);
             }
         }
-        $files = array_map(fn (int $which): string => self::shape($which, $colour), [0, 1, 2, 3]);
+    }
 
-        return new Drawn(str_contains($about, 'practice two') ? [$files[0], 'no picture', $files[2], ''] : $files, 60, 4000);
+    /**
+     * A wall and a table.
+     *
+     * @param  array{int<0, 255>, int<0, 255>, int<0, 255>}  $wall
+     * @param  array{int<0, 255>, int<0, 255>, int<0, 255>}  $table
+     */
+    private static function scene(array $wall, array $table): string
+    {
+        $picture = imagecreatetruecolor(1024, 1536);
+        imagefill($picture, 0, 0, (int) imagecolorallocate($picture, ...$wall));
+        imagefilledrectangle($picture, 0, 1050, 1023, 1535, (int) imagecolorallocate($picture, ...$table));
+        ob_start();
+        imagejpeg($picture, null, 88);
+
+        return (string) ob_get_clean();
     }
 
     private static function shape(int $which, string $colour): string

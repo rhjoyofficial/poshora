@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Modules\AdMaking\AdMaker;
+use App\Modules\AdMaking\Outside\MetaMaker;
+use App\Modules\AdMaking\Outside\NoMaker;
+use App\Modules\AdMaking\Outside\PracticeMaker;
 use App\Modules\Ads\AdDesk;
 use App\Modules\Ads\Contracts\SpendReader;
 use App\Modules\Ads\Outside\MetaSpend;
@@ -80,6 +84,12 @@ class AppServiceProvider extends ServiceProvider
             config('poshora.ads.driver') === 'practice' && ! $this->app->isProduction() => new PracticeSpend,
             config('poshora.ads.driver') === 'real' => new MetaSpend,
             default => throw new RuntimeException('No ad accounts are set up.'),
+        });
+
+        $this->app->bind(AdMaker::class, fn () => match (true) {
+            config('poshora.ads.make') === 'practice' && ! $this->app->isProduction() => new PracticeMaker,
+            config('poshora.ads.make') === 'real' => new MetaMaker,
+            default => new NoMaker,
         });
 
         $this->app->bind(Mailbox::class, fn () => match (true) {

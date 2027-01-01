@@ -67,6 +67,12 @@ export function OneOrder({ order, courier, sms, calls, earned, asked, keep, base
                     </p>
                 )}
 
+                {order.woo && order.open && (order.woo.ended || (order.woo.paid && !order.paid)) && (
+                    <p className="flex items-start gap-3 rounded-box bg-warn-soft px-3.5 py-3">
+                        <WarningIcon size={20} className="mt-0.5 shrink-0" aria-hidden />
+                        <span>{t(order.woo.ended ? 'woo/order_ended' : 'woo/order_paid', { number: order.woo.shown })}</span>
+                    </p>
+                )}
                 {(order.around?.length ?? 0) > 0 && <Others order={order} base={base} />}
                 {calls && <CallsBox box={calls} buyer={{ phone: order.phone, name: order.name, order: order.id }} />}
                 <AskedBox asked={asked} order={order.id} base={`/s/${shop?.slug}`} />
@@ -253,7 +259,7 @@ function Story({ order }: { order: Order }) {
             <ol>
                 {order.events?.map((event, i) => (
                     <li key={event.id} className="flex flex-wrap justify-between gap-x-4 border-b border-line py-2">
-                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.kind === 'later' ? [day(event.note.slice(0, 10), locale), event.note.slice(11)].filter(Boolean).join(', ') : event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}</span>}</span>
+                        <span className="min-w-0 wrap-anywhere">{t(`order/event/${event.kind}`)}{event.note && `: ${event.kind === 'later' ? [day(event.note.slice(0, 10), locale), event.note.slice(11)].filter(Boolean).join(', ') : event.note}`}{i === (order.events?.length ?? 0) - 1 && order.source !== 'hand' && <span className="block text-small text-muted">{t(`order/source/${order.source}`)}{order.woo && <>{', '}<a href={order.woo.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">{t('woo/number', { number: order.woo.shown })}</a></>}</span>}</span>
                         <span className="text-small text-muted">{[event.by, when(event.at, locale)].filter(Boolean).join(', ')}</span>
                     </li>
                 ))}

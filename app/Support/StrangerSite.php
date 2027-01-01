@@ -5,6 +5,7 @@ namespace App\Support;
 use Closure;
 use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -82,6 +83,31 @@ final class StrangerSite
         throw new SiteFailed('jumps');
     }
 
+    /**
+     * Works in a shop that its owner joined to ours, with the keys for it. Only in secret,
+     * and never further than that address: a redirect would take the keys with it.
+     *
+     * @param  'GET'|'POST'|'PUT'|'DELETE'  $method
+     * @param  array<string, mixed>|null  $body
+     *
+     * @throws SiteFailed
+     */
+    public function send(string $method, string $url, string $key, string $secret, ?array $body = null, int $most = 8_388_608): Page
+    {
+        $parts = self::parts($url);
+        if ($parts === null || $parts['scheme'] !== 'https') {
+            throw new SiteFailed('address');
+        }
+        $answer = $this->ask($parts, $most, $method, fn (PendingRequest $line) => $line->withBasicAuth($key, $secret)->acceptJson(), $body);
+        if ($answer->status() >= 300 && $answer->status() < 400) {
+            throw new SiteFailed('jumps');
+        }
+        // WordPress says here how many there are altogether.
+        $total = $answer->header('X-WP-Total');
+
+        return new Page(self::whole($parts), $answer->status(), $answer->body(), strtolower($answer->header('Content-Type')), preg_match('/^\d{1,9}$/D', $total) === 1 ? (int) $total : null);
+    }
+
     /** The full address of a link found on a page. */
     public static function join(string $page, string $link): ?string
     {
@@ -143,8 +169,12 @@ final class StrangerSite
         return $parts['scheme'].'://'.$parts['host'].$parts['port_text'].$parts['path'];
     }
 
-    /** @param array{scheme: string, host: string, port: int, port_text: string, path: string} $parts */
-    private function ask(array $parts, int $most): Response
+    /**
+     * @param  array{scheme: string, host: string, port: int, port_text: string, path: string}  $parts
+     * @param  (Closure(PendingRequest): PendingRequest)|null  $with
+     * @param  array<string, mixed>|null  $body
+     */
+    private function ask(array $parts, int $most, string $method = 'GET', ?Closure $with = null, ?array $body = null): Response
     {
         $ips = ($this->lookUp)($parts['host']);
         if ($ips === []) {
@@ -162,7 +192,7 @@ final class StrangerSite
         $ip = $ips[0];
 
         try {
-            $answer = Http::withUserAgent(self::AGENT)->connectTimeout(5)->timeout(min(20, $left))->withOptions([
+            $line = Http::withUserAgent(self::AGENT)->connectTimeout(5)->timeout(min(20, $left))->withOptions([
                 'allow_redirects' => false,
                 'proxy' => '',
                 // Packed answers are not opened, so a small one cannot grow in our memory.
@@ -170,7 +200,8 @@ final class StrangerSite
                 'progress' => fn (int $whole, int $come): int => max($whole, $come) > $most ? 1 : 0,
                 'protocols' => ['http', 'https'],
                 'curl' => [CURLOPT_RESOLVE => [$parts['host'].':'.$parts['port'].':'.(str_contains($ip, ':') ? "[$ip]" : $ip)]],
-            ])->get(self::whole($parts));
+            ]);
+            $answer = ($with === null ? $line : $with($line))->send($method, self::whole($parts), $body === null ? [] : ['json' => $body]);
         } catch (ConnectionException|TransferException) {
             throw new SiteFailed('silent');
         }

@@ -105,6 +105,11 @@ final class BeginTest extends TestCase
                 return ($this->says)($facts);
             }
 
+            public function lines(array $facts): Written
+            {
+                throw new WriterFailed('off');
+            }
+
             public function design(array $facts): Written
             {
                 throw new WriterFailed('off');

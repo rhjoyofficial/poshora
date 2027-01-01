@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use App\Modules\AdMaking\Models\MadeAd;
+use App\Modules\AdMaking\Models\MakerAccount;
 use App\Modules\Ads\Models\AdAccount;
 use App\Modules\Ads\Models\AdDay;
 use App\Modules\Ads\Models\AdEvent;
@@ -77,6 +79,9 @@ use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\Models\Sheet;
 use App\Modules\Stock\Models\SheetCount;
 use App\Modules\Stock\StockBook;
+use App\Modules\Woo\Models\WooGood;
+use App\Modules\Woo\Models\WooOrder;
+use App\Modules\Woo\Models\WooShop;
 use App\Modules\Writing\Models\Writing;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +126,9 @@ trait EveryTable
             app(TakePayment::class)((int) Order::query()->value('id'), 100, 'cash', null, (string) Str::uuid());
             CustomerNote::query()->create(['customer_id' => Customer::query()->value('id'), 'text' => 'Calls back after five']);
 
+            WooShop::query()->create(['address' => 'https://old.example', 'word_hash' => hash('sha256', Str::random()), 'word_until' => now(), 'back_hash' => hash('sha256', Str::random()), 'back_until' => now(), 'door' => 'd', 'door_hash' => hash('sha256', Str::random()), 'door_secret' => 's']);
+            WooGood::query()->create(['address' => 'https://old.example', 'product' => 1, 'kind' => 0, 'name' => 'Cap']);
+            WooOrder::query()->create(['address' => 'https://old.example', 'number' => 1, 'shown' => '1', 'there' => 'processing', 'why' => 'goods']);
             $account = CourierAccount::query()->create([
                 'courier' => 'steadfast', 'keys' => ['api_key' => 'x', 'secret_key' => 'y'], 'key_end' => 'x',
                 'door' => 'd', 'door_hash' => hash('sha256', 'd'), 'door_secret' => 's',
@@ -187,6 +195,8 @@ trait EveryTable
             DB::table('design_offers')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'show', 'product_id' => Product::query()->value('id'), 'after' => 1]);
             DB::table('design_tools')->insert(['shop_id' => $turn->shop_id, 'sign' => str_repeat('a', 32), 'html' => '<p>x</p>', 'css' => '', 'script' => '']);
             DB::table('design_adds')->insert(['shop_id' => $turn->shop_id, 'turn_id' => $turn->id, 'kind' => 'category', 'name' => 'Shoes']);
+            MakerAccount::query()->create(['code' => '12345', 'name' => 'x', 'currency' => 'BDT', 'secret' => 'x', 'key_end' => 'x', 'pages' => []]);
+            MadeAd::query()->create(['turn_id' => $turn->id, 'by_name' => 'Karim', 'product_id' => Product::query()->value('id')]);
             $sheet = Sheet::query()->create(['by_name' => 'Karim']);
             SheetCount::query()->create(['sheet_id' => $sheet->id, 'variant_id' => Variant::query()->value('id'), 'hand' => Str::uuid(), 'pieces' => 1]);
             Post::query()->create(['title' => 'We are open', 'text' => 'From nine.', 'for_day' => '2027-01-01', 'live' => true]);

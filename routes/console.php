@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\AdMaking\Jobs\MakeAd;
+use App\Modules\AdMaking\Making;
 use App\Modules\Ads\Jobs\ReadSpend;
 use App\Modules\Ads\Jobs\SendAdEvent;
 use App\Modules\Balance\Jobs\TellOfBalance;
@@ -23,6 +25,8 @@ use App\Modules\Plans\Jobs\WarnOfPlan;
 use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Jobs\ReadWoo;
+use App\Modules\Woo\Models\WooShop;
 use App\Support\Day;
 use App\Support\Phone;
 use App\Support\Tenancy\Tenant;
@@ -75,6 +79,14 @@ Schedule::call(function (): void {
         ReadSpend::dispatch((int) $row->shop_id, (int) $row->id);
     }
 })->name('read-ad-spend')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
+
+// Ads that wait for their next try.
+Schedule::call(function (): void {
+    foreach (Making::isOffered() ? DB::select('select * from ads_to_make(200)') : [] as $row) {
+        MakeAd::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('make-ads')->everyMinute()->withoutOverlapping(5)->onOneServer();
+Schedule::call(fn () => DB::select('select forget_ad_drafts()'))->name('forget-ad-drafts')->dailyAt('03:35')->onOneServer();
 
 // What buyers hear by itself, one job for each shop and kind of news.
 Schedule::call(function (): void {
@@ -164,6 +176,12 @@ Schedule::call(function (PhotoStore $photos): void {
         $photos->drop($row->path);
     }
 })->name('forget-adds')->hourlyAt(25)->onOneServer();
+Schedule::call(fn () => DB::select('select forget_woo_asks()'))->name('forget-woo-asks')->hourlyAt(50)->onOneServer();
+Schedule::call(function (): void {
+    foreach (WooShop::isOffered() ? DB::select('select * from woo_due(200)') : [] as $row) {
+        ReadWoo::dispatch((int) $row->shop_id, (int) $row->id);
+    }
+})->name('read-woo')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 Schedule::call(fn () => DB::select('select end_free_credits()'))->name('end-free-credits')->dailyAt('03:40')->onOneServer();
 

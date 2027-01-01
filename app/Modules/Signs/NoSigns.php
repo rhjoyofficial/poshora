@@ -15,4 +15,9 @@ final class NoSigns implements SignMaker
     {
         throw new WriterFailed('off');
     }
+
+    public function scenes(string $about): Drawn
+    {
+        throw new WriterFailed('off');
+    }
 }

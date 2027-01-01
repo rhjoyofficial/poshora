@@ -5,6 +5,10 @@ return [
     'dropped' => 'The draft is gone. Your shop is as it was.',
     'is_back' => 'The older design is in the draft. Buyers do not see it yet.',
     'refused' => [
+        'ad_product' => 'Say for which one product of the shop the ad is.',
+        'ad_bounds' => 'An ad costs 200 to 5,000 taka a day and runs 1 to 30 days.',
+        'ad_many' => 'There are many drafts of ads already. Delete one first.',
+        'ad_one' => 'One ad at a time.',
         'too_late' => 'It was done already. Take it back with "One step back".',
         'step' => 'This cannot be done here.',
         'look' => 'Choose one of the looks.',
@@ -90,6 +94,7 @@ return [
     'offers_done' => 'Changed. Buyers see it now.',
     'offers_left' => 'Nothing was changed.',
     'said' => [
+        'ad' => 'The ad is ready as a draft. Open it, choose the picture, and have it made.',
         'look' => 'The look is ":look" now.',
         'colour' => 'The colour is changed.',
         'words' => 'The words at the top are changed.',

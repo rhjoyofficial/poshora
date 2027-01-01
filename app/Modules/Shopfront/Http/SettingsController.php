@@ -9,6 +9,7 @@ use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Shopfront\Actions\SwitchShop;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Models\WooShop;
 use App\Support\Audit\AuditLog;
 use App\Support\Money;
 use App\Support\Phone;
@@ -54,7 +55,7 @@ final class SettingsController extends Controller
             $values[$name] = $value === null ? '' : Money::show($value);
         }
 
-        return Inertia::render('shopfront/settings', ['calls' => app(PhoneCompany::class)->isThere(), 'values' => $values, 'can_pay' => PayNumber::open()->exists() || PayAccount::current()->where('state', 'ready')->exists()]);
+        return Inertia::render('shopfront/settings', ['calls' => app(PhoneCompany::class)->isThere(), 'woo' => WooShop::isOffered(), 'values' => $values, 'can_pay' => PayNumber::open()->exists() || PayAccount::current()->where('state', 'ready')->exists()]);
     }
 
     public function save(Request $request, Shop $shop, AuditLog $audit): RedirectResponse

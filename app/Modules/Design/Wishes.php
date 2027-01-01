@@ -2,6 +2,7 @@
 
 namespace App\Modules\Design;
 
+use App\Modules\AdMaking\Models\MadeAd;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Jobs\WorkOnWish;
 use App\Modules\Design\Models\Add;
@@ -119,13 +120,14 @@ final class Wishes
                 return true;
             }
             $before = $this->drafts->now();
-            ['design' => $design, 'answer' => $answer, 'offers' => $offers, 'adds' => $adds, 'done' => $done] = $this->carry->out($before, $steps, $by, (string) $turn->said, $turn->photo);
+            ['design' => $design, 'answer' => $answer, 'offers' => $offers, 'adds' => $adds, 'ad' => $ad, 'done' => $done] = $this->carry->out($before, $steps, $by, (string) $turn->said, $turn->photo);
             foreach ($offers as $offer) {
                 Offer::query()->create($offer + ['turn_id' => $turn->id]);
             }
             foreach ($adds as $add) {
                 Add::query()->create($add + ['turn_id' => $turn->id]);
             }
+            $ad === null || MadeAd::query()->create($ad + ['turn_id' => $turn->id, 'by_name' => $turn->by_name]);
             $changed = $design->sign() !== $before->sign();
             $now->update([
                 'state' => 'done', 'ended_at' => now(), 'answer' => $answer,

@@ -20,6 +20,11 @@ final class NoWriter implements Writer
         throw new WriterFailed('off');
     }
 
+    public function lines(array $facts): Written
+    {
+        throw new WriterFailed('off');
+    }
+
     public function design(array $facts): Written
     {
         throw new WriterFailed('off');

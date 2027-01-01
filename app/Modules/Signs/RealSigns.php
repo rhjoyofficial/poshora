@@ -7,14 +7,18 @@ use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Image;
+use Laravel\Ai\PendingResponses\PendingImageGeneration;
 use Laravel\Ai\Responses\Data\GeneratedImage;
 use Throwable;
 
 /** Asks the company that is named in the settings. */
 final class RealSigns implements SignMaker
 {
-    /** How each company is asked for four at once, on nothing, with its own full check of what is asked for. Look it up before one is added. */
-    public const ASKED = ['openai' => ['n' => 4, 'background' => 'transparent', 'output_format' => 'png', 'moderation' => 'auto']];
+    /** How each company is asked for all at once, with its own full check of what is asked for. Look it up before one is added. */
+    public const ASKED = ['openai' => [
+        'logo' => ['n' => 4, 'background' => 'transparent', 'output_format' => 'png', 'moderation' => 'auto'],
+        'ground' => ['n' => 2, 'background' => 'opaque', 'output_format' => 'jpeg', 'moderation' => 'auto'],
+    ]];
 
     /** Less than the worker has, so that it can still say what happened. */
     private const SECONDS = 70;
@@ -28,9 +32,18 @@ final class RealSigns implements SignMaker
 
     public function draw(string $about, string $colour): Drawn
     {
+        return $this->ask(Image::of(self::order($about, $colour))->square(), Subject::Logo);
+    }
+
+    public function scenes(string $about): Drawn
+    {
+        return $this->ask(Image::of(self::place($about))->portrait(), Subject::Ground);
+    }
+
+    private function ask(PendingImageGeneration $order, Subject $what): Drawn
+    {
         try {
-            $answer = Image::of(self::order($about, $colour))->square()->quality('medium')->timeout(self::SECONDS)
-                ->withProviderOptions(self::ASKED[$this->company])->generate($this->company, $this->model);
+            $answer = $order->quality('medium')->timeout(self::SECONDS)->withProviderOptions(self::ASKED[$this->company][$what->value])->generate($this->company, $this->model);
         } catch (Throwable $e) {
             // The message can hold a part of the key or of the text, so only its kind is kept.
             Log::warning('No sign was drawn', ['fault' => $e::class, 'code' => $e->getCode()]);
@@ -44,6 +57,19 @@ final class RealSigns implements SignMaker
         }
 
         return new Drawn(array_values($answer->images->map(fn (GeneratedImage $one): string => $one->content())->all()), $answer->usage->inputTokens, $answer->usage->outputTokens);
+    }
+
+    private static function place(string $about): string
+    {
+        $about = json_encode($about, JSON_UNESCAPED_UNICODE);
+
+        return <<<TEXT
+            A photograph of an empty place, to stand behind a product on an advertisement of a small shop in Bangladesh.
+            The place or the mood, as the shop owner put it, only as a theme: $about
+            Everyday and real, as taken with a phone in soft daylight. Calm in the centre, where the photo of the product will be laid over it. Interest only near the edges.
+            No product for sale, no package, no person, no hand, no animal.
+            No letters, words or digits in any script. No sign of a company, a state or a religion. No frame, no collage, no watermark.
+            TEXT;
     }
 
     private static function order(string $about, string $colour): string

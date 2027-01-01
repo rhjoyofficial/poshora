@@ -76,6 +76,8 @@ return [
     'ads' => [
         // practice = nothing leaves this computer (local work only), real = the shops' own ad accounts
         'driver' => env('ADS_DRIVER', 'practice'),
+        // Making ads in the account of the seller, always switched off. real only when Meta has approved our app for it.
+        'make' => env('ADS_MAKE_DRIVER', 'off'),
         'meta' => env('META_ADDRESS', 'https://graph.facebook.com/v27.0'),
         'tiktok' => env('TIKTOK_ADDRESS', 'https://business-api.tiktok.com/open_api/v1.3'),
     ],
@@ -88,17 +90,20 @@ return [
         'model' => env('WRITER_MODEL'),
     ],
 
+    // Joining a WooCommerce shop of the same seller.
+    'woo' => env('WOO_DRIVER', 'off'),
+
     'calls' => [
         // The telephone company with the numbers of the shops. practice = one that exists only in this program (local work only), off = no calls
         'driver' => env('CALLS_DRIVER', 'practice'),
     ],
 
     'signs' => [
-        // Logos that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
+        // Logos and backgrounds for ads that are drawn. practice = plain shapes that cost nothing (local work only), real = the company below, off = no button
         'driver' => env('SIGNS_DRIVER', 'off'),
         'company' => env('SIGNS_COMPANY'),
         'model' => env('SIGNS_MODEL'),
-        // For four signs. Four pictures cost more than four texts, so look at the bill of the company before this is set.
+        // For four signs or two backgrounds. Four pictures cost more than four texts, so look at the bill of the company before this is set.
         'credits' => (int) env('SIGNS_CREDITS', 5),
     ],
 

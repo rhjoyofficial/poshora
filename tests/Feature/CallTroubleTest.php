@@ -200,9 +200,11 @@ final class CallTroubleTest extends PlanCase
 
     public function test_people_who_hide_their_number_are_not_one_person(): void
     {
-        foreach (range(1, 3) as $n) {
-            $this->knock((string) Str::uuid(), 'asks', more: ['phone' => null])->assertJson(['ring' => [$this->owner->phone]]);
+        $this->in(fn () => DB::select("select move_money(?, 'gift', 100000)", [$this->shop->id]));
+        foreach (range(1, 4) as $n) {
+            $this->knock((string) Str::uuid(), 'asks', more: ['phone' => null])->assertJson(['ring' => $n > 3 ? [] : [$this->owner->phone]]);
         }
+        $this->knock((string) Str::uuid(), 'asks')->assertJson(['ring' => [$this->owner->phone]]);
     }
 
     public function test_a_desk_is_one_person_and_cannot_be_called_from_here(): void
