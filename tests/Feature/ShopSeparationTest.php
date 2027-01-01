@@ -223,4 +223,14 @@ final class ShopSeparationTest extends TestCase
 
         $this->assertSame(Role::Packer, app(Tenant::class)->run($other, fn () => $victim->refresh()->role));
     }
+
+    public function test_no_table_of_shops_knows_how_its_numbers_are_spread(): void
+    {
+        $missing = array_column(DB::select("
+            SELECT c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'id' AND NOT a.attisdropped
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attstattarget IS DISTINCT FROM 0
+              AND EXISTS (SELECT 1 FROM pg_attribute s WHERE s.attrelid = c.oid AND s.attname = 'shop_id' AND NOT s.attisdropped)"), 'name');
+
+        $this->assertSame([], $missing, 'Lists of a quiet shop get slow. Add to the migration: ALTER TABLE x ALTER COLUMN id SET STATISTICS 0');
+    }
 }
