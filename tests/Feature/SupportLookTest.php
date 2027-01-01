@@ -39,7 +39,7 @@ final class SupportLookTest extends TestCase
     /** Never for us, with the reason in the name of the group. */
     private const CLOSED_TO_US = [
         'inbox' => ['inbox', 'inbox.lines', 'inbox.photo', 'inbox.chat'],
-        'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys'],
+        'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys', 'pay.number'],
         'files and papers with full numbers' => ['accounts.file', 'orders.print', 'data', 'data.take', 'imports.sheet', 'stock.labels', 'returns.photo'],
         'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count'],
         'for the owner' => ['staff', 'domain', 'begin', 'plan', 'plan.back', 'plan.bill', 'balance', 'closed', 'help', 'help.photo'],
@@ -189,7 +189,9 @@ final class SupportLookTest extends TestCase
         foreach (array_merge(...array_values(self::CLOSED_TO_US)) as $name) {
             $route = Route::getRoutes()->getByName($name);
             $this->assertNotNull($route);
-            $path = route($name, ['shop' => 'rongdhonu', ...array_fill_keys(array_diff($route->parameterNames(), ['shop']), $name === 'plan.back' ? 'P'.str_repeat('A', 24) : 1)], false);
+            $path = route($name, ['shop' => 'rongdhonu', ...array_fill_keys(array_diff($route->parameterNames(), ['shop']), match ($name) {
+                'plan.back' => 'P'.str_repeat('A', 24), 'pay.number' => 'bank', default => 1,
+            })], false);
             $this->get($path)->assertForbidden();
         }
 

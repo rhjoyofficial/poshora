@@ -10,6 +10,7 @@ import { Stale } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type Box, CourierBox } from '../couriers/parcel';
 import { type NewsBox, NewsLine } from '../messages/box';
+import { OneClaim } from '../payments/claims';
 import { Tries } from '../payments/tries';
 import { type Earned, EarnedBox } from '../profit/earned';
 import { type Asked, AskedBox } from '../returns/asked';
@@ -18,7 +19,7 @@ import { CameFrom } from './from';
 import { CameBack, TakePart } from './part';
 import { type Line, type Order, type Said, type State, tones } from './kinds';
 
-const ways = ['bkash', 'nagad', 'rocket', 'bank', 'cash'];
+const ways = ['bkash', 'nagad', 'rocket', 'upay', 'cellfin', 'bank', 'cash'];
 const quiet = 'inline-flex min-h-11 items-center gap-2 text-small font-semibold underline underline-offset-4';
 
 export function OneOrder({ order, courier, sms, earned, asked, keep, base }: { order: Order; courier: Box | null; sms: NewsBox | null; earned: Earned | null; asked: Asked[]; keep: string; base: string }) {
@@ -197,7 +198,7 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
     const { locale } = useShared();
     const t = useText();
     const box = useRef<HTMLDialogElement>(null);
-    const fresh = (back: boolean) => ({ amount: !back && order.ask ? taka(order.ask) : '', how: 'bkash', reference: '', back, key: crypto.randomUUID(), keep });
+    const fresh = (back: boolean) => ({ amount: !back && order.ask ? taka(order.ask) : '', how: 'bkash', reference: '', again: false, back, key: crypto.randomUUID(), keep });
     const form = useForm(fresh(false));
     const open = (back: boolean) => { form.setData(fresh(back)); form.clearErrors(); box.current?.showModal(); };
     const back = form.data.back;
@@ -209,6 +210,7 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
                     <span className="min-w-0"><span className="wrap-anywhere">{t(pay.amount > 0 ? 'order/gave' : 'order/gave_back', { how: t(`order/ways/${pay.how}`), amount: taka(Math.abs(pay.amount)) })}</span><span className="block text-tiny text-muted wrap-anywhere">{[pay.reference, pay.by, when(pay.at, locale)].filter(Boolean).join(', ')}</span></span>
                 </p>
             ))}
+            {(order.claims?.length ?? 0) > 0 && <ul id="claims" className="scroll-mt-6 border-t border-line">{order.claims?.map((claim) => <OneClaim key={claim.id} claim={claim} />)}</ul>}
             <Tries tries={order.tries ?? []} here={here} />
             <p className="flex flex-wrap gap-x-5">
                 {order.may_pay && <button type="button" onClick={() => open(false)} className={quiet}>{t('order/pay_add')}</button>}
@@ -220,7 +222,16 @@ function Payments({ order, here, keep }: { order: Order; here: string; keep: str
                     <legend className="mb-1.5 text-small font-semibold">{t('order/how')}</legend>
                     <div className="flex flex-wrap gap-2">{ways.map((way) => <Choice key={way} name="how" on={form.data.how === way} onChoose={() => form.setData('how', way)}>{t(`order/ways/${way}`)}</Choice>)}</div>
                 </fieldset>
-                <Field label={t('order/reference')} hint={t('order/reference_hint')} error={form.errors.reference} maxLength={60} autoComplete="off" value={form.data.reference} onChange={(event) => form.setData('reference', event.target.value)} />
+                <Field label={t('order/reference')} hint={t('order/reference_hint')} error={form.errors.reference} maxLength={60} autoComplete="off" value={form.data.reference} onChange={(event) => form.setData((data) => ({ ...data, reference: event.target.value, again: false }))} />
+                {(form.errors.again || form.data.again) && (
+                    <div>
+                        <p role="alert" className="text-small text-bad">{form.errors.again}</p>
+                        <label className="flex min-h-12 cursor-pointer items-center gap-3 py-1">
+                            <input type="checkbox" checked={form.data.again} onChange={(event) => form.setData('again', event.target.checked)} className="size-6 shrink-0 accent-good" />
+                            <span>{t('order/again')}</span>
+                        </label>
+                    </div>
+                )}
             </Ask>
         </div>
     );
@@ -259,6 +270,7 @@ function Steps({ order, here, keep }: { order: Order; here: string; keep: string
     const form = useForm({ to: '', seen: order.version, without: false, note: '', keep });
     const errors = form.errors as Record<string, string | undefined>;
     const ask = order.state === 'new' ? order.ask ?? 0 : 0;
+    const said = ask > 0 && order.claims?.some((claim) => claim.state === 'waiting');
     const next = forward[order.state];
     const main = next && order.steps.includes(next) ? next : null;
 
@@ -276,12 +288,14 @@ function Steps({ order, here, keep }: { order: Order; here: string; keep: string
             {(errors.seen || errors.order) && <Stale text={errors.seen ?? errors.order ?? ''} {...(errors.seen ? { reload: `${here}?${keep}` } : {})} />}
             {ask > 0 && (
                 <div className="mb-1 flex flex-wrap items-center gap-x-5 lg:justify-end">
-                    <p className="font-semibold">{t('order/ask_title', { amount: taka(ask) })}</p>
+                    <p className="font-semibold">{said ? t('order/event/claimed') : t('order/ask_title', { amount: taka(ask) })}</p>
                     {order.steps.includes('confirmed') && <button type="button" disabled={form.processing} onClick={() => go('confirmed', { without: true })} className={quiet}>{t('order/without')}</button>}
                 </div>
             )}
             <div className="flex flex-wrap gap-2.5 lg:justify-end">
-                {ask > 0
+                {said
+                    ? <a href="#claims" className={`${buttonClass()} w-full lg:order-last lg:w-auto`}>{t('order/look_claim')}</a>
+                    : ask > 0
                     ? <a href={`sms:+88${order.phone}?&body=${encodeURIComponent(order.ask_text ?? '')}`} onClick={() => tell('asked')} className={`${buttonClass()} w-full lg:order-last lg:w-auto`}>{t('order/ask_go')}</a>
                     : main && <Button type="button" busy={form.processing} onClick={() => go(main)} className="w-full lg:order-last lg:w-auto">{t(`order/go/${main}`)}</Button>}
                 {order.state === 'new' && order.total !== undefined && <Button type="button" look="plain" onClick={() => tell('no_answer')} className="flex-1 lg:flex-none">{t('order/no_answer')}</Button>}

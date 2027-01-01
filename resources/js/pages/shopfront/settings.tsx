@@ -1,17 +1,18 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useRef } from 'react';
-import { Button, Field, Switch, SwitchLine } from '@/kit/parts';
+import { Button, Choice, Field, Switch, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Shell, Stale } from '@/kit/shell';
 
 const contacts = ['phone', 'email', 'address', 'hours', 'licence'] as const;
 type Contact = (typeof contacts)[number];
-type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; advance_on: boolean; advance_under: string; advance_after: string; bill_foot: string; return_days: string; seen: string };
+type Values = Record<Contact, string> & Record<`show_${Contact}`, boolean> & { delivery_dhaka: string; delivery_outside: string; free_from: string; keep_unfinished: boolean; advance_on: boolean; advance_under: string; advance_after: string; bill_foot: string; return_days: string; ahead: string; ahead_amount: string; seen: string };
 
+const aheads = ['nothing', 'delivery', 'sum', 'percent', 'all'];
 const longest = { phone: 30, email: 160, address: 160, hours: 60, licence: 60 };
 const hinted = ['phone', 'hours'];
 
-export default function Settings({ values }: { values: Values }) {
+export default function Settings({ values, can_pay }: { values: Values; can_pay: boolean }) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
@@ -63,6 +64,13 @@ export default function Settings({ values }: { values: Values }) {
                         {money('free_from', t('free_from_hint'))}
                         <SwitchLine title={t('unfinished_title')} hint={t('unfinished_hint')} on={data.keep_unfinished} onChange={(on) => form.setData('keep_unfinished', on)} />
                         <h2 className="mt-4 text-h3 font-semibold">{t('orders_rules')}</h2>
+                        <fieldset>
+                            <legend className="font-semibold">{t('ahead_title')}</legend>
+                            <p className="mb-2.5 text-small text-muted">{t('ahead_hint')}</p>
+                            <div className="flex flex-wrap gap-2">{aheads.map((one) => <Choice key={one} name="ahead" on={data.ahead === one} onChoose={() => form.setData({ ...data, ahead: one, ahead_amount: one === values.ahead ? values.ahead_amount : '' })}>{t(`ahead/${one}`)}</Choice>)}</div>
+                            {data.ahead !== 'nothing' && !can_pay && <p className="mt-2.5 rounded-box bg-warn-soft px-3.5 py-3 text-small">{t('ahead_no_way')}</p>}
+                        </fieldset>
+                        {(data.ahead === 'sum' || data.ahead === 'percent') && <Field label={t(`ahead_${data.ahead}`)} error={errors.ahead_amount} after={t(data.ahead === 'sum' ? 'taka' : 'percent_mark')} inputMode="decimal" maxLength={20} autoComplete="off" className="tabular-nums" value={data.ahead_amount} onChange={(event) => form.setData('ahead_amount', event.target.value)} />}
                         <SwitchLine title={t('advance_title')} hint={t('advance_hint')} on={data.advance_on} onChange={(on) => form.setData('advance_on', on)} />
                         {data.advance_on && (
                             <div className="grid grid-cols-2 items-start gap-3">

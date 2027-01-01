@@ -35,7 +35,10 @@ use App\Modules\Orders\Http\OrderFormController;
 use App\Modules\Orders\Http\PartController;
 use App\Modules\Orders\Http\PrintController;
 use App\Modules\Orders\Http\UnfinishedController;
+use App\Modules\Payments\Http\ClaimController;
+use App\Modules\Payments\Http\NumberController;
 use App\Modules\Payments\Http\PayController;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payouts\Http\PayoutController;
 use App\Modules\Plans\Http\PlanController;
 use App\Modules\Profit\Http\AccountsController;
@@ -208,6 +211,9 @@ Route::middleware('auth')->group(function () {
                 Route::post('/orders/message', [OrderFormController::class, 'read'])->name('orders.read');
                 Route::post('/orders/{order}/change', [OrderFormController::class, 'update'])->name('orders.update');
                 Route::pattern('payment', '[0-9]{1,18}');
+                Route::pattern('claim', '[0-9]{1,18}');
+                Route::post('/orders/{order}/claims/{claim}/yes', [ClaimController::class, 'yes'])->name('orders.claims.yes');
+                Route::post('/orders/{order}/claims/{claim}/no', [ClaimController::class, 'no'])->name('orders.claims.no');
                 Route::post('/orders/{order}/payments/{payment}/place', [PayController::class, 'place'])->name('orders.payments.place');
                 Route::post('/orders/{order}/payments/{payment}/again', [PayController::class, 'again'])->name('orders.payments.again');
                 Route::post('/orders/{order}/payments/{payment}/backs/{back}/again', [PayController::class, 'againBack'])->where('back', '[0-9]{1,18}')->name('orders.payments.again-back');
@@ -366,7 +372,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/plan/back/{invoice}', [PlanController::class, 'back'])->where('invoice', 'P[A-Z0-9]{24}')->name('plan.back');
             Route::get('/plan/bills/{bill}', [PlanController::class, 'bill'])->where('bill', '[0-9]{1,18}')->name('plan.bill');
             Route::get('/pay', [PayController::class, 'show'])->name('pay');
+            // Taking a phone off makes nothing less safe, so it needs no key.
+            Route::delete('/pay/phones/{phone}', [PayController::class, 'dropPhone'])->where('phone', '[0-9]{1,18}')->middleware('throttle:writes')->name('pay.phone.off');
             Route::middleware('proved:key,fresh')->group(function () {
+                Route::pattern('how', implode('|', PayNumber::WAYS));
+                Route::get('/pay/numbers/{how}', [NumberController::class, 'edit'])->name('pay.number');
+                Route::post('/pay/numbers/{how}', [NumberController::class, 'save'])->middleware('throttle:writes')->name('pay.number.save');
+                Route::post('/pay/phones', [PayController::class, 'addPhone'])->middleware('throttle:looks')->name('pay.phone.add');
                 Route::get('/pay/keys', [PayController::class, 'form'])->name('pay.keys');
                 Route::post('/pay/keys', [PayController::class, 'save'])->middleware('throttle:looks')->name('pay.save');
                 Route::delete('/pay/keys', [PayController::class, 'off'])->middleware('throttle:writes')->name('pay.off');

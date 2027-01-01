@@ -13,6 +13,8 @@ return [
     'choose_goods' => 'Add at least one product.',
     'the_address' => 'the address',
     'both_charges' => 'Fill in both charges. Write 0 if it is free.',
+    'ahead_sum' => 'Write a sum in whole taka, for example 100.',
+    'ahead_percent' => 'Write a whole number from 1 to 99.',
     'free_zero' => 'Leave this empty if delivery is never free.',
     'nothing_to_show' => 'Write it first, then switch it on.',
     'code_shape' => 'Use 3 to 20 English letters and numbers, such as EID100.',

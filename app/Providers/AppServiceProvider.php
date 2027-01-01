@@ -129,7 +129,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('looks', fn (Request $request) => Limit::perMinute(6)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('sign-in', fn (Request $request) => Limit::perMinute(20)->by(Network::of((string) $request->ip())));
         // One courier may have a lot to say, a stranger who guesses addresses may not.
-        RateLimiter::for('hooks', fn (Request $request) => Limit::perMinute($request->is('hooks/meta') ? 6000 : 600)->by($request->path().'|'.$request->ip()));
+        // Many phones share one address on mobile internet, so each key is counted by itself.
+        RateLimiter::for('hooks', fn (Request $request) => $request->is('hooks/pay-phone', 'hooks/pay-phone/leave')
+            ? [Limit::perMinute(120)->by('pay-phone '.hash('sha256', (string) $request->bearerToken())), Limit::perMinute(6000)->by('pay-phone '.$request->ip())]
+            : Limit::perMinute($request->is('hooks/meta') ? 6000 : 600)->by($request->path().'|'.$request->ip()));
+        // Eight signs for ten minutes are too many to guess at this pace, from one place or from everywhere together.
+        // The limit for all is wide, or a few places with wrong codes could keep every shop from adding a phone.
+        RateLimiter::for('codes', fn (Request $request) => [Limit::perMinute(10)->by(Network::of((string) $request->ip())), Limit::perMinute(6000)->by('codes')]);
         // Small questions a form asks while somebody types.
         RateLimiter::for('typing', fn (Request $request) => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('help', fn (Request $request) => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));

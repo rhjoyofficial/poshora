@@ -17,8 +17,10 @@ use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPayment;
+use App\Modules\Orders\OrderRefused;
 use App\Modules\Orders\StaffOrder;
 use App\Modules\Payments\Actions\BeginPay;
+use App\Modules\Payments\Actions\ClaimPaid;
 use App\Modules\Payments\Actions\FinishPay;
 use App\Modules\Payments\Actions\GiveBack;
 use App\Modules\Payments\Actions\SavePayAccount;
@@ -29,6 +31,7 @@ use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
 use App\Modules\Payments\Models\PayBack;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
 use App\Modules\Payments\PayKeys;
@@ -172,6 +175,70 @@ final class PayTest extends TestCase
         $this->assertSame([107000, 'bkash', 'T1', $try->id, null], [$line->amount, $line->how, $line->reference, $line->try_id, $line->by_name === null ? null : 'somebody']);
         $this->assertNotNull($try->placed_at);
         $this->assertSame('amount', $this->refused(fn () => $this->begin($order, 100)));
+    }
+
+    public function test_money_from_the_page_is_not_claimed_for_another_order(): void
+    {
+        $this->door->change = ['trx' => 'GATE1234'];
+        $this->paidTry();
+        PayNumber::query()->create(['how' => 'bkash', 'kind' => 'personal', 'number' => '01712000001']);
+        $this->assertSame('used', $this->refused(fn () => app(ClaimPaid::class)($this->order()->id, 'bkash', '01712000001', 107000, 0, 'GATE1234', null, (string) Str::uuid())));
+    }
+
+    public function test_money_from_the_page_and_by_hand_is_one(): void
+    {
+        $hand = fn (Order $order) => app(TakePayment::class)($order->id, 7000, 'nagad', 'bkash gate-1234 Labonee', (string) Str::uuid());
+        $this->door->change = ['trx' => 'GATE1234'];
+        [$one, $two] = [$this->order(), $this->order()];
+        $hand($one);
+        $try = $this->paidTry($two);
+        $this->assertSame(['paid', null, 'counted', 0], [$try->state, $try->placed_at, $try->reason, $two->refresh()->paid]);
+        $this->actingAs($this->owner)->post("/s/{$this->shop->slug}/orders/$two->id/payments/$try->id/place")->assertSessionHasErrors(['payment' => __('payments.counted')]);
+        $this->enter();
+
+        $this->door->change = ['trx' => 'GATE5678'];
+        $this->paidTry($three = $this->order());
+        $this->assertSame(107000, $three->refresh()->paid);
+        try {
+            app(TakePayment::class)($this->order()->id, 7000, 'bkash', 'GATE5678', (string) Str::uuid());
+            $this->fail('It counts twice.');
+        } catch (OrderRefused $e) {
+            $this->assertSame('used', $e->reason);
+        }
+    }
+
+    public function test_money_that_fills_the_order_by_hand_and_comes_by_the_page_is_one(): void
+    {
+        $this->door->change = ['trx' => 'GATE1234'];
+        $try = $this->begin($order = $this->order());
+        // While the buyer is at bKash the seller writes it down.
+        $this->door->meanwhile = fn () => app(TakePayment::class)($order->id, 107000, 'bkash', 'GATE1234', (string) Str::uuid());
+        $this->assertSame(['paid', null, 'counted', 107000], [$this->finish($try)->state, $try->refresh()->placed_at, $try->reason, $order->refresh()->paid]);
+
+        // Other money on a full order has no place, and that is something else.
+        $this->door->change = ['trx' => 'GATE5678'];
+        $try = $this->begin($order = $this->order());
+        $this->door->meanwhile = fn () => app(TakePayment::class)($order->id, 107000, 'cash', null, (string) Str::uuid());
+        $this->assertSame(['paid', 'no_place'], [$this->finish($try)->state, $try->refresh()->reason]);
+    }
+
+    public function test_the_own_rider_does_not_leave_while_money_has_no_place(): void
+    {
+        $this->door->change = ['trx' => 'GATE1234'];
+        [$one, $two] = [$this->order(), $this->order()];
+        app(TakePayment::class)($one->id, 7000, 'nagad', 'GATE1234', (string) Str::uuid());
+        $try = $this->paidTry($two);
+        foreach ([OrderState::Confirmed, OrderState::Packed] as $to) {
+            app(MoveOrder::class)($two->id, $to, $two->refresh()->version, true);
+        }
+        try {
+            app(MoveOrder::class)($two->id, OrderState::Sent, $two->refresh()->version);
+            $this->fail('The rider would collect it once more.');
+        } catch (OrderRefused $e) {
+            $this->assertSame('claim', $e->reason);
+        }
+        $this->assertTrue(app(SettleTry::class)->settled($try->id));
+        $this->assertSame(OrderState::Sent, app(MoveOrder::class)($two->id, OrderState::Sent, $two->refresh()->version)->state);
     }
 
     public function test_two_tabs_at_once_take_the_money_once(): void

@@ -10,6 +10,14 @@ phone?.addEventListener('blur', () => {
     }
 });
 
+// The number to send money to is long, and one wrong digit sends it to a stranger.
+document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
+    button.hidden = navigator.clipboard === undefined;
+    button.addEventListener('click', () => {
+        void navigator.clipboard.writeText(button.dataset.copy ?? '').then(() => { button.textContent = button.dataset.copied ?? ''; }).catch(() => undefined);
+    });
+});
+
 // A tool tells how high it is. Whatever else it says is not heard here. One that never
 // comes to rest is left as it is for a while.
 const tools = [...document.querySelectorAll<HTMLIFrameElement>('[data-tool]')].map((frame) => ({ frame, left: 20, since: 0 }));

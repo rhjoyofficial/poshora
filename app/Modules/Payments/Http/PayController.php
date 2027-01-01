@@ -5,12 +5,16 @@ namespace App\Modules\Payments\Http;
 use App\Http\Controllers\Controller;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Actions\GiveBack;
+use App\Modules\Payments\Actions\PhoneCode;
 use App\Modules\Payments\Actions\SavePayAccount;
 use App\Modules\Payments\Actions\SettleBack;
 use App\Modules\Payments\Actions\SettleTry;
 use App\Modules\Payments\Jobs\AskBack;
 use App\Modules\Payments\Jobs\AskTry;
 use App\Modules\Payments\Models\PayAccount;
+use App\Modules\Payments\Models\PayClaim;
+use App\Modules\Payments\Models\PayNumber;
+use App\Modules\Payments\Models\PayPhone;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payments\PayFailed;
 use App\Modules\Payments\PayRefused;
@@ -34,8 +38,30 @@ final class PayController extends Controller
 
         return Inertia::render('payments/account', [
             'account' => $now === null ? null : ['end' => $now->key_end, 'ready' => $now->state === 'ready'],
+            'numbers' => PayNumber::query()->get()->mapWithKeys(fn (PayNumber $one) => [$one->how => ['number' => $one->number, 'is_on' => $one->is_on, 'charge' => $one->charge === 0 ? null : NumberController::percent($one->charge), 'bank' => $one->bank]])->all(), 'ways' => PayNumber::WAYS,
+            'phones' => ! config('poshora.pay_phones.on') ? null : PayPhone::working()->orderBy('id')->get()->map(fn (PayPhone $one) => [
+                'id' => $one->id, 'name' => $one->name, 'heard' => $one->heard_at?->toIso8601String(), 'silent' => ($one->heard_at ?? $one->created_at)->lessThan(now()->subDay()),
+                'deaf' => $one->reads === false,
+                'strange' => $one->strange_at !== null && $one->strange_at->greaterThan(now()->subDays(7)) ? $one->strange_how : null,
+            ])->all(),
+            'code' => session('phone_code'), 'app' => (string) config('poshora.pay_phones.app'), 'most' => (int) config('poshora.pay_phones.most'), 'mostADay' => (int) config('poshora.pay_phones.most_a_day'),
             'offered' => config('poshora.pay.driver') !== 'off', 'practice' => config('poshora.pay.driver') === 'practice' && ! app()->isProduction(),
         ]);
+    }
+
+    /** The code is shown once, on the page that comes next. */
+    public function addPhone(Request $request, Shop $shop, PhoneCode $phones): RedirectResponse
+    {
+        abort_unless((bool) config('poshora.pay_phones.on'), 404);
+
+        return to_route('pay', $shop)->with('phone_code', $phones->make($shop, (int) $request->user()?->getAuthIdentifier()));
+    }
+
+    public function dropPhone(Shop $shop, int $phone, PhoneCode $phones): RedirectResponse
+    {
+        $phones->off($phone);
+
+        return to_route('pay', $shop)->with('note', __('payments.phone_off'));
     }
 
     /** A page of its own: the person proves who they are before anything secret is typed. */
@@ -69,10 +95,14 @@ final class PayController extends Controller
         return to_route('pay', $shop)->with('note', __('payments.off'));
     }
 
-    /** Payments that no machine can finish. */
+    /** Payments that no machine can finish, and what buyers say they have sent. */
     public function look(Shop $shop): Response
     {
-        return Inertia::render('payments/look', ['rows' => PayTry::forAPerson()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get()->map(fn (PayTry $try) => [
+        // The oldest first: that buyer has waited longest.
+        $claims = PayClaim::waiting()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get();
+        $orders = $claims->mapWithKeys(fn (PayClaim $claim) => [$claim->id => ['number' => $claim->order?->number, 'name' => $claim->order?->name]]);
+
+        return Inertia::render('payments/look', ['claims' => array_map(fn (array $row) => $row + $orders[$row['id']], ClaimBox::rows($claims)), 'rows' => PayTry::forAPerson()->with(['order' => fn ($order) => $order->withoutGlobalScope('bin')])->orderBy('id')->limit(100)->get()->map(fn (PayTry $try) => [
             'id' => $try->id, 'order' => $try->order_id, 'number' => $try->order?->number, 'name' => $try->order?->name, 'amount' => $try->amount,
             'why' => match (true) {
                 $try->state === 'unsure' => $try->reason ?? 'silent',
@@ -87,7 +117,7 @@ final class PayController extends Controller
         $try = $this->find($order, $payment);
         $settle->place($try->id);
         if ($try->refresh()->placed_at === null) {
-            throw ValidationException::withMessages(['payment' => __($try->backs()->where('state', '<>', 'failed')->exists() ? 'payments.part_went_back' : 'payments.still_no_place')]);
+            throw ValidationException::withMessages(['payment' => __($try->backs()->where('state', '<>', 'failed')->exists() ? 'payments.part_went_back' : ($try->reason === 'counted' ? 'payments.counted' : 'payments.still_no_place'))]);
         }
 
         return back()->with('note', __('payments.placed'));

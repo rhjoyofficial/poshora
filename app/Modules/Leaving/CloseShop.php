@@ -6,6 +6,7 @@ use App\Modules\Balance\Wallet;
 use App\Modules\Help\SupportLook;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Payouts\Dues;
 use App\Modules\Plans\Room;
@@ -59,7 +60,7 @@ final class CloseShop
         return [
             'orders' => Order::query()->whereIn('state', ['new', 'confirmed', 'packed', 'sent'])->count(),
             'courier' => array_sum(array_map(fn (array $row) => max(0, $row['owed']), $this->dues->all())),
-            'paying' => (int) PayTry::query()->whereIn('state', ['paying', 'unsure'])->sum('amount') + (int) PayTry::withoutPlace()->sum('amount'),
+            'paying' => (int) PayTry::query()->whereIn('state', ['paying', 'unsure'])->sum('amount') + (int) PayTry::withoutPlace()->sum('amount') + (int) PayClaim::waiting()->sum('asked'),
             'balance' => Wallet::paidLeft(),
             'until' => Room::now()->plan === 'start' ? null : Room::now()->untilDay,
         ];

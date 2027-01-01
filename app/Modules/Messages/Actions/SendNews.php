@@ -9,6 +9,7 @@ use App\Modules\Messages\Letters;
 use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Day;
@@ -63,7 +64,7 @@ final class SendNews
             $guard && DB::select("select pg_advisory_xact_lock(hashtextextended('asks', 0))");
             $asked = $guard ? self::askedToday($orders->pluck('phone')->all()) : [];
             $asks = $guard ? (int) config('poshora.sms_limits.asks') - SentMessage::query()->where('news', News::Ask)->whereNotIn('state', SentMessage::FREE)->whereRaw("created_at > now() - interval '1 day'")->count() : 0;
-            $paying = $guard ? self::paying($orders->pluck('id')->all()) : [];
+            $paying = $news === News::Ask ? self::paying($orders->pluck('id')->all(), $guard) : [];
             $told = ['started' => 0, 'parts' => 0, 'not' => array_fill_keys(array_diff($orderIds, $orders->pluck('id')->all()), 'step')];
             $jobs = [];
 
@@ -84,7 +85,7 @@ final class SendNews
 
                 $message = SentMessage::query()->create(['order_id' => $letter->order->id, 'news' => $news, 'text' => $letter->text, 'parts' => $letter->size->parts]);
                 if ($news === News::Ask) {
-                    $letter->order->update(['asked_advance' => $letter->due]);
+                    $letter->order->update(['asked_advance' => $letter->due + $letter->order->paid]);
                     History::add($letter->order, 'asked');
                 }
                 if ($guard) {
@@ -116,16 +117,21 @@ final class SendNews
     }
 
     /**
-     * Whoever has just paid, and waits for the answer of bKash like we do, must not be asked for the money again.
+     * Whoever has just paid must not be asked for the money again. Nobody does it who says so and waits for the shop.
+     * While bKash has not answered yet, a person may still do it on purpose.
      *
      * @param  array<int, int>  $orders
      * @return array<int, true>
      */
-    private static function paying(array $orders): array
+    private static function paying(array $orders, bool $byItself): array
     {
+        $said = PayClaim::waiting()->whereIn('order_id', $orders)->pluck('order_id');
+        if (! $byItself) {
+            return array_fill_keys($said->all(), true);
+        }
         $open = PayTry::query()->whereIn('order_id', $orders)->whereIn('state', ['paying', 'unsure'])->pluck('order_id');
 
-        return array_fill_keys([...$open, ...PayTry::withoutPlace()->whereIn('order_id', $orders)->pluck('order_id')], true);
+        return array_fill_keys([...$said, ...$open, ...PayTry::withoutPlace()->whereIn('order_id', $orders)->pluck('order_id')], true);
     }
 
     /** How many SMS this shop may still send today. */

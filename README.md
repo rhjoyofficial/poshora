@@ -14,6 +14,7 @@ A shop builder and back office for people who sell online in Bangladesh. One sys
 - Orders by checkout, by hand or from a pasted message, with printing
 - Couriers, SMS to buyers and ad tracking, all against practice versions until a shop puts in its own keys
 - Purchases, costs and what was really left, returns, and matching the payments of couriers
+- Payment in advance: through bKash, or to the seller's own number with a TrxID that somebody checks. A small Android app (`phone/`) can do the checking
 - The look of the shop by hand or in the seller's own words, as a draft first
 - Bangla first, with an English switch
 

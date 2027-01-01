@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders\Actions;
 
+use App\Modules\Orders\Advance;
 use App\Modules\Orders\Basket;
 use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Models\Coupon;
@@ -95,7 +96,7 @@ final class PlaceOrder
             'name' => $buyer->name, 'phone' => $buyer->phone, 'phone2' => $buyer->phone2, 'address' => $buyer->address,
             'area' => $buyer->area, 'note' => $buyer->note,
             'subtotal' => $quote->subtotal, 'discount' => $quote->discount,
-            'delivery' => (int) $quote->delivery, 'total' => $quote->total(),
+            'delivery' => (int) $quote->delivery, 'total' => $quote->total(), 'asked_advance' => Advance::ofAll(ShopFront::mine(), $buyer->area, $quote->total()),
             'coupon_id' => $quote->coupon?->id, 'coupon_code' => $quote->coupon?->code,
             'source' => $landing === null ? 'shop' : 'landing', 'landing_page_id' => $landing,
         ])->refresh();

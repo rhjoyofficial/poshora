@@ -10,6 +10,7 @@ use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Models\PayBack;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Payments\Models\PayTry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -85,7 +86,8 @@ final class StartParcel
         if (PayBack::query()->whereIn('state', ['asking', 'unsure'])->whereHas('try', fn ($try) => $try->where('order_id', $order->id)->whereNotNull('placed_at'))->exists()) {
             throw new ParcelRefused('going_back');
         }
-        if (PayTry::query()->where('order_id', $order->id)->where(fn ($some) => $some->whereIn('state', ['paying', 'unsure'])->orWhereIn('id', PayTry::withoutPlace()->select('id')))->exists()) {
+        if (PayTry::query()->where('order_id', $order->id)->where(fn ($some) => $some->whereIn('state', ['paying', 'unsure'])->orWhereIn('id', PayTry::withoutPlace()->select('id')))->exists()
+            || PayClaim::waiting()->where('order_id', $order->id)->exists()) {
             throw new ParcelRefused('paying');
         }
     }

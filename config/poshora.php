@@ -49,6 +49,16 @@ return [
     // Stands on the bills.
     'company' => ['name' => env('COMPANY_NAME', 'Poshora'), 'address' => env('COMPANY_ADDRESS', '')],
 
+    'pay_phones' => [
+        // The small Android app that reads "money received" messages. Off until the app can be had.
+        'on' => (bool) env('PAY_PHONES', false),
+        'app' => env('PAY_PHONES_APP', ''),
+        // Up to so many taka count by themselves, more is looked at by a person.
+        'most' => (int) env('PAY_PHONES_MOST', 5000),
+        // And so many taka of one shop within 24 hours, so that many small sums do not get around that.
+        'most_a_day' => (int) env('PAY_PHONES_MOST_A_DAY', 50000),
+    ],
+
     'inbox' => [
         // practice = nothing leaves this computer (local work only), real = Messenger and WhatsApp through our own Meta app, off = no inbox
         'driver' => env('INBOX_DRIVER', 'practice'),

@@ -8,7 +8,6 @@ use App\Modules\Couriers\Http\ParcelView;
 use App\Modules\Messages\Http\NewsBox;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Orders\Actions\MoveOrder;
-use App\Modules\Orders\Actions\TakePayment;
 use App\Modules\Orders\Advance;
 use App\Modules\Orders\BuyerHistory;
 use App\Modules\Orders\Enums\Mark;
@@ -19,6 +18,8 @@ use App\Modules\Orders\Models\Tag;
 use App\Modules\Orders\Models\UnfinishedOrder;
 use App\Modules\Orders\OrderList;
 use App\Modules\Orders\OrderRefused;
+use App\Modules\Payments\Actions\WriteByHand;
+use App\Modules\Payments\Models\PayClaim;
 use App\Modules\Returns\Http\ReturnController;
 use App\Modules\Returns\Waiting;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -91,10 +92,10 @@ final class OrderController extends Controller
             $found = Order::query()->lockForUpdate()->findOrFail($order);
             if ($what === 'asked') {
                 $due = Advance::due($found, ShopFront::mine(), BuyerHistory::of([$found->phone])[$found->phone]);
-                if ($due === 0) {
+                if ($due === 0 || PayClaim::waiting()->where('order_id', $found->id)->exists()) {
                     return $found;
                 }
-                $found->update(['asked_advance' => $due]);
+                $found->update(['asked_advance' => $due + $found->paid]);
             }
             History::add($found, $what);
             // A shop that sorts its calls by it gets the mark with the same tap.
@@ -108,11 +109,11 @@ final class OrderController extends Controller
         return self::backTo($request, $shop, $found);
     }
 
-    public function pay(Request $request, Shop $shop, int $order, TakePayment $take): RedirectResponse
+    public function pay(Request $request, Shop $shop, int $order, WriteByHand $write): RedirectResponse
     {
         $data = $request->validate([
             'amount' => ['required', 'string', 'max:20'], 'how' => ['required', Rule::in(OrderPayment::WAYS)],
-            'reference' => ['nullable', 'string', 'max:60'], 'back' => ['boolean'], 'key' => ['required', 'uuid'],
+            'reference' => ['nullable', 'string', 'max:60'], 'back' => ['boolean'], 'again' => ['boolean'], 'key' => ['required', 'uuid'],
         ]);
         $amount = Money::read($data['amount']);
         if ($amount === null || $amount === 0) {
@@ -120,8 +121,14 @@ final class OrderController extends Controller
         }
 
         try {
-            $paid = $take($order, $request->boolean('back') ? -$amount : $amount, $data['how'], $data['reference'] ?? null, $data['key']);
+            $paid = $write($order, $request->boolean('back') ? -$amount : $amount, $data['how'], $data['reference'] ?? null, $data['key'], $request->boolean('again'));
         } catch (OrderRefused $e) {
+            if ($e->reason === 'written') {
+                $at = WriteByHand::standsAt((string) ($data['reference'] ?? ''));
+                throw ValidationException::withMessages(['again' => __('payments.again.'.match (true) {
+                    $at === null => WriteByHand::wentBack((string) ($data['reference'] ?? '')) ? 'went_back' : 'shop', $at->id === $order => 'same', default => 'other',
+                }, ['number' => $at->number ?? ''])]);
+            }
             throw ValidationException::withMessages(['amount' => Refusal::text($e)]);
         }
 

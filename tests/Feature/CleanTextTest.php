@@ -21,10 +21,16 @@ final class CleanTextTest extends TestCase
 
     public function test_a_very_long_run_of_marks_does_not_keep_the_server_busy(): void
     {
-        $start = hrtime(true);
+        // The time of the processor for this work alone: a busy computer does not count.
+        $worked = function (): float {
+            $used = getrusage();
+
+            return $used === false ? 0.0 : $used['ru_utime.tv_sec'] + $used['ru_utime.tv_usec'] / 1e6;
+        };
+        $start = $worked();
         $text = $this->cleaned('a'.str_repeat("\u{0301}\u{0316}", 100_000).'b');
 
-        $this->assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+        $this->assertLessThan(2.0, $worked() - $start);
         $this->assertLessThan(20, mb_strlen($text));
         $this->assertStringEndsWith('b', $text);
     }

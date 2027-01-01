@@ -3,6 +3,8 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Payments\Models\PayAccount;
+use App\Modules\Payments\Models\PayNumber;
 use App\Modules\Shopfront\Actions\SwitchShop;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Models\Shop;
@@ -14,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,7 +27,7 @@ final class SettingsController extends Controller
     private const FIELDS = [
         'phone', 'email', 'address', 'hours', 'licence', 'show_phone', 'show_email', 'show_address', 'show_hours', 'show_licence',
         'delivery_dhaka', 'delivery_outside', 'free_from', 'keep_unfinished',
-        'advance_on', 'advance_under', 'advance_after', 'bill_foot', 'return_days',
+        'advance_on', 'advance_under', 'advance_after', 'ahead', 'ahead_amount', 'bill_foot', 'return_days',
     ];
 
     private const MONEY = ['delivery_dhaka', 'delivery_outside', 'free_from'];
@@ -37,7 +40,8 @@ final class SettingsController extends Controller
         $front = ShopFront::mine();
         $values = ['seen' => Stamp::of($front, self::FIELDS), 'keep_unfinished' => $front->keep_unfinished,
             'advance_on' => $front->advance_on, 'advance_under' => (string) $front->advance_under, 'advance_after' => (string) $front->advance_after, 'bill_foot' => (string) $front->bill_foot,
-            'return_days' => (string) $front->return_days];
+            'return_days' => (string) $front->return_days, 'ahead' => $front->ahead,
+            'ahead_amount' => $front->ahead_amount === null ? '' : ($front->ahead === 'sum' ? Money::show($front->ahead_amount) : (string) $front->ahead_amount)];
 
         foreach (ShopFront::CONTACTS as $name) {
             $value = $front->getAttribute($name);
@@ -49,7 +53,7 @@ final class SettingsController extends Controller
             $values[$name] = $value === null ? '' : Money::show($value);
         }
 
-        return Inertia::render('shopfront/settings', ['values' => $values]);
+        return Inertia::render('shopfront/settings', ['values' => $values, 'can_pay' => PayNumber::open()->exists() || PayAccount::current()->where('state', 'ready')->exists()]);
     }
 
     public function save(Request $request, Shop $shop, AuditLog $audit): RedirectResponse
@@ -99,7 +103,7 @@ final class SettingsController extends Controller
             'phone' => ['nullable', 'string', 'max:30'], 'email' => ['nullable', 'string', 'email', 'max:160'], 'address' => ['nullable', 'string', 'max:160'],
             'hours' => ['nullable', 'string', 'max:60'], 'licence' => ['nullable', 'string', 'max:60'], 'keep_unfinished' => ['required', 'boolean'],
             'advance_on' => ['required', 'boolean'], 'advance_under' => ['required', 'string', 'max:6'], 'advance_after' => ['required', 'string', 'max:6'], 'bill_foot' => ['nullable', 'string', 'max:120'],
-            'return_days' => ['nullable', 'string', 'max:6'],
+            'return_days' => ['nullable', 'string', 'max:6'], 'ahead' => ['required', Rule::in(ShopFront::AHEAD)], 'ahead_amount' => ['nullable', 'string', 'max:20'],
             ...array_fill_keys(self::MONEY, ['nullable', 'string', 'max:20']),
             ...array_fill_keys(array_map(fn (string $name) => "show_$name", ShopFront::CONTACTS), ['required', 'boolean']),
         ];
@@ -133,6 +137,17 @@ final class SettingsController extends Controller
             } elseif ($name === 'free_from' ? $new[$name] === 0 : $new[$name] > self::MOST_DELIVERY) {
                 $check->errors()->add($name, __($name === 'free_from' ? 'seller.free_zero' : 'seller.delivery_most'));
             }
+        }
+        $new['ahead'] = $typed['ahead'];
+        $new['ahead_amount'] = match ($typed['ahead']) {
+            'sum' => Money::read($typed['ahead_amount'] ?? null),
+            'percent' => preg_match('/^([1-9]\d?)%?$/D', trim(Phone::latinDigits((string) ($typed['ahead_amount'] ?? ''))), $found) === 1 ? (int) $found[1] : null,
+            default => null,
+        };
+        if ($typed['ahead'] === 'percent' && $new['ahead_amount'] === null) {
+            $check->errors()->add('ahead_amount', __('seller.ahead_percent'));
+        } elseif ($typed['ahead'] === 'sum' && ($new['ahead_amount'] < 100 || $new['ahead_amount'] > 100_000_000 || $new['ahead_amount'] % 100 !== 0)) {
+            $check->errors()->add('ahead_amount', __('seller.ahead_sum'));
         }
         foreach ([['delivery_dhaka', 'delivery_outside'], ['delivery_outside', 'delivery_dhaka']] as [$one, $other]) {
             if (($typed[$one] ?? null) === null && ($typed[$other] ?? null) !== null) {
