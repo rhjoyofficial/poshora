@@ -124,10 +124,10 @@ final class CallSoundTest extends PlanCase
     {
         $sound = $this->sound();
         $this->take($sound);
-        $this->in(fn () => DB::table('call_sounds')->update(['created_at' => now()->subDays(89)]));
+        $this->in(fn () => DB::table('calls')->update(['created_at' => now()->subDays(89)]));
         DB::select('select forget_old_calls()');
         $this->assertSame(1, $this->in(fn () => CallSound::query()->count()));
-        $this->in(fn () => DB::table('call_sounds')->update(['created_at' => now()->subDays(91)]));
+        $this->in(fn () => DB::table('calls')->update(['created_at' => now()->subDays(91)]));
         DB::select('select forget_old_calls()');
         SoundStore::dropLost();
         $this->assertSame([0, 1], $this->in(fn () => [CallSound::query()->count(), Call::query()->count()]));

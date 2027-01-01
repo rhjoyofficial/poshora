@@ -1161,6 +1161,7 @@ return [
         'claims' => 'You can keep it, but be sure that you can prove it.',
     ],
     'call' => [
+        'comes' => 'With this balance, a call that comes in lasts at most :minutes min.',
         'title' => 'Calls', 'tabs' => ['missed' => 'To call back', 'all' => 'All'], 'find' => 'Name or number',
         'none' => ['missed' => 'Nobody waits for a call back', 'all' => 'No calls yet'], 'none_found' => 'Nobody found',
         'number' => 'Number to call', 'go' => 'Call', 'back' => 'Call back', 'from' => 'Call from :line', 'sure' => 'Call :name?', 'hidden' => 'Hidden number',

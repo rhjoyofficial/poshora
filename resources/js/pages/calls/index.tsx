@@ -82,7 +82,7 @@ function Dial({ start }: { start: Start }) {
         <form noValidate onSubmit={(event) => { event.preventDefault(); form.post(`/s/${shop?.slug}/calls`, { preserveScroll: true, onSuccess: () => form.reset() }); }} className="grid gap-3">
             <Field label={t('call/number')} type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={form.data.phone} error={form.errors.phone} onChange={(event) => form.setData('phone', latin(event.target.value))} />
             <div><Button busy={form.processing} disabled={start.minutes < 1}>{t('call/go')}</Button></div>
-            <div className="text-small"><Terms start={start} /></div>
+            <div className="grid gap-2 text-small"><Terms start={start} />{start.minutes > 0 && start.comes < 15 && <p className="text-muted">{t('call/comes', { minutes: start.comes })}</p>}</div>
         </form>
     );
 }

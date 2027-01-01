@@ -39,13 +39,14 @@ final class CallBox
         return self::start($line, $request) + ['rows' => self::rows(array_values($calls->all()), SoundController::mayHear($member)), 'missed' => Call::missed()->whereIn('phone', $phones)->count()];
     }
 
-    /** @return array{line: string, mine: string, price: string|null, minutes: int, record: bool} what somebody has to know before calling */
+    /** @return array{line: string, mine: string, price: string|null, minutes: int, comes: int, record: bool} what somebody has to know before calling */
     public static function start(CallLine $line, Request $request): array
     {
         $user = $request->user();
         $price = Wallet::price('call');
+        $enough = Wallet::enoughFor('call');
 
-        return ['line' => Phone::local($line->number), 'mine' => $user instanceof User ? Phone::local($user->phone) : '', 'price' => $price === 0 ? null : Money::show($price), 'minutes' => min(Call::MOST, Wallet::enoughFor('call') ?? Call::MOST), 'record' => $line->record];
+        return ['line' => Phone::local($line->number), 'mine' => $user instanceof User ? Phone::local($user->phone) : '', 'price' => $price === 0 ? null : Money::show($price), 'minutes' => min(Call::MOST, $enough ?? Call::MOST), 'comes' => $enough === null ? Call::MOST : min(Call::MOST, $enough, max(1, intdiv($enough, 2))), 'record' => $line->record];
     }
 
     /**

@@ -39,7 +39,7 @@ final class StartCall
             $call = DB::transaction(function () use ($person, $phone, $order, $line): Call {
                 // One after the other, so that two people do not pass a limit together. Calls that never rang do not count.
                 CallLine::query()->lockForUpdate()->findOrFail($line->id);
-                $today = fn (): Builder => Call::query()->where('way', 'out')->where('state', '<>', 'failed')->where('created_at', '>', DB::raw("now() - interval '1 day'"));
+                $today = fn (): Builder => Call::query()->where('way', 'out')->where(fn (Builder $any) => $any->where('state', '<>', 'failed')->orWhere('rang', true))->where('created_at', '>', DB::raw("now() - interval '1 day'"));
                 $today()->where('phone', $phone)->count() < self::A_BUYER_A_DAY || throw new CallRefused('buyer');
                 $today()->count() < self::A_SHOP_A_DAY || throw new CallRefused('day');
                 $call = Call::query()->create([

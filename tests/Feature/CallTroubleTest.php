@@ -139,8 +139,9 @@ final class CallTroubleTest extends PlanCase
         });
         $keep = fn (): array => $this->in(fn () => Call::query()->orderBy('id')->pluck('phone')->all());
         foreach (['01819336200', '01812000001', '01812000002'] as $phone) {
-            $this->knock((string) Str::uuid(), 'missed', more: ['phone' => $phone]);
+            $this->knock((string) Str::uuid(), 'done', 20, ['phone' => $phone]);
         }
+        $key = $this->in(fn () => Call::query()->where('phone', self::BUYER)->value('key'));
         $this->in(function (): void {
             DB::table('calls')->where('phone', self::BUYER)->update(['note' => 'House 14']);
             DB::table('call_sounds')->insert(['shop_id' => $this->shop->id, 'call_id' => Call::query()->where('phone', self::BUYER)->value('id'), 'ref' => 'x', 'name' => 'a.wav', 'next_ask_at' => null]);
@@ -158,6 +159,50 @@ final class CallTroubleTest extends PlanCase
         $bin($last);
         $this->assertSame(['+8801812000002'], $keep(), 'a stranger is no buyer and stays his 400 days');
         $this->assertSame([0, ['a.wav']], [$this->in(fn () => DB::table('call_sounds')->count()), DB::table('lost_sounds')->pluck('name')->all()]);
+
+        $this->knock($key, 'done', 20, ['sound' => 'x', 'noticed' => true])->assertOk();
+        $this->knock($key, 'asks')->assertJson(['ring' => []]);
+        $this->assertSame(['+8801812000002'], $keep(), 'told once more, and not written again');
+    }
+
+    public function test_a_call_that_somebody_still_needs_goes_later(): void
+    {
+        $order = $this->in(fn () => $this->written()->id);
+        $this->knock($old = (string) Str::uuid(), 'done', 20);
+        // The number on the order was put right after that call.
+        $this->in(fn () => DB::table('orders')->where('id', $order)->update(['phone' => '+8801812000005']));
+        $this->knock($waits = (string) Str::uuid(), 'missed');
+        $this->knock($open = (string) Str::uuid(), 'talking', more: ['phone' => '01812000005']);
+        $this->in(function () use ($order): void {
+            DB::table('orders')->where('id', $order)->update(['state' => 'cancelled', 'binned_at' => now()->subDays(31)]);
+            DB::statement('set constraints all immediate');
+            DB::select('select * from forget_binned(10)');
+        });
+        $there = fn (): array => $this->in(fn () => Call::query()->orderBy('id')->pluck('key')->all());
+        $this->assertSame([$waits, $open], $there());
+        $this->assertSame(1, $this->in(fn () => Call::missed()->count()));
+
+        $this->in(fn () => Call::missed()->update(['seen_at' => now()]));
+        DB::select('select forget_old_calls()');
+        $this->assertSame([$open], $there());
+        $this->knock($open, 'done', 30);
+        DB::select('select forget_old_calls()');
+        $this->assertSame([], $there());
+    }
+
+    public function test_a_call_that_rang_and_then_failed_counts(): void
+    {
+        foreach (range(1, 5) as $n) {
+            $this->tell($this->start(), 'failed');
+        }
+        $this->assertSame('buyer', $this->refused());
+    }
+
+    public function test_people_who_hide_their_number_are_not_one_person(): void
+    {
+        foreach (range(1, 3) as $n) {
+            $this->knock((string) Str::uuid(), 'asks', more: ['phone' => null])->assertJson(['ring' => [$this->owner->phone]]);
+        }
     }
 
     public function test_a_desk_is_one_person_and_cannot_be_called_from_here(): void

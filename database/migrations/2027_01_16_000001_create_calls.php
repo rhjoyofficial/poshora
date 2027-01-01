@@ -10,7 +10,7 @@ return new class extends Migration
 {
     private const DROP = [
         ['buyer bigint;', 'buyer bigint; home bigint; numbers text[];'],
-        ['RETURNING o.customer_id INTO buyer;', 'RETURNING o.customer_id, o.shop_id, ARRAY[o.phone, o.phone2, (SELECT k.phone FROM public.customers k WHERE k.id = o.customer_id)]::text[] INTO buyer, home, numbers;'],
+        ['RETURNING o.customer_id INTO buyer;', 'RETURNING o.customer_id, o.shop_id, ARRAY[o.phone, o.phone2, (SELECT k.phone FROM public.customers k WHERE k.id = o.customer_id)]::text[] || ARRAY(SELECT c.phone FROM public.calls c WHERE c.shop_id = o.shop_id AND c.order_id = o.id)::text[] INTO buyer, home, numbers;'],
         ["ELSIF what = 'products' THEN", "PERFORM public.forget_calls_of(home, numbers); ELSIF what = 'products' THEN"],
     ];
 
@@ -48,6 +48,10 @@ return new class extends Migration
             $table->boolean('record')->default(false);
             // There was a recording and it was deleted. It is never fetched again.
             $table->boolean('sound_gone')->default(false);
+            // It rang somewhere, so it counts as a call of that day.
+            $table->boolean('rang')->default(false);
+            // The buyer is forgotten, and this call follows as soon as nobody needs it.
+            $table->boolean('buyer_gone')->default(false);
             $table->string('note', 300)->nullable();
             // Somebody looked after a call that nobody took.
             $table->timestampTz('seen_at')->nullable();
@@ -74,6 +78,11 @@ return new class extends Migration
             $table->unique(['shop_id', 'call_id']);
             $table->foreign(['shop_id', 'call_id'])->references(['shop_id', 'id'])->on('calls')->cascadeOnDelete();
         });
+        // Calls that were forgotten with their buyer. If the company tells of one again, it is not written again.
+        Schema::create('gone_calls', function (Blueprint $table) {
+            $table->uuid('key')->primary();
+            $table->timestampTz('gone_at')->useCurrent();
+        });
         // Files whose row is gone. They are deleted after it.
         Schema::create('lost_sounds', fn (Blueprint $table) => $table->string('name', 50)->primary());
 
@@ -94,6 +103,7 @@ return new class extends Migration
             ALTER TABLE calls ADD CONSTRAINT calls_length CHECK (seconds >= 0 AND minutes BETWEEN 0 AND 60);
             CREATE INDEX calls_order ON calls (shop_id, order_id) WHERE order_id IS NOT NULL;
             CREATE INDEX calls_missed ON calls (shop_id, id) WHERE way = 'in' AND state = 'missed' AND seen_at IS NULL;
+            CREATE INDEX calls_follow ON calls (shop_id) WHERE buyer_gone;
             CREATE INDEX calls_day ON calls (shop_id, created_at) WHERE way = 'out';
             CREATE INDEX calls_open ON calls (ask_at) WHERE ended_at IS NULL;
             -- A person has one telephone at the ear.
@@ -116,6 +126,7 @@ return new class extends Migration
             GRANT SELECT, INSERT, DELETE, UPDATE (name, tries, next_ask_at) ON call_sounds TO poshora_app;
             GRANT USAGE ON SEQUENCE call_sounds_id_seq TO poshora_app;
             GRANT SELECT, DELETE ON lost_sounds TO poshora_app;
+            GRANT SELECT ON gone_calls TO poshora_app;
 
             CREATE OR REPLACE FUNCTION lose_sound() RETURNS trigger
                 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
@@ -138,7 +149,7 @@ return new class extends Migration
             CREATE OR REPLACE FUNCTION start_call() RETURNS trigger
                 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
                 AS $$ BEGIN
-                    NEW.state := 'starting'; NEW.minutes := 0; NEW.held_move := NULL; NEW.seconds := 0; NEW.ended_at := NULL; NEW.sound_gone := false; NEW.created_at := clock_timestamp();
+                    NEW.state := 'starting'; NEW.minutes := 0; NEW.held_move := NULL; NEW.seconds := 0; NEW.ended_at := NULL; NEW.sound_gone := false; NEW.rang := false; NEW.buyer_gone := false; NEW.created_at := clock_timestamp();
                     RETURN NEW;
                 END $$;
             CREATE TRIGGER start BEFORE INSERT ON calls FOR EACH ROW EXECUTE FUNCTION start_call();
@@ -186,7 +197,7 @@ return new class extends Migration
                         IF c.ended_at IS NOT NULL OR array_position(steps, next) <= array_position(steps, c.state) THEN
                             RETURN false;
                         END IF;
-                        UPDATE public.calls x SET state = next WHERE x.id = c.id;
+                        UPDATE public.calls x SET state = next, rang = true WHERE x.id = c.id;
                         RETURN true;
                     END IF;
                     -- What we gave up on may still turn out. The money is back by then and stays back.
@@ -219,12 +230,17 @@ return new class extends Migration
                        WHERE c.id IN (SELECT x.id FROM public.calls x WHERE x.ended_at IS NULL AND x.ask_at <= now() ORDER BY x.ask_at LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING c.shop_id, c.id $$;
 
             -- When a buyer is forgotten, the calls go too. A number that somebody else in the shop still has stays.
+            -- One that is going on, or that waits to be called back, goes in the night after that is over.
             CREATE OR REPLACE FUNCTION forget_calls_of(home bigint, numbers text[]) RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DELETE FROM public.calls c WHERE c.shop_id = home AND c.phone = ANY (numbers) AND c.ended_at IS NOT NULL
+                AS $$ WITH free AS (SELECT c.id, c.ended_at IS NULL OR (c.way = 'in' AND c.state = 'missed' AND c.seen_at IS NULL AND c.created_at > now() - interval '30 days') AS needed
+                         FROM public.calls c WHERE c.shop_id = home AND c.phone = ANY (numbers)
                          AND NOT EXISTS (SELECT FROM public.orders o WHERE o.shop_id = home AND o.phone = c.phone)
                          AND NOT EXISTS (SELECT FROM public.orders o WHERE o.shop_id = home AND o.phone2 = c.phone)
-                         AND NOT EXISTS (SELECT FROM public.customers k WHERE k.shop_id = home AND k.phone = c.phone) $$;
+                         AND NOT EXISTS (SELECT FROM public.customers k WHERE k.shop_id = home AND k.phone = c.phone)),
+                      later AS (UPDATE public.calls c SET buyer_gone = true FROM free f WHERE f.needed AND c.id = f.id),
+                      gone AS (DELETE FROM public.calls c USING free f WHERE NOT f.needed AND c.id = f.id RETURNING c.key)
+                      INSERT INTO public.gone_calls (key) SELECT g.key FROM gone g ON CONFLICT DO NOTHING $$;
 
             -- A number that exists in no telephone network, to try calls with. Real ones come from calls:line.
             CREATE OR REPLACE FUNCTION practice_line(seat bigint) RETURNS void
@@ -234,7 +250,9 @@ return new class extends Migration
             -- Who called whom is not kept for ever, and what they said much shorter.
             CREATE OR REPLACE FUNCTION forget_old_calls() RETURNS void
                 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
-                AS $$ DELETE FROM public.call_sounds WHERE created_at < now() - interval '90 days';
+                AS $$ SELECT public.forget_calls_of(c.shop_id, array_agg(DISTINCT c.phone)::text[]) FROM public.calls c WHERE c.buyer_gone GROUP BY c.shop_id;
+                      DELETE FROM public.gone_calls WHERE gone_at < now() - interval '90 days';
+                      DELETE FROM public.call_sounds s USING public.calls c WHERE c.shop_id = s.shop_id AND c.id = s.call_id AND c.created_at < now() - interval '90 days';
                       DELETE FROM public.calls WHERE ended_at < now() - interval '400 days' $$;
 
             REVOKE ALL ON FUNCTION lose_sound(), sounds_to_take(), start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls(), forget_calls_of(bigint, text[]), practice_line(bigint) FROM PUBLIC;
@@ -250,7 +268,7 @@ return new class extends Migration
         }
         ChangeFunction::texts('drop_binned(text, bigint)', array_map(array_reverse(...), self::DROP));
         DB::unprepared(<<<'SQL'
-            DROP TABLE call_sounds, lost_sounds, calls, call_lines;
+            DROP TABLE call_sounds, lost_sounds, gone_calls, calls, call_lines;
             DROP FUNCTION lose_sound(), sounds_to_take(), start_call(), hold_call(bigint, integer), move_call(bigint, text, integer), shop_of_line(text), shop_of_call(uuid), calls_to_ask(), forget_old_calls(), forget_calls_of(bigint, text[]), practice_line(bigint);
             DELETE FROM use_prices WHERE what = 'call';
             ALTER TABLE use_prices DROP CONSTRAINT prices_known;

@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $seconds
  * @property bool $record
  * @property bool $sound_gone there was a recording and it was deleted
+ * @property bool $rang
  * @property string|null $note
  * @property Carbon|null $seen_at
  * @property Carbon $created_at
@@ -49,7 +50,7 @@ class Call extends Model
 
     protected $fillable = ['key', 'way', 'phone', 'order_id', 'user_id', 'record', 'note', 'seen_at', 'ask_at'];
 
-    protected $casts = ['record' => 'boolean', 'sound_gone' => 'boolean', 'minutes' => 'integer', 'seconds' => 'integer', 'seen_at' => 'datetime', 'created_at' => 'datetime', 'ended_at' => 'datetime', 'ask_at' => 'datetime'];
+    protected $casts = ['record' => 'boolean', 'sound_gone' => 'boolean', 'rang' => 'boolean', 'minutes' => 'integer', 'seconds' => 'integer', 'seen_at' => 'datetime', 'created_at' => 'datetime', 'ended_at' => 'datetime', 'ask_at' => 'datetime'];
 
     /** @return Builder<self> somebody called, nobody took it, and nobody has looked after it */
     public static function missed(): Builder

@@ -5,7 +5,7 @@ import { Ask } from '@/kit/ask';
 import { Area, buttonClass } from '@/kit/parts';
 import { useShared, useText, when } from '@/kit/shared';
 
-export type Start = { line: string; mine: string; price: string | null; minutes: number; record: boolean };
+export type Start = { line: string; mine: string; price: string | null; minutes: number; comes: number; record: boolean };
 type State = 'starting' | 'ringing' | 'talking' | 'done' | 'missed' | 'failed' | 'unsure';
 export type Call = { id: number; way: 'in' | 'out'; phone: string | null; can: boolean; state: State; seconds: number; who: string | null; note: string | null; at: string; waits: boolean; open: boolean; seen: string; sound: 'ready' | 'waits' | 'lost' | null };
 export type Box = Start & { rows: Call[]; missed: number };

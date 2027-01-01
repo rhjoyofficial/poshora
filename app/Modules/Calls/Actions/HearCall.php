@@ -33,8 +33,11 @@ final class HearCall
      */
     public function ask(Told $told, bool $closed): array
     {
-        $call = $this->comeIn($told);
         $nobody = ['phones' => [], 'minutes' => 0, 'record' => false];
+        $call = $this->comeIn($told);
+        if ($call === null) {
+            return $nobody;
+        }
         $ring = CallLine::mine()?->toRing() ?? [];
         if ($call->ended_at !== null) {
             return $nobody;
@@ -104,20 +107,24 @@ final class HearCall
         });
     }
 
-    /** Calls whose end was never told do not count for longer than a call can last. */
+    /** People who hide their number are not one person, so only the hour counts for them. Calls whose end was never told do not count for longer than a call can last. */
     private static function tooMany(Call $call): bool
     {
         $open = Call::query()->where('way', 'in')->whereNull('ended_at')->where('created_at', '>', DB::raw('now() - make_interval(mins => '.(Call::MOST + 5).')'))->pluck('phone');
 
-        return $open->count() > self::AT_ONCE || $open->filter(fn (?string $phone) => $phone === $call->phone)->count() > self::ONE_AT_ONCE
+        return $open->count() > self::AT_ONCE || ($call->phone !== null && $open->filter(fn (?string $phone) => $phone === $call->phone)->count() > self::ONE_AT_ONCE)
             || Call::query()->where('way', 'in')->where('phone', $call->phone)->where('created_at', '>', DB::raw("now() - interval '1 hour'"))->count() > self::ONE_AN_HOUR;
     }
 
-    private function comeIn(Told $told): Call
+    /** Null for a call that was forgotten together with its buyer. */
+    private function comeIn(Told $told): ?Call
     {
         $there = Call::query()->where('key', $told->key)->first();
         if ($there !== null) {
             return $there;
+        }
+        if (DB::table('gone_calls')->where('key', $told->key)->exists()) {
+            return null;
         }
         $phone = self::caller($told->phone);
         $line = CallLine::query()->firstOrFail();
