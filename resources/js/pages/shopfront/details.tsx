@@ -74,6 +74,7 @@ function Kind({ site, sites, base }: { site: Site; sites: Props['sites']; base: 
             <Pick label={t('details/site_kind')} hint={t('details/site_hint')} error={errors.site} value={form.data.site} onChange={(event) => form.setData({ ...form.data, site: event.target.value, sells: decides ? sites.find((one) => one.name === event.target.value)?.sells ?? true : form.data.sells })}>
                 {sites.map(({ name }) => <option key={name} value={name}>{t(`details/sites/${name}`)}</option>)}
             </Pick>
+            {form.data.site === 'single' && <p className="rounded-box bg-sunken px-3.5 py-3 text-small">{t('details/single_hint')}</p>}
             {decides && <SwitchLine title={t('details/sells')} hint={t('details/sells_hint')} on={form.data.sells} onChange={(sells) => form.setData('sells', sells)} />}
             <div>
                 {errors.sells && <p role="alert" className="mb-2 text-small text-bad">{errors.sells}</p>}

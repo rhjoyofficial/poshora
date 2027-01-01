@@ -22,8 +22,8 @@ final class NewsController extends Controller
 
     public function one(ShopPage $page, string $post): Response
     {
-        // The seller looks at it before anybody else does.
-        $one = ($page->preview ? Post::query() : Post::shown())->find((int) $post) ?? abort(404);
+        // Who writes it looks at it before anybody else does, with a pass for this one only.
+        $one = ($page->news === (int) $post ? Post::query() : Post::shown())->find((int) $post) ?? abort(404);
 
         return $page->show('post', ['post' => $one, 'picture' => $one->picture(), 'others' => Post::shown()->whereKeyNot($one->id)->limit(3)->get()]);
     }

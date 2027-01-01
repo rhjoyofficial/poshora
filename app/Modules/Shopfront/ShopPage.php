@@ -38,6 +38,9 @@ final class ShopPage
 
     public readonly bool $preview;
 
+    /** A piece of news that is looked at before visitors can read it. */
+    public readonly ?int $news;
+
     /** It stands beside the tools of the seller: to look at, and nothing in it can be pressed. */
     public readonly bool $framed;
 
@@ -50,7 +53,8 @@ final class ShopPage
         $shows = Preview::shows($request, $this->shop);
         $this->preview = $shows !== null;
         $this->framed = $request->attributes->has(Preview::FRAME);
-        $this->other = $shows === null || $shows === Preview::LIVE ? null : $this->other($shows);
+        $this->news = Preview::news($shows);
+        $this->other = $shows === null || $shows === Preview::LIVE || $this->news !== null ? null : $this->other($shows);
         // Only for this page; it is never saved.
         $this->other === null || LiveDesign::fill($this->front, $this->other);
     }

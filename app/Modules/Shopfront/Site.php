@@ -14,6 +14,12 @@ enum Site: string
     case News = 'news';
     case Company = 'company';
 
+    /** A shop with goods to send. The others may sell as well, but not such goods. */
+    public function isShop(): bool
+    {
+        return $this === self::Shop || $this === self::Single;
+    }
+
     /** Whether such a site usually has a basket. The owner decides. */
     public function sells(): bool
     {

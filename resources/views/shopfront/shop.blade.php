@@ -67,12 +67,12 @@
                 @if ($news)<a href="/news" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ __('shopfront.news.title') }}</a>@endif
                 @if ($book)<a href="/book" class="flex min-h-11 max-w-60 items-center px-4 font-semibold hover:underline"><span class="truncate">{{ $book }}</span></a>@endif
             @endunless
-            @foreach ($categories->take(5) as $kind)
+            @foreach ($front->site->value === 'single' ? [] : $categories->take(5) as $kind)
                 <a href="/products?category={{ $kind->id }}" class="flex min-h-11 items-center px-4 whitespace-nowrap hover:underline">{{ $kind->name }}</a>
             @endforeach
         </nav>
         @if ($front->sells)
-        <a href="/products" class="grid size-11 shrink-0 place-items-center" aria-label="{{ __('shopfront.search') }}">@include('icons.search')</a>
+        @if ($front->site->value !== 'single')<a href="/products" class="grid size-11 shrink-0 place-items-center" aria-label="{{ __('shopfront.search') }}">@include('icons.search')</a>@endif
         <a href="/basket" class="-mr-2 flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2" aria-label="{{ trans_choice('shopfront.bag_with', $pieces) }}">
             @include('icons.bag')
             @if ($pieces > 0)<span aria-hidden="true" class="font-semibold">{{ $pieces }}</span>@endif
@@ -113,7 +113,7 @@
                 @endforeach
             </nav>
         @endif
-        @if (($foot !== [] || $book) && ! $closed)
+        @if (($foot !== [] || $book || $news) && ! $closed)
             <nav aria-label="{{ __('shopfront.own_pages') }}" class="flex flex-wrap gap-x-6 md:col-span-2">
                 @foreach ($foot as $one)
                     <a href="/page/{{ $one['address'] }}" class="inline-flex min-h-11 items-center underline">{{ $one['title'] }}</a>

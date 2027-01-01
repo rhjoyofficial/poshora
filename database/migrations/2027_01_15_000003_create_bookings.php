@@ -26,7 +26,8 @@ return new class extends Migration
             $table->boolean('wrote_again')->default(false);
             $table->jsonb('again')->default('[]');
             $table->string('note', 300)->nullable();
-            $table->timestampsTz();
+            $table->timestampTz('created_at')->useCurrent();
+            $table->timestampTz('updated_at')->useCurrent();
             $table->unique(['shop_id', 'phone', 'for_day']);
             $table->index(['shop_id', 'for_day']);
         });

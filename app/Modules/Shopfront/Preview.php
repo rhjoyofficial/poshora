@@ -23,15 +23,15 @@ final class Preview
     /** The design as it is for buyers now, also when the shop is not open. */
     public const LIVE = 'live';
 
-    private const SHOWS = '/^(?:loom|orchard|reading|live|(?:draft|version)-[1-9][0-9]{0,17})$/D';
+    private const SHOWS = '/^(?:loom|orchard|reading|live|(?:draft|version|news)-[1-9][0-9]{0,17})$/D';
 
     /** How long a pass is good for, in seconds. */
     private const LASTS = ['preview' => 3600, self::FRAME => 600];
 
     /** @param string|null $offer an advert page to begin with, instead of the first page */
-    public static function link(Shop $shop, string $shows, ?string $offer = null, ?SupportLook $look = null, int $news = 0): string
+    public static function link(Shop $shop, string $shows, ?string $offer = null, ?SupportLook $look = null): string
     {
-        return Hosts::url($shop->address(), '/preview?pass='.self::pass($shop, 'preview', $shows, $look).($offer === null ? '' : '&offer='.rawurlencode($offer)).($news < 1 ? '' : "&news=$news"));
+        return Hosts::url($shop->address(), '/preview?pass='.self::pass($shop, 'preview', $shows, $look).($offer === null ? '' : '&offer='.rawurlencode($offer)));
     }
 
     /** @param string|null $page an own page of the shop, instead of the first page */
@@ -46,6 +46,12 @@ final class Preview
         $framed = $request->attributes->get(self::FRAME);
 
         return is_string($framed) ? $framed : self::read($shop, $request->cookies->get(self::COOKIE));
+    }
+
+    /** The one piece of news that a pass opens before its time. */
+    public static function news(?string $shows): ?int
+    {
+        return $shows !== null && str_starts_with($shows, 'news-') ? (int) substr($shows, 5) : null;
     }
 
     /** @param key-of<self::LASTS> $for a pass for a frame is no pass for a visit */

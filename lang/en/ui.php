@@ -137,6 +137,7 @@ return [
         'drop' => 'Remove the logo',
         'site' => 'What kind of site it is',
         'site_kind' => 'Kind',
+        'single_hint' => 'The first page is then the page of your product, with the order button on it. It takes the first product that you have chosen for the top of the page. If none is chosen, it takes the newest one.',
         'site_hint' => 'You can change it later. Nothing is deleted.',
         'sites' => ['shop' => 'Shop', 'single' => 'Shop for one product', 'restaurant' => 'Restaurant', 'school' => 'School or coaching', 'doctor' => 'Doctor', 'travel' => 'Travel', 'news' => 'News', 'company' => 'Company'],
         'sells' => 'Things are sold here',

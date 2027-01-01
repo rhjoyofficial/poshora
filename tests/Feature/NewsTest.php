@@ -127,6 +127,7 @@ final class NewsTest extends TestCase
         $draft = $this->post_(['title' => 'Not ready', 'live' => false]);
         $later = $this->post_(['title' => 'The Eid offer', 'for_day' => '2027-03-21']);
 
+        $this->look('/')->assertOk()->assertDontSee('Open on Friday too')->assertSee('href="/news"', false);
         $this->look('/news')->assertOk()->assertSee('Open on Friday too')->assertDontSee('Not ready')->assertDontSee('The Eid offer');
         $this->look("/news/$now->id")->assertOk()->assertSee('NewsArticle', false)->assertSee('We cook on Friday.')->assertDontSee('noindex', false);
         $this->look("/news/$draft->id")->assertNotFound();
@@ -145,6 +146,17 @@ final class NewsTest extends TestCase
         $this->get($link)->assertRedirect("/news/$draft->id");
         $pass = explode('&', explode('pass=', $link)[1])[0];
         $this->withUnencryptedCookie('preview', $pass)->look("/news/$draft->id")->assertOk()->assertSee('Not ready')->assertSee('noindex', false);
+
+        // The pass is for this one only, and who may not write news gets none.
+        $other = $this->post_(['title' => 'Another draft', 'live' => false]);
+        $this->withUnencryptedCookie('preview', $pass)->look("/news/$other->id")->assertNotFound();
+        $link = (string) $this->get(str_replace('/news', '/preview', $this->home))->headers->get('Location');
+        $pass = explode('pass=', $link)[1];
+        $this->assertStringStartsWith('live.', $pass);
+        $this->withUnencryptedCookie('preview', $pass)->look("/news/$draft->id")->assertNotFound();
+        $packer = $this->person('+8801712000007', 'Rafiq');
+        $this->seat($this->shop, $packer, Role::Packer);
+        $this->actingAs($packer)->get(str_replace('/news', "/preview?news=$draft->id", $this->home))->assertForbidden();
     }
 
     public function test_what_was_typed_is_text_and_never_code(): void

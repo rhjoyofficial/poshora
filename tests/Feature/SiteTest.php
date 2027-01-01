@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Design\Design;
 use App\Modules\Design\Models\OwnPage;
 use App\Modules\Shopfront\Actions\SwitchShop;
 use App\Modules\Shopfront\Models\LandingPage;
@@ -112,6 +113,48 @@ final class SiteTest extends TestCase
                 ->assertDontSee('Clay cup')->assertDontSee('/products')->assertDontSee('/basket')->assertDontSee('ডেলিভারি');
         }
         $this->get(self::AT.'/sitemap.xml')->assertOk()->assertSee('/page/about')->assertDontSee('/product')->assertDontSee('/offer/');
+    }
+
+    public function test_a_shop_for_one_product_begins_with_that_product(): void
+    {
+        $other = $this->in(function (): int {
+            $other = Product::query()->create(['name' => 'Jute mat', 'description' => 'Woven in Tangail.', 'status' => 'live']);
+            Variant::query()->create(['product_id' => $other->id, 'price' => 90000, 'sell_without_stock' => true]);
+            ShopFront::mine()->update(['intro' => 'Made by hand.']);
+
+            return $other->id;
+        });
+        $this->set('single', true);
+        foreach (ShopFront::LOOKS as $look) {
+            $this->in(fn () => ShopFront::mine()->update(['look' => $look]));
+            $this->get(self::AT)->assertOk()->assertSeeInOrder(['Clay and jute', 'Jute mat', 'Made by hand.', 'Woven in Tangail.'])->assertSee('name="now"', false)->assertSee('"@type":"Product"', false)->assertDontSee('Clay cup');
+        }
+
+        // The one that the owner has chosen for the top goes first. One that is hidden leaves its place to the newest.
+        $top = fn (int ...$ids) => $this->in(fn () => ShopFront::mine()->update(['sections' => [['id' => 'main', 'kind' => 'main', 'goods' => ['which' => 'chosen', 'products' => $ids] + Design::NEWEST]]]));
+        $top($this->product, $other);
+        $this->get(self::AT)->assertOk()->assertSee('value="'.$this->product.'"', false)->assertDontSee('Jute mat');
+        $top($this->product);
+        $this->in(fn () => Product::query()->whereKey($this->product)->update(['status' => 'draft']));
+        $this->get(self::AT)->assertOk()->assertSee('Jute mat');
+
+        // Without any product it is an ordinary first page, and the order button is gone when nothing is sold.
+        $this->in(fn () => Product::query()->update(['status' => 'draft']));
+        $this->get(self::AT)->assertOk()->assertSee('Clay and jute')->assertDontSee('name="now"', false);
+        $this->in(fn () => Product::query()->update(['status' => 'live']));
+        $this->set('single', false);
+        $this->get(self::AT)->assertOk()->assertDontSee('name="now"', false)->assertDontSee('Jute mat');
+    }
+
+    public function test_a_restaurant_is_not_shown_with_sarees(): void
+    {
+        $this->in(fn () => Product::query()->update(['status' => 'draft']));
+        foreach (['shop' => true, 'single' => true, 'restaurant' => false] as $site => $samples) {
+            $this->set($site, true);
+            $link = (string) $this->get("$this->home/preview")->headers->get('Location');
+            $page = $this->withUnencryptedCookie('preview', explode('pass=', $link)[1])->get(self::AT)->assertOk();
+            $samples ? $page->assertSee(__('shopfront.sample.sari')) : $page->assertDontSee(__('shopfront.sample.sari'));
+        }
     }
 
     public function test_such_a_site_opens_without_a_product_or_a_delivery_charge(): void

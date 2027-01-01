@@ -33,30 +33,35 @@ export default function EditPost({ post, today, claims }: { post: Post | null; t
     };
 
     return (
-        <Editor
-            title={t(post ? 'news/edit' : 'news/add')} back={list} problem={errors.seen ?? (Object.keys(errors).length > 0 ? t('fix_first') : undefined)} {...(errors.seen ? { reload: here } : {})} onSave={save}
-            actions={(
-                <>
-                    {post && <a href={`/s/${shop?.slug}/preview?news=${post.id}`} target="_blank" rel="noreferrer" className={buttonClass('plain')}>{t('news/see')}</a>}
-                    <Button busy={form.processing} className="flex-1 lg:flex-none">{t('save')}</Button>
-                </>
+        <>
+            <Editor
+                title={t(post ? 'news/edit' : 'news/add')} back={list} problem={errors.seen ?? (Object.keys(errors).length > 0 ? t('fix_first') : undefined)} {...(errors.seen ? { reload: here } : {})} onSave={save}
+                actions={(
+                    <>
+                        {post && <a href={`/s/${shop?.slug}/preview?news=${post.id}`} target="_blank" rel="noreferrer" className={buttonClass('plain')}>{t('news/see')}</a>}
+                        <Button busy={form.processing} className="flex-1 lg:flex-none">{t('save')}</Button>
+                    </>
+                )}
+            >
+                <Note />
+                {claims.length > 0 && <p className="rounded-box bg-warn-soft px-3.5 py-3 text-small"><b className="block font-semibold text-warn">{t('claims/found', { words: claims.join(', ') })}</b>{t('news/claims')}</p>}
+                <Field label={t('news/headline')} error={errors.title} maxLength={120} value={data.title} onChange={(event) => setData('title', event.target.value)} />
+                <div>
+                    <p className="mb-1.5 text-small font-semibold">{t('photo')}</p>
+                    <PhotoPick now={kept?.url ?? (data.no_photo ? null : post?.photo ?? null)} file={data.file} onFile={(file) => photo({ file })} onPicture={(picture) => photo({ picture })} onDrop={() => photo({})} />
+                    {errors.file && <p role="alert" className="mt-1.5 text-small text-bad">{errors.file}</p>}
+                </div>
+                <Area label={t('news/text')} hint={t('news/text_hint')} error={errors.text} className="min-h-48" maxLength={20000} value={data.text} onChange={(event) => setData('text', event.target.value)} />
+                <Field type="date" label={t('news/day')} hint={t('news/day_hint')} error={errors.day} value={data.day} onChange={(event) => setData('day', event.target.value)} />
+                <SwitchLine title={t('news/live')} on={data.live} onChange={(on) => setData('live', on)} />
+                {post && <button type="button" onClick={() => drop.current?.showModal()} className="min-h-11 justify-self-start text-bad underline-offset-4 hover:underline">{t('news/drop')}</button>}
+            </Editor>
+            {/* Its own form, so it cannot stand inside the one above. */}
+            {post && (
+                <Ask box={drop} title={t('news/drop_sure')} go={t('news/drop')} danger busy={busy} onGo={() => router.delete(here, { onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>
+                    <p className="text-muted">{t('news/drop_hint')}</p>
+                </Ask>
             )}
-        >
-            <Note />
-            {claims.length > 0 && <p className="rounded-box bg-warn-soft px-3.5 py-3 text-small"><b className="block font-semibold text-warn">{t('claims/found', { words: claims.join(', ') })}</b>{t('news/claims')}</p>}
-            <Field label={t('news/headline')} error={errors.title} maxLength={120} value={data.title} onChange={(event) => setData('title', event.target.value)} />
-            <div>
-                <p className="mb-1.5 text-small font-semibold">{t('photo')}</p>
-                <PhotoPick now={kept?.url ?? (data.no_photo ? null : post?.photo ?? null)} file={data.file} onFile={(file) => photo({ file })} onPicture={(picture) => photo({ picture })} onDrop={() => photo({})} />
-                {errors.file && <p role="alert" className="mt-1.5 text-small text-bad">{errors.file}</p>}
-            </div>
-            <Area label={t('news/text')} hint={t('news/text_hint')} error={errors.text} rows={12} maxLength={20000} value={data.text} onChange={(event) => setData('text', event.target.value)} />
-            <Field type="date" label={t('news/day')} hint={t('news/day_hint')} error={errors.day} value={data.day} onChange={(event) => setData('day', event.target.value)} />
-            <SwitchLine title={t('news/live')} on={data.live} onChange={(on) => setData('live', on)} />
-            {post && <button type="button" onClick={() => drop.current?.showModal()} className="min-h-11 justify-self-start text-bad underline-offset-4 hover:underline">{t('news/drop')}</button>}
-            <Ask box={drop} title={t('news/drop_sure')} go={t('news/drop')} danger busy={busy} onGo={() => router.delete(here, { onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>
-                <p className="text-muted">{t('news/drop_hint')}</p>
-            </Ask>
-        </Editor>
+        </>
     );
 }

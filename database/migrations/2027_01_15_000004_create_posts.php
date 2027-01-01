@@ -21,7 +21,8 @@ return new class extends Migration
             // The day that stands on it. One that lies ahead is shown from that day on.
             $table->date('for_day');
             $table->boolean('live')->default(false);
-            $table->timestampsTz();
+            $table->timestampTz('created_at')->useCurrent();
+            $table->timestampTz('updated_at')->useCurrent();
             $table->index(['shop_id', 'for_day', 'id']);
         });
 

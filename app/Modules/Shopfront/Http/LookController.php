@@ -148,11 +148,17 @@ final class LookController extends Controller
         $member = $this->member($request);
         abort_unless($member->may(Permission::Design) || $member->may(Permission::Products) || $member->may(Permission::Settings), 403);
 
+        // Who may not write the news sees no draft of it either, so the pass names the one it is for.
+        $news = $member->may(Permission::Design) ? $request->integer('news') : 0;
+        if ($news > 0) {
+            return redirect()->away(Preview::link($shop, "news-$news", null, self::look($request)));
+        }
+
         $turn = $request->boolean('draft') && $member->may(Permission::Design) ? Turn::withDraft() : null;
         // A new shop looks at the looks before it takes one.
         $look = array_find(ShopFront::LOOKS, fn (string $look) => $look === $request->query('look')) ?? Preview::LIVE;
 
-        return redirect()->away(Preview::link($shop, $turn === null ? $look : "draft-$turn->id", Typed::text($request, 'offer') ?: null, self::look($request), $request->integer('news')));
+        return redirect()->away(Preview::link($shop, $turn === null ? $look : "draft-$turn->id", Typed::text($request, 'offer') ?: null, self::look($request)));
     }
 
     private static function look(Request $request): ?SupportLook

@@ -19,7 +19,7 @@ type Row = Said & {
 };
 type Props = { tab: (typeof tabs)[number]; q: string; waiting: number; has_form: boolean; rows: Row[]; before: string | null; after: string | null };
 
-const quiet = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-4';
+const quiet = 'inline-flex min-h-11 min-w-11 items-center font-semibold underline underline-offset-4';
 
 export default function Bookings({ tab, q, waiting, has_form, rows, before, after }: Props) {
     const { shop, locale } = useShared();

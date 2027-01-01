@@ -71,7 +71,7 @@ final class Home
                 $goods = ['many' => $goods['many']] + Design::NEWEST;
             }
             $main = self::shown($goods, $group['products'], true) + ['more' => $group['more']];
-            if ($main['cards'] === [] && $page->preview) {
+            if ($main['cards'] === [] && $page->preview && $front->site->isShop()) {
                 $main['cards'] = Samples::cards();
             }
             $sections[] = $section;
