@@ -32,7 +32,7 @@ class Booking extends Model
 
     public const STATES = ['new', 'called', 'agreed', 'done', 'not_coming'];
 
-    /** More of the same are counted as written again, but not kept. */
+    /** With the first one that makes four. Who sends more is asked to call. */
     public const AGAIN = 3;
 
     /** What two people at the shop could change at the same time. */
@@ -41,6 +41,12 @@ class Booking extends Model
     protected $fillable = ['title', 'name', 'phone', 'day', 'at_time', 'people', 'message', 'for_day', 'state', 'wrote_again', 'again', 'note'];
 
     protected $casts = ['people' => 'integer', 'wrote_again' => 'boolean', 'again' => 'array', 'created_at' => 'datetime', 'updated_at' => 'datetime'];
+
+    /** The calendar offers this day, and nothing after it is taken. */
+    public static function lastDay(): string
+    {
+        return Carbon::now('Asia/Dhaka')->addYear()->format('Y-m-d');
+    }
 
     /** @return Builder<self> those somebody has to look at */
     public static function waiting(): Builder

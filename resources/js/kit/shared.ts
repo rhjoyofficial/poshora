@@ -16,7 +16,7 @@ export type Shared = {
     looks_until: string | null;
     /** All shops of the person, the open one among them. */
     shops: { name: string; slug: string; status: string }[];
-    plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number; most: number | null; until: string | null; stops: string | null; shops: number } | null;
+    plan: { state: 'near' | 'ending' | 'over' | 'stopped'; plan: string; used: number | null; most: number | null; until: string | null; stops: string | null; shops: number } | null;
 };
 
 export const useShared = () => usePage().props as unknown as Shared;

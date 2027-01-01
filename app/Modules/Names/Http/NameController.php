@@ -19,6 +19,7 @@ use App\Support\Phone;
 use App\Support\Typed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as Page;
@@ -68,14 +69,20 @@ final class NameController extends Controller
         } catch (NameFailed) {
             throw ValidationException::withMessages(['wanted' => __('domains.seller_away')]);
         }
-        if ($offer === null || $offer->first > $price->most_first) {
+        if ($offer === null || $offer->first > $price->most_first || $offer->later > $price->most_later) {
             throw ValidationException::withMessages(['wanted' => __('domains.name_taken', ['name' => $name])]);
         }
 
-        return $this->pay($open, $shop, ['what' => 'name', 'name' => $name], $price->first, $data['key'], fn (Bill $bill) => BoughtName::query()->create(['bill_id' => $bill->id, 'holder' => Holder::from($data)->words()]));
+        return $this->pay($open, $shop, ['what' => 'name', 'name' => $name], $price->first, $data['key'], function (Bill $bill) use ($data): void {
+            $holder = Holder::from($data)->words();
+            // The same form once more, but for somebody else: the old bill must not take the name for the first one.
+            if (BoughtName::query()->firstOrCreate(['bill_id' => $bill->id], ['holder' => $holder])->holder != $holder) {
+                throw new PayRefused('changed');
+            }
+        });
     }
 
-    public function renew(Request $request, Shop $shop, OpenBill $open): Response
+    public function renew(Request $request, Shop $shop, OpenBill $open, NameSeller $seller, AuditLog $audit): Response
     {
         $data = $request->validate(['key' => ['required', 'uuid'], 'seen' => ['required', 'integer']]);
         $name = BoughtName::mine()->firstOrFail();
@@ -84,36 +91,68 @@ final class NameController extends Controller
             throw ValidationException::withMessages(['wanted' => __('plans.changed')]);
         }
 
-        return $this->pay($open, $shop, ['what' => 'renew', 'name' => $name->name], $price, $data['key']);
+        // Asked before any money is taken.
+        return $this->left($name, $seller, $audit) ?? $this->pay($open, $shop, ['what' => 'renew', 'name' => $name->name], $price, $data['key']);
     }
 
     /** Sends the name to this shop once more, after it was taken off or another domain stood there. */
-    public function connect(Shop $shop): RedirectResponse
+    public function connect(Shop $shop, NameSeller $seller, AuditLog $audit): RedirectResponse
     {
         $name = BoughtName::mine()->where('state', 'ours')->firstOrFail();
         if (Domain::query()->exists()) {
             throw ValidationException::withMessages(['wanted' => __('domains.one_only')]);
         }
-        $name->update(['pointed_at' => null, 'tries' => 0, 'next_try_at' => now()]);
+        $left = $this->left($name, $seller, $audit);
+        $left !== null || $name->update(['pointed_at' => null, 'tries' => 0, 'next_try_at' => now()]);
 
-        return back();
+        return $left ?? back();
     }
 
     /** Who has this code can take the name away. So it is never kept, and the owner hears of it. */
     public function code(Shop $shop, NameSeller $seller, AuditLog $audit, OwnerSms $owner): RedirectResponse
     {
         $name = BoughtName::mine()->where('state', 'ours')->firstOrFail();
-        abort_if($name->bought_at === null || $name->bought_at->copy()->addDays(BoughtName::STAYS)->isFuture(), 404);
+        abort_unless($name->movesFrom()?->isPast() === true, 404);
+        if (($left = $this->left($name, $seller, $audit)) !== null) {
+            return $left;
+        }
         try {
             $code = $seller->code($name->name);
         } catch (NameFailed $e) {
             report($e);
             throw ValidationException::withMessages(['wanted' => __('domains.seller_away')]);
         }
+        $name->update(['code_at' => now()]);
         $audit->write('name.code_shown', $name, after: ['name' => $name->name]);
         $owner->send($shop, 'name_code', ['name' => $name->name]);
 
-        return back()->with('name_code', $code);
+        // Not a part of the page, because the browser keeps pages and shows them again when somebody goes back.
+        Inertia::flash('name_code', $code);
+
+        return back();
+    }
+
+    /** The owner may have taken the name to another company. Then it is an ordinary domain here from now on. */
+    private function left(BoughtName $name, NameSeller $seller, AuditLog $audit): ?RedirectResponse
+    {
+        // A new name cannot move yet, and may be missing in their list for a while.
+        if ($name->movesFrom()?->isPast() !== true) {
+            return null;
+        }
+        try {
+            if ($seller->held($name->name) !== null) {
+                return null;
+            }
+        } catch (NameFailed $e) {
+            report($e);
+            throw ValidationException::withMessages(['wanted' => __('domains.seller_away')]);
+        }
+        DB::transaction(function () use ($name, $audit): void {
+            DB::select('select name_gone(?)', [$name->id]);
+            $audit->write('name.left', $name, after: ['name' => $name->name]);
+        });
+
+        return $name->refresh()->state === 'gone' ? back()->with('note', __('domains.left', ['name' => $name->name])) : null;
     }
 
     /**

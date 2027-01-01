@@ -139,6 +139,17 @@ final class DetailsTest extends TestCase
             'back out, written out twice' => ['map', 'https://www.google.com/maps/%252e%252e/url?q=https://evil.example', null],
             'google on a phone' => ['map', 'https://m.google.com/url?q=https://evil.example', null],
             'the maps host sends on too' => ['map', 'https://maps.google.com/url?q=https://evil.example', null],
+            'a name with brackets and an apostrophe' => ['map', "https://www.google.com/maps/place/Joy's+Kabab+(Dhanmondi)/@23.7,90.4,15z", 'https://www.google.com/maps/place/Joy%27s+Kabab+%28Dhanmondi%29/@23.7,90.4,15z'],
+            'a long Bangla name' => ['map', 'https://www.google.com/maps/place/'.rawurlencode(str_repeat('ধানমন্ডি', 6)).'/@23.7,90.4,15z?entry=ttu&g_ep='.str_repeat('a', 300), 'https://www.google.com/maps/place/'.rawurlencode(str_repeat('ধানমন্ডি', 6)).'/@23.7,90.4,15z'],
+            'Bangla letters as they are' => ['map', 'https://www.google.com/maps/place/ধানমন্ডি/@23.7,90.4,15z', 'https://www.google.com/maps/place/'.rawurlencode('ধানমন্ডি').'/@23.7,90.4,15z'],
+            'longer than we keep' => ['map', 'https://www.google.com/maps/place/'.str_repeat('a', 1000), null],
+            'google of Bangladesh' => ['map', 'https://www.google.com.bd/maps/place/Dhaka', 'https://www.google.com.bd/maps/place/Dhaka'],
+            'google of Bangladesh, no map' => ['map', 'https://www.google.com.bd/url?q=https://evil.example', null],
+            'messenger' => ['facebook', 'https://m.me/tantghor', 'https://m.me/tantghor'],
+            'a short page address' => ['facebook', 'fb.me/tantghor', 'https://fb.me/tantghor'],
+            'a shared video' => ['tiktok', 'https://vt.tiktok.com/ZSabc12/', 'https://vt.tiktok.com/ZSabc12/'],
+            'the long form of WhatsApp' => ['whatsapp', 'https://api.whatsapp.com/send?phone=8801712000009&text=Hi', 'https://wa.me/8801712000009'],
+            'the long form without a number' => ['whatsapp', 'https://api.whatsapp.com/send?text=Hi', null],
             'maps with a question' => ['map', 'https://maps.google.com/?q=23.7,90.4', 'https://maps.google.com/?q=23.7%2C90.4'],
             'maps with a question on google' => ['map', 'https://www.google.com/maps?q=23.7,90.4', 'https://www.google.com/maps?q=23.7%2C90.4'],
             'a number for a page' => ['facebook', 'https://www.facebook.com/profile.php?id=1000123&mibextid=x', 'https://www.facebook.com/profile.php?id=1000123'],
@@ -239,8 +250,26 @@ final class DetailsTest extends TestCase
         $theirs = app(Tenant::class)->run($other, fn () => ShopPicture::query()->create(['path' => str_repeat('z', 32), 'width' => 10, 'height' => 10]));
         $this->delete($this->home."/rongdhonu/pictures/$theirs->id")->assertNotFound();
         $this->post($this->home.'/rongdhonu/look/step', ['seen' => 0, 'step' => '{"do":"photo"}', 'picture' => $theirs->id])->assertSessionHasErrors('file');
-        $this->assertSame([], $this->getJson($this->home.'/rongdhonu/pictures/pick')->assertOk()->json());
+        $this->assertSame(['pictures' => [], 'more' => false], $this->getJson($this->home.'/rongdhonu/pictures/pick')->assertOk()->json());
+        $this->get($this->home."/rongdhonu/pictures/$theirs->id/file")->assertNotFound();
         $this->get($this->home.'/other/pictures')->assertNotFound();
+    }
+
+    public function test_every_picture_can_be_picked_and_copied_for_a_logo_or_a_product(): void
+    {
+        $this->in(fn () => ShopPicture::query()->insert(array_map(fn (int $n) => ['shop_id' => $this->shop->id, 'path' => str_pad((string) $n, 32, 'p'), 'width' => 10, 'height' => 10], range(1, 60))));
+        $pick = $this->home.'/rongdhonu/pictures/pick';
+        $first = $this->getJson($pick)->assertOk()->assertJsonCount(48, 'pictures')->assertJsonPath('more', true)->json('pictures');
+        $rest = $this->getJson("$pick?before=".array_last($first)['id'])->assertOk()->assertJsonCount(12, 'pictures')->assertJsonPath('more', false)->json('pictures');
+        $this->assertCount(60, array_unique(array_column([...$first, ...$rest], 'id')));
+        $this->getJson("$pick?before[]=1")->assertUnprocessable();
+        $this->get($this->home.'/rongdhonu/pictures/'.$first[0]['id'].'/file')->assertNotFound();
+
+        $this->post($this->home.'/rongdhonu/pictures', ['file' => UploadedFile::fake()->image('a.jpg', 640, 480)])->assertSessionHasNoErrors();
+        $one = $this->in(fn () => ShopPicture::query()->orderByDesc('id')->firstOrFail());
+        $bytes = $this->get($this->home."/rongdhonu/pictures/$one->id/file")->assertOk()->assertHeader('Content-Type', 'image/webp')->streamedContent();
+        $this->post($this->home.'/rongdhonu/settings/shop/logo', ['file' => UploadedFile::fake()->createWithContent('picture.webp', $bytes), 'alone' => false])->assertSessionHasNoErrors();
+        $this->assertSame([640, false], $this->in(fn () => [ShopFront::mine()->logo_width, ShopFront::mine()->logo === $one->path]));
     }
 
     public function test_staff_need_the_right_for_it(): void

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Beginning\Actions;
 
+use App\Modules\Beginning\Draft;
 use App\Modules\Catalogue\Models\Category;
 use App\Modules\Design\Design;
 use App\Modules\Shopfront\Models\ShopFront;
@@ -32,9 +33,14 @@ final class ArrangeShop
                 return false;
             }
             Stamp::check($row, self::FIELDS, $seen);
-            if ($section !== null && ! in_array($section['kind'], array_column($row->sections, 'kind'), true) && count($row->sections) < Design::SECTIONS) {
-                $front['sections'] = [...$row->sections, $section];
+            $sections = $row->sections;
+            if (($front['site'] ?? $row->site) !== $row->site) {
+                $sections = array_values(array_filter($sections, fn (array $one) => ! in_array($one['id'], Draft::OWN, true)));
             }
+            if ($section !== null && ! in_array($section['kind'], array_column($sections, 'kind'), true) && count($sections) < Design::SECTIONS) {
+                $sections[] = $section;
+            }
+            $front['sections'] = $sections;
             $row->update($front);
 
             $added = [];

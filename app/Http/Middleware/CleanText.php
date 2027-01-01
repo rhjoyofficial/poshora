@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\Middleware\TransformsRequest;
 
 final class CleanText extends TransformsRequest
 {
-    private const LONG_TEXTS = ['description', 'body'];
+    private const LONG_TEXTS = ['description', 'body', 'text', 'message'];
 
     protected function transform($key, $value): mixed
     {

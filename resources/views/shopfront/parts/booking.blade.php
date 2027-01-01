@@ -1,3 +1,4 @@
+@use('App\Modules\Bookings\Booking')
 @use('App\Modules\Shopfront\Site')
 @use('Illuminate\Support\Carbon')
 @php
@@ -13,7 +14,7 @@
     @include('shopfront.parts.field', ['name' => 'phone', 'type' => 'tel', 'complete' => 'tel', 'most' => 30])
     @if (in_array('date', $ask, true) || in_array('time', $ask, true))
         <div class="grid gap-5 {{ in_array('date', $ask, true) && in_array('time', $ask, true) ? 'sm:grid-cols-2' : '' }}">
-            @if (in_array('date', $ask, true)) @include('shopfront.parts.field', ['name' => 'day', 'type' => 'date', 'complete' => 'off', 'most' => 10, 'from' => $today->format('Y-m-d'), 'to' => $today->copy()->addYear()->format('Y-m-d')]) @endif
+            @if (in_array('date', $ask, true)) @include('shopfront.parts.field', ['name' => 'day', 'type' => 'date', 'complete' => 'off', 'most' => 10, 'from' => $today->format('Y-m-d'), 'to' => Booking::lastDay()]) @endif
             @if (in_array('time', $ask, true)) @include('shopfront.parts.field', ['name' => 'at', 'type' => 'time', 'complete' => 'off', 'most' => 5]) @endif
         </div>
     @endif

@@ -7,10 +7,13 @@ use App\Modules\Domains\Contracts\DomainHost;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Messages\OwnerSms;
 use App\Modules\Names\Contracts\NameSeller;
+use App\Modules\Names\Holder;
 use App\Modules\Names\Jobs\GetName;
 use App\Modules\Names\Jobs\TellOfName;
 use App\Modules\Names\Models\BoughtName;
+use App\Modules\Names\NameFailed;
 use App\Modules\Names\Names;
+use App\Modules\Names\Offer;
 use App\Modules\Names\Outside\PracticeSeller;
 use App\Modules\Payments\Models\PayTry;
 use App\Modules\Plans\Models\Bill;
@@ -18,7 +21,10 @@ use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Audit\AuditLog;
 use App\Support\Tenancy\Tenant;
+use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -184,11 +190,209 @@ final class BoughtNameTest extends PlanCase
         $this->assertSame('failed', DB::table('pay_tries')->where('shop_id', $mine->id)->value('state'));
 
         // And if it was taken in the same moment, it goes to the balance.
-        $again = PayTry::query()->create(['bill_id' => Bill::query()->sole()->id, 'invoice' => 'PTWICE', 'once_key' => (string) Str::uuid(), 'amount' => 169000]);
+        $again = PayTry::query()->create(['bill_id' => Bill::query()->sole()->id, 'invoice' => 'P'.str_repeat('TWICE2', 4), 'once_key' => (string) Str::uuid(), 'amount' => 169000]);
         $again->update(['state' => 'paying', 'payment_id' => 'twice', 'tried_at' => now()]);
         $again->update(['state' => 'paid', 'trx_id' => 'TWICE', 'paid_at' => now()]);
         DB::select('select settle_bill(?)', [$again->id]);
         $this->assertSame(['no', 169000], [BoughtName::query()->sole()->state, Wallet::paidLeft()]);
+        // The owner hears of it on the way back, on the page and by SMS, and only once.
+        $this->actingAs($this->owner)->get('/s/rongdhonu/plan/back/P'.str_repeat('TWICE2', 4))->assertRedirect('/s/rongdhonu/address')->assertSessionHas('note', __('domains.missed', ['name' => 'twoshops.com']));
+        $this->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('not', 'twoshops.com'));
+        $this->enter();
+        $this->sms->sent = [];
+        $this->work();
+        $this->work();
+        $this->assertSame(1, substr_count((string) json_encode($this->sms->sent), '1,690'));
+        $this->assertSame(169000, Wallet::paidLeft());
+    }
+
+    public function test_the_same_form_for_another_person_does_not_buy_for_the_first_one(): void
+    {
+        $key = (string) Str::uuid();
+        $this->ask('rongdhonu.com', ['key' => $key, 'name' => 'Wrong Person'])->assertSessionHasNoErrors();
+        $this->ask('rongdhonu.com', ['key' => $key, 'name' => 'Wrong Person'])->assertSessionHasNoErrors();
+        $this->ask('rongdhonu.com', ['key' => $key])->assertSessionHasErrors('wanted');
+        $this->calm();
+        $this->paid($this->ask('rongdhonu.com'));
+        $this->assertSame('Labonee Akter', $this->work()->holder['name'] ?? null);
+    }
+
+    /** A seller whose single answers can be changed. */
+    private function seller(?Closure $held = null, ?Closure $look = null): void
+    {
+        $this->app->instance(NameSeller::class, new class(new PracticeSeller, $held, $look) implements NameSeller
+        {
+            public function __construct(private readonly NameSeller $real, private readonly ?Closure $held, private readonly ?Closure $look) {}
+
+            public function look(array $names): array
+            {
+                return $this->look === null ? $this->real->look($names) : ($this->look)($names);
+            }
+
+            public function held(string $name): ?CarbonImmutable
+            {
+                return $this->held === null ? $this->real->held($name) : ($this->held)($name);
+            }
+
+            public function buy(string $name, Holder $holder, int $most): CarbonImmutable
+            {
+                return $this->real->buy($name, $holder, $most);
+            }
+
+            public function renew(string $name, int $most): CarbonImmutable
+            {
+                return $this->real->renew($name, $most);
+            }
+
+            public function point(string $name, string $target, ?string $bareIp): void
+            {
+                $this->real->point($name, $target, $bareIp);
+            }
+
+            public function code(string $name): string
+            {
+                return $this->real->code($name);
+            }
+        });
+    }
+
+    private function due(): void
+    {
+        DB::statement("update bought_names set next_try_at = now() - interval '1 second' where state in ('waiting', 'ours')");
+    }
+
+    public function test_a_seller_who_never_answers_is_seen_by_a_person_and_the_money_finds_its_way(): void
+    {
+        $this->paid($this->ask('silentshop.com'));
+        $this->seller(held: fn () => throw new NameFailed('unsure'));
+        $this->work();
+        $this->assertSame(0, Artisan::call('names:look'));
+        $this->assertStringNotContainsString('silentshop.com', Artisan::output());
+        DB::statement("update bought_names set paid_at = now() - interval '2 days'");
+        $this->due();
+        $name = $this->work();
+        $this->assertSame('waiting', $name->state);
+        $this->actingAs($this->owner)->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('bought.late', true));
+        Artisan::call('names:look');
+        $this->assertStringContainsString('silentshop.com', Artisan::output());
+
+        // Until then the shop is not deleted, however long it is closed.
+        $this->enter();
+        $this->shop->refresh()->update(['status' => 'closed']);
+        DB::statement('alter table shops disable trigger close');
+        $this->assertSame(1, DB::update("update shops set closed_at = now() - interval '100 days' where id = ?", [$this->shop->id]));
+        DB::statement('alter table shops enable trigger close');
+        $this->assertNotContains($this->shop->id, array_column(DB::select('select shops_to_forget() as id'), 'id'));
+        $this->assertSame(1, Artisan::call('names:give-back', ['id' => (string) ($name->id + 1)]));
+        $this->assertSame(0, Artisan::call('names:give-back', ['id' => (string) $name->id]));
+        $this->assertContains($this->shop->id, array_column(DB::select('select shops_to_forget() as id'), 'id'));
+        $this->assertSame(1, Artisan::call('names:give-back', ['id' => (string) $name->id]));
+        $this->enter();
+        $this->assertSame(['no', 169000], [$name->refresh()->state, Wallet::paidLeft()]);
+    }
+
+    public function test_a_worker_that_died_after_buying_does_not_give_the_money_back(): void
+    {
+        $this->paid($this->ask('rongdhonu.com'));
+        // It was bought, and then the process was gone: nothing but the first mark is written. And their list is late.
+        $seller = new PracticeSeller;
+        $this->seller(look: function (array $names) use ($seller): array {
+            $offers = $seller->look(array_values($names));
+            $this->assertSame(0, BoughtName::query()->sole()->tries);
+
+            return $offers;
+        });
+        $this->work();
+        DB::statement("update bought_names set state = 'waiting', until_day = null, bought_at = null, pointed_at = null, tries = 1, next_try_at = now() - interval '1 second'");
+        $this->seller(held: fn () => null);
+        $this->assertSame('waiting', $this->work()->state);
+        $this->assertSame(0, Wallet::paidLeft());
+        $this->seller();
+        $this->due();
+        $this->assertSame('ours', $this->work()->state);
+    }
+
+    public function test_a_name_whose_later_years_are_too_dear_is_not_sold(): void
+    {
+        $this->seller(look: fn (array $names) => array_fill_keys($names, new Offer(300, 250000)));
+        $this->ask('rongdhonu.com')->assertSessionHasErrors('wanted');
+        $this->seller();
+        $this->paid($this->ask('rongdhonu.com'));
+        $this->seller(look: fn (array $names) => array_fill_keys($names, new Offer(300, 250000)));
+        $this->assertSame(['no', 'dear'], [$this->work()->state, BoughtName::query()->sole()->why]);
+    }
+
+    public function test_a_name_that_left_is_seen_before_money_is_taken(): void
+    {
+        $press = fn (string $what, array $data = []) => tap($this->actingAs($this->owner)->from('/s/rongdhonu/address')->post("/s/rongdhonu/address/name/$what", $data), fn () => $this->enter());
+        $name = $this->owned(days: 80);
+        DB::statement("update bought_names set bought_at = now() - interval '285 days'");
+        $this->seller(held: fn () => throw new NameFailed('unsure'));
+        $press('renew', ['key' => (string) Str::uuid(), 'seen' => 169000])->assertSessionHasErrors('wanted');
+        $this->seller();
+        cache()->forget('practice-name:rongdhonu.com');
+        $this->calm();
+        $press('renew', ['key' => (string) Str::uuid(), 'seen' => 169000])->assertRedirect('/s/rongdhonu/address')->assertSessionHas('note');
+        $this->assertSame(['gone', 'moved', []], [$name->refresh()->state, $name->why, $name->holder]);
+        $this->assertSame(1, Bill::query()->count());
+        // From now on it is a domain like any other, and another name can be bought once it is taken off.
+        $this->actingAs($this->owner)->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('bought', null)->where('domain.records.0.type', 'CNAME'));
+        $this->delete('/s/rongdhonu/address')->assertSessionHasNoErrors();
+        $this->get('/s/rongdhonu/address/buy')->assertOk();
+    }
+
+    public function test_after_the_code_was_shown_we_look_every_day_whether_the_name_has_left(): void
+    {
+        $name = $this->owned();
+        $steps = fn (): array => array_column(DB::select('select * from names_to_tell()'), 'step');
+        $this->assertSame([], $steps());
+        $name->update(['code_at' => now()]);
+        $this->assertSame([99], $steps());
+        $this->sms->sent = [];
+        $look = function () use ($name): void {
+            (new TellOfName($this->shop->id, $name->id, 99))->handle(app(Tenant::class), app(NameSeller::class), app(OwnerSms::class));
+            $this->enter();
+        };
+        $look();
+        $this->assertSame(['ours', null], [$name->refresh()->state, $name->told]);
+        cache()->forget('practice-name:rongdhonu.com');
+        $look();
+        $this->assertSame(['gone', 0], [$name->refresh()->state, count($this->sms->sent)]);
+    }
+
+    public function test_a_name_of_ours_that_stopped_opening_is_set_once_more(): void
+    {
+        $name = $this->owned();
+        DB::statement("update shop_domains set state = 'failed', reason = 'gone'");
+        $this->actingAs($this->owner)->from('/s/rongdhonu/address')->post('/s/rongdhonu/address/check')->assertSessionHasNoErrors();
+        $this->enter();
+        $this->assertNull($name->refresh()->pointed_at);
+        $this->due();
+        $this->work();
+        $this->assertNotNull($name->refresh()->pointed_at);
+        $this->assertSame('live', Domain::query()->sole()->state);
+    }
+
+    public function test_before_closing_the_owner_reads_from_which_day_the_name_can_be_taken_along(): void
+    {
+        $this->owned();
+        $day = BoughtName::query()->sole()->movesFrom()?->setTimezone('Asia/Dhaka')->toDateString();
+        $this->actingAs($this->owner)->get('/s/rongdhonu/data')->assertInertia(fn (Page $page) => $page->where('open.name', 'rongdhonu.com')->where('open.name_from', $day));
+        $this->enter();
+        DB::statement("update bought_names set bought_at = now() - interval '61 days'");
+        $this->get('/s/rongdhonu/data')->assertInertia(fn (Page $page) => $page->where('open.name_from', null));
+    }
+
+    public function test_when_no_machine_asks_bkash_any_more_the_page_says_so(): void
+    {
+        $this->ask('rongdhonu.com');
+        $try = PayTry::query()->sole();
+        $try->update(['state' => 'paying', 'tried_at' => now()]);
+        $try->update(['state' => 'unsure', 'next_ask_at' => now()->addMinute()]);
+        $this->actingAs($this->owner)->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('open', ['amount' => 169000, 'asks' => true]));
+        $this->enter();
+        $try->update(['next_ask_at' => null]);
+        $this->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('open.asks', false));
     }
 
     public function test_a_second_name_for_the_same_shop_is_not_paid(): void
@@ -247,11 +451,11 @@ final class BoughtNameTest extends PlanCase
         $this->assertSame(Carbon::parse($this->day(20))->addYear()->toDateString(), $this->work()->until_day?->toDateString());
         $this->assertSame(Carbon::parse($this->day(20))->addYear()->toDateString(), (PracticeSeller::kept('lostyear.com') ?? $this->fail())['until']);
 
-        // It is not with us any more, so the money comes back and the name stays as it was.
+        // It is not with us any more, so the money comes back and the name is no longer one of ours.
         DB::statement("update bought_names set until_day = '{$this->day(20)}', name = 'awayname.com'");
         $this->calm();
         $this->paid($renew());
-        $this->assertSame(['ours', 'taken', null], [$this->work()->state, $name->refresh()->why, $name->renew_bill_id]);
+        $this->assertSame(['gone', 'moved', null], [$this->work()->state, $name->refresh()->why, $name->renew_bill_id]);
         $this->assertSame(169000, Wallet::paidLeft());
     }
 
@@ -301,9 +505,11 @@ final class BoughtNameTest extends PlanCase
         $code()->assertNotFound();
         DB::statement("update bought_names set bought_at = now() - interval '61 days'");
         $this->sms->sent = [];
-        $code()->assertSessionHasNoErrors()->assertRedirect('/s/rongdhonu/address')->assertSessionHas('name_code');
-        $this->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('code', fn (string $code) => str_starts_with($code, 'practice-')));
-        $this->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('code', null));
+        $code()->assertSessionHasNoErrors()->assertRedirect('/s/rongdhonu/address');
+        // Beside the page and not in it, so that the browser does not keep it.
+        $shown = $this->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->hasFlash('name_code'));
+        $this->assertStringNotContainsString('practice-', (string) json_encode($shown->inertiaProps()));
+        $this->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->missingFlash('name_code'));
         $this->enter();
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame(1, DB::table('audit_entries')->where('action', 'name.code_shown')->count());
@@ -319,6 +525,7 @@ final class BoughtNameTest extends PlanCase
         $this->post('/s/rongdhonu/address/name/connect')->assertSessionHasNoErrors();
         $this->enter();
         $this->assertSame(0, Domain::query()->count());
+        $this->due();
         $this->work();
         $this->assertSame('live', Domain::query()->sole()->state);
     }

@@ -115,9 +115,10 @@ final class BookingTest extends TestCase
     {
         $this->send();
         $this->in(fn () => Booking::query()->update(['state' => 'agreed']));
-        foreach (['20:00', '20:30', '21:00', '21:30'] as $at) {
+        foreach (['20:00', '20:30', '21:00'] as $at) {
             $this->send(['at' => $at, 'name' => 'Somebody'])->assertStatus(303)->assertRedirect('/book/done');
         }
+        $this->send(['at' => '21:30', 'name' => 'Somebody'])->assertStatus(429);
         $one = $this->one();
         $this->assertSame(['Labonee Akter', '19:30:00', 'agreed', true], [$one->name, $one->at_time, $one->state, $one->wrote_again]);
         $this->assertSame(['20:00', '20:30', '21:00'], array_column($one->again, 'at_time'));
@@ -137,7 +138,7 @@ final class BookingTest extends TestCase
     {
         return [
             'no name' => [['name' => ' '], 'name'], 'no number' => [['phone' => '12345'], 'phone'], 'no day' => [['day' => ''], 'day'], 'no such day' => [['day' => '2027-02-30'], 'day'],
-            'yesterday' => [['day' => '2027-03-19'], 'day'], 'too far away' => [['day' => '2028-03-20'], 'day'], 'no time' => [['at' => '25:00'], 'at'], 'nobody' => [['people' => '0'], 'people'], 'a crowd' => [['people' => '5000'], 'people'],
+            'yesterday' => [['day' => '2027-03-19'], 'day'], 'too far away' => [['day' => '2028-03-21'], 'day'], 'no time' => [['at' => '25:00'], 'at'], 'nobody' => [['people' => '0'], 'people'], 'a crowd' => [['people' => '5000'], 'people'],
         ];
     }
 
@@ -192,6 +193,57 @@ final class BookingTest extends TestCase
         $this->assertSame(20, $this->in(fn () => Booking::query()->count()));
     }
 
+    public function test_one_person_cannot_shut_the_form_for_everybody(): void
+    {
+        foreach (range(0, 5) as $hour) {
+            Carbon::setTestNow(Carbon::parse('2027-03-20 04:00:00')->addHours($hour)->addMinutes($hour));
+            foreach (range(1, 20) as $n) {
+                $this->send(['phone' => '0181'.sprintf('%07d', $hour * 100 + $n)]);
+            }
+        }
+        $this->assertSame(60, $this->in(fn () => Booking::query()->count()));
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->send()->assertRedirect('/book/done');
+    }
+
+    public function test_who_cannot_be_heard_any_more_is_told_so(): void
+    {
+        foreach (['one', 'two', 'three', 'four'] as $words) {
+            $this->send(['message' => $words])->assertRedirect('/book/done');
+        }
+        $this->send(['message' => 'two'])->assertRedirect('/book/done');
+        $this->send(['message' => 'five'])->assertStatus(429)->assertSee('five');
+        $this->send(['message' => 'six', 'day' => '2027-03-27'])->assertRedirect('/book/done');
+        $this->send(['message' => 'seven', 'day' => '2027-03-28'])->assertRedirect('/book/done');
+        $this->send(['message' => 'eight', 'day' => '2027-03-29'])->assertStatus(429);
+        $this->assertSame([['two', 'three', 'four'], 3], $this->in(fn () => [array_column(Booking::query()->orderBy('id')->firstOrFail()->again, 'message'), Booking::query()->count()]));
+    }
+
+    public function test_the_lines_of_a_message_stay(): void
+    {
+        $this->send(['message' => "Two children.\nOne chair for a baby."])->assertRedirect('/book/done');
+        $this->assertSame("Two children.\nOne chair for a baby.", $this->one()->message);
+    }
+
+    public function test_the_last_day_of_the_calendar_is_taken_and_a_time_that_is_over_is_not(): void
+    {
+        $this->look('/book')->assertSee('max="2028-03-20"', false);
+        $this->send(['day' => '2028-03-20'])->assertRedirect('/book/done');
+        $this->send(['day' => '2028-03-21'])->assertStatus(422);
+        $this->send(['day' => '2027-03-20', 'at' => '17:59'])->assertStatus(422)->assertSee(__('shopfront.book.need.at_over', locale: 'bn'));
+        $this->send(['day' => '2027-03-20', 'at' => '18:00'])->assertRedirect('/book/done');
+    }
+
+    public function test_one_without_a_day_stays_on_the_list_until_it_is_done(): void
+    {
+        $this->form(['message']);
+        $this->send()->assertRedirect('/book/done');
+        $this->in(fn () => Booking::query()->sole()->update(['state' => 'agreed']));
+        Carbon::setTestNow('2027-03-23 12:00:00');
+        $this->actingAs(User::query()->findOrFail($this->person))->get("$this->home?tab=coming")->assertInertia(fn (Page $page) => $page->has('rows', 1));
+        $this->in(fn () => Booking::query()->sole()->update(['state' => 'done']));
+        $this->get("$this->home?tab=coming")->assertInertia(fn (Page $page) => $page->has('rows', 0));
+    }
+
     public function test_the_owner_hears_of_it_but_not_without_end_and_not_at_night(): void
     {
         $sent = [];
@@ -208,10 +260,10 @@ final class BookingTest extends TestCase
         $this->send(['name' => 'Win BDT 5000', 'message' => 'Call 01999999999']);
         $id = $this->one()->id;
         $tell = fn () => (new TellOfBooking($this->shop->id, $id))->handle(app(OwnerSms::class), app(Tenant::class));
-        foreach (range(1, 15) as $n) {
+        foreach (range(1, 30) as $n) {
             $tell();
         }
-        $this->assertCount(11, $sent);
+        $this->assertCount(21, $sent);
         $this->assertStringContainsString('26/03/2027 7:30 PM', $sent[0]);
         $this->assertStringContainsString('01812345678', $sent[0]);
         $this->assertStringNotContainsString('5000', implode(' ', $sent));
@@ -222,7 +274,7 @@ final class BookingTest extends TestCase
         $tell();
         Carbon::setTestNow('2027-03-20 22:00:00');
         $tell();
-        $this->assertCount(11, $sent);
+        $this->assertCount(21, $sent);
         Queue::assertPushed(TellOfBooking::class, 1);
         Queue::assertPushed(fn (TellOfBooking $job) => $job->bookingId === null && $job->delay instanceof Carbon && $job->delay->utc()->format('Y-m-d H:i') === '2027-03-21 02:05');
     }

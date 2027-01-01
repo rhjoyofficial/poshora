@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\ChangeFunction;
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -102,6 +103,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        OlderVersion::refuseIfSites();
         foreach ($this->changes() as $function => $changes) {
             ChangeFunction::texts($function, array_map(fn (array $change) => [$change[1], $change[0]], array_reverse($changes)));
         }

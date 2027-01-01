@@ -273,6 +273,25 @@ Artisan::command('bills:never {try}', function (Tenant $tenant, SettleTry $settl
     return $done ? 0 : 1;
 })->purpose('A payment of a bill did not come, seen in our bKash account');
 
+Artisan::command('names:look', function (): int {
+    $rows = DB::connection('owner')->table('bought_names as n')->join('shops as s', 's.id', '=', 'n.shop_id')->where(fn ($some) => $some->where('n.state', 'waiting')->orWhereNotNull('n.renew_bill_id'))
+        ->where('n.paid_at', '<', now()->subDay())->orderBy('n.id')->get(['n.id', 's.slug', 'n.name', DB::raw("case when n.renew_bill_id is null then 'name' else 'year' end as what"), 'n.tries', 'n.paid_at']);
+    $this->table(['id', 'shop', 'name', 'paid for', 'tries', 'since'], $rows->map(fn (stdClass $row) => array_values((array) $row))->all());
+
+    return 0;
+})->purpose('Names that are paid for more than a day and not there. Look for them in our account at the seller of names');
+
+Artisan::command('names:give-back {id}', function (): int {
+    $id = (int) (is_string($typed = $this->argument('id')) ? $typed : 0);
+    $row = fn (): ?stdClass => DB::connection('owner')->table('bought_names')->where('id', $id)->where(fn ($some) => $some->where('state', 'waiting')->orWhereNotNull('renew_bill_id'))->first(['shop_id', 'name']);
+    $before = $row();
+    $before === null || app()->call([new GetName((int) $before->shop_id, $id, true), 'handle']);
+    $done = $before !== null && $row() === null;
+    $this->line($done ? "The money for $before->name is in the balance of the shop." : 'Nothing was changed: it is not a name that waits, or it is being worked on just now.');
+
+    return $done ? 0 : 1;
+})->purpose('A name that was paid for is not in our account at the seller, seen there by a person');
+
 // Only here: no page of the website can make somebody one of us.
 Artisan::command('help:person {phone} {--off : take the right away}', function (): int {
     $phone = is_string($typed = $this->argument('phone')) ? Phone::normalise($typed) : null;

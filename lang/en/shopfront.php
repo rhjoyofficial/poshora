@@ -97,14 +97,14 @@ return [
     'book' => [
         'send' => 'Send',
         'calls' => 'They call you back. It is settled once they have said yes.',
-        'preview' => 'Nothing is sent from the preview. It works once the site is open.',
+        'preview' => 'Nothing is sent from the preview. Visitors can send it on the open site.',
         'many' => 'A lot was sent just now. Please call, or try again later.',
         'illness' => 'Please write nothing about an illness here. Tell it to the doctor.',
         'done' => 'It has been sent',
         'next' => ':shop has your number and calls you back. It is settled once they have said yes.',
         'hurry' => 'If it is urgent, call:',
         'home' => 'Back to the first page',
-        'need' => ['day' => 'Please choose a day', 'day_range' => 'Choose a day from today on, within one year', 'at' => 'Please choose a time', 'people' => 'Write how many people, as a number'],
+        'need' => ['day' => 'Please choose a day', 'day_range' => 'Choose a day from today on, within one year', 'at' => 'Please choose a time', 'at_over' => 'This time is over already, choose a later one', 'people' => 'Write how many people, as a number'],
     ],
     'area' => [
         'dhaka' => 'Inside Dhaka',

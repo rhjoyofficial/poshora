@@ -22,6 +22,7 @@ return [
     'name_not_got' => 'Poshora: :name could not be bought. Your BDT :sum is in the balance of the shop.',
     'name_renewed' => 'Poshora: :name is paid until :day.',
     'name_not_renewed' => 'Poshora: :name could not be renewed. Your BDT :sum is in the balance. Open Settings, Address and try again.',
+    'name_left' => 'Poshora: :name is with another company now, so we could not add a year. Your BDT :sum is in the balance of the shop.',
     'name_ending' => 'Poshora: :name ends on :day and is not renewed by itself. Open Settings, Address to pay the next year.',
     'name_ended' => 'Poshora: :name has ended. Until :last you can still pay the next year in Settings, Address. After that anybody can take it.',
     'name_code' => 'Poshora: the code to move :name to another company was just shown. Not you? Sign in, open Safe sign-in and change your key.',

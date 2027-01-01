@@ -349,6 +349,7 @@ Route::middleware('auth')->group(function () {
             });
             Route::get('/pictures', [LibraryController::class, 'index'])->name('pictures');
             Route::get('/pictures/pick', [LibraryController::class, 'pick'])->name('pictures.pick');
+            Route::get('/pictures/{picture}/file', [LibraryController::class, 'file'])->where('picture', '[0-9]{1,18}')->name('pictures.file');
             Route::post('/pictures', [LibraryController::class, 'add'])->middleware('throttle:writes')->name('pictures.add');
             Route::delete('/pictures/{picture}', [LibraryController::class, 'drop'])->where('picture', '[0-9]{1,18}')->middleware('throttle:writes')->name('pictures.drop');
             Route::get('/look/frame/{shows}/{page?}', [LookController::class, 'frame'])

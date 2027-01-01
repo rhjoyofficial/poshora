@@ -16,6 +16,7 @@ use App\Modules\Writing\DayBook;
 use App\Modules\Writing\WriterFailed;
 use App\Support\Tenancy\Tenant;
 use App\Support\Words;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -29,6 +30,9 @@ final class Sketches
 
     /** That long they stand on the page to choose from. */
     private const DAYS = 30;
+
+    /** Of so many times. Whoever asks again must not lose what was paid before. */
+    private const TIMES = 3;
 
     public function __construct(
         private readonly Tenant $tenant, private readonly SignMaker $maker, private readonly Credits $credits, private readonly DayBook $book,
@@ -93,10 +97,30 @@ final class Sketches
     /** @param list<string> $files */
     private function finish(Turn $turn, array $files): void
     {
-        $paths = array_values(array_filter(array_map($this->keep(...), array_slice($files, 0, self::MANY))));
-        $paths === [] && throw new WriterFailed('away');
+        $paths = [];
+        try {
+            foreach (array_slice($files, 0, self::MANY) as $file) {
+                $paths[] = $this->keep($file);
+            }
+            $paths = array_values(array_filter($paths));
+            $paths === [] && throw new WriterFailed('away');
+            $late = $this->settle($turn, $paths);
+        } catch (Throwable $e) {
+            // The credits go back, so the signs go too.
+            array_walk($paths, fn (?string $path) => $path === null || $this->library->drop($path));
 
-        $late = DB::transaction(function () use ($turn, $paths): bool {
+            throw $e;
+        }
+        $late && array_walk($paths, fn (string $path) => $this->library->drop($path));
+    }
+
+    /**
+     * @param  list<string>  $paths
+     * @return bool whether it came too late
+     */
+    private function settle(Turn $turn, array $paths): bool
+    {
+        return DB::transaction(function () use ($turn, $paths): bool {
             // The clock may have given it up meanwhile. Then its credits are back and nobody waits for the signs.
             $now = Turn::query()->lockForUpdate()->findOrFail($turn->id);
             if ($now->state !== 'working') {
@@ -111,7 +135,6 @@ final class Sketches
 
             return false;
         });
-        $late && array_walk($paths, fn (string $path) => $this->library->drop($path));
     }
 
     /** @return string|null its path in the store */
@@ -137,13 +160,13 @@ final class Sketches
         if (! $this->maker->isThere()) {
             return null;
         }
-        $last = self::last();
+        $last = self::recent()->first();
         $say = (string) ($last->answer[0]['say'] ?? '');
 
         return [
             'credits' => self::price(), 'left' => $this->credits->balance(), 'about' => (string) $last?->said, 'state' => $last?->state,
             'why' => str_starts_with($say, 'failed.') ? self::line($say === 'failed.busy' ? 'sign_busy_there' : str_replace('failed.', 'sign_', $say)) : null,
-            'pictures' => array_values(ShopPicture::query()->whereIn('id', self::offered())->orderBy('id')->get()->map(fn (ShopPicture $one) => ['id' => $one->id, 'url' => PhotoStore::url($one->path, 480)])->all()),
+            'pictures' => array_values(ShopPicture::query()->whereIn('id', self::offered())->orderByDesc('id')->get()->map(fn (ShopPicture $one) => ['id' => $one->id, 'url' => PhotoStore::url($one->path, 480)])->all()),
         ];
     }
 
@@ -152,14 +175,15 @@ final class Sketches
         return __('seller.'.$key);
     }
 
-    /** @return list<int> the pictures of the last time, which can become the logo */
+    /** @return list<int> the pictures of the last times, which can become the logo */
     public static function offered(): array
     {
-        return array_values(array_map(intval(...), (array) (self::last()->answer[0]['pictures'] ?? [])));
+        return array_values(self::recent()->where('state', 'done')->limit(self::TIMES)->get()->flatMap(fn (Turn $one) => array_map(intval(...), (array) ($one->answer[0]['pictures'] ?? [])))->all());
     }
 
-    private static function last(): ?Turn
+    /** @return Builder<Turn> */
+    private static function recent(): Builder
     {
-        return Turn::query()->where('way', 'logo')->where('created_at', '>', now()->subDays(self::DAYS))->orderByDesc('id')->first();
+        return Turn::query()->where('way', 'logo')->where('created_at', '>', now()->subDays(self::DAYS))->orderByDesc('id');
     }
 }

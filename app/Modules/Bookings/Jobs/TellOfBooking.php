@@ -17,7 +17,7 @@ final class TellOfBooking implements ShouldQueue
 {
     use Queueable;
 
-    public const A_DAY = 10;
+    public const A_DAY = 20;
 
     public int $tries = 1;
 

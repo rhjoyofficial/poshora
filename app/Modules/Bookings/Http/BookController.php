@@ -3,6 +3,7 @@
 namespace App\Modules\Bookings\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Bookings\Booking;
 use App\Modules\Bookings\TakeBooking;
 use App\Modules\Shopfront\ShopPage;
 use App\Support\Counter;
@@ -20,12 +21,16 @@ use Illuminate\Support\Str;
 /** The form with which a visitor asks for a table, a seat or an appointment. */
 final class BookController extends Controller
 {
+    /** From one address. Many phones can stand behind one, so it is not tight. */
     private const AN_HOUR = 20;
 
-    /** For one shop, from everybody together. */
-    private const A_DAY = 300;
+    private const A_DAY = 60;
 
-    private const DAYS_AHEAD = 365;
+    /** For one number. */
+    private const A_NUMBER = 8;
+
+    /** From everybody together. Far above what one person gets to, or that one could shut the form for all others. */
+    private const A_SHOP = 1000;
 
     public function show(ShopPage $page): Response
     {
@@ -52,35 +57,45 @@ final class BookController extends Controller
         }
         $ask = $form['ask'];
         $people = preg_match('/^[1-9]\d{0,2}$/D', Phone::latinDigits($typed['people'])) === 1 ? (int) Phone::latinDigits($typed['people']) : null;
-        $today = Carbon::now('Asia/Dhaka')->format('Y-m-d');
+        $now = Carbon::now('Asia/Dhaka');
+        $today = $now->format('Y-m-d');
         $problems = array_filter([
-            'name' => $typed['name'] === '' ? __('shopfront.need.name') : '',
+            'name' => preg_match('/[\p{L}\p{N}]/u', $typed['name']) !== 1 ? __('shopfront.need.name') : '',
             'phone' => Phone::normalise($typed['phone']) === null ? __('shopfront.need.phone') : '',
             'day' => match (true) {
                 ! in_array('date', $ask, true) => '',
                 Day::start($typed['day']) === null => __('shopfront.book.need.day'),
-                $typed['day'] < $today || $typed['day'] > Carbon::now('Asia/Dhaka')->addDays(self::DAYS_AHEAD)->format('Y-m-d') => __('shopfront.book.need.day_range'),
+                $typed['day'] < $today || $typed['day'] > Booking::lastDay() => __('shopfront.book.need.day_range'),
                 default => '',
             },
-            'at' => in_array('time', $ask, true) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $typed['at']) !== 1 ? __('shopfront.book.need.at') : '',
+            'at' => match (true) {
+                ! in_array('time', $ask, true) => '',
+                preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $typed['at']) !== 1 => __('shopfront.book.need.at'),
+                in_array('date', $ask, true) && $typed['day'] === $today && $typed['at'] < $now->format('H:i') => __('shopfront.book.need.at_over'),
+                default => '',
+            },
             'people' => in_array('people', $ask, true) && $people === null ? __('shopfront.book.need.people') : '',
         ], fn (mixed $one) => $one !== '');
         if ($problems !== []) {
             return $this->form($page, $typed, $problems, 422);
         }
         $shop = $page->shop->id;
-        if (Counter::hit("book:$shop:".Network::of((string) $request->ip()), 3600) > self::AN_HOUR || Counter::hit("book:$shop", 86400) > self::A_DAY) {
-            return $this->form($page, $typed, ['top' => __('shopfront.book.many')], 429);
+        $phone = (string) Phone::normalise($typed['phone']);
+        $from = Network::of((string) $request->ip());
+        $many = fn (): Response => $this->form($page, $typed, ['top' => __('shopfront.book.many')], 429);
+        if (Counter::hit("book:$shop:$from", 3600) > self::AN_HOUR || Counter::hit("book-day:$shop:$from", 86400) > self::A_DAY
+            || Counter::hit("book:$shop:phone:$phone", 86400) > self::A_NUMBER || Counter::hit("book:$shop", 86400) > self::A_SHOP) {
+            return $many();
         }
 
         $has = fn (string $what, mixed $value): mixed => in_array($what, $ask, true) ? $value : null;
-        $take([
-            'title' => $form['title'], 'name' => $typed['name'], 'phone' => (string) Phone::normalise($typed['phone']),
+        $kept = $take([
+            'title' => $form['title'], 'name' => $typed['name'], 'phone' => $phone,
             'day' => $has('date', $typed['day']), 'at_time' => $has('time', $typed['at']), 'people' => $has('people', $people), 'message' => $has('message', $typed['message'] === '' ? null : $typed['message']),
         ]);
 
-        // The same answer whether this number has written before or not.
-        return redirect('/book/done', 303);
+        // The same answer whether this number has written before or not, as long as we could keep it.
+        return ! $kept ? $many() : redirect('/book/done', 303);
     }
 
     /** @return array{name: string, phone: string, day: string, at: string, people: string, message: string} */

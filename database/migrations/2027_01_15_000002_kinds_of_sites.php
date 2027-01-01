@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        OlderVersion::refuseIfSites();
         DB::unprepared('ALTER TABLE shop_fronts DROP CONSTRAINT fronts_site');
         Schema::table('shop_fronts', fn (Blueprint $table) => $table->dropColumn(['site', 'sells']));
     }

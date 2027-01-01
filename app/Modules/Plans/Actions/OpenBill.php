@@ -18,7 +18,7 @@ final class OpenBill
     /**
      * @param  array<string, string|int>  $what  a plan and months, an amount for the balance, or a name
      * @param  int  $seen  the sum that stood on the page
-     * @param  (Closure(Bill): mixed)|null  $with  what is written down together with a new bill
+     * @param  (Closure(Bill): mixed)|null  $with  what is written down together with the bill. For a key that came before it gets the old bill and can refuse
      * @return string where the browser goes to pay
      *
      * @throws PayRefused
@@ -31,6 +31,8 @@ final class OpenBill
 
             $same = Bill::query()->where('once_key', $key)->first();
             if ($same !== null) {
+                $with === null || $with($same);
+
                 return $same;
             }
             $bill = Bill::query()->create(['once_key' => $key, ...$what])->refresh();

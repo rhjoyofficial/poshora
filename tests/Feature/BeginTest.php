@@ -154,6 +154,16 @@ final class BeginTest extends TestCase
             // What we put in stands up to the same check as what a seller puts in.
             $this->inShop(fn () => $this->assertEquals($front->sections, app(LiveDesign::class)->now()->sections));
         }
+        // Somebody who tries one kind after the other gets only what belongs to the last one.
+        $use = function (array $more): ShopFront {
+            $this->post(self::AT, $this->form(['categories' => [], 'delivery_dhaka' => '', 'delivery_outside' => ''] + $more))->assertSessionHasNoErrors();
+
+            return $this->inShop(fn () => ShopFront::mine());
+        };
+        $use(['site' => 'restaurant', 'sells' => true]);
+        $this->assertSame(['date', 'time'], $use(['site' => 'doctor', 'sells' => false])->form()['ask'] ?? null);
+        $front = $use([]);
+        $this->assertSame(['shop', true, null], [$front->site->value, $front->sells, $front->form()]);
         $this->draft(['site' => 'company', 'about' => 'We repair lifts in Khulna.'])->assertJsonPath('intro', 'We repair lifts in Khulna.');
         $this->draft(['site' => 'shop'])->assertUnprocessable();
         $this->draft([])->assertUnprocessable();

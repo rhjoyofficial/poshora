@@ -29,7 +29,12 @@ export default function EditPost({ post, today, claims }: { post: Post | null; t
     const save = () => {
         // A tick goes as 1 or 0, because a photo can only be sent together with plain texts.
         form.transform((all) => ({ ...all, live: all.live ? 1 : 0, no_photo: all.no_photo ? 1 : 0 }));
-        form.post(here, { preserveScroll: true, forceFormData: true, onSuccess: () => setKept(null) });
+        form.post(here, { preserveScroll: true, forceFormData: true, onSuccess: (page) => {
+            setKept(null);
+            // The page stays, so the next save has to know of this one, and must not send the photo again.
+            const now = page.props.post as Post | null;
+            setData((all) => ({ ...all, seen: now?.seen ?? '', file: null, picture: null, no_photo: false }));
+        } });
     };
 
     return (

@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\ChangeFunction;
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,9 @@ return new class extends Migration
         ["PERFORM public.move_money(b.shop_id, 'paid_in', b.amount, bill => b.id);", "IF b.what = 'balance' THEN PERFORM public.move_money(b.shop_id, 'paid_in', b.amount, bill => b.id); ELSE PERFORM public.name_paid(b.id); END IF;"],
         ['WHERE c.amount = b.amount AND c.bonus > 0;', "WHERE b.what = 'balance' AND c.amount = b.amount AND c.bonus > 0;"],
     ];
+
+    /** @var list<array{string, string}> money for a name has to find its end before the shop is gone */
+    private const FORGET = [["AND (s.closed_at <= now() - interval '90 days'", "AND NOT EXISTS (SELECT 1 FROM public.bought_names n WHERE n.shop_id = s.id AND (n.state = 'waiting' OR n.renew_bill_id IS NOT NULL)) AND (s.closed_at <= now() - interval '90 days'"]];
 
     public function up(): void
     {
@@ -67,6 +71,8 @@ return new class extends Migration
             $table->timestampTz('next_try_at')->nullable();
             // How many days were left when the owner was told last.
             $table->smallInteger('told')->nullable();
+            // When the code for moving was shown last. From then on we look whether the name has left.
+            $table->timestampTz('code_at')->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->foreign(['shop_id', 'bill_id'])->references(['shop_id', 'id'])->on('bills')->noActionOnDelete();
             $table->foreign(['shop_id', 'renew_bill_id'])->references(['shop_id', 'id'])->on('bills')->noActionOnDelete();
@@ -88,7 +94,7 @@ return new class extends Migration
                 WHEN 'asked' THEN num_nonnulls(until_day, paid_at, bought_at, renew_bill_id, next_try_at) = 0
                 WHEN 'waiting' THEN paid_at IS NOT NULL AND num_nonnulls(until_day, bought_at, renew_bill_id) = 0
                 WHEN 'ours' THEN num_nonnulls(paid_at, bought_at, until_day) = 3
-                WHEN 'no' THEN why IS NOT NULL AND num_nonnulls(until_day, bought_at, renew_bill_id, next_try_at) = 0
+                WHEN 'no' THEN why IS NOT NULL AND num_nonnulls(until_day, bought_at, renew_bill_id) = 0
                 WHEN 'gone' THEN num_nonnulls(renew_bill_id, next_try_at) = 0
                 ELSE false END);
             -- One shop has one name, and one name has one shop.
@@ -105,7 +111,7 @@ return new class extends Migration
                 AS $$ BEGIN
                     SELECT b.name INTO STRICT NEW.name FROM public.bills b WHERE b.id = NEW.bill_id AND b.shop_id = NEW.shop_id AND b.what = 'name' AND b.state = 'open';
                     NEW.state := 'asked'; NEW.why := NULL; NEW.renew_bill_id := NULL; NEW.until_day := NULL; NEW.tries := 0; NEW.told := NULL;
-                    NEW.paid_at := NULL; NEW.bought_at := NULL; NEW.pointed_at := NULL; NEW.next_try_at := NULL; NEW.created_at := now();
+                    NEW.paid_at := NULL; NEW.bought_at := NULL; NEW.pointed_at := NULL; NEW.code_at := NULL; NEW.next_try_at := NULL; NEW.created_at := now();
                     RETURN NEW;
                 END $$;
             CREATE TRIGGER start BEFORE INSERT ON bought_names FOR EACH ROW EXECUTE FUNCTION start_name();
@@ -139,7 +145,8 @@ return new class extends Migration
                     ELSIF n.id IS NOT NULL AND NOT EXISTS (SELECT FROM public.bought_names x WHERE x.state IN ('waiting','ours') AND (x.name = b.name OR x.shop_id = b.shop_id)) THEN
                         UPDATE public.bought_names x SET state = 'waiting', paid_at = clock_timestamp(), next_try_at = date_trunc('second', now()) WHERE x.id = n.id;
                     ELSE
-                        UPDATE public.bought_names x SET state = 'no', why = 'taken', holder = '{}' WHERE x.id = n.id;
+                        -- Still due once, because the owner has to hear of it.
+                        UPDATE public.bought_names x SET state = 'no', why = 'taken', holder = '{}', paid_at = clock_timestamp(), next_try_at = date_trunc('second', now()) WHERE x.id = n.id;
                         PERFORM public.move_money(b.shop_id, 'paid_in', b.amount + b.vat, bill => b.id);
                     END IF;
                 END $$;
@@ -182,13 +189,14 @@ return new class extends Migration
                        WHERE n.id IN (SELECT w.id FROM public.bought_names w WHERE w.next_try_at <= now() ORDER BY w.next_try_at LIMIT most FOR UPDATE SKIP LOCKED)
                       RETURNING n.shop_id, n.id $$;
 
-            -- The step that an owner has to hear of next: so many days before the end, or 0 after it.
+            -- The step that an owner has to hear of next: so many days before the end, or 0 after it. 99 = only look whether it has left.
             CREATE OR REPLACE FUNCTION names_to_tell() RETURNS TABLE (shop_id bigint, id bigint, step integer)
                 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
                 AS $$ SELECT n.shop_id, n.id, s.step FROM public.bought_names n JOIN public.shops h ON h.id = n.shop_id AND h.status <> 'closed',
                              LATERAL (SELECT min(x) AS step FROM unnest(ARRAY[0, 1, 5, 14, 30, 45]) x WHERE n.until_day - (now() AT TIME ZONE 'Asia/Dhaka')::date <= x) s
                        WHERE n.state = 'ours' AND n.renew_bill_id IS NULL AND s.step IS NOT NULL AND (n.told IS NULL OR n.told > s.step)
-                         AND n.until_day >= (now() AT TIME ZONE 'Asia/Dhaka')::date - 25 $$;
+                         AND n.until_day >= (now() AT TIME ZONE 'Asia/Dhaka')::date - 25
+                      UNION ALL SELECT n.shop_id, n.id, 99 FROM public.bought_names n WHERE n.state = 'ours' AND n.renew_bill_id IS NULL AND n.code_at > now() - interval '60 days' $$;
 
             -- Names that ended long ago, wishes that nobody paid, and people whom we need not know any more.
             CREATE OR REPLACE FUNCTION forget_names() RETURNS void
@@ -211,21 +219,27 @@ return new class extends Migration
             GRANT EXECUTE ON FUNCTION name_can_be_paid(bigint), name_got(bigint, date), name_not_got(bigint, text), names_due(integer), names_to_tell(), forget_names(), name_gone(bigint) TO poshora_app;
             GRANT SELECT ON name_endings TO poshora_app;
             GRANT SELECT, INSERT ON bought_names TO poshora_app;
-            GRANT UPDATE (tries, pointed_at, next_try_at, told) ON bought_names TO poshora_app;
+            GRANT UPDATE (tries, pointed_at, next_try_at, told, code_at) ON bought_names TO poshora_app;
             GRANT USAGE ON SEQUENCE bought_names_id_seq TO poshora_app;
         SQL);
 
         ChangeFunction::texts('start_bill()', self::START);
         ChangeFunction::texts('settle_bill(bigint)', self::SETTLE);
+        ChangeFunction::texts('shops_to_forget()', self::FORGET);
     }
 
     public function down(): void
     {
+        OlderVersion::refuseIfSites();
         if (DB::table('bought_names')->whereIn('state', ['waiting', 'ours'])->exists() || DB::table('bills')->whereIn('what', ['name', 'renew'])->where('state', 'paid')->exists()) {
             throw new RuntimeException('Shops have bought names that the older version does not know.');
         }
+        $names = DB::table('bills')->whereIn('what', ['name', 'renew'])->select('id');
+        if (DB::table('pay_tries')->whereIn('bill_id', $names)->where(fn ($some) => $some->whereIn('state', ['paying', 'unsure'])->orWhere(fn ($one) => $one->where('state', 'paid')->whereNull('placed_at')))->exists()) {
+            throw new RuntimeException('A payment for a name is under way at bKash. Wait until it is settled.');
+        }
 
-        foreach (['settle_bill(bigint)' => self::SETTLE, 'start_bill()' => self::START] as $function => $changes) {
+        foreach (['shops_to_forget()' => self::FORGET, 'settle_bill(bigint)' => self::SETTLE, 'start_bill()' => self::START] as $function => $changes) {
             ChangeFunction::texts($function, array_map(fn (array $pair): array => [$pair[1], $pair[0]], $changes));
         }
         Schema::drop('bought_names');

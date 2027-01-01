@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { small } from '@/design/photo';
+import { FromLibrary, small } from '@/design/photo';
 import { type Mark, marks } from '@/design/marks';
 import { Button, Field, Pick, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
@@ -42,11 +42,11 @@ export default function Details({ drawn, values, logo, colour, look, site, sites
                     </div>
                     {Object.keys(form.data.links).map((place) => (
                         <Field
-                            key={place} label={t(`details/place/${place}`)} hint={t(`details/place_hint/${place}`)} error={errors[`links.${place}`]} maxLength={300} autoComplete="off"
+                            key={place} label={t(`details/place/${place}`)} hint={t(`details/place_hint/${place}`)} error={errors[`links.${place}`]} maxLength={2000} autoComplete="off"
                             inputMode={place === 'whatsapp' ? 'tel' : 'url'} value={form.data.links[place] ?? ''} onChange={(event) => form.setData('links', { ...form.data.links, [place]: event.target.value })}
                         />
                     ))}
-                    <Field label={t('details/map')} hint={t('details/map_hint')} error={errors.map} maxLength={300} inputMode="url" autoComplete="off" value={form.data.map} onChange={(event) => form.setData('map', event.target.value)} />
+                    <Field label={t('details/map')} hint={t('details/map_hint')} error={errors.map} maxLength={2000} inputMode="url" autoComplete="off" value={form.data.map} onChange={(event) => form.setData('map', event.target.value)} />
                     <div>
                         {errors.seen && <Stale text={errors.seen} reload={`${base}/shop`} />}
                         <Button busy={form.processing}>{t('save')}</Button>
@@ -111,6 +111,7 @@ function Sign({ logo, base, name, colour, drawn }: { logo: Props['logo']; drawn:
             <div className="mt-3 flex flex-wrap gap-2.5">
                 <button type="button" disabled={busy} className={small} onClick={() => pick.current?.click()}>{t('details/upload')}</button>
                 <button type="button" disabled={busy} className={small} onClick={() => void marks(name, colour).then(setMade)}>{t('details/make')}</button>
+                <FromLibrary onFile={(file) => send(file, false)} />
                 {logo && <button type="button" disabled={busy} className="min-h-11 px-1 text-small text-bad underline-offset-4 hover:underline" onClick={() => router.delete(`${base}/shop/logo`, visit)}>{t('details/drop')}</button>}
             </div>
             <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) send(file, false); event.target.value = ''; }} />

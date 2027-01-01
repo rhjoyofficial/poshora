@@ -65,7 +65,7 @@ final class Room
         };
     }
 
-    /** @return array{state: string, plan: string, used: int, most: int|null, until: string|null, stops: string|null, shops: int}|null what the pages of the seller say, if anything */
+    /** @return array{state: string, plan: string, used: int|null, most: int|null, until: string|null, stops: string|null, shops: int}|null what the pages of the seller say, if anything */
     public static function notice(bool $owner): ?array
     {
         if (! Ours::ready()) {
@@ -73,10 +73,11 @@ final class Room
         }
         $room = self::now();
         $state = $room->state();
+        // That there are other shops is for the owner to know, so the others get no number that fits no order list.
+        $tells = $owner || $room->shops === 1;
 
         return $state === 'fine' ? null : [
-            'state' => $state, 'plan' => $room->plan, 'used' => $room->used, 'most' => $room->most, 'until' => $room->untilDay, 'stops' => $room->stopsAt()?->toIso8601String(),
-            // That there are other shops is for the owner to know.
+            'state' => $state, 'plan' => $room->plan, 'used' => $tells ? $room->used : null, 'most' => $room->most, 'until' => $room->untilDay, 'stops' => $room->stopsAt()?->toIso8601String(),
             'shops' => $owner ? $room->shops : 1,
         ];
     }

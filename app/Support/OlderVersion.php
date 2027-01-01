@@ -72,6 +72,28 @@ final class OlderVersion
         }
     }
 
+    /**
+     * Kinds of site, details, bookings and news came together. Older code cannot draw the new parts of a design and
+     * answers with an error, so here going back with the code only is no way out either.
+     */
+    public static function refuseIfSites(): void
+    {
+        $asks = [
+            'bookings' => fn (): bool => DB::table('bookings')->exists(),
+            'posts' => fn (): bool => DB::table('posts')->exists(),
+            'bought_names' => fn (): bool => DB::table('bought_names')->exists(),
+            'shop_fronts.site' => fn (): bool => DB::table('shop_fronts')->where('site', '<>', 'shop')->orWhere('sells', false)->exists(),
+            'shop_fronts.motto' => fn (): bool => DB::table('shop_fronts')->whereRaw("num_nonnulls(motto, logo, map) > 0 or links <> '{}'")->exists(),
+            'shop_fronts.sections' => fn (): bool => DB::table('shop_fronts')->whereRaw("jsonb_path_exists(sections, '$[*] ? (@.kind == \"list\" || @.kind == \"form\" || @.kind == \"posts\")')")->exists(),
+        ];
+        foreach ($asks as $place => $ask) {
+            [$table, $column] = explode('.', $place) + [1 => 'id'];
+            if (Schema::hasColumn($table, $column) && $ask()) {
+                throw new RuntimeException("Shops already use $place. Older code cannot show what they have made with it, so do not go back: put the fault right in a new version.");
+            }
+        }
+    }
+
     /** Everything of the daily tools came in one version, so each step back asks for all of it. */
     public static function refuseIfDailyTools(): void
     {

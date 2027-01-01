@@ -14,17 +14,23 @@ final class TakeBooking
 
     public function __construct(private readonly Tenant $tenant) {}
 
-    /** @param array{title: string, name: string, phone: string, day: string|null, at_time: string|null, people: int|null, message: string|null} $asked */
-    public function __invoke(array $asked): void
+    /**
+     * @param  array{title: string, name: string, phone: string, day: string|null, at_time: string|null, people: int|null, message: string|null}  $asked
+     * @return bool false if there is no room for more words from this number
+     */
+    public function __invoke(array $asked): bool
     {
-        DB::transaction(function () use ($asked): void {
+        return DB::transaction(function () use ($asked): bool {
             $day = $asked['day'] ?? Carbon::now('Asia/Dhaka')->format('Y-m-d');
             $new = ['shop_id' => $this->tenant->requireShopId(), 'for_day' => $day, 'created_at' => now(), 'updated_at' => now()] + $asked;
             // Waits for another one of the same number that is being written now.
-            if (Booking::query()->insertOrIgnore($new) === 0 && ! $this->again($asked, $day)) {
-                return;
+            $news = Booking::query()->insertOrIgnore($new) > 0 ? true : $this->again($asked, $day);
+            if ($news !== true) {
+                return $news === false;
             }
             TellOfBooking::dispatch($this->tenant->requireShopId(), (int) Booking::query()->where('phone', $asked['phone'])->where('for_day', $day)->value('id'));
+
+            return true;
         });
     }
 
@@ -32,9 +38,9 @@ final class TakeBooking
      * The first words are never written over: whoever knows a number could change what somebody else asked for.
      *
      * @param  array<string, string|int|null>  $asked
-     * @return bool whether there is something new to tell
+     * @return bool|null whether there is something new to tell, null if it could not be kept
      */
-    private function again(array $asked, string $day): bool
+    private function again(array $asked, string $day): ?bool
     {
         $there = Booking::query()->where('phone', $asked['phone'])->where('for_day', $day)->lockForUpdate()->first();
         if ($there === null) {
@@ -45,10 +51,13 @@ final class TakeBooking
         if (in_array($words($asked), array_map($words, [$first, ...$there->again]), true)) {
             return false;
         }
+        if (count($there->again) >= Booking::AGAIN) {
+            return null;
+        }
         $told = ! $there->wrote_again;
         $there->update([
             'wrote_again' => true,
-            'again' => count($there->again) < Booking::AGAIN ? [...$there->again, array_combine(self::SAID, $words($asked)) + ['at' => now()->toIso8601String()]] : $there->again,
+            'again' => [...$there->again, array_combine(self::SAID, $words($asked)) + ['at' => now()->toIso8601String()]],
             // Somebody who did not come or was here may come after all.
             'state' => in_array($there->state, ['done', 'not_coming'], true) ? 'new' : $there->state,
         ]);

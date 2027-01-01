@@ -19,6 +19,9 @@ final class TellOfName implements ShouldQueue
 
     public int $tries = 1;
 
+    /** Nothing to tell. The code for moving was shown, so we look whether the name has left. */
+    private const LOOK = 99;
+
     public function __construct(public readonly int $shopId, public readonly int $nameId, public readonly int $step)
     {
         $this->onQueue('messages');
@@ -32,7 +35,7 @@ final class TellOfName implements ShouldQueue
         }
         $fill = $tenant->run($shop, function () use ($seller): ?array {
             $name = BoughtName::query()->find($this->nameId);
-            if ($name === null || $name->state !== 'ours' || $name->renew_bill_id !== null || ($name->told !== null && $name->told <= $this->step)) {
+            if ($name === null || $name->state !== 'ours' || $name->renew_bill_id !== null || ($this->step !== self::LOOK && $name->told !== null && $name->told <= $this->step)) {
                 return null;
             }
             try {
@@ -44,6 +47,9 @@ final class TellOfName implements ShouldQueue
                 }
             } catch (NameFailed) {
                 // They do not answer. One word too many is better than a name that is lost.
+            }
+            if ($this->step === self::LOOK) {
+                return null;
             }
             $name->update(['told' => $this->step]);
 

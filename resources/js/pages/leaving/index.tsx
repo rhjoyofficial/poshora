@@ -7,7 +7,7 @@ import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import { type DataFile, TakeAll } from '@/kit/takeall';
 
-type Open = { orders: number; courier: number; paying: number; balance: number; name: string | null; until: string | null };
+type Open = { orders: number; courier: number; paying: number; balance: number; name: string | null; name_from: string | null; until: string | null };
 
 /** Taking all data along, and closing the shop. */
 export default function Leaving({ file, open, days }: { file: DataFile; open: Open; days: number }) {
@@ -20,7 +20,7 @@ export default function Leaving({ file, open, days }: { file: DataFile; open: Op
         open.courier > 0 && t('leaving/open_courier', { amount: taka(open.courier) }),
         open.paying > 0 && t('leaving/open_paying', { amount: taka(open.paying) }),
         open.balance > 0 && t('leaving/open_balance', { amount: taka(open.balance) }),
-        open.name !== null && t('leaving/open_name', { name: open.name }),
+        open.name !== null && (open.name_from === null ? t('leaving/open_name', { name: open.name }) : t('leaving/open_name_new', { name: open.name, day: day(open.name_from, locale) })),
         open.until && t('leaving/open_plan', { day: day(open.until, locale) }),
     ].filter((line): line is string => typeof line === 'string');
 

@@ -80,6 +80,9 @@ final class BeginController extends Controller
         $site = Site::tryFrom($typed['site'] ?? '');
         if ($site !== null) {
             $front += ['site' => $site, 'sells' => (bool) ($typed['sells'] ?? false)];
+        } elseif (in_array(ShopFront::mine()->site, Draft::SITES, true)) {
+            // Another kind was tried here before, and now it is a shop after all.
+            $front += ['site' => Site::Shop, 'sells' => true];
         }
         if ($front['show_phone']) {
             $front['phone'] = ShopFront::mine()->phone ?? $this->person($request)->phone;

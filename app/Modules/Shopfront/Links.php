@@ -8,10 +8,10 @@ use App\Support\Phone;
 final class Links
 {
     public const PLACES = [
-        'facebook' => ['facebook.com', 'fb.com', 'm.me'],
+        'facebook' => ['facebook.com', 'fb.com', 'fb.me', 'm.me'],
         'instagram' => ['instagram.com'],
         'youtube' => ['youtube.com', 'youtu.be'],
-        'tiktok' => ['tiktok.com'],
+        'tiktok' => ['tiktok.com', 'vt.tiktok.com', 'vm.tiktok.com'],
         'whatsapp' => ['wa.me', 'chat.whatsapp.com'],
     ];
 
@@ -24,17 +24,31 @@ final class Links
     /** These are nobody's page, so they are told to be wrong and not only made harmless. */
     private const ONWARD = '~^/+(?:l\.php|flx|sharer|share\.php|dialog|login|redirect|attribution_link|signin|url|link)(?:[/.]|$)~i';
 
-    private const MAPS = ['maps.app.goo.gl', 'maps.google.com', 'google.com', 'goo.gl', 'openstreetmap.org'];
+    private const MAPS = ['maps.app.goo.gl', 'maps.google.com', 'google.com', 'google.com.bd', 'goo.gl', 'openstreetmap.org'];
 
     public const LONG = 300;
+
+    /** The name of the place stands in it, and one Bangla letter takes nine signs there. */
+    public const LONG_MAP = 1000;
+
+    /** As it is copied, with much at its end that is not kept. */
+    public const TYPED = 2000;
 
     public static function read(string $place, string $typed): ?string
     {
         if ($place === 'whatsapp' && ($phone = Phone::normalise($typed)) !== null) {
             return 'https://wa.me/'.preg_replace('/\D/', '', $phone);
         }
+        // What WhatsApp itself makes of its short address.
+        if ($place === 'whatsapp' && preg_match('~^(?:https?://)?api\.whatsapp\.com/send/?\?(.+)$~i', trim($typed), $found) === 1) {
+            parse_str($found[1], $asked);
+            $phone = is_string($asked['phone'] ?? null) ? Phone::normalise(trim($asked['phone'])) : null;
 
-        return self::address($typed, self::PLACES[$place] ?? [])['address'] ?? null;
+            return $phone === null ? null : self::read($place, $phone);
+        }
+        $address = self::address($typed, self::PLACES[$place] ?? [])['address'] ?? null;
+
+        return $address === null || strlen($address) > self::LONG ? null : $address;
     }
 
     public static function map(string $typed): ?string
@@ -43,12 +57,12 @@ final class Links
         // Google has more than maps, and some of it sends people on to anywhere.
         $isMap = match ($found['bare'] ?? null) {
             null => false,
-            'google.com', 'goo.gl' => preg_match('~^/maps(?:[/@]|$)~D', $found['path']) === 1,
+            'google.com', 'google.com.bd', 'goo.gl' => preg_match('~^/maps(?:[/@]|$)~D', $found['path']) === 1,
             'maps.google.com' => preg_match('~^/?$|^/maps(?:[/@]|$)~D', $found['path']) === 1,
             default => true,
         };
 
-        return $found !== null && $isMap ? $found['address'] : null;
+        return $found !== null && $isMap && strlen($found['address']) <= self::LONG_MAP ? $found['address'] : null;
     }
 
     /**
@@ -59,8 +73,10 @@ final class Links
     {
         $typed = trim($typed);
         $typed = preg_match('~^https?://~i', $typed) === 1 ? $typed : "https://$typed";
+        // Names of places have these, and some browsers copy letters as they are.
+        $typed = preg_replace_callback("/[\p{L}\p{M}\p{N}'()]+/u", fn (array $part) => strtr(preg_match('/^[\x00-\x7F]+$/D', $part[0]) === 1 ? $part[0] : rawurlencode($part[0]), ["'" => '%27', '(' => '%28', ')' => '%29']), $typed) ?? '';
         // Nothing but what an address is made of: no blanks, quotes, brackets or signs that cannot be seen.
-        if (strlen($typed) > self::LONG || preg_match("~^[A-Za-z0-9\-._\~:/?#@!$&*+,;=%]+$~D", $typed) !== 1) {
+        if (strlen($typed) > self::TYPED || preg_match("~^[A-Za-z0-9\-._\~:/?#@!$&*+,;=%]+$~D", $typed) !== 1) {
             return null;
         }
         $parts = parse_url($typed);
@@ -68,7 +84,7 @@ final class Links
             return null;
         }
         $host = strtolower($parts['host'] ?? '');
-        $bare = (string) preg_replace('/^(?:www|m|web|mobile|bn-in|en-gb)\./', '', $host);
+        $bare = (string) preg_replace('/^(?:www|m|web|mobile|bn-in|en-gb)\.(?=[^.]+\.)/', '', $host);
         $path = $parts['path'] ?? '';
         // A browser walks back over dots before it asks, also over written out ones, so the page would be another one than we looked at.
         $plain = str_replace('\\', '/', rawurldecode(rawurldecode($path)));

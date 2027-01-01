@@ -36,7 +36,8 @@ final class BookingsController extends Controller
         $digits = preg_replace('/\D/', '', Phone::latinDigits($words));
         $page = match ($tab) {
             'new' => Booking::waiting()->orderByDesc('id'),
-            'coming' => Booking::query()->whereIn('state', ['called', 'agreed'])->where('for_day', '>=', Carbon::now('Asia/Dhaka')->format('Y-m-d'))->orderBy('for_day')->orderBy('at_time')->orderBy('id'),
+            'coming' => Booking::query()->whereIn('state', ['called', 'agreed'])// Without a day it stays until somebody says that it is done.
+                ->where(fn (Builder $query) => $query->where('for_day', '>=', Carbon::now('Asia/Dhaka')->format('Y-m-d'))->orWhereNull('day'))->orderBy('for_day')->orderBy('at_time')->orderBy('id'),
             default => Booking::query()->when($words !== '', fn (Builder $query) => $query->where(fn (Builder $any) => $any
                 ->where('name', 'ilike', '%'.addcslashes($words, '\\%_').'%')
                 ->when(strlen((string) $digits) > 3, fn (Builder $more) => $more->orWhere('phone', 'like', '%'.ltrim((string) $digits, '0').'%'))))->orderByDesc('id'),

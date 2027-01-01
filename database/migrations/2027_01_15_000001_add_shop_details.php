@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\ChangeFunction;
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,7 @@ return new class extends Migration
             // The name is in the logo already, so it is not written beside it.
             $table->boolean('logo_alone')->default(false);
             $table->jsonb('links')->default('{}');
-            $table->string('map', 300)->nullable();
+            $table->string('map', 1000)->nullable();
         });
 
         // Every picture that was put in for the looks of the shop, used or not. Photos of products have their own table.
@@ -65,6 +66,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        OlderVersion::refuseIfSites();
         ChangeFunction::text('forget_shop(bigint)', self::AND_PICTURES, self::FRONTS);
         Schema::drop('shop_pictures');
         DB::unprepared('ALTER TABLE shop_fronts DROP CONSTRAINT fronts_logo, DROP CONSTRAINT fronts_links');

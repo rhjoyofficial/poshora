@@ -16,6 +16,7 @@ use App\Modules\Signs\NoSigns;
 use App\Modules\Signs\PracticeSigns;
 use App\Modules\Signs\RealSigns;
 use App\Modules\Signs\SignMaker;
+use App\Modules\Signs\Sketches;
 use App\Modules\Signs\Trim;
 use App\Modules\Writing\DayBook;
 use App\Modules\Writing\Models\Writing;
@@ -169,6 +170,37 @@ final class DrawnSignsTest extends TestCase
     public static function faults(): array
     {
         return ['away' => ['practice away', 'sign_away'], 'busy' => ['practice busy', 'sign_busy_there'], 'refused' => ['practice refused', 'sign_refused']];
+    }
+
+    public function test_signs_that_were_paid_stay_to_choose_from_after_another_try(): void
+    {
+        $this->ask();
+        $this->work();
+        $first = $this->in(fn () => Sketches::offered());
+        $this->assertCount(4, $first);
+        $this->ask('practice refused');
+        $this->assertSame($first, $this->in(fn () => Sketches::offered()));
+        $this->work();
+        $this->get('/s/rongdhonu/settings/shop')->assertInertia(fn (Page $page) => $page->where('drawn.state', 'failed')->has('drawn.pictures', 4));
+        $this->ask();
+        $this->work();
+        $this->assertCount(8, $this->in(fn () => Sketches::offered()));
+        $this->post('/s/rongdhonu/settings/shop/logo', ['picture' => $first[0], 'alone' => false])->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    public function test_signs_go_again_when_they_could_not_be_written_down(): void
+    {
+        $this->ask();
+        Turn::updating(fn (Turn $turn) => $turn->state !== 'done' || throw new RuntimeException('The process is gone.'));
+        try {
+            $this->work();
+            $this->fail('The fault was hidden.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('The process is gone.', $e->getMessage());
+        } finally {
+            Turn::flushEventListeners();
+        }
+        $this->assertSame([0, 300], [$this->in(fn () => ShopPicture::query()->count()), $this->in(fn () => app(Credits::class)->balance())]);
     }
 
     public function test_for_two_signs_only_a_part_is_paid(): void

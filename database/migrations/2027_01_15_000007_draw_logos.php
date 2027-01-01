@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -17,6 +18,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        OlderVersion::refuseIfSites();
         if (DB::table('design_turns')->where('way', 'logo')->exists()) {
             throw new RuntimeException('Shops have had logos drawn. Go back with the code only: the older code does not mind them.');
         }

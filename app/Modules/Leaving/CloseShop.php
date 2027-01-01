@@ -58,12 +58,16 @@ final class CloseShop
     /** @return array{orders: int, courier: int, paying: int, balance: int, name: string|null, until: string|null} what is not finished yet; money in poisha */
     public function open(): array
     {
+        $name = BoughtName::mine()->first();
+
         return [
             'orders' => Order::query()->whereIn('state', ['new', 'confirmed', 'packed', 'sent'])->count(),
             'courier' => array_sum(array_map(fn (array $row) => max(0, $row['owed']), $this->dues->all())),
             'paying' => (int) PayTry::query()->whereIn('state', ['paying', 'unsure'])->sum('amount') + (int) PayTry::withoutPlace()->sum('amount') + (int) PayClaim::waiting()->sum('asked'),
             'balance' => Wallet::paidLeft(),
-            'name' => BoughtName::mine()->value('name'),
+            'name' => $name?->name,
+            // Before this day it cannot be taken along, and then it goes with the shop.
+            'name_from' => $name === null || $name->movesFrom()?->isPast() === true ? null : ($name->movesFrom() ?? now()->addDays(BoughtName::STAYS))->setTimezone('Asia/Dhaka')->toDateString(),
             'until' => Room::now()->plan === 'start' ? null : Room::now()->untilDay,
         ];
     }

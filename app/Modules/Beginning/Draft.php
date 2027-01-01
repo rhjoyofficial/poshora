@@ -14,6 +14,9 @@ final readonly class Draft
     /** The kinds that do not begin with goods. */
     public const SITES = [Site::Restaurant, Site::School, Site::Doctor, Site::Travel, Site::News, Site::Company];
 
+    /** What the first page puts in by itself. Another choice there takes it out again. */
+    public const OWN = ['news1', 'askus1'];
+
     /** A site that is no shop begins with its own words, and with a form if visitors ask for something there. */
     public static function ofSite(Site $site, string $about): self
     {

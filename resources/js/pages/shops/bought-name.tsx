@@ -5,38 +5,43 @@ import { day, useShared, useText } from '@/kit/shared';
 import { taka } from '@/kit/shop';
 
 export type Bought = {
-    name: string; state: 'waiting' | 'ours'; why: string | null; renewing: boolean; pointed: boolean; until: string | null; holder: string; mail: string;
+    name: string; state: 'waiting' | 'ours'; why: string | null; renewing: boolean; pointed: boolean; late: boolean; until: string | null; holder: string; mail: string;
     confirm: boolean; renew: number | null; moves_from: string | null; moves: boolean;
 };
 
+/** Money for a name that is on its way at bKash. asks = a machine still asks them, else a person has to look. */
+export type Open = { amount: number; asks: boolean };
+
 /** The name that this shop bought from us: how long it lasts, the next year, and the way out. */
-export function BoughtPart({ bought, connected, open, code }: { bought: Bought; connected: boolean; open: number | null; code: string | null }) {
+export function BoughtPart({ bought, connected, open }: { bought: Bought; connected: boolean; open: Open | null }) {
     const { shop, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/address/name`;
     const form = useForm({});
     const [key, setKey] = useState(() => crypto.randomUUID());
     const [busy, setBusy] = useState(false);
+    // Kept only here. In the page itself the browser would keep it and show it again when somebody goes back.
+    const [code, setCode] = useState<string | null>(null);
     const wrong = Object.values(form.errors as Record<string, string>)[0];
 
     const renew = () => {
         form.transform(() => ({ key, seen: bought.renew }));
         form.post(`${base}/renew`, { preserveScroll: true, onError: () => setKey(crypto.randomUUID()) });
     };
-    const press = (to: string) => router.post(`${base}/${to}`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    const press = (to: string) => router.post(`${base}/${to}`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onFlash: (flash) => setCode(typeof flash.name_code === 'string' ? flash.name_code : null) });
 
     return (
         <section className="mt-7 border-t-2 border-ink pt-4">
             <h2 className="text-small text-muted">{t('names/yours')}</h2>
             <p className="text-h3 font-semibold break-all">{bought.name}</p>
-            {bought.state === 'waiting' && <p role="status" className="mt-1 max-w-prose">{t('names/getting')}</p>}
+            {bought.state === 'waiting' && <p role="status" className="mt-1 max-w-prose">{t(bought.late ? 'names/getting_late' : 'names/getting')}</p>}
             {bought.state === 'ours' && (
                 <>
                     <p>{t('names/until', { day: day(bought.until ?? '', locale) })}</p>
                     <p className="text-small text-muted wrap-anywhere">{t('names/belongs', { who: bought.holder })}</p>
                     {!bought.pointed && <p role="status" className="mt-2 max-w-prose">{t('names/setting')}</p>}
                     {bought.confirm && <p className="mt-3 max-w-prose rounded-box bg-warn-soft p-4 wrap-anywhere">{t('names/confirm', { mail: bought.mail })}</p>}
-                    {bought.renewing && <p role="status" className="mt-3">{t('names/renewing')}</p>}
+                    {bought.renewing && <p role="status" className="mt-3">{t(bought.late ? 'names/renewing_late' : 'names/renewing')}</p>}
                     {!bought.renewing && bought.why && <p className="mt-3 max-w-prose rounded-box bg-warn-soft p-4">{t('names/not_renewed')}</p>}
                     {(bought.renew !== null || (bought.pointed && !connected)) && (
                         <div className="mt-4 flex flex-wrap gap-3">
@@ -64,13 +69,13 @@ export function BoughtPart({ bought, connected, open, code }: { bought: Bought; 
 }
 
 /** What became of money that was paid for a name, as long as the name is not here. */
-export function NameMoney({ not, open }: { not: string | null; open: number | null }) {
+export function NameMoney({ not, open }: { not: string | null; open: Open | null }) {
     const { shop } = useShared();
     const t = useText();
 
     return (
         <>
-            {open !== null && <p role="status" className="mt-5 max-w-prose rounded-box bg-warn-soft p-4">{t('names/open', { amount: taka(open) })}</p>}
+            {open !== null && <p role="status" className="mt-5 max-w-prose rounded-box bg-warn-soft p-4">{t(open.asks ? 'names/open' : 'plan/open_long', { amount: taka(open.amount) })}</p>}
             {not !== null && (
                 <div className="mt-5 max-w-prose rounded-box bg-warn-soft p-4">
                     <p className="wrap-anywhere">{t('names/not', { name: not })}</p>

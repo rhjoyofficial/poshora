@@ -77,7 +77,11 @@ final class PlanController extends Controller
             default => ['plan', 'plans.paid'],
         };
 
+        // A name can be gone in the very moment of paying. Then the money stands in the balance.
+        $missed = $page === 'domain' && DB::table('wallet_moves')->where('bill_id', $try->bill_id)->where('kind', 'paid_in')->exists();
+
         return to_route($page, $shop)->with('note', match (true) {
+            $missed => __('domains.missed', ['name' => Bill::query()->whereKey($try->bill_id)->value('name')]),
             $try->placed_at !== null => __($paid),
             in_array($try->state, ['paying', 'unsure', 'paid'], true) => null,
             $try->state === 'made' => __('plans.left'),

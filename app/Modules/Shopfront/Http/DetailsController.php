@@ -55,7 +55,7 @@ final class DetailsController extends Controller
     {
         $typed = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:80'], 'motto' => ['nullable', 'string', 'max:80'],
-            'map' => ['nullable', 'string', 'max:'.Links::LONG], 'links' => ['present', 'array'], 'links.*' => ['nullable', 'string', 'max:'.Links::LONG],
+            'map' => ['nullable', 'string', 'max:'.Links::TYPED], 'links' => ['present', 'array'], 'links.*' => ['nullable', 'string', 'max:'.Links::TYPED],
             'seen' => ['required', 'string'],
         ], attributes: ['name' => __('ui.details.name'), 'motto' => __('ui.details.motto'), 'map' => __('ui.details.map')]);
 

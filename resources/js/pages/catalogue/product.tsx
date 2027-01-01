@@ -1,6 +1,7 @@
 import { Head, Link, useForm, useHttp } from '@inertiajs/react';
 import { ArrowLeftIcon, CameraIcon, PlusIcon, StarIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { FromLibrary } from '@/design/photo';
 import { ToBin } from '@/kit/bin';
 import { Button, Field, Switch } from '@/kit/parts';
 import { useFirstError, useRefused, useShared, useText } from '@/kit/shared';
@@ -60,7 +61,7 @@ export default function ProductPage({ product, categories, tags: allTags, isOwne
     useEffect(() => () => made.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
     const change = (key: number, part: Partial<Row>) => setData('rows', data.rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
-    const take = async (files: FileList | null) => {
+    const take = async (files: FileList | File[] | null) => {
         const chosen = [...(files ?? [])].slice(0, MOST_PHOTOS - shots.length);
         if (chosen.length === 0) return;
         setReading(true);
@@ -177,6 +178,7 @@ export default function ProductPage({ product, categories, tags: allTags, isOwne
                     )}
                     <input ref={pick} type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void take(event.target.files); event.target.value = ''; }} />
                     <p role="status" className="mt-2 text-small text-muted">{reading ? t('photo_reading') : shots.length >= MOST_PHOTOS ? t('photo_full') : t('photo_note')}</p>
+                    {seat?.may.includes('design') && shots.length < MOST_PHOTOS && !reading && <FromLibrary onFile={(file) => void take([file])} />}
                     {photoError && <p role="alert" className="mt-1 text-small text-bad">{photoError}</p>}
                 </section>
 

@@ -19,7 +19,7 @@
                 <p class="wide py-10 text-h3 md:px-14">{{ __('shopfront.nothing_yet') }}</p>
             @endif
         @else
-            @include("shopfront.sections.{$section['kind']}")
+            @includeIf("shopfront.sections.{$section['kind']}")
         @endif
         @if ($framed)</div>@endif
     @endforeach

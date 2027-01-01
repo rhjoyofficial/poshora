@@ -106,6 +106,18 @@ final class NewsTest extends TestCase
         });
     }
 
+    public function test_the_paragraphs_stay_and_the_next_save_knows_the_first(): void
+    {
+        $text = "First.\n\nSecond.\nThird.";
+        $this->post($this->home, ['text' => $text] + self::NEW)->assertRedirect()->assertSessionHasNoErrors();
+        $one = $this->in(fn () => Post::query()->sole());
+        $this->assertSame($text, $one->text);
+        $seen = $this->seen($one->id);
+        $this->post("$this->home/$one->id", ['text' => 'Shorter.', 'seen' => $seen] + self::NEW)->assertRedirect("$this->home/$one->id")->assertSessionHasNoErrors();
+        $this->assertNotSame($seen, $this->seen($one->id));
+        $this->post("$this->home/$one->id", ['text' => $text, 'seen' => $this->seen($one->id)] + self::NEW)->assertRedirect()->assertSessionHasNoErrors();
+    }
+
     public function test_a_picture_of_the_library_can_stand_on_it_and_is_then_held(): void
     {
         $picture = $this->in(fn () => app(Library::class)->add(UploadedFile::fake()->image('a.jpg', 640, 480)));

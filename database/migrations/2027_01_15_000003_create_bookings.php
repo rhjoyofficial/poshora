@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\OlderVersion;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        OlderVersion::refuseIfSites();
         DB::unprepared('DROP FUNCTION forget_old_bookings()');
         Schema::drop('bookings');
     }
