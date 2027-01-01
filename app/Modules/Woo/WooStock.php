@@ -21,6 +21,23 @@ final class WooStock
     /** Somebody can type a number over there. So each one is sent again after a day. */
     private const AGAIN_HOURS = 24;
 
+    /**
+     * All goods of their shop, each with the number that should stand there. Not "kept" is what is not
+     * ours, what is not counted here, and what may be sold without stock: that is left alone.
+     */
+    public const NUMBERS = <<<'SQL'
+        with fresh as (select l.variant_id, sum(l.quantity) as pieces from orders o join order_lines l on l.order_id = o.id
+                        where o.source = 'woo' and o.state = 'new' and o.binned_at is null group by 1),
+             waits as (select g.key::bigint as variant_id, sum(g.value::bigint) as pieces from woo_orders w cross join lateral jsonb_each_text(w.goods) g
+                        where w.state = 'waits' and w.address = :address and not w.there = any (string_to_array(:nothing, ','))
+                          and w.created_at > now() - interval '30 days' group by 1)
+        select g.*, coalesce(v.active and s.counted and not v.sell_without_stock, false) as kept,
+               greatest(0, s.on_hand - s.held - coalesce(f.pieces, 0) - coalesce(w.pieces, 0))::integer as wanted
+          from woo_goods g left join variants v on v.id = g.variant_id left join stock_levels s on s.variant_id = v.id
+          left join fresh f on f.variant_id = v.id left join waits w on w.variant_id = v.id
+         where g.address = :address2
+        SQL;
+
     public function __construct(private readonly WooLine $line) {}
 
     /** Something happened to an order there, and that can have changed their number. */
@@ -90,25 +107,19 @@ final class WooStock
     }
 
     /**
-     * What is different from what they have. A size that is not counted here, or that may be sold without stock, is left alone.
+     * What is different from what they have.
      *
      * @return list<stdClass>
      */
     private function wanted(WooShop $shop): array
     {
-        return array_values(DB::select(<<<'SQL'
-            with fresh as (select l.variant_id, sum(l.quantity) as pieces from orders o join order_lines l on l.order_id = o.id
-                            where o.source = 'woo' and o.state = 'new' and o.binned_at is null group by 1),
-                 waits as (select g.key::bigint as variant_id, sum(g.value::bigint) as pieces from woo_orders w cross join lateral jsonb_each_text(w.goods) g
-                            where w.state = 'waits' and w.address = :address and not w.there = any (string_to_array(:nothing, ','))
-                              and w.created_at > now() - interval '30 days' group by 1),
-                 numbers as (select g.id, g.product, g.kind, g.sent, g.sent_at,
-                                    greatest(0, s.on_hand - s.held - coalesce(f.pieces, 0) - coalesce(w.pieces, 0))::integer as wanted
-                               from woo_goods g join variants v on v.id = g.variant_id join stock_levels s on s.variant_id = v.id
-                               left join fresh f on f.variant_id = v.id left join waits w on w.variant_id = v.id
-                              where g.address = :address2 and v.active and s.counted and not v.sell_without_stock)
-            select id, product, kind, wanted from numbers
-             where sent is distinct from wanted or sent_at < now() - make_interval(hours => :hours) order by product, kind limit 2000
-            SQL, ['address' => $shop->address, 'address2' => $shop->address, 'nothing' => implode(',', TheirOrder::NOTHING), 'hours' => self::AGAIN_HOURS]));
+        return array_values(DB::select('with numbers as ('.self::NUMBERS.') select id, product, kind, wanted from numbers
+            where kept and (sent is distinct from wanted or sent_at < now() - make_interval(hours => :hours)) order by product, kind limit 2000', [...self::of($shop), 'hours' => self::AGAIN_HOURS]));
+    }
+
+    /** @return array<string, string> what NUMBERS asks for */
+    public static function of(WooShop $shop): array
+    {
+        return ['address' => $shop->address, 'address2' => $shop->address, 'nothing' => implode(',', TheirOrder::NOTHING)];
     }
 }

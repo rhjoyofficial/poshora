@@ -84,7 +84,7 @@ final class ReadWoo implements ShouldQueue
             $this->waiting($woo, $line, $take);
             // Only now: a number that leaves out a sale of a minute ago would sell the same piece twice.
             $woo->stock_on && $stock->send($woo);
-            $woo->fails === 0 || $woo->update(['fails' => 0]);
+            WooShop::query()->whereKey($woo->id)->update(['fails' => 0, 'answered_at' => DB::raw('now()')]);
         } catch (WooFailed $e) {
             // There was more than fits into one turn.
             $e->why === 'silent' && $woo->read_until?->getTimestamp() !== $from ? $this->again($woo) : $this->missed($woo, $e->why);

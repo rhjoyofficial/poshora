@@ -2,6 +2,7 @@
 
 namespace App\Modules\Woo\Models;
 
+use App\Modules\Woo\PracticeWoo;
 use App\Support\Tenancy\BelongsToShop;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Model;
@@ -32,16 +33,24 @@ use Illuminate\Support\Facades\DB;
  * @property bool $stock_on
  * @property Carbon|null $busy_until
  * @property Carbon|null $goods_at
+ * @property Carbon|null $listed_at
+ * @property Carbon|null $answered_at
  */
 class WooShop extends Model
 {
     use BelongsToShop;
 
-    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'next_at', 'fails', 'stock_on', 'goods_at'];
+    protected $fillable = ['address', 'state', 'fault', 'word_hash', 'word_until', 'keys', 'back_hash', 'back_until', 'door', 'door_hash', 'door_secret', 'heard_at', 'first_after', 'read_until', 'next_at', 'fails', 'stock_on', 'goods_at', 'listed_at', 'answered_at'];
 
     protected $hidden = ['word_hash', 'keys', 'back_hash', 'door', 'door_hash', 'door_secret'];
 
-    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'next_at' => 'datetime', 'fails' => 'integer', 'stock_on' => 'boolean', 'busy_until' => 'datetime', 'goods_at' => 'datetime'];
+    protected $casts = ['keys' => 'encrypted:array', 'door' => 'encrypted', 'door_secret' => 'encrypted', 'word_until' => 'datetime', 'back_until' => 'datetime', 'heard_at' => 'datetime', 'first_after' => 'integer', 'read_until' => 'datetime', 'next_at' => 'datetime', 'fails' => 'integer', 'stock_on' => 'boolean', 'busy_until' => 'datetime', 'goods_at' => 'datetime', 'listed_at' => 'datetime', 'answered_at' => 'datetime'];
+
+    /** Whether shops can be joined at all. */
+    public static function isOffered(): bool
+    {
+        return config('poshora.woo') === 'real' || PracticeWoo::isOn();
+    }
 
     public static function mine(): ?self
     {

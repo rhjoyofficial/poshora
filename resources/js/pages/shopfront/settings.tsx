@@ -12,7 +12,7 @@ const aheads = ['nothing', 'delivery', 'sum', 'percent', 'all'];
 const longest = { phone: 30, email: 160, address: 160, hours: 60, licence: 60 };
 const hinted = ['phone', 'hours'];
 
-export default function Settings({ values, can_pay, calls }: { values: Values; can_pay: boolean; calls: boolean }) {
+export default function Settings({ values, can_pay, calls, woo }: { values: Values; can_pay: boolean; calls: boolean; woo: boolean }) {
     const { shop, seat } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}`;
@@ -31,7 +31,7 @@ export default function Settings({ values, can_pay, calls }: { values: Values; c
     );
 
     return (
-        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['settings/shop', 'details/title'], ['settings/daily', 'daily/title'], ['ads', 'ads/title'], ...(calls && seat?.may.includes('orders') ? [['calls', 'call/title'] as const] : []), ['sms/texts', 'sms/texts_title'], ...(seat?.may.includes('billing') ? [['pay', 'pay/title'] as const, ['plan', 'plan/title'] as const, ['balance', 'balance/title'] as const] : []), ...(seat?.may.includes('close_shop') ? [['data', 'leaving/title'] as const] : [])] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 min-w-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
+        <Shell title={t('settings')} action={<nav className="flex flex-wrap gap-x-5">{([['settings/shop', 'details/title'], ['settings/daily', 'daily/title'], ['ads', 'ads/title'], ...(calls && seat?.may.includes('orders') ? [['calls', 'call/title'] as const] : []), ['sms/texts', 'sms/texts_title'], ...(woo ? [['woo', 'woo/title'] as const] : []), ...(seat?.may.includes('billing') ? [['pay', 'pay/title'] as const, ['plan', 'plan/title'] as const, ['balance', 'balance/title'] as const] : []), ...(seat?.may.includes('close_shop') ? [['data', 'leaving/title'] as const] : [])] as const).map(([to, name]) => <Link key={to} href={`${base}/${to}`} className="inline-flex min-h-11 min-w-11 items-center text-small font-semibold underline underline-offset-4">{t(name)}</Link>)}</nav>}>
             <form noValidate onSubmit={(event) => { event.preventDefault(); save(); }}>
                 <div className="grid gap-9 lg:grid-cols-2 lg:gap-12">
                     <section>

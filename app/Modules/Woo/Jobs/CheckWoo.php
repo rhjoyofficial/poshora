@@ -3,6 +3,7 @@
 namespace App\Modules\Woo\Jobs;
 
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Models\WooGood;
 use App\Modules\Woo\Models\WooShop;
 use App\Modules\Woo\WooFailed;
 use App\Modules\Woo\WooHooks;
@@ -44,6 +45,8 @@ final class CheckWoo implements ShouldQueue
                 return;
             }
             $number = is_array($newest[0] ?? null) && is_int($newest[0]['id'] ?? null) ? $newest[0]['id'] : 0;
+            // Nobody knows what happened to their numbers in the meantime.
+            WooGood::query()->where('address', $woo->address)->whereNotNull('sent')->update(['sent' => null]);
             // Joined again after a stop: what was missed in between is still ours.
             $this->become($woo, 'on', null, ['first_after' => $woo->first_after ?? $number, 'next_at' => WooShop::now(), 'fails' => 0]);
         });

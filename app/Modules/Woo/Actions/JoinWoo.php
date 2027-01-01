@@ -39,8 +39,11 @@ final class JoinWoo
             if ($there !== null && in_array($there->state, ['checks', 'on'], true)) {
                 return false;
             }
+            // Joined once more after a stop: what was made there in between is still to come.
+            $kept = $there?->address === $address ? $there->only(['first_after', 'read_until', 'stock_on']) : [];
             $there?->delete();
             $joined = WooShop::query()->create([
+                ...$kept,
                 'address' => $address, 'state' => 'asked', 'word_hash' => hash('sha256', $word), 'word_until' => now()->addMinutes(self::MINUTES),
                 'back_hash' => hash('sha256', $back), 'back_until' => now()->addMinutes(self::MINUTES), 'door' => $door, 'door_hash' => hash('sha256', $door), 'door_secret' => bin2hex(random_bytes(20)),
             ]);

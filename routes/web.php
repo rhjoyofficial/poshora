@@ -403,8 +403,17 @@ Route::middleware('auth')->group(function () {
                 Route::patch('/settings/tags/{tag}', [DailyController::class, 'change'])->name('tags.change');
                 Route::delete('/settings/tags/{tag}', [DailyController::class, 'remove'])->name('tags.remove');
             });
-            Route::post('/woo', [WooController::class, 'join'])->middleware('throttle:writes')->name('woo.join');
-            Route::delete('/woo', [WooController::class, 'leave'])->middleware('throttle:writes')->name('woo.leave');
+            Route::get('/woo', [WooController::class, 'show'])->name('woo');
+            Route::get('/woo/goods', [WooController::class, 'goods'])->name('woo.goods');
+            Route::middleware('throttle:writes')->group(function () {
+                Route::post('/woo', [WooController::class, 'join'])->name('woo.join');
+                Route::delete('/woo', [WooController::class, 'leave'])->name('woo.leave');
+                Route::post('/woo/stock', [WooController::class, 'stock'])->name('woo.stock');
+                Route::post('/woo/goods/{good}', [WooController::class, 'match'])->where('good', '[0-9]{1,18}')->name('woo.match');
+                Route::post('/woo/orders/{row}', [WooController::class, 'handled'])->where('row', '[0-9]{1,18}')->name('woo.handled');
+                Route::post('/woo/practice', [WooController::class, 'practice'])->name('woo.practice');
+            });
+            Route::post('/woo/again', [WooController::class, 'again'])->middleware('throttle:looks')->name('woo.again');
             Route::get('/ads', [AdController::class, 'show'])->name('ads');
             Route::post('/ads', [AdController::class, 'save'])->middleware('throttle:writes')->name('ads.save');
             Route::get('/sms/texts', [TextController::class, 'show'])->name('sms.texts');

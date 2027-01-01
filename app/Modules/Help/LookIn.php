@@ -29,7 +29,7 @@ final class LookIn
         'returns', 'returns.show', 'couriers', 'purchases', 'purchases.show', 'suppliers', 'suppliers.show',
         'accounts', 'accounts.products', 'accounts.costs', 'accounts.ads', 'accounts.missing', 'customers', 'customers.show',
         'look', 'pictures', 'posts', 'posts.edit', 'details', 'look.frame', 'preview', 'settings', 'daily', 'sms', 'sms.texts', 'offers', 'coupons.edit', 'landing.edit',
-        'products', 'products.edit', 'imports', 'stock', 'stock.show', 'sheets', 'sheets.show', 'sheets.review', 'reviews', 'reviews.photo', 'bin',
+        'products', 'products.edit', 'imports', 'stock', 'stock.show', 'sheets', 'sheets.show', 'sheets.review', 'reviews', 'reviews.photo', 'bin', 'woo', 'woo.goods',
     ];
 
     /** What buyers see as well, or will see. Nothing in it is hidden. */

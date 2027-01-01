@@ -4,6 +4,7 @@ namespace App\Modules\Woo\Jobs;
 
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Woo\FindGoods;
+use App\Modules\Woo\Models\WooGood;
 use App\Modules\Woo\Models\WooShop;
 use App\Modules\Woo\WooFailed;
 use App\Modules\Woo\WooLine;
@@ -22,6 +23,8 @@ final class ReadWooGoods implements ShouldQueue
     private const MOST_PAGES = 400;
 
     private const MOST_SIZES = 100;
+
+    private const MOST_GOODS = 20_000;
 
     public int $tries = 3;
 
@@ -49,7 +52,11 @@ final class ReadWooGoods implements ShouldQueue
 
                 return;
             }
-            count($goods) < self::PAGE || $this->page >= self::MOST_PAGES || self::dispatch($this->shopId, $this->wooId, $this->page + 1);
+            if (count($goods) < self::PAGE || $this->page >= self::MOST_PAGES || WooGood::query()->count() >= self::MOST_GOODS) {
+                WooShop::query()->whereKey($woo->id)->update(['listed_at' => now()]);
+            } else {
+                self::dispatch($this->shopId, $this->wooId, $this->page + 1);
+            }
         });
     }
 

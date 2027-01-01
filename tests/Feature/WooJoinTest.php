@@ -195,7 +195,7 @@ final class WooJoinTest extends PlanCase
         $this->seat($this->shop, $manager, Role::Manager);
         $this->actingAs($manager)->post(self::HOME, ['address' => 'old.example'])->assertForbidden();
         $this->delete(self::HOME)->assertForbidden();
-        config(['poshora.woo' => false]);
+        config(['poshora.woo' => 'off']);
         $this->actingAs($this->owner)->post(self::HOME, ['address' => 'old.example'])->assertNotFound();
     }
 

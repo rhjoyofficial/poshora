@@ -58,7 +58,7 @@ final class WooDoorController extends Controller
 
     private function shop(string $ask, string $name): Shop
     {
-        abort_unless((bool) config('poshora.woo'), 404);
+        abort_unless(WooShop::isOffered(), 404);
         $id = DB::scalar("select $ask(?)", [hash('sha256', $name)]);
         $shop = is_numeric($id) ? Shop::query()->whereKey((int) $id)->where('status', '<>', 'closed')->first() : null;
         abort_if($shop === null, 404);

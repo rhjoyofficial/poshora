@@ -25,7 +25,8 @@ final class FindGoods
         }
         $at = ['address' => $shop->address, 'product' => $sold['product'], 'kind' => $sold['kind']];
         $good = WooGood::query()->where($at)->first();
-        if ($good?->variant_id !== null) {
+        // A person can also have said that it is none of ours.
+        if ($good !== null && ($good->variant_id !== null || $good->by_hand)) {
             return $good;
         }
         $ours = $this->byCode($sold['sku']);
@@ -43,8 +44,8 @@ final class FindGoods
      */
     public function listed(WooShop $shop, array $sold, string $whole, ?int $there): void
     {
-        $known = WooGood::query()->where(['address' => $shop->address, 'product' => $sold['product'], 'kind' => $sold['kind']])->value('variant_id');
-        $this->keep($shop, $sold, $known ?? ($sold['kind'] !== 0 && self::isSame($whole, $sold['sku']) ? null : $this->byCode($sold['sku'])), ['there' => $there]);
+        $known = WooGood::query()->where(['address' => $shop->address, 'product' => $sold['product'], 'kind' => $sold['kind']])->first();
+        $this->keep($shop, $sold, $known !== null && ($known->variant_id !== null || $known->by_hand) ? $known->variant_id : ($sold['kind'] !== 0 && self::isSame($whole, $sold['sku']) ? null : $this->byCode($sold['sku'])), ['there' => $there]);
     }
 
     /**
@@ -57,7 +58,7 @@ final class FindGoods
             [['address' => $shop->address, 'product' => $sold['product'], 'kind' => $sold['kind'], 'shop_id' => $shop->shop_id, 'name' => $sold['name'], 'sku' => $sold['sku'] ?: null, 'variant_id' => $ours, ...$more]],
             ['shop_id', 'address', 'product', 'kind'],
             // What a person chose in this very moment stays.
-            ['name', 'sku', 'updated_at', 'variant_id' => DB::raw('coalesce(woo_goods.variant_id, excluded.variant_id)'), ...array_keys($more)],
+            ['name', 'sku', 'updated_at', 'variant_id' => DB::raw('case when woo_goods.by_hand then woo_goods.variant_id else coalesce(woo_goods.variant_id, excluded.variant_id) end'), ...array_keys($more)],
         );
     }
 

@@ -22,6 +22,7 @@ use App\Modules\Shops\Actions\SuggestAddresses;
 use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Http\WooView;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,6 +136,7 @@ final class ShopController extends Controller
 
         $counts = $orders->counts();
         $books = $member->may(Permission::Couriers);
+        $woo = $all && $member->may(Permission::Settings) ? WooView::today() : null;
         $oldest = fn (string $state, string $since) => Order::query()->where('state', $state)->toBase()->min($since);
         $moment = fn (?string $at) => $at === null ? null : Carbon::parse($at)->toIso8601String();
 
@@ -145,7 +147,7 @@ final class ShopController extends Controller
             ...($all ? [
                 'money' => PayTry::forAPerson()->count() + PayClaim::waiting()->count(),
                 'asked' => Waiting::toAnswer()->count(), 'asked_since' => $moment(Waiting::toAnswer()->toBase()->min('created_at')),
-                'any' => array_sum($counts) > 0, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
+                'any' => array_sum($counts) > 0 || ($woo !== null && ($woo['stopped'] || $woo['waits'] + $woo['ended'] > 0)), 'woo' => $woo, 'call' => $counts['new'], 'call_since' => $moment($oldest('new', 'created_at')),
                 'unfinished' => UnfinishedOrder::query()->count(),
                 'later' => FollowUp::query()->where('due_on', '<=', AroundController::today())->whereHas('order')->count(),
             ] : []),

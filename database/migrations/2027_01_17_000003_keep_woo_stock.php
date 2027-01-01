@@ -16,6 +16,10 @@ return new class extends Migration
             $table->timestampTz('busy_until')->nullable();
             // When their list of goods was last read.
             $table->timestampTz('goods_at')->nullable();
+            // When all of it had been read.
+            $table->timestampTz('listed_at')->nullable();
+            // The last time that their shop gave all the answers.
+            $table->timestampTz('answered_at')->nullable();
         });
         Schema::table('woo_goods', function (Blueprint $table) {
             // Their number when we last saw it.
@@ -70,7 +74,7 @@ return new class extends Migration
             DROP INDEX orders_woo_new;
             ALTER TABLE woo_orders DROP COLUMN goods;
             ALTER TABLE woo_goods DROP COLUMN there, DROP COLUMN sent, DROP COLUMN sent_at, DROP COLUMN trouble;
-            ALTER TABLE woo_shops DROP COLUMN stock_on, DROP COLUMN busy_until, DROP COLUMN goods_at;
+            ALTER TABLE woo_shops DROP COLUMN stock_on, DROP COLUMN busy_until, DROP COLUMN goods_at, DROP COLUMN listed_at, DROP COLUMN answered_at;
             SQL);
     }
 };

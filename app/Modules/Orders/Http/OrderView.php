@@ -28,6 +28,7 @@ use App\Modules\Shops\Enums\Permission;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Woo\Http\WooView;
 use App\Support\Hosts;
 use App\Support\Money;
 use App\Support\Phone;
@@ -167,7 +168,7 @@ final class OrderView
 
         return [
             ...$seen,
-            'source' => $order->source, 'subtotal' => $order->subtotal, 'discount' => $order->discount, 'coupon' => $order->coupon_code,
+            'source' => $order->source, 'woo' => WooView::order($order), 'subtotal' => $order->subtotal, 'discount' => $order->discount, 'coupon' => $order->coupon_code,
             'lowered' => $order->lowered, 'delivery' => $order->delivery, 'total' => $order->total, 'paid' => $order->paid,
             'untaken' => $order->untaken, 'part' => $this->part($order),
             'may_bin' => in_array($order->state, [OrderState::New, OrderState::Cancelled], true) && $order->payments->isEmpty(),
