@@ -12,6 +12,8 @@ return new class extends Migration
 {
     private const TOGETHER = '= ANY ((SELECT g.shops FROM g)::bigint[])';
 
+    private const IN_THE_MONTH = "(o.created_at >= m.start OR o.counts_from >= m.start) AND o.state <> 'cancelled' AND o.binned_at IS NULL";
+
     private const ALL_OF_THE_OWNER = "JOIN public.shop_members a ON a.shop_id = %s.shop_id AND a.role = 'owner' JOIN public.shop_members b ON b.user_id = a.user_id AND b.role = 'owner'";
 
     /** @return array<string, list<array{string, string}>> what stands in each function, and what comes in its place */
@@ -21,14 +23,15 @@ return new class extends Migration
             'plan_use(timestamptz)' => [
                 // The row rules would hide the other shops of the owner. So every table in it is narrowed by hand.
                 [" STABLE\n SET search_path", " STABLE SECURITY DEFINER\n SET search_path"],
-                ['p AS (SELECT * FROM public.plans l', 'g AS (SELECT array(SELECT public.plan_pool(at)) AS shops), p AS (SELECT * FROM public.plans l'],
-                ['(SELECT count(*) FROM public.orders o, m WHERE o.shop_id = public.current_shop()', '(SELECT count(*) FROM public.orders o, m WHERE o.shop_id '.self::TOGETHER],
+                ['p AS (SELECT * FROM public.plans l', 'g AS (SELECT array(SELECT public.plan_pool(at)) AS shops), '.self::orders().', p AS (SELECT * FROM public.plans l'],
+                ['(SELECT count(*) FROM public.orders o, m WHERE o.shop_id = public.current_shop() AND '.self::IN_THE_MONTH.')', '(SELECT count(*) FROM these)'],
                 ['public.plan_warnings w WHERE w.shop_id = public.current_shop()', 'public.plan_warnings w WHERE w.shop_id '.self::TOGETHER],
                 ['public.plan_warnings u WHERE u.shop_id = w.shop_id', 'public.plan_warnings u WHERE u.shop_id '.self::TOGETHER],
                 // A shop whose paid time is over brings its orders along. Nobody is stopped by that on the same day: the week begins then.
                 ["(SELECT CASE WHEN s.runs THEN s.since ELSE (s.until_day + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' END FROM s)",
                     "(SELECT max(CASE WHEN x.until_day >= (at AT TIME ZONE 'Asia/Dhaka')::date THEN x.since ELSE (x.until_day + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' END) FROM public.shop_plans x WHERE x.shop_id ".self::TOGETHER.')'],
-                ['WHERE p.orders IS NOT NULL AND o.shop_id = public.current_shop()', 'WHERE p.orders IS NOT NULL AND o.shop_id '.self::TOGETHER],
+                ['AS began FROM public.orders o, m', 'AS began FROM these o'],
+                ['WHERE p.orders IS NOT NULL AND o.shop_id = public.current_shop() AND '.self::IN_THE_MONTH, 'WHERE p.orders IS NOT NULL'],
             ],
             'note_crossing()' => [
                 ["'crossing ' || NEW.shop_id", "'crossing ' || (SELECT min(x) FROM public.plan_pool(clock_timestamp()) x)"],
@@ -43,6 +46,14 @@ return new class extends Migration
                 ['SELECT w.shop_id FROM public.plan_warnings w', 'SELECT b.shop_id FROM public.plan_warnings w '.sprintf(self::ALL_OF_THE_OWNER, 'w')],
             ],
         ];
+    }
+
+    /** In two parts, because with "or" between them the database reads every order that the shops ever had. */
+    private static function orders(): string
+    {
+        $part = 'SELECT o.id, o.created_at, o.counts_from FROM m, public.orders o WHERE o.shop_id '.self::TOGETHER." AND o.state <> 'cancelled' AND o.binned_at IS NULL AND ";
+
+        return "these AS MATERIALIZED ({$part}o.created_at >= m.start UNION ALL {$part}o.counts_from >= m.start AND o.created_at < m.start)";
     }
 
     public function up(): void
