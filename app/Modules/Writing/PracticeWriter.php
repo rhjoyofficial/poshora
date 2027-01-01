@@ -30,6 +30,17 @@ final class PracticeWriter implements Writer
         return new Written(['description' => "{$name}। {$seen}{$claim}{$kinds}"], 100, 40);
     }
 
+    public function lines(array $facts): Written
+    {
+        if (str_contains($facts['name'], 'practice away')) {
+            throw new WriterFailed('away');
+        }
+
+        return new Written(['lines' => [
+            str_contains($facts['name'], 'practice claim') ? 'রোগ প্রতিরোধ করে' : 'উৎসবে পরুন, উপহারেও দিন', str_contains($facts['name'], 'practice claim') ? 'শেষ সুযোগ, দেরি করবেন না' : 'ছবিতে যেমন, হাতেও তেমন', 'ঘরে বসে অর্ডার করুন',
+        ]], 90, 30);
+    }
+
     public function design(array $facts): Written
     {
         return PracticeDesigner::answer($facts);

@@ -522,7 +522,7 @@ return [
         'ended_title' => 'Ended there, still open here', 'ended_hint' => 'These orders were cancelled or given back in the WooCommerce shop. Look at each one before you send it.', 'ended_one' => 'Order :number (there :shown)',
         'waits_title' => ':count orders could not come', 'waits_hint' => 'They are tried again by themselves for 30 days. As soon as the reason is gone, they come.',
         'waits_none' => 'No order is waiting', 'waits_none_hint' => 'New orders from there come into your list of orders.', 'waits_more' => 'And :count more.',
-        'number' => 'WooCommerce order :number', 'taka' => 'BDT :amount', 'paid_there' => 'paid there', 'match_go' => 'Say which product it is', 'open_there' => 'Open it there',
+        'number' => 'WooCommerce order :number', 'taka' => '৳ :amount', 'paid_there' => 'paid there', 'match_go' => 'Say which product it is', 'open_there' => 'Open it there',
         'handled' => 'I have dealt with it', 'handled_sure' => 'Have you dealt with order :number?', 'handled_hint' => 'It does not come here any more. For example when you wrote it here yourself.',
         'why' => [
             'goods' => 'We do not know which product of this shop was sold:', 'buyer' => 'The name, the phone number or the address is not clear. Correct it there, then it comes.', 'money' => 'The sum does not fit, or it is not in taka.',
@@ -545,6 +545,22 @@ return [
         'order_ended' => 'WooCommerce order :number was cancelled or given back there. If that is right, cancel it here too.', 'order_paid' => 'WooCommerce order :number is paid there. If the money has come to you, write it under Payment.',
         'work_waits' => ':count WooCommerce orders could not come', 'work_waits_hint' => 'See what is missing', 'work_ended' => ':count orders were cancelled in WooCommerce', 'work_ended_hint' => 'Here they are still open', 'work_stopped' => 'The link with WooCommerce has stopped', 'work_stopped_hint' => 'No new orders come from there',
         'practice' => 'Practice', 'practice_hint' => 'No real shop is joined here. With these buttons you can see how it looks.', 'practice_do' => ['join' => 'Join a practice shop', 'buy' => 'Somebody buys there', 'strange' => 'Somebody buys an unknown product', 'cancel' => 'The newest order is cancelled there'],
+    ],
+
+    'poster' => [
+        'title' => 'Ad picture', 'go' => 'Make an ad picture',
+        'lead' => 'Choose a product. Its photo, name and price come onto a picture that you can use for an ad or a post.',
+        'which' => 'Product', 'which_hint' => 'Type a part of the name', 'which_none' => 'No product found', 'newest' => 'The newest ones', 'other' => 'Another product',
+        'no_goods' => 'No product is in the shop yet', 'no_goods_hint' => 'Put in a product with a photo first.',
+        'no_photo' => 'This product has no photo.', 'add_photo' => 'Add one', 'photo_lost' => 'The photo could not be opened. Load the page again.',
+        'photo' => 'Photo', 'price' => '৳ :amount', 'from' => 'from ৳ :amount', 'shows' => 'Picture with :name, :price, :line',
+        'shape' => 'Shape', 'shapes' => ['tall' => 'Tall, for the feed', 'square' => 'Square', 'story' => 'Story or reel'],
+        'fill' => 'How the photo stands', 'fills' => ['full' => 'Up to the edges', 'whole' => 'The whole photo'],
+        'ground' => 'Background', 'grounds' => ['light' => 'Light', 'colour' => 'Colour of the shop'],
+        'line' => 'A line under the name', 'line_hint' => 'You can leave it empty. :count letters at most.',
+        'ask' => 'Suggest three lines', 'ask_again' => 'Three other lines', 'asking' => 'Writing', 'asked_enough' => 'No more lines today. Tomorrow you can ask again.',
+        'take' => 'Download', 'share' => 'Share', 'keep' => 'Keep with my pictures',
+        'later' => 'Name and price are those of your shop now. If you change the price later, make a new picture.',
     ],
 
     'ads' => [

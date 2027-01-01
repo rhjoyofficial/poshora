@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useRef, useState } from 'react';
 import { Ask } from '@/kit/ask';
@@ -32,7 +32,7 @@ export default function Library({ pictures, products }: Props) {
     const more = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-4';
 
     return (
-        <Shell title={t('library/title')} action={<button type="button" disabled={busy} className={buttonClass()} onClick={() => pick.current?.click()}><PlusIcon size={20} aria-hidden />{t('library/add')}</button>}>
+        <Shell title={t('library/title')} action={<><Link href={`${base}/ad`} className="inline-flex min-h-11 items-center text-small font-semibold underline underline-offset-4">{t('poster/go')}</Link><button type="button" disabled={busy} className={buttonClass()} onClick={() => pick.current?.click()}><PlusIcon size={20} aria-hidden />{t('library/add')}</button></>}>
             <input ref={pick} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => { void add(event.target.files?.[0]); event.target.value = ''; }} />
             {problem && <p role="alert" className="mb-4 text-bad">{problem}</p>}
             {pictures.data.length === 0 && <p className="max-w-[60ch] py-6 text-muted">{t('library/empty')}</p>}

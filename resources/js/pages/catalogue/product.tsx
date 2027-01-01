@@ -259,6 +259,7 @@ export default function ProductPage({ product, categories, tags: allTags, isOwne
                             <Switch on={data.sell_without_stock} label={t('free_sell')} onChange={(on) => setData('sell_without_stock', on)} />
                         </div>
                     )}
+                    {product?.status === 'live' && product.photos.length > 0 && seat?.may.includes('design') && <Link href={`/s/${shop?.slug}/pictures/ad?product=${product.id}`} className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4">{t('poster/go')}</Link>}
                     {product && <ToBin kind="products" id={product.id} seen={product.version} />}
                 </div>
             </main>

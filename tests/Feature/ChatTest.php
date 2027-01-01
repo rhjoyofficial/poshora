@@ -100,6 +100,11 @@ final class ChatTest extends TestCase
                 throw new WriterFailed('off');
             }
 
+            public function lines(array $facts): Written
+            {
+                throw new WriterFailed('off');
+            }
+
             public function design(array $facts): Written
             {
                 return ($this->says)($facts);

@@ -12,10 +12,13 @@ final class Library
 {
     public function __construct(private readonly PhotoStore $store) {}
 
-    /** @return array{path: string, width: int, height: int}|null null if this is no picture that we can open */
-    public function add(UploadedFile $file, bool $sign = false): ?array
+    /**
+     * @param  bool  $whole  in the size it was made for, as for an ad
+     * @return array{path: string, width: int, height: int}|null null if this is no picture that we can open
+     */
+    public function add(UploadedFile $file, bool $sign = false, bool $whole = false): ?array
     {
-        $photo = $sign ? $this->store->sign($file) : $this->store->put($file);
+        $photo = $sign ? $this->store->sign($file) : $this->store->put($file, $whole ? PhotoStore::WHOLE : PhotoStore::SIZES[0]);
         if ($photo !== null) {
             ShopPicture::query()->create($photo);
         }
@@ -39,7 +42,13 @@ final class Library
     {
         $one = ShopPicture::query()->lockForUpdate()->find($id);
 
-        return $one === null ? null : ['path' => $one->path, 'width' => $one->width, 'height' => $one->height];
+        if ($one === null) {
+            return null;
+        }
+        // An ad is larger than a page needs. For a page only its shape counts.
+        $scale = min(1, PhotoStore::SIZES[0] / max($one->width, $one->height));
+
+        return ['path' => $one->path, 'width' => max(1, (int) round($one->width * $scale)), 'height' => max(1, (int) round($one->height * $scale))];
     }
 
     /** @return bool false if it is still used somewhere */

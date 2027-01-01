@@ -19,12 +19,15 @@ final class PhotoStore
     /** For the browser tab and the home screen of a phone. */
     public const ICON = 180;
 
+    /** The longest side of an ad. It is kept under the name of the largest size. */
+    public const WHOLE = 1920;
+
     private const MOST_PIXELS = 25_000_000;
 
     private const KINDS = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
 
     /** @return array{path: string, width: int, height: int}|null null if this is not a photo we can use */
-    public function put(UploadedFile $file): ?array
+    public function put(UploadedFile $file, int $most = self::SIZES[0]): ?array
     {
         $picture = $this->read($file);
         $turn = $this->turned($file);
@@ -37,10 +40,10 @@ final class PhotoStore
         $size = [];
 
         foreach (self::SIZES as $side) {
-            $small = $this->upright($this->fit($picture, $side), $turn);
+            $small = $this->upright($this->fit($picture, $side === self::SIZES[0] ? $most : $side), $turn);
             $size[] = [imagesx($small), imagesy($small)];
             ob_start();
-            imagewebp($small, null, 80);
+            imagewebp($small, null, $side === self::SIZES[0] && $most === self::WHOLE ? 92 : 80);
             Storage::disk('photos')->put("$path-$side.webp", (string) ob_get_clean());
         }
 

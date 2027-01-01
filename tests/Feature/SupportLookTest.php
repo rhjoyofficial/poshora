@@ -42,7 +42,7 @@ final class SupportLookTest extends TestCase
         'people who asked for a call' => ['bookings', 'calls', 'calls.sound'],
         'keys' => ['ads', 'couriers.accounts', 'pay', 'pay.keys', 'pay.number'],
         'files and papers with full numbers' => ['accounts.file', 'orders.print', 'data', 'data.take', 'imports.sheet', 'stock.labels', 'returns.photo'],
-        'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count', 'pictures.pick', 'pictures.file', 'posts.new'],
+        'forms and helpers of forms' => ['orders.new', 'orders.edit', 'orders.message', 'orders.goods', 'orders.campaigns', 'find', 'payouts.new', 'couriers.areas', 'purchases.new', 'purchases.goods', 'products.new', 'coupons.new', 'landing.new', 'sheets.code', 'stock.count', 'pictures.pick', 'pictures.file', 'posters.goods', 'posts.new'],
         'for the owner' => ['staff', 'domain', 'name.buy', 'begin', 'plan', 'plan.back', 'plan.bill', 'balance', 'closed', 'help', 'help.photo'],
     ];
 
@@ -159,7 +159,7 @@ final class SupportLookTest extends TestCase
         $ids = [
             'order' => $first('orders'), 'payout' => $first('payouts'), 'purchase' => $first('purchases'), 'supplier' => $first('suppliers'), 'customer' => $first('customers'),
             'coupon' => $first('coupons'), 'landing' => $first('landing_pages'), 'product' => $first('products'), 'variant' => $first('variants'), 'sheet' => $first('stock_sheets'), 'review' => $first('reviews'), 'post' => $first('posts'),
-            'which' => 0, 'shows' => 'live',
+            'which' => 0, 'shows' => 'live', 'photo' => $first('product_photos'),
         ];
         $rows = fn (): array => collect($this->shopTables())->reject(fn (string $table) => $table === 'audit_entries')->mapWithKeys(fn (string $table) => [$table => md5((string) json_encode(DB::table($table)->where('shop_id', $this->shop->id)->get()->sort()->values()))])->all();
         $before = $rows();
@@ -178,7 +178,7 @@ final class SupportLookTest extends TestCase
                 in_array($answer->getStatusCode(), match ($name) {
                     // The shop itself, with a pass that shows its look and nothing of its buyers.
                     'look.frame', 'preview' => [302],
-                    'reviews.photo' => [200, 404], 'returns.show', 'payouts.show', 'imports' => [200, 302], default => [200]
+                    'reviews.photo', 'posters.photo', 'posters.logo' => [200, 404], 'returns.show', 'payouts.show', 'imports' => [200, 302], default => [200]
                 }, true) ?: $wrong[] = "$name $path: ".$answer->getStatusCode().' '.($answer->exception?->getMessage() ?? '');
                 foreach ($name === 'look.frame' || $name === 'preview' ? [] : $numbers as $number) {
                     $this->assertStringNotContainsString($number, (string) $answer->getContent(), $name);
