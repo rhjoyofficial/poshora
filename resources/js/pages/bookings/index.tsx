@@ -15,7 +15,7 @@ type State = (typeof states)[number];
 type Said = { name: string; day: string | null; people: number | null; message: string | null };
 type Row = Said & {
     id: number; title: string; phone: string; phone_here: string; at: string | null; state: State; wrote_again: boolean;
-    again: (Said & { at_time: string | null; at: string })[]; note: string | null; came: string; seen: string;
+    again: (Said & { at_time: string | null; at: string })[]; not_kept: number; note: string | null; came: string; seen: string;
 };
 type Props = { tab: (typeof tabs)[number]; q: string; waiting: number; has_form: boolean; rows: Row[]; before: string | null; after: string | null };
 
@@ -56,13 +56,14 @@ export default function Bookings({ tab, q, waiting, has_form, rows, before, afte
                         </div>
                         <p className="mt-0.5 wrap-anywhere">{row.name}</p>
                         {row.message && <p className="mt-1 whitespace-pre-line wrap-anywhere">{row.message}</p>}
-                        {row.again.map((said) => (
-                            <div key={said.at} className="mt-2 rounded-box bg-sunken px-3.5 py-2.5 wrap-anywhere">
+                        {row.again.map((said, i) => (
+                            <div key={`${said.at} ${i}`} className="mt-2 rounded-box bg-sunken px-3.5 py-2.5 wrap-anywhere">
                                 <p className="text-small text-muted">{t('booking/wrote', { at: when(said.at, locale) })}</p>
                                 <p>{[said.name, wanted(said, said.at_time)].filter(Boolean).join(', ')}</p>
                                 {said.message && <p className="whitespace-pre-line">{said.message}</p>}
                             </div>
                         ))}
+                        {row.wrote_again && row.not_kept > 0 && <p className="text-small text-warn">{t('booking/not_kept', { count: String(row.not_kept) })}</p>}
                         {row.note && <p className="mt-2 border-l-2 border-line pl-3 whitespace-pre-line text-muted wrap-anywhere">{row.note}</p>}
                         <p className="mt-1.5 text-small text-muted wrap-anywhere">{t('booking/came', { title: row.title, at: when(row.came, locale) })}</p>
                         <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">

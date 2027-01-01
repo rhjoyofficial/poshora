@@ -49,7 +49,7 @@ final class BookingsController extends Controller
             'rows' => array_map(fn (Booking $one) => [
                 'id' => $one->id, 'title' => $one->title, 'name' => $one->name, 'phone' => $one->phone, 'phone_here' => Phone::local($one->phone),
                 'day' => $one->day, 'at' => $one->at_time === null ? null : substr($one->at_time, 0, 5), 'people' => $one->people, 'message' => $one->message,
-                'state' => $one->state, 'wrote_again' => $one->wrote_again, 'again' => $one->again, 'note' => $one->note, 'came' => $one->created_at->toIso8601String(), 'seen' => Stamp::of($one, Booking::FIELDS),
+                'state' => $one->state, 'wrote_again' => $one->wrote_again, 'again' => $one->again, 'not_kept' => $one->not_kept, 'note' => $one->note, 'came' => $one->created_at->toIso8601String(), 'seen' => Stamp::of($one, Booking::FIELDS),
             ], $page->items()),
             'before' => $page->previousPageUrl(), 'after' => $page->nextPageUrl(),
         ]);

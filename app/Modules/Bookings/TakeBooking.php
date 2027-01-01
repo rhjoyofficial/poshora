@@ -48,9 +48,11 @@ final class TakeBooking
             return false;
         }
         $told = ! $there->wrote_again;
+        $room = count($there->again) < Booking::AGAIN;
         $there->update([
             'wrote_again' => true,
-            'again' => count($there->again) < Booking::AGAIN ? [...$there->again, array_combine(self::SAID, $words($asked)) + ['at' => now()->toIso8601String()]] : $there->again,
+            'again' => $room ? [...$there->again, array_combine(self::SAID, $words($asked)) + ['at' => now()->toIso8601String()]] : $there->again,
+            'not_kept' => $there->not_kept + ($room ? 0 : 1),
             // Somebody who did not come or was here may come after all.
             'state' => in_array($there->state, ['done', 'not_coming'], true) ? 'new' : $there->state,
         ]);

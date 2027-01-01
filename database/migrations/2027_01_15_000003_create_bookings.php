@@ -26,6 +26,8 @@ return new class extends Migration
             $table->string('state', 12)->default('new');
             $table->boolean('wrote_again')->default(false);
             $table->jsonb('again')->default('[]');
+            // So many more came after that.
+            $table->integer('not_kept')->default(0);
             $table->string('note', 300)->nullable();
             $table->timestampTz('created_at')->useCurrent();
             $table->timestampTz('updated_at')->useCurrent();
@@ -36,14 +38,14 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             ALTER TABLE bookings ADD CONSTRAINT bookings_state CHECK (state IN ('new', 'called', 'agreed', 'done', 'not_coming'));
             ALTER TABLE bookings ADD CONSTRAINT bookings_people CHECK (people BETWEEN 1 AND 999);
-            ALTER TABLE bookings ADD CONSTRAINT bookings_again CHECK (jsonb_typeof(again) = 'array' AND jsonb_array_length(again) <= 3);
+            ALTER TABLE bookings ADD CONSTRAINT bookings_again CHECK (jsonb_typeof(again) = 'array' AND jsonb_array_length(again) <= 11);
             CREATE INDEX bookings_wait ON bookings (shop_id, id) WHERE state = 'new' OR wrote_again;
 
             ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
             CREATE POLICY own_shop ON bookings USING (shop_id = current_shop()) WITH CHECK (shop_id = current_shop());
             GRANT SELECT, INSERT, DELETE ON bookings TO poshora_app;
             -- What the visitor wrote stays as it was written.
-            GRANT UPDATE (state, wrote_again, again, note, updated_at) ON bookings TO poshora_app;
+            GRANT UPDATE (state, wrote_again, again, not_kept, note, updated_at) ON bookings TO poshora_app;
             GRANT USAGE ON SEQUENCE bookings_id_seq TO poshora_app;
 
             -- Names and numbers of people are not kept for ever.

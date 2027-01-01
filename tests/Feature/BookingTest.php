@@ -15,6 +15,7 @@ use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Support\OlderVersion;
+use App\Support\Stamp;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -227,8 +228,30 @@ final class BookingTest extends TestCase
         $answers = fn (string $phone): array => array_map(fn (string $words) => $this->send(['phone' => $phone, 'message' => $words])->getStatusCode(), ['a', 'b', 'c', 'd', 'e']);
         $this->assertSame([303, 303, 303, 303, 429], $answers('01812345678'));
         $this->assertSame([303, 303, 303, 303, 429], $answers('01812345679'));
-        // What could not be kept is at least seen by the shop.
-        $this->assertTrue($this->in(fn () => Booking::query()->orderBy('id')->firstOrFail()->wrote_again));
+        // A stranger who knows the number has left room for its owner.
+        $one = fn (): Booking => $this->in(fn () => Booking::query()->orderBy('id')->firstOrFail());
+        $this->assertSame([7, 0, true], [count($one()->again), $one()->not_kept, $one()->wrote_again]);
+
+        // With many addresses it can be filled. Then the shop sees that there was more, and no open page hides it.
+        foreach (['203.0.113.10', '203.0.113.11'] as $from) {
+            $this->withServerVariables(['REMOTE_ADDR' => $from]);
+            foreach (['p', 'q', 'r', 's'] as $words) {
+                $this->send(['message' => "$words $from"])->assertRedirect('/book/done');
+            }
+        }
+        $seen = Stamp::of($one(), Booking::FIELDS);
+        $this->assertSame([11, 4], [count($one()->again), $one()->not_kept]);
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.12'])->send(['message' => 'the real one'])->assertRedirect('/book/done');
+        $this->assertSame(5, $one()->not_kept);
+        $this->actingAs(User::query()->findOrFail($this->person))->post("$this->home/".$one()->id, ['state' => 'agreed', 'seen' => $seen])->assertSessionHasErrors('seen');
+    }
+
+    public function test_one_address_cannot_fill_all_days_with_the_number_of_another(): void
+    {
+        foreach (range(1, 8) as $n) {
+            $this->send(['day' => '2027-04-0'.$n])->assertRedirect('/book/done');
+        }
+        $this->send(['day' => '2027-04-09'])->assertStatus(429);
     }
 
     public function test_nobody_goes_back_to_an_older_version_over_what_visitors_wrote(): void

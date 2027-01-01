@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property 'new'|'called'|'agreed'|'done'|'not_coming' $state
  * @property bool $wrote_again and nobody at the shop has looked at it since
  * @property list<array<string, string|int|null>> $again what the same number sent later for the same day
+ * @property int $not_kept
  * @property string|null $note
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -32,15 +33,15 @@ class Booking extends Model
 
     public const STATES = ['new', 'called', 'agreed', 'done', 'not_coming'];
 
-    /** With the first one that makes four. Of more the shop sees only that somebody wrote again. */
-    public const AGAIN = 3;
+    /** So much more than one sender can send that a stranger with the number leaves room for the real one. Of more the shop sees how many. */
+    public const AGAIN = 11;
 
     /** What two people at the shop could change at the same time. */
-    public const FIELDS = ['state', 'note', 'again'];
+    public const FIELDS = ['state', 'note', 'again', 'not_kept', 'wrote_again'];
 
-    protected $fillable = ['title', 'name', 'phone', 'day', 'at_time', 'people', 'message', 'for_day', 'state', 'wrote_again', 'again', 'note'];
+    protected $fillable = ['title', 'name', 'phone', 'day', 'at_time', 'people', 'message', 'for_day', 'state', 'wrote_again', 'again', 'not_kept', 'note'];
 
-    protected $casts = ['people' => 'integer', 'wrote_again' => 'boolean', 'again' => 'array', 'created_at' => 'datetime', 'updated_at' => 'datetime'];
+    protected $casts = ['people' => 'integer', 'not_kept' => 'integer', 'wrote_again' => 'boolean', 'again' => 'array', 'created_at' => 'datetime', 'updated_at' => 'datetime'];
 
     /** The calendar offers this day, and nothing after it is taken. */
     public static function lastDay(): string

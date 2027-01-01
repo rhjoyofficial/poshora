@@ -1166,7 +1166,7 @@ return [
         'none' => ['new' => 'Nobody waits for a call', 'coming' => 'Nobody is coming yet', 'all' => 'No booking yet'],
         'none_found' => 'Nobody found', 'no_form' => 'Your site has no form for it. Put one in under "Shop look".', 'find' => 'Name or number',
         'state' => ['new' => 'New', 'called' => 'Called', 'agreed' => 'Agreed', 'done' => 'Was here', 'not_coming' => 'Not coming'],
-        'person' => '1 person', 'people' => ':count people', 'again' => 'Wrote again', 'wrote' => 'Later, :at', 'came' => ':title, sent :at',
+        'person' => '1 person', 'people' => ':count people', 'not_kept' => ':count more came from this number and could not be kept. Call and ask.', 'again' => 'Wrote again', 'wrote' => 'Later, :at', 'came' => ':title, sent :at',
         'write' => 'Write down what was said', 'what_now' => 'What was said?', 'note' => 'Note', 'note_hint' => 'Only you and your people see it.',
         'drop' => 'Delete', 'drop_sure' => 'Delete what :name asked for?', 'drop_hint' => 'Name and number go with it. It cannot be brought back.',
     ],
