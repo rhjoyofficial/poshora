@@ -4,6 +4,7 @@ namespace App\Modules\Accounts\Actions;
 
 use App\Modules\Accounts\Models\SignInCode;
 use App\Modules\Messages\Contracts\SmsSender;
+use App\Modules\Watching\Outside;
 use App\Support\Counter;
 use App\Support\Network;
 use Carbon\CarbonImmutable;
@@ -102,11 +103,13 @@ final class SendSignInCode
                 'minutes' => $row->kind === 'long' ? self::LONG_MINUTES : self::MINUTES,
             ]));
             $row->update(['sent_at' => now()]);
+            Outside::worked('sms');
         } catch (Throwable $e) {
             // Nobody is told to look for this one. The row stays, because the message
             // may have gone out and cost money all the same, so it must be counted.
             $row->update(['used_at' => now()]);
             report($e);
+            Outside::failed('sms');
 
             throw ValidationException::withMessages(['phone' => __('auth.sms_failed')]);
         }

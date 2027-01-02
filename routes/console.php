@@ -25,6 +25,9 @@ use App\Modules\Plans\Jobs\WarnOfPlan;
 use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Watching\Alarm;
+use App\Modules\Watching\Look;
+use App\Modules\Watching\Watch;
 use App\Modules\Woo\Jobs\ReadWoo;
 use App\Modules\Woo\Models\WooShop;
 use App\Support\Day;
@@ -33,8 +36,12 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
+
+// First, and without a lock: this is what tells when something else hangs.
+Schedule::call(fn (Watch $watch) => $watch->round())->name('watch')->everyMinute()->when(Watch::isOn(...));
 
 Schedule::call(fn () => DB::select('select wake_imports()'))->name('wake-imports')->everyFiveMinutes()->onOneServer();
 
@@ -347,6 +354,7 @@ Artisan::command('help:person {phone} {--off : take the right away}', function (
 
     $people = DB::connection('owner')->table('support_people');
     $this->option('off') ? $people->where('user_id', $id)->delete() : $people->insertOrIgnore(['user_id' => $id]);
+    $this->option('off') || Log::alert('Somebody was given the right to answer sellers.');
     $this->line($this->option('off') ? 'This person no longer answers sellers.' : 'This person can answer sellers at /help-desk.');
 
     return 0;
@@ -377,3 +385,18 @@ Artisan::command('calls:look', function (): int {
 
     return 0;
 })->purpose('Calls whose end was never told. The shop has its money back. Look for them on the bill of the telephone company');
+
+Artisan::command('watch:look', function (Look $look): int {
+    $this->table(['what', 'text', 'also at night'], array_map(fn ($one) => [$one->name, $one->text, $one->urgent ? 'yes' : 'no'], $look->all()));
+    Watch::isOn() || $this->warn('The watch is off here (WATCH), so nobody is told.');
+
+    return 0;
+})->purpose('What is wrong just now, or waits for one of us');
+
+// After each change of a phone or a server: an alarm that was never heard is only a hope.
+Artisan::command('watch:try', function (Alarm $alarm): int {
+    $done = $alarm->send('This is only a try of the alarm.');
+    $this->line($done ? 'Sent. Look whether it came to every phone and to the mail.' : 'It could not be sent to anybody. See WATCH_PHONES, WATCH_MAIL and the log.');
+
+    return $done ? 0 : 1;
+})->purpose('Send a try alarm to all of our people');

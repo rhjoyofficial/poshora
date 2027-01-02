@@ -3,6 +3,7 @@
 namespace App\Modules\Accounts\Actions;
 
 use App\Modules\Accounts\Models\SignInCode;
+use App\Support\Counter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -44,6 +45,8 @@ final class CheckSignInCode
         });
 
         if (! $right) {
+            Counter::hit('watch:wrong-codes', 3600);
+
             throw ValidationException::withMessages(['code' => __('auth.code_wrong')]);
         }
     }

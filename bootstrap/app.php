@@ -12,6 +12,7 @@ use App\Http\Middleware\Proved;
 use App\Http\Middleware\SmallBodies;
 use App\Modules\Shopfront\Http\OpenShopfront;
 use App\Modules\Shopfront\Http\ShopPageRules;
+use App\Modules\Watching\Beats;
 use App\Support\DatabaseFault;
 use App\Support\Hosts;
 use Illuminate\Foundation\Application;
@@ -33,6 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function (): void {
             $admin = Hosts::admin();
+
+            // For a watcher outside: the clock goes and the queues move. Nothing more is said.
+            Route::get('/up/work', fn () => Beats::works() ? response('ok') : response('no', 503));
 
             // Services write here. No session and no cookie, so it stands before the pages.
             Route::middleware('throttle:hooks')->domain($admin)->group(base_path('routes/hooks.php'));

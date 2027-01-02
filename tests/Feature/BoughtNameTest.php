@@ -268,6 +268,7 @@ final class BoughtNameTest extends PlanCase
         $this->work();
         $this->assertSame(0, Artisan::call('names:look'));
         $this->assertStringNotContainsString('silentshop.com', Artisan::output());
+        $this->assertSame(0, DB::scalar('select names from waits_for_us()'));
         DB::statement("update bought_names set paid_at = now() - interval '2 days'");
         $this->due();
         $name = $this->work();
@@ -275,6 +276,7 @@ final class BoughtNameTest extends PlanCase
         $this->actingAs($this->owner)->get('/s/rongdhonu/address')->assertInertia(fn (Page $page) => $page->where('bought.late', true));
         Artisan::call('names:look');
         $this->assertStringContainsString('silentshop.com', Artisan::output());
+        $this->assertSame(1, DB::scalar('select names from waits_for_us()'));
 
         // Until then the shop is not deleted, however long it is closed.
         $this->enter();

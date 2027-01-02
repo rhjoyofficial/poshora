@@ -7,6 +7,7 @@ use App\Modules\Accounts\Models\RecoveryCode;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\Models\UserKey;
 use App\Support\Audit\AuditLog;
+use App\Support\Counter;
 use App\Support\Phone;
 use App\Support\Totp;
 use Carbon\CarbonImmutable;
@@ -291,6 +292,8 @@ final class SecondStep
 
     private function wrong(): never
     {
+        Counter::hit('watch:wrong-codes', 3600);
+
         throw ValidationException::withMessages(['code' => __('auth.second_wrong')]);
     }
 }

@@ -39,6 +39,7 @@ use App\Modules\Signs\NoSigns;
 use App\Modules\Signs\PracticeSigns;
 use App\Modules\Signs\RealSigns;
 use App\Modules\Signs\SignMaker;
+use App\Modules\Watching\LogCount;
 use App\Modules\Writing\NoWriter;
 use App\Modules\Writing\PracticeWriter;
 use App\Modules\Writing\RealWriter;
@@ -48,9 +49,14 @@ use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -144,6 +150,13 @@ class AppServiceProvider extends ServiceProvider
         if (filled(config('poshora.trusted_proxies'))) {
             TrustProxies::at((string) config('poshora.trusted_proxies'));
         }
+
+        Event::listen(MessageLogged::class, LogCount::note(...));
+        // "/up" says no when the database or the memory of the server is gone.
+        Event::listen(DiagnosingHealth::class, function (): void {
+            DB::select('select 1');
+            Cache::get('watch:beat:clock');
+        });
 
         // A worker lives for hours. The last job's shop must never leak into the next.
         Queue::before(fn () => $this->app->make(Tenant::class)->forget());
