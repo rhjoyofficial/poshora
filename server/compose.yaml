@@ -15,7 +15,7 @@ x-app: &app
   <<: *safe
   image: poshora-app:${RELEASE:?start this with server/release.sh}
   env_file: [{ path: "${SECRETS:-/etc/poshora}/app.env", format: raw }]
-  environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-12}" }
+  environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-12}", REDIS_STRANGERS_HOST: visitors }
   # Nothing inside can be changed but these places.
   read_only: true
   tmpfs:
@@ -27,6 +27,7 @@ x-app: &app
   depends_on:
     postgres: { condition: service_healthy }
     valkey: { condition: service_healthy }
+    visitors: { condition: service_healthy }
 
 services:
   # Opened from here to Cloudflare, so no port has to be open. Every name ends at the front server, and the website
@@ -57,7 +58,7 @@ services:
     <<: *app
     build: { context: .., dockerfile: server/Dockerfile, target: app }
     # A visitor does not wait longer than this for one question to the database. The workers may.
-    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-12}", PGOPTIONS: "-c statement_timeout=30s", DB_KEEP: "true" }
+    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-12}", PGOPTIONS: "-c statement_timeout=30s", DB_KEEP: "true", REDIS_STRANGERS_HOST: visitors }
     stop_grace_period: 35s
     healthcheck: { test: ["CMD", "php", "-n", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"], interval: 3s, timeout: 3s, retries: 30 }
     mem_limit: ${APP_MEMORY:-3g}
@@ -164,6 +165,30 @@ services:
     networks: [data]
     healthcheck: { test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD valkey-cli ping | grep -q PONG"], interval: 3s, timeout: 3s, retries: 20 }
     mem_limit: ${VALKEY_LIMIT:-1g}
+
+  # Visits of people who are not signed in, and nothing else. When it is full the oldest go, so endless empty visits
+  # harm nobody. After a restart whoever was just signing in begins again.
+  visitors:
+    <<: *safe
+    image: valkey/valkey:9.2.2
+    user: valkey
+    env_file: [{ path: "${SECRETS:-/etc/poshora}/valkey.env", format: raw }]
+    command:
+      - sh
+      - -c
+      - |
+        exec valkey-server - <<END
+        requirepass $$REDIS_PASSWORD
+        appendonly no
+        save ""
+        maxmemory 128mb
+        maxmemory-policy allkeys-lru
+        END
+    read_only: true
+    tmpfs: ["/data:size=1m"]
+    networks: [data]
+    healthcheck: { test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD valkey-cli ping | grep -q PONG"], interval: 3s, timeout: 3s, retries: 20 }
+    mem_limit: 256m
 
 volumes:
   pg:

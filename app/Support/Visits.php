@@ -7,8 +7,9 @@ use Illuminate\Session\CacheBasedSessionHandler;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Where visits are kept. Whoever is signed in stays so for a month. A stranger gets two hours and little room, and only
- * so many are begun: otherwise somebody fills the memory with empty visits, and then real people are thrown out.
+ * Where visits are kept. Whoever is signed in stays so for a month. A stranger gets two hours and little room, in a
+ * memory of their own where the oldest make place (server/compose.yaml). Somebody who begins endless empty visits then
+ * pushes out their own, and never one of a person who is signed in.
  */
 final class Visits extends CacheBasedSessionHandler
 {
@@ -17,22 +18,33 @@ final class Visits extends CacheBasedSessionHandler
     /** Of one network. Many phones can share one address. */
     public const NEW_A_MINUTE = 300;
 
-    public const NEW_AN_HOUR = 2000;
-
-    /** Of all strangers together. Who is signed in already notices nothing when they are used up. */
-    public const ALL_AN_HOUR = 15_000;
-
     /** Of one person. A browser that never brings its visit back gets a new one each time. */
     public const OWN_AN_HOUR = 120;
+
+    public const OWN_A_DAY = 300;
 
     /** Letters, as they are kept. */
     public const STRANGER_ROOM = 8000;
 
-    public const ROOM = 300_000;
+    public const ROOM = 120_000;
 
-    public function __construct(Repository $cache, int $minutes)
+    public function __construct(Repository $cache, int $minutes, private readonly Repository $strangers)
     {
         parent::__construct($cache, $minutes);
+    }
+
+    /** @param  string  $sessionId */
+    public function read($sessionId): string
+    {
+        return (string) ($this->cache->get($sessionId) ?? $this->strangers->get("stranger:$sessionId", ''));
+    }
+
+    /** @param  string  $sessionId */
+    public function destroy($sessionId): bool
+    {
+        $this->strangers->forget("stranger:$sessionId");
+
+        return $this->cache->forget($sessionId);
     }
 
     /**
@@ -41,23 +53,33 @@ final class Visits extends CacheBasedSessionHandler
      */
     public function write($sessionId, $data): bool
     {
-        $person = Auth::guard('web')->hasUser() ? (string) Auth::guard('web')->id() : null;
-        if (strlen($data) > ($person === null ? self::STRANGER_ROOM : self::ROOM) || (! $this->cache->has($sessionId) && ! $this->mayBegin($person))) {
+        $person = $this->person();
+        if ($person !== null) {
+            return strlen($data) > self::ROOM || (! $this->cache->has($sessionId) && ! $this->mayBegin($person))
+                || $this->cache->put($sessionId, $data, $this->minutes * 60);
+        }
+        $name = "stranger:$sessionId";
+        if (strlen($data) > self::STRANGER_ROOM
+            || (! $this->strangers->has($name) && Counter::hit('visits:'.Network::of((string) request()->ip()), 60) > self::NEW_A_MINUTE)) {
             return true;
         }
+        // Somebody who was signed in until now. What is read first must not be the old one.
+        $this->cache->forget($sessionId);
 
-        return $this->cache->put($sessionId, $data, ($person === null ? min($this->minutes, self::STRANGER_MINUTES) : $this->minutes) * 60);
+        return $this->strangers->put($name, $data, min($this->minutes, self::STRANGER_MINUTES) * 60);
     }
 
-    private function mayBegin(?string $person): bool
+    /** Also when a page ended before anybody asked who it is: the visit still says it. */
+    private function person(): ?string
     {
-        if ($person !== null) {
-            return Counter::hit("visits-of:$person", 3600) <= self::OWN_AN_HOUR;
-        }
-        $network = Network::of((string) request()->ip());
+        $guard = Auth::guard('web');
+        $id = $guard->hasUser() ? $guard->id() : (request()->hasSession() ? request()->session()->get($guard->getName()) : null);
 
-        return Counter::hit("visits:$network", 60) <= self::NEW_A_MINUTE
-            && Counter::hit("visits-hour:$network", 3600) <= self::NEW_AN_HOUR
-            && Counter::hit('visits-all', 3600) <= self::ALL_AN_HOUR;
+        return is_int($id) || is_string($id) ? (string) $id : null;
+    }
+
+    private function mayBegin(string $person): bool
+    {
+        return Counter::hit("visits-of:$person", 3600) <= self::OWN_AN_HOUR && Counter::hit("visits-day:$person", 86400) <= self::OWN_A_DAY;
     }
 }

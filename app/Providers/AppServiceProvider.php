@@ -54,6 +54,7 @@ use App\Support\Tenancy\Tenant;
 use App\Support\Visits;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RedisStore;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -154,11 +155,15 @@ class AppServiceProvider extends ServiceProvider
         QuietWords::forPages();
         // As the framework makes its own, with our keeper in it.
         Session::extend('redis', function (Application $app): Visits {
-            $cache = clone Cache::store('redis');
-            $store = $cache->getStore();
-            $store instanceof RedisStore && $store->setConnection((string) config('session.connection', 'default'));
+            $on = function (string $connection): Repository {
+                $cache = clone Cache::store('redis');
+                $store = $cache->getStore();
+                $store instanceof RedisStore && $store->setConnection($connection);
 
-            return new Visits($cache, (int) config('session.lifetime'));
+                return $cache;
+            };
+
+            return new Visits($on((string) config('session.connection', 'default')), (int) config('session.lifetime'), $on('strangers'));
         });
         Horizon::auth(fn (): bool => false);
         Model::shouldBeStrict(! $this->app->isProduction());

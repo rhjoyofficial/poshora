@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\Messages\OwnerSms;
 use App\Support\Counter;
 use App\Support\Visits;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -12,9 +13,21 @@ use Tests\TestCase;
 /** What one stranger, or one seller, can use up. */
 final class VisitsTest extends TestCase
 {
+    private Repository $people;
+
+    private Repository $strangers;
+
+    private function visits(): Visits
+    {
+        $this->people = Cache::build(['driver' => 'array']);
+        $this->strangers = Cache::build(['driver' => 'array']);
+
+        return new Visits($this->people, 43200, $this->strangers);
+    }
+
     public function test_a_stranger_is_remembered_for_two_hours_and_a_seller_for_a_month(): void
     {
-        $visits = new Visits(Cache::store(), 43200);
+        $visits = $this->visits();
         $visits->write('a', 'stranger');
         $this->assertSame('stranger', $visits->read('a'));
         $this->travel(121)->minutes();
@@ -28,7 +41,7 @@ final class VisitsTest extends TestCase
 
     public function test_one_network_begins_only_so_many_visits(): void
     {
-        $visits = new Visits(Cache::store(), 43200);
+        $visits = $this->visits();
         $visits->write('mine', 'x');
         for ($i = 1; $i < Visits::NEW_A_MINUTE; $i++) {
             Counter::hit('visits:127.0.0.1', 60);
@@ -45,7 +58,7 @@ final class VisitsTest extends TestCase
 
     public function test_a_visit_has_only_so_much_room(): void
     {
-        $visits = new Visits(Cache::store(), 43200);
+        $visits = $this->visits();
         $visits->write('a', 'x');
         $visits->write('a', str_repeat('a', Visits::STRANGER_ROOM + 1));
         $this->assertSame('x', $visits->read('a'));
@@ -62,15 +75,41 @@ final class VisitsTest extends TestCase
         $this->assertSame('still here', $visits->read('b'));
     }
 
-    public function test_strangers_together_begin_only_so_many_visits(): void
+    public function test_visits_of_strangers_never_stand_beside_those_of_people(): void
     {
-        Cache::put('visits-all', Visits::ALL_AN_HOUR, 3600);
-        $visits = new Visits(Cache::store(), 43200);
-        $visits->write('a', 'x');
-        $this->assertSame('', $visits->read('a'));
+        $visits = $this->visits();
+        $visits->write('a', 'typing a phone number');
+        $this->assertSame([null, 'typing a phone number'], [$this->people->get('a'), $this->strangers->get('stranger:a')]);
+        // Signed in, and out again.
         Auth::guard('web')->setUser($this->person());
-        $visits->write('a', 'x');
-        $this->assertSame('x', $visits->read('a'));
+        $visits->write('a', 'seller');
+        $this->assertSame('seller', $visits->read('a'));
+        Auth::guard('web')->forgetUser();
+        $visits->write('a', 'nobody');
+        $this->assertSame([null, 'nobody'], [$this->people->get('a'), $visits->read('a')]);
+        $visits->destroy('a');
+        $this->assertSame('', $visits->read('a'));
+    }
+
+    public function test_a_page_that_ended_early_does_not_make_a_stranger_of_a_seller(): void
+    {
+        $session = app('session')->driver();
+        $session->put(Auth::guard('web')->getName(), 7);
+        request()->setLaravelSession($session);
+        $this->visits()->write('a', 'seller');
+        $this->assertSame('seller', $this->people->get('a'));
+    }
+
+    public function test_one_person_begins_only_so_many_visits_a_day(): void
+    {
+        $visits = $this->visits();
+        Auth::guard('web')->setUser($this->person());
+        for ($i = 1; $i <= Visits::OWN_A_DAY; $i++) {
+            $i % Visits::OWN_AN_HOUR !== 0 || $this->travel(61)->minutes();
+            $visits->write("c$i", 'x');
+        }
+        $visits->write('more', 'x');
+        $this->assertSame(['x', ''], [$visits->read('c'.Visits::OWN_A_DAY), $visits->read('more')]);
     }
 
     public function test_what_was_typed_is_not_kept_in_the_visit(): void

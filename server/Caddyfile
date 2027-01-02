@@ -128,7 +128,14 @@
 		max_size 128KB
 	}
 	# Whoever falls silent is cut off, and so is whoever sends slower than an old phone on a bad line.
-	timeouts {
+	# A phone that sends photos may lose its mast for a moment.
+	timeouts @files {
+		read_timeout 30s 4096
+	}
+	timeouts @doors {
+		read_timeout 10s 4096
+	}
+	timeouts @words {
 		read_timeout 10s 4096
 	}
 

@@ -63,7 +63,13 @@ final class BringRows implements ShouldQueue
 
                     return;
                 }
-                $bring($import, $row->id, $seat);
+                if (! $bring($import, $row->id, $seat)) {
+                    // Others may import meanwhile, and the photos are not fetched again and again.
+                    $import->waitAgain('bringing');
+                    self::dispatch($this->shopId, $this->importId, $this->memberId)->delay(60);
+
+                    return;
+                }
             }
         });
     }

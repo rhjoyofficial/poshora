@@ -14,7 +14,7 @@ say "1 of 6: building ${new:0:9}"
 make "$new"
 
 say "2 of 6: settings"
-with "$new" up -d --wait postgres valkey
+with "$new" up -d --wait postgres valkey visitors
 if [ -z "${POSHORA_TRIAL:-}" ]; then
   with "$new" run --rm -T --no-deps app php artisan live:check || stop "the settings are not fit. Nothing was changed."
 fi

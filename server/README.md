@@ -3,7 +3,7 @@
 One computer with Docker. Nothing on it is open to the internet but SSH: visitors come through a Cloudflare tunnel that is opened from the inside.
 
 ```
-visitor > Cloudflare > tunnel > front (Caddy) > app (PHP) > postgres, valkey
+visitor > Cloudflare > tunnel > front (Caddy) > app (PHP) > postgres, valkey, visitors
                                                  horizon, slow-worker, clock
 ```
 

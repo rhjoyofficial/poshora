@@ -27,7 +27,7 @@ with "$release" stop postgres
 say "2 of 4: bringing it back"
 with "$release" run --rm -T --no-deps restore bring "$from" "$when" || stop "it could not be brought back. The database that was here is kept beside it, see server/README.md."
 say "3 of 4: starting the database"
-with "$release" up -d --wait postgres valkey
+with "$release" up -d --wait postgres valkey visitors
 for i in $(seq 1 1800); do [ "$(sql "$release" 'select pg_is_in_recovery()' 2>/dev/null)" = f ] && break; sleep 1; done
 # Waiting jobs, counters and sign-ins belong to a time that is gone.
 with "$release" exec -T valkey sh -c 'REDISCLI_AUTH=$REDIS_PASSWORD valkey-cli FLUSHALL' > /dev/null

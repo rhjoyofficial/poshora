@@ -439,7 +439,16 @@ final class ProductTest extends TestCase
             $this->assertTrue($lock->get());
         }
         $send = fn () => $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0'], 'files' => [$this->photo()]]));
-        $send()->assertStatus(503);
+        // Whoever keeps a helper of the pages busy waits two seconds, and one of the files ten.
+        $waits = function (array $server) use ($send): int {
+            $from = now()->getTimestamp();
+            $this->withServerVariables($server);
+            $send()->assertStatus(503);
+
+            return (int) (now()->getTimestamp() - $from);
+        };
+        $this->assertLessThan(5, $waits([]));
+        $this->assertGreaterThan(8, $waits(['POOL' => 'files']));
         $this->assertSame([], Storage::disk('photos')->allFiles());
 
         $locks[2]->release();

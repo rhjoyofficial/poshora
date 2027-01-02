@@ -7,7 +7,6 @@ use Closure;
 use GdImage;
 use Illuminate\Cache\Limiters\LimiterTimeoutException;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -35,10 +34,10 @@ final class PhotoStore
     /** So that one shop never has all the places. */
     public const OPEN_OF_ONE = 2;
 
-    /** Seconds, for each of the two. A buyer must not keep a page busy by waiting, and a worker has the most time. */
-    private const WAIT = ['buyer' => 2, 'seller' => 10, 'worker' => 25];
+    /** Seconds, for each of the two. Only the helpers for files (server/fpm.conf) may wait a while: whoever keeps one of the others busy keeps buyers waiting. */
+    private const WAIT = ['page' => 2, 'files' => 10, 'worker' => 25];
 
-    /** Parts of a picture that comes in steps. Ours have about ten. Each one is a walk over the whole picture. */
+    /** Parts of a picture that comes in steps. Ours have about ten. Each one is a walk over the whole picture. A large file may have more: what looks like one turns up by chance, as in the film behind a photo. */
     private const MOST_STEPS = 100;
 
     /** No page runs longer than this (server/fpm.conf), so a place is never given to a second one while the first still works. */
@@ -214,7 +213,7 @@ final class PhotoStore
      */
     private function place(string $name, int $many, int $seconds, Closure $work): mixed
     {
-        $who = Auth::guard('web')->hasUser() ? 'seller' : (request()->route() === null ? 'worker' : 'buyer');
+        $who = request()->route() === null ? 'worker' : (request()->server('POOL') === 'files' ? 'files' : 'page');
 
         return Cache::funnel($name)->limit($many)->releaseAfter($seconds)->block(self::WAIT[$who])->then($work);
     }
@@ -242,7 +241,7 @@ final class PhotoStore
         for ($at = 2; $at + 4 <= strlen($jpeg) && $jpeg[$at] === "\xFF"; $at += $length + 2) {
             $part = ord($jpeg[$at + 1]);
             if ($part === 0xDA) {
-                $isWhole = strpos($jpeg, "\xFF\xD9", $at) !== false && substr_count($jpeg, "\xFF\xDA", $at) <= self::MOST_STEPS;
+                $isWhole = strpos($jpeg, "\xFF\xD9", $at) !== false && substr_count($jpeg, "\xFF\xDA", $at) <= self::MOST_STEPS + intdiv(strlen($jpeg), 32768);
 
                 return $size !== null && $isWhole ? $size : [0, 0];
             }
