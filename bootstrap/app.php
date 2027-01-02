@@ -90,7 +90,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 }
 
                 if ($request->getHost() !== Hosts::admin()) {
-                    return response()->view('shopfront.problem', ['status' => $status], $status);
+                    // It can come before the rules of the shop page are there, so it brings its own.
+                    return response()->view('shopfront.problem', ['status' => $status], $status, [
+                        'Content-Security-Policy' => "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                        'X-Content-Type-Options' => 'nosniff',
+                    ]);
                 }
 
                 // An error can come before anything is shared, so the page brings its own texts.

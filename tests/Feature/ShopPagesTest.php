@@ -16,6 +16,7 @@ use App\Modules\Shopfront\Preview;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Stock\Enums\Kind;
 use App\Modules\Stock\StockBook;
+use App\Support\Hosts;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
@@ -337,6 +338,18 @@ final class ShopPagesTest extends TestCase
         // The block for search engines is still whole and says the same name.
         preg_match('#<script type="application/ld\+json">(.*?)</script>#s', (string) $this->look("/product/$product")->getContent(), $found);
         $this->assertSame(Str::limit($bad, 120, ''), json_decode($found[1] ?? '', true)['name'] ?? null);
+    }
+
+    public function test_a_page_that_says_no_has_its_rules_too(): void
+    {
+        foreach (['http://nobody-has-this.poshora.test/', 'http://nobody-has-this.poshora.test/product/1'] as $address) {
+            $answer = $this->get($address)->assertNotFound()->assertHeader('X-Content-Type-Options', 'nosniff');
+            $this->assertStringContainsString("default-src 'none'", (string) $answer->headers->get('Content-Security-Policy'));
+        }
+        // On the pages of the seller a script that got in with a name or a note does not run.
+        $rules = (string) $this->get(Hosts::url(Hosts::admin(), '/sign-in'))->assertOk()->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("script-src 'self' 'wasm-unsafe-eval';", $rules);
+        $this->assertStringNotContainsString('unsafe-inline', $rules);
     }
 
     public function test_the_browser_is_told_what_is_allowed(): void

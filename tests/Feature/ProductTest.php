@@ -17,8 +17,10 @@ use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use App\Support\Words;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Page;
 use Tests\TestCase;
 
@@ -356,6 +358,40 @@ final class ProductTest extends TestCase
         $this->assertSame($second, $now->last()?->id);
         $this->assertNotContains($first, $now->modelKeys());
         $this->assertCount(2 * count(PhotoStore::SIZES), Storage::disk('photos')->allFiles());
+    }
+
+    public function test_a_picture_that_lies_about_its_size_is_not_opened(): void
+    {
+        $sheet = imagecreate(5200, 5200);
+        $this->assertNotFalse($sheet);
+        imagecolorallocate($sheet, 20, 90, 60);
+        ob_start();
+        imagepng($sheet);
+        $png = (string) ob_get_clean();
+        // A part that nobody knows stands before the real head, and says 10 x 10.
+        $part = 'zzZz'.pack('NN', 10, 10)."\x08\x06\x00\x00\x00";
+        $liar = substr($png, 0, 8).pack('N', 13).$part.pack('N', crc32($part)).substr($png, 8);
+        $this->assertSame([10, 10], array_slice((array) getimagesizefromstring($liar), 0, 2));
+
+        $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0'], 'files' => [UploadedFile::fake()->createWithContent('a.png', $liar)]]))->assertSessionHasErrors('files');
+        $this->assertSame([], Storage::disk('photos')->allFiles());
+    }
+
+    public function test_only_a_few_photos_are_open_at_once_over_all_shops(): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $locks = array_map(fn (int $i) => Cache::lock("photos-open$i", 600), range(1, PhotoStore::OPEN_AT_ONCE));
+        foreach ($locks as $lock) {
+            $this->assertTrue($lock->get());
+        }
+        $send = fn () => $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0'], 'files' => [$this->photo()]]));
+        $send()->assertStatus(503);
+        $this->assertSame([], Storage::disk('photos')->allFiles());
+
+        $locks[2]->release();
+        $send()->assertSessionHasNoErrors();
+        // And the place is free again for the next one.
+        $this->assertTrue(Cache::lock('photos-open'.'3', 10)->get());
     }
 
     public function test_things_that_are_not_photos_are_refused_and_nothing_is_left_behind(): void

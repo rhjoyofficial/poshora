@@ -2,8 +2,11 @@
 
 namespace App\Modules\Catalogue;
 
+use Closure;
 use GdImage;
+use Illuminate\Cache\Limiters\LimiterTimeoutException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -24,18 +27,21 @@ final class PhotoStore
 
     private const MOST_PIXELS = 25_000_000;
 
+    public const OPEN_AT_ONCE = 4;
+
+    private const WAIT = 20;
+
     private const KINDS = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
 
     /** @return array{path: string, width: int, height: int}|null null if this is not a photo we can use */
     public function put(UploadedFile $file, int $most = self::SIZES[0]): ?array
     {
-        $picture = $this->read($file);
-        $turn = $this->turned($file);
+        return $this->open($file, fn (GdImage $picture, int $turn) => $this->keep($picture, $turn, $most));
+    }
 
-        if ($picture === null) {
-            return null;
-        }
-
+    /** @return array{path: string, width: int, height: int} */
+    private function keep(GdImage $picture, int $turn, int $most): array
+    {
         $path = Str::lower(Str::random(32));
         $size = [];
 
@@ -57,11 +63,12 @@ final class PhotoStore
      */
     public function sign(UploadedFile $file): ?array
     {
-        $picture = $this->read($file);
-        if ($picture === null) {
-            return null;
-        }
-        $turn = $this->turned($file);
+        return $this->open($file, $this->keepSign(...));
+    }
+
+    /** @return array{path: string, width: int, height: int} */
+    private function keepSign(GdImage $picture, int $turn): array
+    {
         $path = Str::lower(Str::random(32));
         $size = [];
         foreach (self::SIZES as $side) {
@@ -96,14 +103,12 @@ final class PhotoStore
     /** The picture alone, not in our folder of product photos. Null if this is not a photo. */
     public function small(UploadedFile $file, int $side = 800): ?string
     {
-        $picture = $this->read($file);
-        if ($picture === null) {
-            return null;
-        }
-        ob_start();
-        imagewebp($this->upright($this->fit($picture, $side), $this->turned($file)), null, 80);
+        return $this->open($file, function (GdImage $picture, int $turn) use ($side): string {
+            ob_start();
+            imagewebp($this->upright($this->fit($picture, $side), $turn), null, 80);
 
-        return (string) ob_get_clean();
+            return (string) ob_get_clean();
+        });
     }
 
     /** One of our own files. Null if it is gone. */
@@ -146,10 +151,42 @@ final class PhotoStore
         // The size is in the first bytes. Looking there first means a small file
         // that opens into a giant picture is never opened.
         $about = @getimagesize($name);
+        // For a PNG it reads a fixed place. A made-up part before the real head would say "10 x 10" there.
+        if ($about !== false && $about[2] === IMAGETYPE_PNG && file_get_contents($name, length: 8, offset: 8) !== "\0\0\0\x0dIHDR") {
+            return false;
+        }
 
         return $about !== false && in_array($about[2], self::KINDS, true)
             && $about[0] > 0 && $about[1] > 0 && $about[0] * $about[1] <= self::MOST_PIXELS
             && ($about[2] !== IMAGETYPE_JPEG || self::isWhole((string) file_get_contents($name)));
+    }
+
+    /**
+     * A photo of 25 million dots takes 200 MB while it is open. So only a few are open at the same time, over all
+     * shops. Whoever comes then waits a little, and after that is told to try again.
+     *
+     * @template T
+     *
+     * @param  Closure(GdImage, int): T  $work
+     * @return T|null null if this is not a photo
+     */
+    private function open(UploadedFile $file, Closure $work): mixed
+    {
+        // Most wrong files are found here, without waiting.
+        $name = $file->getRealPath();
+        if ($name === false || ! self::isPhoto($name)) {
+            return null;
+        }
+
+        try {
+            return Cache::funnel('photos-open')->limit(self::OPEN_AT_ONCE)->releaseAfter(90)->block(self::WAIT)->then(function () use ($file, $work): mixed {
+                $picture = $this->read($file);
+
+                return $picture === null ? null : $work($picture, $this->turned($file));
+            });
+        } catch (LimiterTimeoutException) {
+            abort(503);
+        }
     }
 
     private function read(UploadedFile $file): ?GdImage

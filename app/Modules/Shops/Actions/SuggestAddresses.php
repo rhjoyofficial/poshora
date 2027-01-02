@@ -12,13 +12,17 @@ final class SuggestAddresses
     public const RESERVED = [
         'www', 'app', 'api', 'admin', 'mail', 'help', 'support', 'status', 'blog', 'cdn', 'static', 'assets',
         'poshora', 'account', 'login', 'signin', 'pay', 'payment', 'billing', 'bkash', 'nagad', 'rocket', 'security',
-        'dev', 'test', 'staging', 'ftp', 'smtp', 'ns1', 'ns2', 'shop', 'store',
+        'dev', 'test', 'staging', 'ftp', 'smtp', 'ns1', 'ns2', 'shop', 'store', 'sign-in', 'log-in', 'signup', 'sign-up', 'verify',
+        'customer-care', 'payments', 'accounts', 'webmail', 'autodiscover', 'autoconfig', 'postmaster', 'mta-sts',
     ];
+
+    /** Nobody gets an address that sounds like us or like a company that holds money: poshora-login, bkash-payment. */
+    private const NOT_THEIRS = ['poshora', 'bkash', 'nagad', 'rocket', 'upay'];
 
     /** @return list<string> */
     public function __invoke(string $name): array
     {
-        $base = trim(Str::limit(Str::slug($name), 28, ''), '-');
+        $base = trim(Str::limit(implode('-', array_diff(explode('-', Str::slug($name)), self::NOT_THEIRS)), 28, ''), '-');
 
         if (strlen($base) < 3) {
             $base = 'dokan-'.Str::lower(Str::random(5));
@@ -40,6 +44,7 @@ final class SuggestAddresses
     {
         return preg_match('/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/D', $slug) === 1
             && ! in_array($slug, self::RESERVED, true)
+            && array_intersect(explode('-', $slug), self::NOT_THEIRS) === []
             // Own domains point to names under this one.
             && $slug !== Str::before((string) config('poshora.domains.target'), '.')
             && ! str_starts_with($slug, 'xn--');

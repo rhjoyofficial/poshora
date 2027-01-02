@@ -35,6 +35,15 @@ class LiveTest extends PlanCase
         $this->assertStringContainsString('To know: WATCH_BEAT is empty', Artisan::output());
     }
 
+    public function test_it_says_so_when_shops_and_sellers_live_under_one_name(): void
+    {
+        $says = fn () => str_contains(implode(' ', Live::notes()), 'same site as the seller side');
+        foreach ([['app.example.app', 'shops.example.app', true], ['app.example.com.bd', 'example.com.bd', true], ['app.example.app', 'example-shops.app', false], ['app.one.com.bd', 'two.com.bd', false]] as [$app, $shops, $same]) {
+            $this->live(['app.url' => "https://$app", 'poshora.shop_domain' => $shops]);
+            $this->assertSame($same, $says(), "$app and $shops");
+        }
+    }
+
     #[DataProvider('wrong')]
     public function test_each_forgotten_setting_is_found(string $key, mixed $value, string $says): void
     {

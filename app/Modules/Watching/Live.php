@@ -2,6 +2,7 @@
 
 namespace App\Modules\Watching;
 
+use App\Support\Hosts;
 use Illuminate\Support\Str;
 
 /** The settings of a live server, read before a release is switched on. A forgotten one is found here and not by a seller. */
@@ -55,6 +56,7 @@ final class Live
             'WATCH_BEAT is empty: if the whole server dies, nobody is told' => self::text('poshora.watch.beat') === '',
             'MAIL_MAILER only writes into the log' => self::text('mail.default') === 'log',
             'COMPANY_ADDRESS is empty, and it stands on the bills' => self::text('poshora.company.address') === '',
+            'SHOP_DOMAIN and the name of the app belong to one bought name: for a browser every shop is then the same site as the seller side' => self::bought(Hosts::admin()) === self::bought(self::text('poshora.shop_domain')),
             'OUR_BKASH_... is not complete: no shop can pay its plan, so all are free' => in_array('', array_map(strval(...), array_values((array) config('poshora.bills.keys'))), true),
         ]));
     }
@@ -64,6 +66,15 @@ final class Live
         $value = config($key);
 
         return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    /** example.com of app.example.com, and example.com.bd of app.example.com.bd. */
+    private static function bought(string $host): string
+    {
+        $parts = explode('.', $host);
+        $two = strlen((string) end($parts)) === 2 && in_array($parts[count($parts) - 2] ?? '', ['com', 'net', 'org', 'edu', 'gov', 'co', 'ac', 'info'], true);
+
+        return implode('.', array_slice($parts, $two ? -3 : -2));
     }
 
     private static function isLocal(string $host): bool

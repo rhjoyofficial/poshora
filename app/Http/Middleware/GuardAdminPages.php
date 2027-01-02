@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -16,7 +17,10 @@ final class GuardAdminPages
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'");
+        // Text of strangers stands on these pages: names, notes, messages. If one ever got in as a script, it would not run.
+        // wasm: reading a bar code. blob: cutting a video. The development server of the scripts has its own ways.
+        $scripts = Vite::isRunningHot() ? '' : "; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:";
+        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'$scripts");
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
