@@ -25,6 +25,6 @@ final class Gone
 
     private static function line(Shop $shop): string
     {
-        return "gone/$shop->id-".$shop->created_at?->getTimestamp();
+        return "gone/$shop->id-".($shop->created_at?->getTimestamp() ?? 0);
     }
 }

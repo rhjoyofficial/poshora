@@ -45,7 +45,7 @@ if [ -n "${gone:-}" ]; then
   sql "$release" "begin;
     alter table shops disable trigger close;
     update shops s set status = 'closed', closed_at = now() - interval '91 days'
-      from (values $gone) g(id, born) where s.id = g.id and extract(epoch from s.created_at)::bigint = g.born and s.forgotten_at is null;
+      from (values $gone) g(id, born) where s.id = g.id and coalesce(floor(extract(epoch from s.created_at)), 0)::bigint = g.born and s.forgotten_at is null;
     alter table shops enable trigger close;
     select 'deleted again: ' || count(*) from (select forget_shop(id) from unnest(array(select shops_to_forget())) id) x;
     commit;"
