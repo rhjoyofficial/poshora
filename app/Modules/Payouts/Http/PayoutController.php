@@ -51,7 +51,7 @@ final class PayoutController extends Controller
         $courier = mb_substr(Typed::text($request, 'courier'), 0, 40);
         abort_if($courier === '', 404);
 
-        return Inertia::render('payouts/owed', ['courier' => Payout::named($courier), 'dues' => PayoutView::owed(array_values($books->open($courier)), $request)]);
+        return Inertia::render('payouts/owed', ['courier' => Payout::named($courier), 'dues' => PayoutView::owed($books, $courier, $request)]);
     }
 
     public function create(Request $request, Shop $shop): Response

@@ -18,7 +18,9 @@ use App\Modules\Orders\Buyer;
 use App\Modules\Orders\Enums\OrderState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\StaffOrder;
+use App\Modules\Payouts\Books;
 use App\Modules\Payouts\Dues;
+use App\Modules\Payouts\Known;
 use App\Modules\Payouts\Models\Payout;
 use App\Modules\Payouts\Models\PayoutLine;
 use App\Modules\Payouts\Reading;
@@ -73,7 +75,7 @@ final class PayoutTest extends TestCase
     }
 
     /** An order of 1,920 taka with a parcel whose code is known, up to where it has come. Without a step it waits in the shop. */
-    private function parcel(string $code, ?OrderState $to = OrderState::Delivered, ?int $charge = 13000): Order
+    private function parcel(string $code, ?OrderState $to = OrderState::Delivered, ?int $charge = 13000, string $courier = 'Pathao'): Order
     {
         $order = app(WriteOrder::class)->take(
             new StaffOrder(new Buyer('Labonee', '+8801819336200', 'House 14', 'dhaka'), Basket::of([$this->saree => 1]), 7000, 0, 192000), 'hand', (string) Str::uuid(),
@@ -81,7 +83,7 @@ final class PayoutTest extends TestCase
         foreach ([OrderState::Confirmed, OrderState::Packed] as $step) {
             $order = app(MoveOrder::class)($order->id, $step, $order->version, true);
         }
-        app(StartParcel::class)->byHand($order->id, $order->version, 'Pathao', $code);
+        app(StartParcel::class)->byHand($order->id, $order->version, $courier, $code);
         $order->refresh();
         foreach ($to === null ? [] : array_filter([$order->state === OrderState::Sent ? null : OrderState::Sent, $to === OrderState::Sent ? null : $to]) as $step) {
             $order = app(MoveOrder::class)($order->id, $step, $order->version, true);
@@ -121,7 +123,62 @@ final class PayoutTest extends TestCase
 
     private function owed(): int
     {
+        $this->assertSumsAgree();
+
         return array_sum(array_column(app(Dues::class)->all(), 'owed'));
+    }
+
+    /** The database adds up what nobody has touched. It has to say the same as going through the parcels one by one. */
+    private function assertSumsAgree(): void
+    {
+        $books = app(Books::class);
+        $slow = [];
+        foreach ($books->open() as $one) {
+            $row = $slow[mb_strtolower($one->courier)] ?? ['owed' => 0, 'parcels' => 0, 'take_off' => 0, 'unsaid' => 0, 'oldest' => null, 'late' => 0];
+            $row['owed'] += $one->owed();
+            $row['take_off'] -= $one->refused ? $one->owed() : 0;
+            $row['unsaid'] += $one->agreed === null && $one->lines === 0 ? 1 : 0;
+            if ($one->reached && $one->owed() > 0) {
+                $row['parcels']++;
+                $row['oldest'] = max($row['oldest'] ?? 0, Dues::days($one));
+                $row['late'] += Dues::days($one) > 7 ? $one->owed() : 0;
+            }
+            $slow[mb_strtolower($one->courier)] = $row;
+        }
+        $fast = array_map(fn (array $row) => array_intersect_key($row, $slow[$row['courier']] ?? ['owed' => 0]), array_column(app(Dues::class)->all(), null, 'courier'));
+        ksort($slow);
+        ksort($fast);
+        $this->assertEquals($slow, $fast);
+        foreach (array_keys($slow) as $courier) {
+            $one = [...$books->touched((string) $courier), ...$books->firstUntouched((string) $courier, 1000)];
+            $this->assertEqualsCanonicalizing(array_keys($books->open((string) $courier)), array_map(fn (Known $known) => $known->id, $one));
+        }
+    }
+
+    public function test_sums_of_parcels_nobody_has_touched_are_right_for_each_courier(): void
+    {
+        $this->parcel('L-1');
+        $this->parcel('L-2', OrderState::Delivered, null);
+        $this->parcel('L-3', OrderState::Returned);
+        $this->parcel('L-4', OrderState::Sent);
+        $this->parcel('L-5', courier: 'Steadfast');
+        $paid = $this->parcel('L-6');
+        $this->send(self::HEAD."\nL-6,{$paid->number},1920,130,0,1790\n");
+        $this->close();
+        $this->assertNotSame(0, $this->owed());
+        $this->assertSame([0, 0], array_column(app(Dues::class)->all(), 'late'), 'nothing of today is late');
+        // The database writes the day of delivery by its own clock, so the days go by here.
+        $this->travel(9)->days();
+        $this->assertSumsAgree();
+        $all = array_column(app(Dues::class)->all(), null, 'courier');
+        $this->assertSame([179000, 1, 9], [$all['steadfast']['owed'], $all['steadfast']['parcels'], $all['steadfast']['oldest']]);
+        $this->assertSame([2, 1, 13000, 179000 + 192000], [$all['pathao']['parcels'], $all['pathao']['unsaid'], $all['pathao']['take_off'], $all['pathao']['late']]);
+
+        $page = $this->actingAs($this->owner)->get('/s/rongdhonu/payouts/owed?courier=Pathao')->assertOk()->inertiaProps('dues');
+        $this->enter();
+        $this->assertSame($all['pathao']['owed'], $page['owed']);
+        $this->assertSame([0, 3], [$page['more'], count($page['rows'])]);
+        $this->assertSame(9, $page['rows'][0]['days'], 'the longest waiting one stands first');
     }
 
     public function test_three_planted_faults_are_found_and_nothing_else(): void
