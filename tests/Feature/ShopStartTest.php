@@ -57,10 +57,12 @@ final class ShopStartTest extends TestCase
         $this->assertFalse(SuggestAddresses::isAllowed("abc\n"));
 
         // Nobody can look like us or like a company that holds money.
-        foreach (['poshora-login', 'my-poshora', 'bkash-payment', 'nagad-pay', 'rocket-refund', 'verify', 'sign-in', 'mta-sts'] as $slug) {
+        foreach (['poshora-login', 'my-poshora', 'bkash-payment', 'nagad-pay', 'rocket-refund', 'bkashpay', 'mybkash', 'b-kash', 'my-b-kash', 'nagadhelp', 'poshorasupport', 'rocketpay', 'rocket24', 'upaylogin', 'verify', 'sign-in', 'mta-sts'] as $slug) {
             $this->assertFalse(SuggestAddresses::isAllowed($slug), $slug);
         }
-        $this->assertTrue(SuggestAddresses::isAllowed('rocketeer-toys'));
+        foreach (['rocketeer-toys', 'rupayan-fashion', 'club-kashmir', 'kashmiri-shawl'] as $slug) {
+            $this->assertTrue(SuggestAddresses::isAllowed($slug), $slug);
+        }
         $ideas = app(SuggestAddresses::class)('Poshora Support');
         $this->assertCount(3, $ideas);
         $this->assertStringNotContainsString('poshora', implode(' ', $ideas));

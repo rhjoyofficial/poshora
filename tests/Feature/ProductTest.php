@@ -377,6 +377,48 @@ final class ProductTest extends TestCase
         $this->assertSame([], Storage::disk('photos')->allFiles());
     }
 
+    public function test_a_jpeg_shows_everybody_the_same_size(): void
+    {
+        $jpeg = function (int $side): string {
+            $sheet = imagecreatetruecolor(max(1, $side), max(1, $side));
+            ob_start();
+            imagejpeg($sheet, null, 10);
+
+            return (string) ob_get_clean();
+        };
+        $real = $jpeg(5200);
+        $small = "\xFF\xC0\x00\x11\x08\x00\x0a\x00\x0a\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01";
+        $liars = [
+            // A mark without a length. Whoever reads one there jumps into another part of the file.
+            "\xFF\x01".pack('n', 2).$small, "\xFF\xD0".pack('n', 2).$small, "\xFF\x00".pack('n', 2).$small, "\xFF\xF0".pack('n', 2).$small,
+            // Two sizes.
+            $small,
+        ];
+        foreach ($liars as $i => $liar) {
+            $file = UploadedFile::fake()->createWithContent('a.jpg', substr($real, 0, 2).$liar.substr($real, 2));
+            $this->assertFalse(PhotoStore::isPhoto((string) $file->getRealPath()), "liar $i");
+        }
+        // The file is there only as long as the variable.
+        $giant = UploadedFile::fake()->createWithContent('a.jpg', $real);
+        $good = UploadedFile::fake()->createWithContent('a.jpg', $jpeg(900));
+        $this->assertSame([false, true], [PhotoStore::isPhoto((string) $giant->getRealPath()), PhotoStore::isPhoto((string) $good->getRealPath())]);
+    }
+
+    public function test_one_shop_does_not_take_all_the_places_for_photos(): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $shop = app(Tenant::class)->run($this->mine, fn () => $this->mine->id);
+        foreach (range(1, PhotoStore::OPEN_OF_ONE) as $i) {
+            $this->assertTrue(Cache::lock("photos-open:$shop:$i", 600)->get());
+        }
+        $send = fn (string $slug) => $this->post("/s/$slug/products", $this->form(['photos' => ['new0'], 'files' => [$this->photo()]]));
+        $send('rongdhonu')->assertStatus(503);
+        $other = $this->person('+8801712000077', 'Keya');
+        $this->shop($other, 'keya');
+        $this->actingAs($other);
+        $send('keya')->assertSessionHasNoErrors();
+    }
+
     public function test_only_a_few_photos_are_open_at_once_over_all_shops(): void
     {
         Sleep::fake(syncWithCarbon: true);

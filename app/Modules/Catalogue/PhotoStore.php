@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalogue;
 
+use App\Support\Tenancy\Tenant;
 use Closure;
 use GdImage;
 use Illuminate\Cache\Limiters\LimiterTimeoutException;
@@ -29,7 +30,14 @@ final class PhotoStore
 
     public const OPEN_AT_ONCE = 4;
 
-    private const WAIT = 20;
+    /** So that one shop never has all the places. */
+    public const OPEN_OF_ONE = 2;
+
+    /** Seconds, for each of the two. */
+    private const WAIT = 10;
+
+    /** A page that broke off in the middle gives its place back after this. */
+    private const LONGEST = 30;
 
     private const KINDS = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
 
@@ -151,14 +159,16 @@ final class PhotoStore
         // The size is in the first bytes. Looking there first means a small file
         // that opens into a giant picture is never opened.
         $about = @getimagesize($name);
-        // For a PNG it reads a fixed place. A made-up part before the real head would say "10 x 10" there.
-        if ($about !== false && $about[2] === IMAGETYPE_PNG && file_get_contents($name, length: 8, offset: 8) !== "\0\0\0\x0dIHDR") {
+        if ($about === false || ! in_array($about[2], self::KINDS, true)) {
             return false;
         }
+        // For a PNG it reads a fixed place. A made-up part before the real head would say "10 x 10" there.
+        if ($about[2] === IMAGETYPE_PNG && file_get_contents($name, length: 8, offset: 8) !== "\0\0\0\x0dIHDR") {
+            return false;
+        }
+        [$width, $height] = $about[2] === IMAGETYPE_JPEG ? self::sizeOfWhole((string) file_get_contents($name)) : $about;
 
-        return $about !== false && in_array($about[2], self::KINDS, true)
-            && $about[0] > 0 && $about[1] > 0 && $about[0] * $about[1] <= self::MOST_PIXELS
-            && ($about[2] !== IMAGETYPE_JPEG || self::isWhole((string) file_get_contents($name)));
+        return $width > 0 && $height > 0 && $width * $height <= self::MOST_PIXELS;
     }
 
     /**
@@ -179,14 +189,27 @@ final class PhotoStore
         }
 
         try {
-            return Cache::funnel('photos-open')->limit(self::OPEN_AT_ONCE)->releaseAfter(90)->block(self::WAIT)->then(function () use ($file, $work): mixed {
+            $shop = app(Tenant::class)->shopId() ?? 0;
+
+            return $this->place("photos-open:$shop:", self::OPEN_OF_ONE, fn (): mixed => $this->place('photos-open', self::OPEN_AT_ONCE, function () use ($file, $work): mixed {
                 $picture = $this->read($file);
 
                 return $picture === null ? null : $work($picture, $this->turned($file));
-            });
+            }));
         } catch (LimiterTimeoutException) {
             abort(503);
         }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    private function place(string $name, int $many, Closure $work): mixed
+    {
+        return Cache::funnel($name)->limit($many)->releaseAfter(self::LONGEST)->block(self::WAIT)->then($work);
     }
 
     private function read(UploadedFile $file): ?GdImage
@@ -200,17 +223,37 @@ final class PhotoStore
      * A JPEG that broke off on the way still opens, with a grey lower part and no
      * warning. A whole one has an end mark after the picture. Small pictures in
      * the head of the file have such a mark too, so the head is skipped first.
+     *
+     * Only parts that every reader takes for the same are let through. With others a file can
+     * show one size here and another one to the program that opens it.
+     *
+     * @return array{int, int} nothing by nothing when it is not whole
      */
-    private static function isWhole(string $jpeg): bool
+    private static function sizeOfWhole(string $jpeg): array
     {
+        $size = null;
         for ($at = 2; $at + 4 <= strlen($jpeg) && $jpeg[$at] === "\xFF"; $at += $length + 2) {
-            if ($jpeg[$at + 1] === "\xDA") {
-                return strpos($jpeg, "\xFF\xD9", $at) !== false;
+            $part = ord($jpeg[$at + 1]);
+            if ($part === 0xDA) {
+                return $size !== null && strpos($jpeg, "\xFF\xD9", $at) !== false ? $size : [0, 0];
             }
-            $length = $jpeg[$at + 1] === "\xFF" ? -1 : (ord($jpeg[$at + 2]) << 8) + ord($jpeg[$at + 3]);
+            if ($part === 0xFF) {
+                $length = -1;
+
+                continue;
+            }
+            $length = (ord($jpeg[$at + 2]) << 8) + ord($jpeg[$at + 3]);
+            $isSize = $part >= 0xC0 && $part <= 0xCF && ! in_array($part, [0xC4, 0xC8, 0xCC], true);
+            $isOther = in_array($part, [0xC4, 0xCC, 0xDB, 0xDD, 0xFE], true) || ($part >= 0xE0 && $part <= 0xEF);
+            if ($length < 2 || (! $isSize && ! $isOther) || ($isSize && ($size !== null || strlen($jpeg) < $at + 9))) {
+                return [0, 0];
+            }
+            if ($isSize) {
+                $size = [(ord($jpeg[$at + 7]) << 8) + ord($jpeg[$at + 8]), (ord($jpeg[$at + 5]) << 8) + ord($jpeg[$at + 6])];
+            }
         }
 
-        return false;
+        return [0, 0];
     }
 
     /** Phones store a standing photo lying down, with a mark (1 to 8) that says how to turn it. */
