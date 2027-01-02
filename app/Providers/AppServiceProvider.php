@@ -46,6 +46,7 @@ use App\Modules\Writing\PracticeWriter;
 use App\Modules\Writing\RealWriter;
 use App\Modules\Writing\Writer;
 use App\Support\FailedJobs;
+use App\Support\KeptConnector;
 use App\Support\Network;
 use App\Support\QuietJobs;
 use App\Support\StrangerSite;
@@ -74,6 +75,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind('db.connector.pgsql', KeptConnector::class);
         $this->app->scoped(Tenant::class);
         $this->app->extend('queue.failer', fn (object $usual, Application $app) => $usual instanceof DatabaseUuidFailedJobProvider ? new FailedJobs($app->make('db'), config('queue.failed.database'), (string) config('queue.failed.table')) : $usual);
 

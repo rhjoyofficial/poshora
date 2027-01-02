@@ -57,7 +57,7 @@ services:
     <<: *app
     build: { context: .., dockerfile: server/Dockerfile, target: app }
     # A visitor does not wait longer than this for one question to the database. The workers may.
-    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PGOPTIONS: "-c statement_timeout=30s" }
+    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PGOPTIONS: "-c statement_timeout=30s", DB_KEEP: "true" }
     stop_grace_period: 35s
     healthcheck: { test: ["CMD", "php", "-n", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"], interval: 3s, timeout: 3s, retries: 30 }
     mem_limit: ${APP_MEMORY:-3g}
