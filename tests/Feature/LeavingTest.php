@@ -8,6 +8,7 @@ use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Leaving\CloseShop;
 use App\Modules\Leaving\Everything;
+use App\Modules\Leaving\Gone;
 use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\MakeExport;
 use App\Modules\Leaving\Jobs\TellOwner;
@@ -68,7 +69,7 @@ final class LeavingTest extends TestCase
         parent::setUp();
         config(['database.default' => 'owner']);
         Queue::fake();
-        foreach (['exports', 'photos', 'private_photos'] as $disk) {
+        foreach (['exports', 'photos', 'private_photos', 'local'] as $disk) {
             Storage::fake($disk);
         }
         $this->owner = $this->person('+8801712000002', 'Karim');
@@ -240,7 +241,11 @@ final class LeavingTest extends TestCase
         $this->actingAs($manager)->post('/s/karim-store/reopen')->assertForbidden();
         $this->get('http://karim-store.poshora.test/')->assertNotFound();
 
+        // A deletion that broke off in its last moment had put the shop on the list. Back again, it must not stay there.
+        Gone::add($this->shop);
+        $this->assertCount(1, Storage::disk('local')->files('gone'));
         $this->actingAs($this->owner)->post('http://'.parse_url((string) config('app.url'), PHP_URL_HOST).'/s/karim-store/reopen')->assertRedirect();
+        $this->assertSame([], Storage::disk('local')->files('gone'));
         $shop = $this->shop->refresh();
         $this->assertSame(['paused', null], [$shop->status, $shop->closed_at]);
         $this->assertSame(2, DB::table('audit_entries')->where('shop_id', $shop->id)->whereIn('action', ['shop.closed', 'shop.came_back'])->count());

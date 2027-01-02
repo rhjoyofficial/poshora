@@ -6,6 +6,7 @@ use App\Http\Middleware\EnterShop;
 use App\Http\Middleware\GuardAdminPages;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
+use App\Http\Middleware\KnowVisitor;
 use App\Http\Middleware\OnlySupport;
 use App\Http\Middleware\OwnReferer;
 use App\Http\Middleware\Proved;
@@ -52,7 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend([SmallBodies::class, OwnReferer::class, CleanText::class]);
+        $middleware->prepend([KnowVisitor::class, SmallBodies::class, OwnReferer::class, CleanText::class]);
         $middleware->web(prepend: [GuardAdminPages::class], append: [KnowThePerson::class, HandleInertiaRequests::class]);
         // Before the shop is looked up, so an unknown shop and a stranger's shop
         // give exactly the same answer.

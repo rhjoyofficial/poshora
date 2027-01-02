@@ -35,7 +35,7 @@ async function visitor({ lang = 'en', dark = false } = {}) {
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     page.on('pageerror', (error) => faults.push(`${page.url()}: script error: ${error.message}`));
-    page.on('console', (said) => said.type() === 'error' && !/status of 4(03|09|22)/.test(said.text()) && faults.push(`${page.url()}: ${said.text()}`));
+    page.on('console', (said) => said.type() === 'error' && !/status of 4(03|09|22)/.test(said.text()) && faults.push(`${page.url()}: ${said.text()} ${said.location().url}`));
 
     return page;
 }

@@ -36,7 +36,8 @@ publish "$release"
 # Shops that were deleted after that minute are deleted again. Their list lies with the files and not in the database.
 # Without the list nothing starts: a seller was promised that the shop is gone.
 if [ -z "${POSHORA_NO_LIST:-}" ]; then
-  list=$(tool "$release" ls storage/app/private/gone) || stop "the list of deleted shops (storage/app/private/gone) cannot be read, so deleted shops may be back. Bring the files back first. When there is no list any more: POSHORA_NO_LIST=1, and delete them by hand."
+  # Without the start script: nothing may make the folder before it is read.
+  list=$(with "$release" run --rm -T --no-deps --entrypoint ls tools storage/app/private/gone) && printf '%s\n' "$list" | tr -d '\r' | grep -qx begun || stop "the list of deleted shops (storage/app/private/gone) cannot be read, so deleted shops may be back. Bring the files back first. When there is no list any more: POSHORA_NO_LIST=1, and delete them by hand."
   gone=$(printf '%s\n' "$list" | tr -d '\r' | { grep -xE '[0-9]{1,18}-[0-9]{1,12}' || [ $? = 1 ]; } | sed 's/\(.*\)-\(.*\)/(\1,\2)/' | paste -sd, -)
   say "Shops on the list of deleted ones: $(printf '%s' "$gone" | grep -o '(' | wc -l)"
 fi

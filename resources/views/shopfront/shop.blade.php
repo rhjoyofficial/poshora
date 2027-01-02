@@ -35,6 +35,9 @@
 @if ($logo !== null)
     <link rel="icon" type="image/png" sizes="180x180" href="{{ PhotoStore::iconUrl($front->logo) }}">
     <link rel="apple-touch-icon" href="{{ PhotoStore::iconUrl($front->logo) }}">
+@else
+    {{-- Else every browser asks for /favicon.ico and gets a 404. --}}
+    <link rel="icon" href="data:,">
 @endif
     @stack('head')
     @vite($framed ? ['resources/css/shop.css'] : ['resources/css/shop.css', 'resources/js/shop.ts'])

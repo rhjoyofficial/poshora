@@ -127,9 +127,6 @@
 			lb_try_interval 250ms
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Forwarded-Proto https
-			# PHP reads X_Forwarded_For as X-Forwarded-For, so a visitor could say who they are. Both spellings go.
-			header_up -X_*
-			header_up -X-Forwarded_*
 			header_up -X-Forwarded-Host
 			header_up -X-Forwarded-Port
 			header_up -X-Forwarded-Prefix
@@ -138,6 +135,8 @@
 			header_down -X-Powered-By
 			transport fastcgi {
 				root /app/public
+				# Who it is, in a word that no header can become. The app takes only this one (KnowVisitor).
+				env VISITOR_IP {client_ip}
 				split .php
 				dial_timeout 3s
 				read_timeout 95s

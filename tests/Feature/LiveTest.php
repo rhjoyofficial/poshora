@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\KnowVisitor;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Watching\Live;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -78,6 +80,22 @@ class LiveTest extends PlanCase
         foreach (['?domain=other.com', '?domain=www.rongdhonu.com', '?domain[]=x', '', '?domain='.str_repeat('a', 300)] as $asked) {
             $this->get("/up/name$asked")->assertNotFound();
         }
+    }
+
+    public function test_only_the_front_server_says_who_the_visitor_is(): void
+    {
+        $seen = function (array $server): ?string {
+            $request = Request::create('/', server: $server);
+            (new KnowVisitor)->handle($request, fn () => response('ok'));
+
+            return $request->headers->get('X-Forwarded-For');
+        };
+        $this->assertSame('203.0.113.9', $seen(['VISITOR_IP' => '203.0.113.9', 'HTTP_X_FORWARDED_FOR' => '198.51.100.1']));
+        $this->assertSame('2001:db8::9', $seen(['VISITOR_IP' => '2001:db8::9']));
+        // A header can only become HTTP_VISITOR_IP. Without a front server all stays as it was.
+        $this->assertSame('198.51.100.1', $seen(['HTTP_VISITOR_IP' => '203.0.113.9', 'HTTP_X_FORWARDED_FOR' => '198.51.100.1']));
+        $this->assertNull($seen(['VISITOR_IP' => 'nobody']));
+        $this->assertStringContainsString('env VISITOR_IP {client_ip}', (string) file_get_contents(base_path('server/Caddyfile')));
     }
 
     /** An address with a key in it opens an order, a shop's door or a payment. The list of visits must not keep it. */

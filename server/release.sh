@@ -24,6 +24,9 @@ files=$(ls "$ROOT/releases/$new"/database/migrations/*.php | wc -l)
 waiting=$((files - made))
 [ "$waiting" -ge 0 ] || stop "the database is newer than this release. Going back is server/back.sh."
 
+# The list of deleted shops begins with the first release and never again. So a restore sees when it is lost.
+if [ -z "$now" ]; then tool "$new" sh -c 'mkdir -p storage/app/private/gone && touch storage/app/private/gone/begun'; fi
+
 say "3 of 6: saving the database"
 if [ "$made" -gt 0 ]; then dump "$new" "before-${new:0:9}"; else say "it is still empty"; fi
 

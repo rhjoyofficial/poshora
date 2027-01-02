@@ -143,7 +143,7 @@ final class AdsTest extends TestCase
     public function test_a_shop_without_ads_stays_as_closed_as_before(): void
     {
         $product = "/product/{$this->sari->product_id}";
-        $this->assertSame("default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", $this->rules($product));
+        $this->assertSame("default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", $this->rules($product));
         $this->get(self::SHOP.$product)->assertDontSee('data-ad', false)->assertDontSee('ads-', false);
         $this->buy()->assertRedirect(self::SHOP."/o/{$this->order()->token}")->assertCookieMissing('placed');
         $this->assertSame([], $this->states());
