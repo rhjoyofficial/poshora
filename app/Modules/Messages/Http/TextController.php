@@ -102,7 +102,7 @@ final class TextController extends Controller
         foreach (News::cases() as $news) {
             $names["words.$news->value"] = __("ui.sms.news.$news->value");
         }
-        $typed = $request->validate(['words' => ['required', 'array'], ...array_fill_keys(array_keys($names), ['nullable', 'string', 'max:'.Wording::LONGEST])], attributes: $names)['words'];
+        $typed = $request->validate(['words' => ['required', 'array'], ...array_fill_keys(array_keys($names), ['nullable', 'string', 'max:'.Wording::LONGEST])], attributes: $names)['words'] ?? [];
 
         $words = [];
         foreach (News::cases() as $news) {

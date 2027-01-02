@@ -90,19 +90,31 @@
 	@files {
 		host {$APP_HOST}
 		path /s/*
-		header Content-Type multipart/form-data*
+		header_regexp Content-Type (?i)^multipart/form-data
 		header Cookie *__Host-poshora=*
 	}
-	@doors path /hooks/*
+	@doors {
+		host {$APP_HOST}
+		path /hooks/*
+	}
 	@words {
 		not {
 			host {$APP_HOST}
 			path /s/*
-			header Content-Type multipart/form-data*
+			header_regexp Content-Type (?i)^multipart/form-data
 			header Cookie *__Host-poshora=*
 		}
-		not path /hooks/*
+		not {
+			host {$APP_HOST}
+			path /hooks/*
+		}
 	}
+	# A buyer types an order. Only a photo for a return or a review needs more room.
+	@typed {
+		not host {$APP_HOST}
+		not header_regexp Content-Type (?i)^multipart/form-data
+	}
+	# All but the files is kept in memory here until it is whole, so it is small and does not take long.
 	request_body @files {
 		max_size 41MB
 	}
@@ -111,6 +123,13 @@
 	}
 	request_body @words {
 		max_size 1MB
+	}
+	request_body @typed {
+		max_size 128KB
+	}
+	# Whoever falls silent is cut off, and so is whoever sends slower than an old phone on a bad line.
+	timeouts {
+		read_timeout 10s 4096
 	}
 
 	@hidden path */.* *.php

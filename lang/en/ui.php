@@ -1980,7 +1980,7 @@ return [
         'all_in' => 'Every plan has everything: products, staff, couriers, accounts. We take nothing from your orders.',
         'used' => ':used orders this month, the plan has :most',
         'together' => 'These orders are counted together for: :shops. With a paid plan a shop counts alone.',
-        'what_counts' => 'Orders from your shop page count when you confirm them. Cancelled orders do not count.',
+        'what_counts' => 'Orders from your shop page and from WooCommerce count when you confirm them. Cancelled orders do not count.',
         'used_free' => ':used orders this month',
         'until' => 'Paid until :day',
         'ended' => 'Ended on :day. The free plan counts now.',

@@ -16,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Throwable;
 
 /** Makes one product of one row. The row and the product are written together or not at all. */
@@ -56,6 +57,8 @@ final class BringRow
             });
         } catch (ValidationException $e) {
             $this->failed($id, mb_substr((string) collect($e->errors())->flatten()->first(), 0, 200));
+        } catch (ServiceUnavailableHttpException) {
+            // Too many photos are open just now. The row still waits and has its turn again.
         } catch (Throwable $e) {
             Log::error('A row could not become a product', ['row' => $id, 'fault' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
             $this->failed($id, __('import.row_failed'));

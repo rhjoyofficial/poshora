@@ -398,6 +398,18 @@ final class ProductTest extends TestCase
             $file = UploadedFile::fake()->createWithContent('a.jpg', substr($real, 0, 2).$liar.substr($real, 2));
             $this->assertFalse(PhotoStore::isPhoto((string) $file->getRealPath()), "liar $i");
         }
+        // A picture in steps is read anew for each of them, and a thousand empty ones cost a few bytes each.
+        $steps = function (int $many): bool {
+            $picture = imagecreatetruecolor(900, 900);
+            imageinterlace($picture, true);
+            ob_start();
+            imagejpeg($picture);
+            $bytes = (string) ob_get_clean();
+            $file = UploadedFile::fake()->createWithContent('a.jpg', substr($bytes, 0, -2).str_repeat("\xFF\xDA\x00\x08\x01\x01\x00\x01\x01\x00\x00", $many)."\xFF\xD9");
+
+            return PhotoStore::isPhoto((string) $file->getRealPath());
+        };
+        $this->assertSame([true, false], [$steps(0), $steps(1000)]);
         // The file is there only as long as the variable.
         $giant = UploadedFile::fake()->createWithContent('a.jpg', $real);
         $good = UploadedFile::fake()->createWithContent('a.jpg', $jpeg(900));

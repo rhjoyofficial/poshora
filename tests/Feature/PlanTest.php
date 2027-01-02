@@ -105,6 +105,19 @@ final class PlanTest extends PlanCase
         $this->assertTrue(Carbon::parse((string) DB::table('orders')->where('id', $order->id)->value('counts_from'))->isAfter('2026-12-31 18:00:00'));
     }
 
+    /** Whoever orders in the other shop of the seller is just as much a stranger. */
+    public function test_an_order_from_woocommerce_counts_after_the_yes_too(): void
+    {
+        Carbon::setTestNow();
+        $order = $this->fromThePage();
+        DB::connection('owner')->table('orders')->where('id', $order->id)->update(['source' => 'woo']);
+        $this->assertSame(0, Room::now()->used);
+        $this->assertSame([], DB::select('select shops_to_warn()'));
+        app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->refresh()->version);
+        $this->assertSame(1, Room::now()->used);
+        $this->assertNotNull($order->refresh()->getAttribute('counts_from'));
+    }
+
     public function test_what_does_not_count(): void
     {
         $this->orders(5, '2027-03-01');

@@ -22,17 +22,19 @@ final class OwnerSms
      */
     public const WARNINGS_A_DAY = 10;
 
+    // What strangers can set off is counted by itself too, or they could use up the places of our own news.
+
     public function __construct(private readonly Tenant $tenant, private readonly SmsSender $sms) {}
 
     /** @param array<string, string|int> $fill */
-    public function send(Shop $shop, string $text, array $fill = [], bool $warning = false): void
+    public function send(Shop $shop, string $text, array $fill = [], bool $warning = false, bool $byStranger = false): void
     {
         $owner = $this->tenant->run($shop, fn () => Member::query()->where('role', Role::Owner)->where('status', 'active')->value('user_id'));
         if ($owner === null) {
             return;
         }
         $most = $warning ? self::WARNINGS_A_DAY : self::A_DAY;
-        $many = Counter::hit('owner-sms:'.($warning ? $text : 'usual').":$owner:".now('Asia/Dhaka')->format('Y-m-d'), 86400);
+        $many = Counter::hit('owner-sms:'.($warning ? $text : ($byStranger ? 'strangers' : 'usual')).":$owner:".now('Asia/Dhaka')->format('Y-m-d'), 86400);
         if ($many > $most) {
             return;
         }

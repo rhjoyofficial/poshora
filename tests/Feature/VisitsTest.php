@@ -43,6 +43,41 @@ final class VisitsTest extends TestCase
         $this->assertSame('x', $visits->read('more'));
     }
 
+    public function test_a_visit_has_only_so_much_room(): void
+    {
+        $visits = new Visits(Cache::store(), 43200);
+        $visits->write('a', 'x');
+        $visits->write('a', str_repeat('a', Visits::STRANGER_ROOM + 1));
+        $this->assertSame('x', $visits->read('a'));
+
+        Auth::guard('web')->setUser($this->person());
+        $visits->write('b', str_repeat('a', Visits::STRANGER_ROOM + 1));
+        $this->assertNotSame('', $visits->read('b'));
+        // A browser that never brings its visit back.
+        for ($i = 1; $i <= Visits::OWN_AN_HOUR; $i++) {
+            $visits->write("c$i", 'x');
+        }
+        $this->assertSame(['x', ''], [$visits->read('c'.(Visits::OWN_AN_HOUR - 1)), $visits->read('c'.Visits::OWN_AN_HOUR)]);
+        $visits->write('b', 'still here');
+        $this->assertSame('still here', $visits->read('b'));
+    }
+
+    public function test_strangers_together_begin_only_so_many_visits(): void
+    {
+        Cache::put('visits-all', Visits::ALL_AN_HOUR, 3600);
+        $visits = new Visits(Cache::store(), 43200);
+        $visits->write('a', 'x');
+        $this->assertSame('', $visits->read('a'));
+        Auth::guard('web')->setUser($this->person());
+        $visits->write('a', 'x');
+        $this->assertSame('x', $visits->read('a'));
+    }
+
+    public function test_what_was_typed_is_not_kept_in_the_visit(): void
+    {
+        $this->post('/language', ['locale' => 'xx', 'more' => str_repeat('a', 5000)])->assertRedirect()->assertSessionHasErrors('locale')->assertSessionMissing('_old_input');
+    }
+
     public function test_an_endless_address_is_not_read(): void
     {
         $this->get('/sign-in?a='.str_repeat('a', 4100))->assertStatus(414);
@@ -68,8 +103,11 @@ final class VisitsTest extends TestCase
         // Another kind of warning still comes through.
         app(OwnerSms::class)->send($shop, 'data_asked', ['shop' => $shop->slug], warning: true);
         $this->assertStringContainsString($shop->slug, (end($this->sms->sent) ?: ['text' => ''])['text']);
+        // What strangers set off takes no place of ours, and ours none of theirs.
+        app(OwnerSms::class)->send($shop, 'booking_many', ['shop' => $shop->slug], byStranger: true);
+        $this->assertCount(OwnerSms::A_DAY + OwnerSms::WARNINGS_A_DAY + 2, $this->sms->sent);
         $this->travel(1)->days();
         $send(0, false);
-        $this->assertCount(OwnerSms::A_DAY + OwnerSms::WARNINGS_A_DAY + 2, $this->sms->sent);
+        $this->assertCount(OwnerSms::A_DAY + OwnerSms::WARNINGS_A_DAY + 3, $this->sms->sent);
     }
 }

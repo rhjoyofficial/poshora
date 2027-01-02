@@ -3,6 +3,7 @@
 use App\Http\Middleware\Allow;
 use App\Http\Middleware\CleanText;
 use App\Http\Middleware\EnterShop;
+use App\Http\Middleware\ForgetTyped;
 use App\Http\Middleware\GuardAdminPages;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KnowThePerson;
@@ -54,7 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend([KnowVisitor::class, SmallBodies::class, OwnReferer::class, CleanText::class]);
-        $middleware->web(prepend: [GuardAdminPages::class], append: [KnowThePerson::class, HandleInertiaRequests::class]);
+        $middleware->web(prepend: [GuardAdminPages::class], append: [ForgetTyped::class, KnowThePerson::class, HandleInertiaRequests::class]);
         // Before the shop is looked up, so an unknown shop and a stranger's shop
         // give exactly the same answer.
         $middleware->prependToPriorityList(SubstituteBindings::class, KnowThePerson::class);

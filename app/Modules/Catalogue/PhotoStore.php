@@ -7,9 +7,11 @@ use Closure;
 use GdImage;
 use Illuminate\Cache\Limiters\LimiterTimeoutException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 /**
  * Takes a photo and writes new files from its picture alone. Whatever else was
@@ -33,8 +35,11 @@ final class PhotoStore
     /** So that one shop never has all the places. */
     public const OPEN_OF_ONE = 2;
 
-    /** Seconds, for each of the two. */
-    private const WAIT = 10;
+    /** Seconds, for each of the two. A buyer must not keep a page busy by waiting, and a worker has the most time. */
+    private const WAIT = ['buyer' => 2, 'seller' => 10, 'worker' => 25];
+
+    /** Parts of a picture that comes in steps. Ours have about ten. Each one is a walk over the whole picture. */
+    private const MOST_STEPS = 100;
 
     /** No page runs longer than this (server/fpm.conf), so a place is never given to a second one while the first still works. */
     private const LONGEST = 95;
@@ -191,13 +196,13 @@ final class PhotoStore
         try {
             $shop = app(Tenant::class)->shopId() ?? 0;
 
-            return $this->place("photos-open:$shop:", self::OPEN_OF_ONE, self::LONGEST + self::WAIT, fn (): mixed => $this->place('photos-open', self::OPEN_AT_ONCE, self::LONGEST, function () use ($file, $work): mixed {
+            return $this->place("photos-open:$shop:", self::OPEN_OF_ONE, self::LONGEST + self::WAIT['worker'], fn (): mixed => $this->place('photos-open', self::OPEN_AT_ONCE, self::LONGEST, function () use ($file, $work): mixed {
                 $picture = $this->read($file);
 
                 return $picture === null ? null : $work($picture, $this->turned($file));
             }));
         } catch (LimiterTimeoutException) {
-            abort(503);
+            throw new ServiceUnavailableHttpException(5);
         }
     }
 
@@ -209,7 +214,9 @@ final class PhotoStore
      */
     private function place(string $name, int $many, int $seconds, Closure $work): mixed
     {
-        return Cache::funnel($name)->limit($many)->releaseAfter($seconds)->block(self::WAIT)->then($work);
+        $who = Auth::guard('web')->hasUser() ? 'seller' : (request()->route() === null ? 'worker' : 'buyer');
+
+        return Cache::funnel($name)->limit($many)->releaseAfter($seconds)->block(self::WAIT[$who])->then($work);
     }
 
     private function read(UploadedFile $file): ?GdImage
@@ -235,7 +242,9 @@ final class PhotoStore
         for ($at = 2; $at + 4 <= strlen($jpeg) && $jpeg[$at] === "\xFF"; $at += $length + 2) {
             $part = ord($jpeg[$at + 1]);
             if ($part === 0xDA) {
-                return $size !== null && strpos($jpeg, "\xFF\xD9", $at) !== false ? $size : [0, 0];
+                $isWhole = strpos($jpeg, "\xFF\xD9", $at) !== false && substr_count($jpeg, "\xFF\xDA", $at) <= self::MOST_STEPS;
+
+                return $size !== null && $isWhole ? $size : [0, 0];
             }
             if ($part === 0xFF) {
                 $length = -1;

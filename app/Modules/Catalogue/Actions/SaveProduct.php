@@ -216,18 +216,17 @@ final class SaveProduct
     {
         $done = [];
 
-        foreach ($order as $item) {
-            $photo = $item instanceof UploadedFile ? $this->store->put($item) : $item;
-
-            if ($photo === null) {
-                foreach ($done as $earlier) {
-                    is_array($earlier) && $this->store->drop($earlier['path']);
-                }
-
-                throw ValidationException::withMessages(['files' => __('products.photo_wrong')]);
+        try {
+            foreach ($order as $item) {
+                $done[] = ($item instanceof UploadedFile ? $this->store->put($item) : $item)
+                    ?? throw ValidationException::withMessages(['files' => __('products.photo_wrong')]);
+            }
+        } catch (Throwable $e) {
+            foreach ($done as $earlier) {
+                is_array($earlier) && $this->store->drop($earlier['path']);
             }
 
-            $done[] = $photo;
+            throw $e;
         }
 
         return $done;
