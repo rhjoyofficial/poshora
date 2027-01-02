@@ -52,7 +52,7 @@ It also takes the tables back. If they already hold something the older release 
 | 2 | the same server, folder of its own | every minute of the last 7 days or more | a mistake |
 | 3 | R2, encrypted before it leaves | the same, each copy of the last 15 days and one for each of the last 30 | the server is lost |
 
-The change log and the files go outside every five minutes, so at most about ten minutes can be lost. Once a day there is a base backup, and old copies go. Nothing in any copy is older than 45 days: a shop that was deleted is then gone everywhere.
+Every five minutes the change log is closed and goes outside together with the files, so at most about six minutes can be lost. Once a day there is a base backup, and old copies go. Nothing in any copy is older than 45 days: a shop that was deleted is then gone everywhere.
 
 **The place outside, once:**
 1. A bucket of its own in R2, `poshora-backup`, and a key that may only read and write objects of this bucket. Both go into `backup.env`.

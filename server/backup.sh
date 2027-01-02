@@ -126,6 +126,8 @@ always() {
       pgb stanza-create
       if [ "$(day base)" = never ]; then base full
       elif [ "$(day base)" != "$(date +%F)" ] && [ "$(date +%-H)" -ge 2 ]; then base "$([ "$(date +%u)" = 5 ] || [ "$(date +%F -d "-7 days")" \> "$(day full)" ] && echo full || echo incr)"; fi
+      # The change log of this minute is closed first and has to arrive, or the copy would end some minutes ago.
+      pgb check || say "the newest change log does not arrive"
       if ready_outside && copy_outside; then
         if log_moves; then mark copied; else say "THE CHANGE LOG STANDS STILL"; fi
         [ "$(day cleaned)" != "$(date +%F)" ] && [ "$(date +%-H)" -ge 3 ] && clean
