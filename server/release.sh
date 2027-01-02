@@ -61,9 +61,9 @@ echo "$(date +%Y-%m-%dT%H:%M:%S) $new $step" >> "$HISTORY"
 
 # Releases that nobody goes back to. Only names from our own list.
 cut -d' ' -f2 "$HISTORY" | awk '!seen[$0]++' > "$ROOT/all"; tail -n "$KEEP" "$HISTORY" | cut -d' ' -f2 > "$ROOT/kept"
-grep -vxFf "$ROOT/kept" "$ROOT/all" | while read -r old; do
+{ grep -vxFf "$ROOT/kept" "$ROOT/all" || true; } | while read -r old; do
   docker image rm "poshora-app:$old" > /dev/null 2>&1 || true
-  [ ${#old} = 40 ] && rm -rf -- "$ROOT/releases/$old"
+  if [ ${#old} = 40 ]; then rm -rf -- "$ROOT/releases/$old"; fi
 done
 rm -f "$ROOT/all" "$ROOT/kept"
 say "DONE: ${new:0:9} is live. Back to the one before: server/back.sh"
