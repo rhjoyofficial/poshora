@@ -141,7 +141,14 @@
 	}
 
 	# Files of sellers come slowly and take long. They have helpers of their own, so they never take those of the buyers.
-	handle @files {
+	# Whoever shows no visit at all is no seller and gets none of these.
+	@senders {
+		host {$APP_HOST}
+		path /s/*
+		header Content-Type multipart/form-data*
+		header Cookie *__Host-poshora=*
+	}
+	handle @senders {
 		rewrite * /index.php
 		reverse_proxy app:9001 {
 			import to_app

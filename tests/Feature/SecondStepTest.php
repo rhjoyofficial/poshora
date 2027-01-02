@@ -15,10 +15,12 @@ use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
+use RuntimeException;
 use Tests\TestCase;
 
 /** The second proof: a code from an app, after the phone. */
@@ -245,6 +247,13 @@ final class SecondStepTest extends TestCase
         $job->handle(app(Tenant::class), $this->sms);
         $this->assertSame([1, $sent + 1], [$post->messages()->count(), count($this->sms->sent)]);
         $this->assertSame('rima@example.test', $post->messages()->first()?->getEnvelope()->getRecipients()[0]->getAddress());
+
+        // The mail company is down and says the address back. The SMS goes, and the log holds no address.
+        Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('550 rima@example.test unknown'));
+        $log = Log::spy();
+        $job->handle(app(Tenant::class), $this->sms);
+        $this->assertCount($sent + 2, $this->sms->sent);
+        $log->shouldHaveReceived('warning')->once()->withArgs(fn (string $said, array $with) => ! str_contains($said.json_encode($with), 'rima@'));
     }
 
     public function test_the_owner_sees_it_inside_and_stops_it(): void

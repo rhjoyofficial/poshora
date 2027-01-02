@@ -9,6 +9,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Mail\Message;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -38,7 +39,8 @@ final class WarnOfLoss implements ShouldQueue
                     try {
                         Mail::raw(trans('sms.second_losing', locale: $user->locale), fn (Message $letter) => $letter->to((string) $user->email)->subject('Poshora'));
                     } catch (Throwable $e) {
-                        report($e);
+                        // Its own words can hold the address.
+                        Log::warning('The mail about a lost second step did not go out.', ['person' => $this->person, 'what' => $e::class]);
                     }
                 }
                 $sms->send($user->phone, trans('sms.second_losing', locale: $user->locale));

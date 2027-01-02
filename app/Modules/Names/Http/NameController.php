@@ -124,7 +124,7 @@ final class NameController extends Controller
         }
         $name->update(['code_at' => now()]);
         $audit->write('name.code_shown', $name, after: ['name' => $name->name]);
-        $owner->send($shop, 'name_code', ['name' => $name->name]);
+        $owner->send($shop, 'name_code', ['name' => $name->name], warning: true);
 
         // Not a part of the page, because the browser keeps pages and shows them again when somebody goes back.
         Inertia::flash('name_code', $code);

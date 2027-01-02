@@ -36,8 +36,8 @@ final class PhotoStore
     /** Seconds, for each of the two. */
     private const WAIT = 10;
 
-    /** A page that broke off in the middle gives its place back after this. */
-    private const LONGEST = 30;
+    /** No page runs longer than this (server/fpm.conf), so a place is never given to a second one while the first still works. */
+    private const LONGEST = 95;
 
     private const KINDS = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
 
@@ -191,7 +191,7 @@ final class PhotoStore
         try {
             $shop = app(Tenant::class)->shopId() ?? 0;
 
-            return $this->place("photos-open:$shop:", self::OPEN_OF_ONE, fn (): mixed => $this->place('photos-open', self::OPEN_AT_ONCE, function () use ($file, $work): mixed {
+            return $this->place("photos-open:$shop:", self::OPEN_OF_ONE, self::LONGEST + self::WAIT, fn (): mixed => $this->place('photos-open', self::OPEN_AT_ONCE, self::LONGEST, function () use ($file, $work): mixed {
                 $picture = $this->read($file);
 
                 return $picture === null ? null : $work($picture, $this->turned($file));
@@ -207,9 +207,9 @@ final class PhotoStore
      * @param  Closure(): T  $work
      * @return T
      */
-    private function place(string $name, int $many, Closure $work): mixed
+    private function place(string $name, int $many, int $seconds, Closure $work): mixed
     {
-        return Cache::funnel($name)->limit($many)->releaseAfter(self::LONGEST)->block(self::WAIT)->then($work);
+        return Cache::funnel($name)->limit($many)->releaseAfter($seconds)->block(self::WAIT)->then($work);
     }
 
     private function read(UploadedFile $file): ?GdImage

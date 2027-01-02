@@ -34,6 +34,6 @@ final class TellOwner implements ShouldQueue
         $new = $this->what !== 'shop_closing'
             || $tenant->run($shop, fn () => DB::table('plan_warnings')->insertOrIgnore(['shop_id' => $shop->id, 'kind' => 'closing', 'about' => $shop->closed_at?->format('Y-m-d') ?? ''])) === 1;
         $day = $shop->closed_at?->copy()->addDays(Shop::DAYS_TO_TURN_BACK)->setTimezone('Asia/Dhaka')->format('j/n') ?? '';
-        $new && $owner->send($shop, $this->what, ['shop' => $shop->slug, 'day' => $day], warning: $this->what !== 'shop_closing');
+        $new && $owner->send($shop, $this->what, ['shop' => $shop->slug, 'day' => $day], warning: true);
     }
 }

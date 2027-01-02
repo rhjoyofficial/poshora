@@ -27,6 +27,8 @@ visitor > Cloudflare > tunnel > front (Caddy) > app (PHP) > postgres, valkey
 
 The usual sizes are for 8 GB of memory. Others go into `/etc/poshora/sizes.env`: `PHP_CHILDREN` (pages), `PHP_FILE_CHILDREN` (files of sellers), `APP_MEMORY`, `HORIZON_MEMORY`, `PG_SHARED`, `PG_CACHE`, `PG_MEMORY`, `VALKEY_MEMORY`, `VALKEY_LIMIT`.
 
+**Against slow senders.** The front server reads small things to their end before the app hears of them, and files of sellers go to helpers of their own. Somebody who is signed in can still hold those few helpers and keep other sellers from sending photos. So set one rate rule in Cloudflare: path begins with `/s/`, method POST, more than 60 in a minute from one address, block for a minute.
+
 ## A release
 ```sh
 /srv/poshora/code/server/release.sh COMMIT
