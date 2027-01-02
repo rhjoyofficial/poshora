@@ -18,6 +18,8 @@ return [
         'errors' => (int) env('WATCH_ERRORS', 20),
         'wrong_codes' => (int) env('WATCH_WRONG_CODES', 200),
         'disk' => (int) env('WATCH_DISK', 80),
+        // Percent of what Valkey may take. 0: not looked at.
+        'memory' => (int) env('WATCH_MEMORY', 80),
     ],
 
     'domains' => [

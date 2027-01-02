@@ -11,6 +11,7 @@ To see what a part says: `docker logs --tail 100 poshora-live-app-1` (or `front-
 | The SMS company / Steadfast / Pathao / RedX does not work just now | the page of that company | Wait. Orders go on, and parcels and letters are tried again by themselves. Nobody can sign in without SMS: if it lasts longer than an hour, tell the sellers in the Facebook group |
 | ... errors in the last minutes | the log of the website | Began with a release: `server/back.sh`. Else repair forward |
 | ... wrong sign-in codes within an hour | the list of visits: `docker exec poshora-live-front-1 tail -n 500 /var/log/visits/visits.log` | One network: block it in Cloudflare. Many: switch on "Under Attack" there |
+| The memory for sign-ins and queues is ... full | Is a queue long? `TOOL php artisan horizon:status`, `TOOL php artisan queue:monitor redis:default,redis:couriers,redis:messages` | `VALKEY_MEMORY` up in `sizes.env`, then release the same commit again |
 | The disk is ... full | `df -h`, `docker system df`, `du -sh /srv/poshora/dumps` | `docker image prune -a` (never `volume prune`), then `TOOL php artisan files:sweep` |
 | ... jobs broke within an hour | `TOOL php artisan queue:failed` | When the cause is gone: `TOOL php artisan queue:retry all`. Nothing is paid, booked or sent twice by that |
 | ... shops invite people who do not know them | the numbers in the SMS | Their invitations have stopped already. Talk to the shop |

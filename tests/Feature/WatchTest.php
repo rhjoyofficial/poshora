@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -193,6 +194,16 @@ class WatchTest extends PlanCase
         }
         $this->minute();
         $this->assertStringContainsString('2 wrong sign-in codes within an hour', $this->told());
+    }
+
+    public function test_a_full_memory_store_is_told(): void
+    {
+        config(['poshora.watch.memory' => 80]);
+        Redis::shouldReceive('info')->with('memory')->andReturn(['used_memory' => '79', 'maxmemory' => '100'], ['used_memory' => '81', 'maxmemory' => '100'], ['used_memory' => '81', 'maxmemory' => '0']);
+        $said = fn (): array => array_column(array_filter(app(Look::class)->all(), fn (Fault $one) => $one->name === 'memory'), 'text');
+        $this->assertSame([], $said());
+        $this->assertSame(['The memory for sign-ins and queues is 81 % full'], $said());
+        $this->assertSame([], $said(), 'no limit is set');
     }
 
     public function test_a_full_disk_and_a_broken_job_are_told(): void
