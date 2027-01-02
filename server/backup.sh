@@ -117,9 +117,10 @@ always() {
   local begun
   trap 'exit 0' TERM INT
   [ -s /reports/begun ] || mark begun
-  restic unlock --quiet 2> /dev/null
   while :; do
     begun=$(date +%s)
+    # Only locks whose owner is dead. One of those would stop every copy after it.
+    restic unlock --quiet 2> /dev/null
     if sql 'select 1' > /dev/null 2>&1; then
       pgb stanza-create
       if [ "$(day base)" = never ]; then base full
