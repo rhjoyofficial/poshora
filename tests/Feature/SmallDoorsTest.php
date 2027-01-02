@@ -171,6 +171,14 @@ class SmallDoorsTest extends PlanCase
         foreach (['~abc', '~', '~'.rtrim(strtr(Crypt::encryptString('secret'), '+/', '-_'), '=')] as $wrong) {
             $this->get('/s/rongdhonu/customers?q='.$wrong, $asked)->assertOk()->assertJsonPath('props.search', '');
         }
+        // The address was passed on: to a colleague, and to the same person in another shop.
+        $colleague = $this->person('+8801712000044');
+        $this->seat($this->shop, $colleague, Role::Manager);
+        $this->actingAs($colleague)->get($to, $asked)->assertOk()->assertJsonPath('props.search', '');
+        $other = $this->shop($this->owner, 'other-shop');
+        $this->actingAs($this->owner)->get(str_replace('rongdhonu', $other->slug, $to), $asked)->assertOk()->assertJsonPath('props.search', '');
+        $this->get($to, $asked)->assertOk()->assertJsonPath('props.search', '018193362');
+
         $this->get('/s/rongdhonu/customers?q=Buyer', $asked)->assertOk()->assertJsonPath('props.search', 'Buyer')->assertJsonPath('url', '/s/rongdhonu/customers?q=Buyer');
         // The quick search has no address to keep.
         $this->getJson('/s/rongdhonu/find', ['X-Words' => rawurlencode('নাই এমন 01819336201')])->assertOk();
