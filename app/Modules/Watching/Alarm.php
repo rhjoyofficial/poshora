@@ -16,8 +16,11 @@ final class Alarm
     /** Two parts of an SMS in plain letters. */
     private const LONGEST = 300;
 
-    /** For all phones together. A fault of this watch must not cost a fortune. */
-    private const SMS_A_DAY = 60;
+    /**
+     * For all phones together. A fault of this watch must not cost a fortune. Strangers can set off only a few
+     * kinds of fault, and each kind has its own share (see Watch), so they never come near this number.
+     */
+    public const SMS_A_DAY = 200;
 
     /** @return bool whether at least one way took it */
     public function send(string $text): bool
@@ -25,10 +28,15 @@ final class Alarm
         $text = Str::limit(Str::ascii("Poshora: $text"), self::LONGEST);
         $reached = false;
         foreach (self::phones() as $phone) {
-            if (Counter::hit('watch:sms', 86400) > self::SMS_A_DAY) {
+            $left = self::SMS_A_DAY - Counter::now('watch:sms');
+            if ($left <= 0) {
                 break;
             }
-            $reached = $this->try('sms', fn () => app(SmsSender::class)->send($phone, $text)) || $reached;
+            $last = $left <= count(self::phones()) ? ' This is the last SMS of this day.' : '';
+            if ($this->try('sms', fn () => app(SmsSender::class)->send($phone, $text.$last))) {
+                Counter::hit('watch:sms', 86400);
+                $reached = true;
+            }
         }
         $mail = (string) config('poshora.watch.mail');
 

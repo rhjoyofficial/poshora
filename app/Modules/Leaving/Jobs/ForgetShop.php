@@ -39,7 +39,7 @@ final class ForgetShop implements ShouldQueue
             }
             DB::afterCommit(fn () => Storage::disk('exports')->delete(array_map(fn ($name) => "$name.zip", $files)));
             foreach ($domains as $domain) {
-                CloseOutside::dispatch($domain->outside_id, $domain->host)->afterCommit();
+                CloseOutside::soon($domain->outside_id, $domain->host);
             }
         }));
     }

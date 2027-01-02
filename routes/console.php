@@ -12,6 +12,7 @@ use App\Modules\Calls\SoundStore;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Messages\Enums\News;
@@ -27,6 +28,7 @@ use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Watching\Alarm;
 use App\Modules\Watching\Look;
+use App\Modules\Watching\Sweep;
 use App\Modules\Watching\Watch;
 use App\Modules\Woo\Jobs\ReadWoo;
 use App\Modules\Woo\Models\WooShop;
@@ -385,6 +387,25 @@ Artisan::command('calls:look', function (): int {
 
     return 0;
 })->purpose('Calls whose end was never told. The shop has its money back. Look for them on the bill of the telephone company');
+
+Schedule::call(fn () => DB::select('select forget_old_photos()'))->name('forget-old-photos')->dailyAt('04:15')->onOneServer();
+
+// What six tries did not close.
+Schedule::call(function (): void {
+    foreach (DB::table('names_to_close')->where('since', '<', now()->subDay())->limit(100)->get() as $one) {
+        CloseOutside::dispatch($one->outside_id, $one->host);
+    }
+})->name('close-names')->dailyAt('04:25')->onOneServer();
+
+// In the background, because it reads every table.
+Schedule::command('files:sweep --delete')->weeklyOn(6, '02:10')->timezone('Asia/Dhaka')->runInBackground()->onOneServer();
+
+Artisan::command('files:sweep {--delete : not only count} {--sure : also when it is a great part of all}', function (Sweep $sweep): int {
+    $rows = array_map(fn (string $disk) => [$disk, ...array_values(array_map(fn (int|bool $one) => is_bool($one) ? ($one ? 'yes' : 'no') : $one, $sweep->disk($disk, (bool) $this->option('delete'), (bool) $this->option('sure'))))], Sweep::DISKS);
+    $this->table(['where', 'older than a week', 'of no use', 'files deleted', 'stopped'], $rows);
+
+    return in_array('yes', array_column($rows, 4), true) ? 1 : 0;
+})->purpose('Photos and sounds that no row speaks of. Only counts them without --delete');
 
 Artisan::command('watch:look', function (Look $look): int {
     $this->table(['what', 'text', 'also at night'], array_map(fn ($one) => [$one->name, $one->text, $one->urgent ? 'yes' : 'no'], $look->all()));

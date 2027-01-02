@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\DB;
 final class Look
 {
     /** These happen and are over. Nobody has to hear that they are over. */
-    public const ONCE = ['critical', 'errors', 'jobs', 'codes'];
+    public const ONCE = ['errors', 'jobs', 'codes'];
+
+    public const CRITICAL = 'critical.';
 
     /** @return list<Fault> */
     public function all(): array
@@ -21,8 +23,8 @@ final class Look
         foreach (Outside::down() as $who) {
             $found[] = new Fault("outside.$who", Outside::WHO[$who].' does not work just now');
         }
-        if (($said = LogCount::critical()) !== null) {
-            $found[] = new Fault('critical', $said);
+        foreach (LogCount::critical() as $sign => $said) {
+            $found[] = new Fault(self::CRITICAL.$sign, $said);
         }
         if (($errors = LogCount::errors()) >= (int) config('poshora.watch.errors')) {
             $found[] = new Fault('errors', "$errors errors in the last minutes, see the log");
@@ -36,6 +38,11 @@ final class Look
         $jobs = DB::table((string) config('queue.failed.table'))->where('failed_at', '>', now()->subHour())->count();
         if ($jobs > 0) {
             $found[] = new Fault('jobs', "$jobs jobs broke within an hour (queue:failed)", $jobs >= 20);
+        }
+
+        $names = DB::table('names_to_close')->where('since', '<', now()->subDays(3))->count();
+        if ($names > 0) {
+            $found[] = new Fault('names', "$names names could not be closed outside for days (names_to_close)", false);
         }
 
         return [...$found, ...$this->waiting()];

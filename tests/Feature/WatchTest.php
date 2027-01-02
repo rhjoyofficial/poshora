@@ -216,13 +216,43 @@ class WatchTest extends PlanCase
         $this->assertStringNotContainsString('jobs broke', $this->told());
     }
 
-    public function test_a_day_has_an_end_of_alarms(): void
+    public function test_a_day_has_an_end_of_alarms_and_the_last_one_says_so(): void
     {
-        for ($i = 0; $i < 40; $i++) {
+        for ($i = 0; $i < 110; $i++) {
             app(Alarm::class)->send("fault $i");
         }
-        $this->assertCount(60, $this->ours->sent);
-        $this->assertLessThanOrEqual(303, max([0, ...array_map(strlen(...), array_column($this->ours->sent, 'text'))]));
+        $this->assertCount(Alarm::SMS_A_DAY, $this->ours->sent);
+        $this->assertSame(2, substr_count($this->told(), 'This is the last SMS of this day.'));
+        $this->assertStringEndsWith('fault 99 This is the last SMS of this day.', $this->told());
+    }
+
+    public function test_a_fault_that_comes_and_goes_does_not_use_up_the_alarms_of_others(): void
+    {
+        config(['poshora.watch.errors' => 1]);
+        for ($i = 0; $i < 230; $i++) {
+            $i % 23 === 0 && Log::error('again');
+            $this->minute();
+        }
+        $this->assertCount(12, $this->ours->sent, 'six times, to two phones');
+        for ($i = 0; $i < 6; $i++) {
+            $this->minute('couriers');
+        }
+        $this->assertCount(14, $this->ours->sent);
+        $this->assertStringContainsString('The queue couriers stands still', $this->told());
+    }
+
+    public function test_no_critical_message_hides_another(): void
+    {
+        Log::critical('The hourly limit for sign-in SMS is reached.');
+        $this->minute();
+        $this->assertCount(2, $this->ours->sent);
+        Log::critical('The hourly limit for sign-in SMS is reached.');
+        Log::critical('bKash does not accept our own keys, so no shop can pay its bill.');
+        Log::critical('The hourly limit for sign-in SMS is reached.');
+        $this->minute();
+        $this->assertCount(4, $this->ours->sent);
+        $this->assertStringContainsString('bKash does not accept our own keys', $this->ours->sent[2]['text']);
+        $this->assertStringNotContainsString('hourly limit', $this->ours->sent[2]['text']);
     }
 
     public function test_a_long_list_still_fits_into_a_message_of_plain_letters(): void

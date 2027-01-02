@@ -20,6 +20,13 @@ final class CloseOutside implements ShouldQueue
 
     public function __construct(public readonly ?string $outsideId, public readonly string $host) {}
 
+    /** Written down first. A queue can lose its work, and six tries can be too few. */
+    public static function soon(?string $outsideId, string $host): void
+    {
+        DB::table('names_to_close')->upsert(['host' => $host, 'outside_id' => $outsideId, 'since' => now()], ['host'], ['outside_id']);
+        self::dispatch($outsideId, $host)->afterCommit();
+    }
+
     public function handle(DomainHost $outside): void
     {
         Domain::turn($this->host)->block(10, function () use ($outside): void {
@@ -30,6 +37,8 @@ final class CloseOutside implements ShouldQueue
             if ($id !== null && ! DB::scalar('select outside_id_is_used(?)', [$id])) {
                 $outside->close($id);
             }
+            // Closed, never open, or used by a shop again.
+            DB::table('names_to_close')->where('host', $this->host)->where(fn ($same) => $same->whereNull('outside_id')->orWhere('outside_id', $id))->delete();
         });
     }
 }
