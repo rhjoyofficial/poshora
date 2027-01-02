@@ -127,16 +127,18 @@
 	request_body @typed {
 		max_size 128KB
 	}
-	# Whoever falls silent is cut off, and so is whoever sends slower than an old phone on a bad line.
-	# A phone that sends photos may lose its mast for a moment.
+	# Whoever falls silent is cut off. For files the second number is a least speed, in bytes a second: it stops those who
+	# send one letter now and then, and a phone may lose its mast for a moment. It is no good for the others, because it
+	# counts like savings: whoever sent a lot quickly may then be silent for minutes. What those hold is memory here.
+	# The cut comes after the time below and the 20 seconds in which to_app tries again. In all nobody has more than read_body.
 	timeouts @files {
 		read_timeout 30s 4096
 	}
 	timeouts @doors {
-		read_timeout 10s 4096
+		read_timeout 10s
 	}
 	timeouts @words {
-		read_timeout 10s 4096
+		read_timeout 10s
 	}
 
 	@hidden path */.* *.php
