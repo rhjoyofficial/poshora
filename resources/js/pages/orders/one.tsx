@@ -34,7 +34,7 @@ export function OneOrder({ order, courier, sms, calls, earned, asked, keep, base
         <article className="flex min-h-dvh flex-col lg:min-h-[calc(100dvh-10rem)]">
             <header className="flex min-h-16 items-center gap-1 px-0 pt-2 lg:hidden">
                 <Link href={`${base}?${keep}`} aria-label={t('back')} className="-ml-3 grid size-12 shrink-0 place-items-center rounded-box hover:bg-sunken"><ArrowLeftIcon size={24} aria-hidden /></Link>
-                <p className="min-w-0 flex-1 text-h3 font-semibold">{t('order/number', { number: order.number })}</p>
+                <h1 className="min-w-0 flex-1 text-h3 font-semibold">{t('order/number', { number: order.number })}</h1>
                 <a href={`${base}/print?paper=label&ids=${order.id}`} aria-label={t('order/print')} className="-mr-3 grid size-12 place-items-center rounded-box hover:bg-sunken"><PrinterIcon size={24} aria-hidden /></a>
             </header>
 
