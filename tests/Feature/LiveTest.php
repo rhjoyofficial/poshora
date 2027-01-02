@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\Domains\Models\Domain;
 use App\Modules\Watching\Live;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use Tests\PlanCase;
@@ -77,6 +78,31 @@ class LiveTest extends PlanCase
         foreach (['?domain=other.com', '?domain=www.rongdhonu.com', '?domain[]=x', '', '?domain='.str_repeat('a', 300)] as $asked) {
             $this->get("/up/name$asked")->assertNotFound();
         }
+    }
+
+    /** An address with a key in it opens an order, a shop's door or a payment. The list of visits must not keep it. */
+    public function test_the_list_of_visits_keeps_no_keys_of_addresses(): void
+    {
+        $front = (string) file_get_contents(base_path('server/Caddyfile'));
+        $this->assertSame(2, preg_match_all('~request>uri regexp "([^"]+)" "\$\{1\}\$\{2\}"~', $front, $found));
+        $this->assertSame($found[1][0], $found[1][1]);
+        $kept = fn (string $uri): string => (string) preg_replace('~'.$found[1][0].'~', '$1$2', $uri);
+
+        $seen = 0;
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            foreach ($route->wheres as $name => $shape) {
+                if (preg_match('/^[PR]*\[[0-9a-zA-Z]+(?:-[0-9a-zA-Z]+)*\]\{(2[0-9]|[3-9][0-9])\}$/', $shape, $long) !== 1) {
+                    continue;
+                }
+                $key = (str_starts_with($shape, 'P') ? 'P' : '').str_repeat('7', (int) $long[1]);
+                $uri = '/'.ltrim((string) preg_replace(['/\{'.$name.'\??\}/', '/\{[a-z_]+\??\}/'], [$key, '1'], $route->uri()), '/');
+                $this->assertStringContainsString($key, $uri);
+                $this->assertStringNotContainsString($key, $kept($uri), $route->uri());
+                $seen++;
+            }
+        }
+        $this->assertGreaterThan(15, $seen);
+        $this->assertSame(['/draft/', '/search', '/s/rongdhonu/orders/12', '/o/'], array_map($kept, ['/draft/12.1799999999.abc-def/home', '/search?q=01712345678', '/s/rongdhonu/orders/12?q=x', '/o/'.str_repeat('a', 32).'/pay?x=1']));
     }
 
     /** Else it is handed out again while the first one still runs, and a letter or a parcel goes twice. */

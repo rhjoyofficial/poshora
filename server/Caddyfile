@@ -9,7 +9,7 @@
 		output stdout
 		level WARN
 		format filter {
-			request>uri regexp "(^/(?:o|hooks|woo)/)[^?]*(\?.*)?|\?.*" "${1}"
+			request>uri regexp "(^/(?:o|hooks|woo|draft)/)[^?]*(?:\?.*)?|(/)[0-9A-Za-z]{20,}|\?.*" "${1}${2}"
 			request>headers delete
 			request>tls delete
 			resp_headers delete
@@ -34,7 +34,7 @@
 :8080 {
 	root * /srv/public
 
-	# Visits, two weeks. Nothing after the question mark, and no keys of orders, doors or joining.
+	# Visits, two weeks. Nothing after the question mark, and no keys: LiveTest compares this line with the addresses of the app.
 	log {
 		output file /var/log/visits/visits.log {
 			mode 0600
@@ -44,7 +44,7 @@
 			roll_keep_for 336h
 		}
 		format filter {
-			request>uri regexp "(^/(?:o|hooks|woo)/)[^?]*(\?.*)?|\?.*" "${1}"
+			request>uri regexp "(^/(?:o|hooks|woo|draft)/)[^?]*(?:\?.*)?|(/)[0-9A-Za-z]{20,}|\?.*" "${1}${2}"
 			request>headers delete
 			request>remote_ip delete
 			request>remote_port delete
@@ -127,7 +127,12 @@
 			lb_try_interval 250ms
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Forwarded-Proto https
+			# PHP reads X_Forwarded_For as X-Forwarded-For, so a visitor could say who they are. Both spellings go.
+			header_up -X_*
+			header_up -X-Forwarded_*
 			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Port
+			header_up -X-Forwarded-Prefix
 			header_up -Forwarded
 			header_up -Proxy
 			header_down -X-Powered-By

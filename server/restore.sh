@@ -34,8 +34,13 @@ with "$release" exec -T valkey sh -c 'REDISCLI_AUTH=$REDIS_PASSWORD valkey-cli F
 tool "$release" php artisan migrate --database=owner --force
 publish "$release"
 # Shops that were deleted after that minute are deleted again. Their list lies with the files and not in the database.
-gone=$(tool "$release" sh -c 'ls storage/app/private/gone 2>/dev/null || true' | tr -d '\r' | grep -xE '[0-9]{1,18}-[0-9]{1,12}' | sed 's/\(.*\)-\(.*\)/(\1,\2)/' | paste -sd, || true)
-if [ -n "$gone" ]; then
+# Without the list nothing starts: a seller was promised that the shop is gone.
+if [ -z "${POSHORA_NO_LIST:-}" ]; then
+  list=$(tool "$release" ls storage/app/private/gone) || stop "the list of deleted shops (storage/app/private/gone) cannot be read, so deleted shops may be back. Bring the files back first. When there is no list any more: POSHORA_NO_LIST=1, and delete them by hand."
+  gone=$(printf '%s\n' "$list" | tr -d '\r' | { grep -xE '[0-9]{1,18}-[0-9]{1,12}' || [ $? = 1 ]; } | sed 's/\(.*\)-\(.*\)/(\1,\2)/' | paste -sd, -)
+  say "Shops on the list of deleted ones: $(printf '%s' "$gone" | grep -o '(' | wc -l)"
+fi
+if [ -n "${gone:-}" ]; then
   sql "$release" "begin;
     alter table shops disable trigger close;
     update shops s set status = 'closed', closed_at = now() - interval '91 days'

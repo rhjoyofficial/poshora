@@ -41,6 +41,9 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
+use League\Flysystem\UnableToCreateDirectory;
+use League\Flysystem\UnableToWriteFile;
+use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\EveryTable;
 use Tests\TestCase;
@@ -395,9 +398,21 @@ final class LeavingTest extends TestCase
         DB::statement('alter table pay_tries enable trigger user');
         $forget();
         $this->assertSame($before, $this->rows($this->shop));
+        // An old backup still has the shop, so nothing goes before it stands on the list that a restore reads.
         $this->closedFor(91);
+        Storage::fake('local')->put('gone', 'a file where the folder should be');
+        try {
+            $forget();
+            $this->fail('deleted without a line on the list');
+        } catch (RuntimeException|UnableToCreateDirectory|UnableToWriteFile) {
+            app(Tenant::class)->enter($this->shop);
+        }
+        $this->assertSame($before, $this->rows($this->shop));
+        $born = Shop::query()->findOrFail($this->shop->id)->created_at?->getTimestamp();
+        Storage::fake('local');
         $forget();
         $this->assertSame(0, $this->rows($this->shop)['orders']);
+        $this->assertSame(["gone/{$this->shop->id}-$born"], Storage::disk('local')->files('gone'));
     }
 
     public function test_after_thirty_days_everything_goes_but_our_bills(): void
