@@ -6,6 +6,7 @@ use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Design\Credits;
 use App\Modules\Design\Models\Turn;
+use App\Modules\Design\Wishes;
 use App\Modules\Shopfront\Models\ShopFront;
 use App\Modules\Shopfront\Models\ShopPicture;
 use App\Modules\Shops\Enums\Role;
@@ -335,6 +336,22 @@ final class DrawnSignsTest extends TestCase
         $this->assertInstanceOf(DrawSigns::class, $job);
         $job->failed(new RuntimeException('killed'));
         $this->assertSame(300, $this->left());
+    }
+
+    public function test_a_stop_is_free_only_before_the_drawing_has_begun(): void
+    {
+        $this->ask();
+        $this->in(fn () => $this->assertTrue(app(Wishes::class)->stop($this->last()->id)));
+        $this->assertSame(300, $this->left());
+
+        $this->maker(function (): Drawn {
+            $this->in(fn () => $this->assertTrue(app(Wishes::class)->stop(Turn::query()->where('way', 'logo')->orderByDesc('id')->firstOrFail()->id)));
+
+            return (new PracticeSigns)->draw('x', '#25357f');
+        });
+        $this->ask();
+        $this->work();
+        $this->assertSame([5, 295, []], [$this->last()->used, $this->left(), $this->pictures()]);
     }
 
     public function test_it_ends_after_many_times_in_a_day(): void

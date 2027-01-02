@@ -445,12 +445,13 @@ Route::middleware('auth')->group(function () {
             Route::post('/sms/texts/try', [TextController::class, 'try'])->middleware('throttle:typing')->name('sms.texts.try');
             Route::get('/couriers/accounts', [AccountController::class, 'index'])->name('couriers.accounts');
             Route::middleware('throttle:looks')->group(function () {
-                Route::post('/couriers/accounts/{courier}', [AccountController::class, 'save'])->name('couriers.keys');
+                // The courier pays the money of the parcels to this account, so an open computer is not enough.
+                Route::post('/couriers/accounts/{courier}', [AccountController::class, 'save'])->middleware('proved:fresh')->name('couriers.keys');
                 Route::post('/couriers/accounts/{courier}/places', [AccountController::class, 'places'])->name('couriers.places');
                 Route::post('/couriers/accounts/{courier}/place', [AccountController::class, 'place'])->name('couriers.place');
             });
             Route::middleware('throttle:writes')->group(function () {
-                Route::post('/couriers/accounts/{courier}/usual', [AccountController::class, 'usual'])->name('couriers.usual');
+                Route::post('/couriers/accounts/{courier}/usual', [AccountController::class, 'usual'])->middleware('proved:fresh')->name('couriers.usual');
                 Route::delete('/couriers/accounts/{courier}', [AccountController::class, 'forget'])->name('couriers.forget');
             });
         });

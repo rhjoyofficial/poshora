@@ -6,6 +6,7 @@ use App\Modules\Couriers\CourierDesk;
 use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Enums\CourierName;
 use App\Modules\Couriers\Enums\Phase;
+use App\Modules\Couriers\Jobs\TellOfAccount;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Support\Audit\AuditLog;
@@ -49,6 +50,7 @@ final class SaveAccount
                 Parcel::query()->alive()->where('account_id', $kept->id)->where('state', '<>', 'booking')->whereNotNull('next_ask_at')->update(['next_ask_at' => now()]);
             }
             $this->audit->write('courier.keys_saved', $kept, null, ['courier' => $courier->value, 'key_end' => $kept->key_end]);
+            TellOfAccount::dispatch($kept->shop_id, $courier, $kept->key_end);
         });
 
         return $places;
@@ -99,8 +101,14 @@ final class SaveAccount
     public function makeUsual(CourierAccount $account): void
     {
         DB::transaction(function () use ($account): void {
-            CourierAccount::query()->lockForUpdate()->get()->where('usual', true)->each->update(['usual' => false]);
+            $was = CourierAccount::query()->lockForUpdate()->get()->firstWhere('usual', true);
+            if ($was?->id === $account->id) {
+                return;
+            }
+            $was?->update(['usual' => false]);
             $account->refresh()->update(['usual' => true]);
+            $this->audit->write('courier.usual', $account, $was === null ? null : ['courier' => $was->courier->value], ['courier' => $account->courier->value, 'key_end' => $account->key_end]);
+            TellOfAccount::dispatch($account->shop_id, $account->courier, $account->key_end);
         });
     }
 

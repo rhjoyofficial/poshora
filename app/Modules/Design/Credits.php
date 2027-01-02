@@ -4,6 +4,7 @@ namespace App\Modules\Design;
 
 use App\Modules\Balance\Wallet;
 use App\Modules\Design\Models\CreditMove;
+use App\Modules\Design\Models\Turn;
 use App\Support\Day;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Database\QueryException;
@@ -70,6 +71,17 @@ final class Credits
             // An SMS may have taken the last money a moment ago.
             throw in_array($e->getCode(), ['23514', 'PS013'], true) ? new DesignRefused('no_credits') : $e;
         }
+    }
+
+    /** How many wishes of the last day were sent to the writer and brought nothing. */
+    public function emptyToday(): int
+    {
+        return Turn::query()->where('way', 'chat')->where('state', 'done')->where('used', 0)->where('created_at', '>', now()->subDay())
+            // Simple questions are answered here, and nothing is put aside for them.
+            ->where(fn ($query) => $query
+                ->whereIn('id', CreditMove::query()->where('kind', 'held')->select('turn_id'))
+                ->orWhereIn('id', DB::table('wallet_moves')->where('shop_id', $this->tenant->requireShopId())->where('kind', 'held')->select('turn_id')))
+            ->count();
     }
 
     /** What was not needed comes back, the shop's own money first. Gives what is really paid. */

@@ -24,6 +24,6 @@ final class TellOfPhone implements ShouldQueue
     {
         $shop = Shop::query()->find($this->shopId);
         // Not the name of the phone: whoever joined it has typed that.
-        $shop === null ?: $owner->send($shop, 'pay_phone', ['shop' => $shop->slug]);
+        $shop === null ?: $owner->send($shop, 'pay_phone', ['shop' => $shop->slug], warning: true);
     }
 }

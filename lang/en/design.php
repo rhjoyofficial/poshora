@@ -112,7 +112,7 @@ return [
         'add' => 'Look at it once more. It is only saved when you say yes.',
         'add_photo' => 'I left the photo out, because I do not know which product it belongs to. Add it on the page of the product.',
         'offer' => 'Look at the numbers. They only change when you say yes.',
-        'not_understood' => 'I did not understand that. Say what should change, for example "make the colour green". This cost nothing.',
+        'not_understood' => 'I did not understand that. Say what should change, for example "make the colour green".',
         'not_yours' => 'This answer is only for people who may see these numbers.',
         'failed' => [
             'away' => 'I could not work on this just now. Nothing was changed and nothing was paid. Send it again.',
@@ -120,7 +120,7 @@ return [
             'odd' => 'Something went wrong on our side. Nothing was changed and nothing was paid.',
             'off' => 'The chat is not set up. Nothing was paid.',
             'no_right' => 'The owner has not opened this to you. Nothing was paid.',
-            'stopped' => 'Stopped. Nothing was changed and nothing was paid.',
+            'stopped' => 'Stopped. Nothing was changed.',
         ],
         'cannot' => [
             'orders' => 'Orders are never changed from here. Open them on the page Orders.',

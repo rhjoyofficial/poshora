@@ -24,6 +24,6 @@ final class TellOfNumber implements ShouldQueue
     {
         $shop = Shop::query()->find($this->shopId);
         // The names of the wallets are the same in both languages.
-        $shop === null ?: $owner->send($shop, 'pay_number', ['shop' => $shop->slug, 'how' => trans("payments.ways.$this->how", [], 'en'), 'end' => $this->end]);
+        $shop === null ?: $owner->send($shop, 'pay_number', ['shop' => $shop->slug, 'how' => trans("payments.ways.$this->how", [], 'en'), 'end' => $this->end], warning: true);
     }
 }
