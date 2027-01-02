@@ -51,7 +51,9 @@ use App\Support\Network;
 use App\Support\QuietJobs;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
+use App\Support\Visits;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -66,6 +68,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Horizon\Horizon;
@@ -149,6 +152,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         QuietWords::forPages();
+        // As the framework makes its own, with our keeper in it.
+        Session::extend('redis', function (Application $app): Visits {
+            $cache = clone Cache::store('redis');
+            $store = $cache->getStore();
+            $store instanceof RedisStore && $store->setConnection((string) config('session.connection', 'default'));
+
+            return new Visits($cache, (int) config('session.lifetime'));
+        });
         Horizon::auth(fn (): bool => false);
         Model::shouldBeStrict(! $this->app->isProduction());
 

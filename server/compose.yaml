@@ -15,7 +15,7 @@ x-app: &app
   <<: *safe
   image: poshora-app:${RELEASE:?start this with server/release.sh}
   env_file: [{ path: "${SECRETS:-/etc/poshora}/app.env", format: raw }]
-  environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}" }
+  environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-5}" }
   # Nothing inside can be changed but these places.
   read_only: true
   tmpfs:
@@ -51,13 +51,13 @@ services:
     volumes: ["public:/srv/public:ro", "photos:/srv/public/photos:ro", "visits:/var/log/visits"]
     networks: [edge, inside]
     healthcheck: { test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/favicon.svg"], interval: 5s, timeout: 3s, retries: 12 }
-    mem_limit: 256m
+    mem_limit: 512m
 
   app:
     <<: *app
     build: { context: .., dockerfile: server/Dockerfile, target: app }
     # A visitor does not wait longer than this for one question to the database. The workers may.
-    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PGOPTIONS: "-c statement_timeout=30s", DB_KEEP: "true" }
+    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-5}", PGOPTIONS: "-c statement_timeout=30s", DB_KEEP: "true" }
     stop_grace_period: 35s
     healthcheck: { test: ["CMD", "php", "-n", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"], interval: 3s, timeout: 3s, retries: 30 }
     mem_limit: ${APP_MEMORY:-3g}

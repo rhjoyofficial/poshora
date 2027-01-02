@@ -11,8 +11,11 @@ use App\Support\Tenancy\Tenant;
 use App\Support\Totp;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
+use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
@@ -147,6 +150,8 @@ final class SecondStepTest extends TestCase
             $this->out();
             $this->travel(61)->seconds();
         }
+        // The count does not lie in the memory, where somebody could push it out.
+        Cache::flush();
         $this->phone();
         $this->post('/sign-in/second', ['code' => $this->now($secret)])->assertSessionHasErrors('code');
         $this->assertStringContainsString((string) __('auth.second_slow', ['minutes' => 10]), (string) json_encode(session('errors')?->all(), JSON_UNESCAPED_UNICODE));
@@ -223,6 +228,23 @@ final class SecondStepTest extends TestCase
         $this->assertAuthenticatedAs($this->owner);
         $this->me();
         $this->assertSame(0, UserKey::query()->count());
+    }
+
+    public function test_the_word_about_a_lost_key_goes_by_mail_too(): void
+    {
+        Queue::fake();
+        $this->withKey($this->owner);
+        $this->owner->update(['email' => 'rima@example.test']);
+        $this->phone();
+        $this->post('/sign-in/second/lost');
+        $job = Queue::pushed(WarnOfLoss::class)->last();
+        $this->assertInstanceOf(WarnOfLoss::class, $job);
+        $post = Mail::mailer()->getSymfonyTransport();
+        $this->assertInstanceOf(ArrayTransport::class, $post);
+        $sent = count($this->sms->sent);
+        $job->handle(app(Tenant::class), $this->sms);
+        $this->assertSame([1, $sent + 1], [$post->messages()->count(), count($this->sms->sent)]);
+        $this->assertSame('rima@example.test', $post->messages()->first()?->getEnvelope()->getRecipients()[0]->getAddress());
     }
 
     public function test_the_owner_sees_it_inside_and_stops_it(): void

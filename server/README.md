@@ -25,7 +25,7 @@ visitor > Cloudflare > tunnel > front (Caddy) > app (PHP) > postgres, valkey
 4. A tunnel in Cloudflare (`cloudflared tunnel create poshora`). Its file goes to `/etc/poshora/tunnel.json`. The name of the app, `*.SHOP_DOMAIN` and `*.DOMAIN_TARGET` are proxied records that lead to the tunnel. The tunnel is also the fallback origin for the own names of shops. Always Use HTTPS is on.
 5. The first release, as below. Then a watcher outside that asks `https://APP/up/work` every minute and calls us when it is not "ok".
 
-The usual sizes are for 8 GB of memory. Others go into `/etc/poshora/sizes.env`: `PHP_CHILDREN`, `APP_MEMORY`, `HORIZON_MEMORY`, `PG_SHARED`, `PG_CACHE`, `PG_MEMORY`, `VALKEY_MEMORY`, `VALKEY_LIMIT`.
+The usual sizes are for 8 GB of memory. Others go into `/etc/poshora/sizes.env`: `PHP_CHILDREN` (pages), `PHP_FILE_CHILDREN` (files of sellers), `APP_MEMORY`, `HORIZON_MEMORY`, `PG_SHARED`, `PG_CACHE`, `PG_MEMORY`, `VALKEY_MEMORY`, `VALKEY_LIMIT`.
 
 ## A release
 ```sh
@@ -77,6 +77,7 @@ done
 The database that was there before is never deleted: it stays beside the new one as `docker.before-...`. Delete it after a few days. Afterwards:
 - Shops that had been deleted are deleted again at once. Their list lies with the files (`gone`), not in the database.
 - Messages that went out after that minute may go out once more, and payments that came after it are missing. `bills:look` and the page of bKash show which.
+- Everything that was switched off or taken away after that minute is back: staff who had been removed, a second step that had been turned off, codes for paper that were used, payment numbers, courier accounts and joined phones from before. Write to every owner to look at Staff, Payments and Couriers, and keep the shops closed for orders until then if more than a few hours are missing.
 - Somebody broke into the server and the copies look strange: take an older one with `restic snapshots`, but the list `gone` from the newest. If `index/` was deleted, `restic repair index` makes it again.
 
 Something is wrong: [TROUBLE.md](TROUBLE.md).

@@ -31,6 +31,28 @@
 	}
 }
 
+(to_app) {
+	# While a release switches over, a visitor waits a moment and sees no error.
+	lb_try_duration 20s
+	lb_try_interval 250ms
+	header_up X-Forwarded-For {client_ip}
+	header_up X-Forwarded-Proto https
+	header_up -X-Forwarded-Host
+	header_up -X-Forwarded-Port
+	header_up -X-Forwarded-Prefix
+	header_up -Forwarded
+	header_up -Proxy
+	header_down -X-Powered-By
+	transport fastcgi {
+		root /app/public
+		# Who it is, in a word that no header can become. The app takes only this one (KnowVisitor).
+		env VISITOR_IP {client_ip}
+		split .php
+		dial_timeout 3s
+		read_timeout 95s
+	}
+}
+
 :8080 {
 	root * /srv/public
 
@@ -118,29 +140,20 @@
 		file_server
 	}
 
+	# Files of sellers come slowly and take long. They have helpers of their own, so they never take those of the buyers.
+	handle @files {
+		rewrite * /index.php
+		reverse_proxy app:9001 {
+			import to_app
+		}
+	}
 	handle {
 		encode zstd gzip
 		rewrite * /index.php
 		reverse_proxy app:9000 {
-			# While a release switches over, a visitor waits a moment and sees no error.
-			lb_try_duration 20s
-			lb_try_interval 250ms
-			header_up X-Forwarded-For {client_ip}
-			header_up X-Forwarded-Proto https
-			header_up -X-Forwarded-Host
-			header_up -X-Forwarded-Port
-			header_up -X-Forwarded-Prefix
-			header_up -Forwarded
-			header_up -Proxy
-			header_down -X-Powered-By
-			transport fastcgi {
-				root /app/public
-				# Who it is, in a word that no header can become. The app takes only this one (KnowVisitor).
-				env VISITOR_IP {client_ip}
-				split .php
-				dial_timeout 3s
-				read_timeout 95s
-			}
+			# Read here to its end first. Somebody who sends one letter a second then keeps nobody in the app busy.
+			request_buffers 3MB
+			import to_app
 		}
 	}
 
