@@ -11,11 +11,16 @@ use App\Support\Tenancy\Tenant;
 use App\Support\Totp;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
+use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Page;
+use RuntimeException;
 use Tests\TestCase;
 
 /** The second proof: a code from an app, after the phone. */
@@ -84,10 +89,10 @@ final class SecondStepTest extends TestCase
         $this->post('/me/security/on', ['code' => '123456'])->assertSessionHasErrors('code');
         $this->post('/me/security/on', ['code' => $this->now($secret)])->assertRedirect('/me/security')->assertSessionHasNoErrors();
         $page = $shown();
-        $codes = $page->inertiaProps('codes');
+        $codes = $page->inertiaPage()['flash']['recovery_codes'];
         $this->assertCount(10, array_unique($codes));
         $page->assertInertia(fn (Page $page) => $page->where('on', true)->where('left', 10)->where('way', null));
-        $shown()->assertInertia(fn (Page $page) => $page->where('codes', null))->assertDontSee($secret)->assertDontSee($codes[0]);
+        $shown()->assertInertia(fn (Page $page) => $page->missingFlash('recovery_codes'))->assertDontSee($secret)->assertDontSee($codes[0]);
         $this->me();
         $this->assertStringNotContainsString(str_replace('-', '', $codes[0]), (string) json_encode(DB::table('recovery_codes')->get()));
     }
@@ -147,6 +152,8 @@ final class SecondStepTest extends TestCase
             $this->out();
             $this->travel(61)->seconds();
         }
+        // The count does not lie in the memory, where somebody could push it out.
+        Cache::flush();
         $this->phone();
         $this->post('/sign-in/second', ['code' => $this->now($secret)])->assertSessionHasErrors('code');
         $this->assertStringContainsString((string) __('auth.second_slow', ['minutes' => 10]), (string) json_encode(session('errors')?->all(), JSON_UNESCAPED_UNICODE));
@@ -176,7 +183,7 @@ final class SecondStepTest extends TestCase
     {
         $this->withKey($this->owner);
         $this->actingAs($this->owner)->withSession(['proved_at' => now()->getTimestamp()])->post('/me/security/codes')->assertRedirect('/me/security');
-        $codes = $this->get('/me/security')->inertiaProps('codes');
+        $codes = $this->get('/me/security')->inertiaPage()['flash']['recovery_codes'];
         $this->out();
         $this->phone();
         $this->post('/sign-in/second', ['code' => strtolower($codes[3])])->assertRedirect('/shops');
@@ -223,6 +230,30 @@ final class SecondStepTest extends TestCase
         $this->assertAuthenticatedAs($this->owner);
         $this->me();
         $this->assertSame(0, UserKey::query()->count());
+    }
+
+    public function test_the_word_about_a_lost_key_goes_by_mail_too(): void
+    {
+        Queue::fake();
+        $this->withKey($this->owner);
+        $this->owner->update(['email' => 'rima@example.test']);
+        $this->phone();
+        $this->post('/sign-in/second/lost');
+        $job = Queue::pushed(WarnOfLoss::class)->last();
+        $this->assertInstanceOf(WarnOfLoss::class, $job);
+        $post = Mail::mailer()->getSymfonyTransport();
+        $this->assertInstanceOf(ArrayTransport::class, $post);
+        $sent = count($this->sms->sent);
+        $job->handle(app(Tenant::class), $this->sms);
+        $this->assertSame([1, $sent + 1], [$post->messages()->count(), count($this->sms->sent)]);
+        $this->assertSame('rima@example.test', $post->messages()->first()?->getEnvelope()->getRecipients()[0]->getAddress());
+
+        // The mail company is down and says the address back. The SMS goes, and the log holds no address.
+        Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('550 rima@example.test unknown'));
+        $log = Log::spy();
+        $job->handle(app(Tenant::class), $this->sms);
+        $this->assertCount($sent + 2, $this->sms->sent);
+        $log->shouldHaveReceived('warning')->once()->withArgs(fn (string $said, array $with) => ! str_contains($said.json_encode($with), 'rima@'));
     }
 
     public function test_the_owner_sees_it_inside_and_stops_it(): void

@@ -4,6 +4,7 @@ namespace App\Modules\Leaving\Jobs;
 
 use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Domains\Models\Domain;
+use App\Modules\Leaving\Gone;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,15 +32,17 @@ final class ForgetShop implements ShouldQueue
         if ($shop === null) {
             return;
         }
-        $tenant->run($shop, fn () => DB::transaction(function (): void {
+        $tenant->run($shop, fn () => DB::transaction(function () use ($shop): void {
             $files = DB::table('exports')->whereNotNull('name')->pluck('name')->all();
             $domains = Domain::query()->where('went_outside', true)->get(['outside_id', 'host']);
             if (DB::scalar('select forget_shop(?)', [$this->shopId]) !== true) {
                 return;
             }
+            // Without its line on the list nothing is deleted, and the next day tries again.
+            Gone::add($shop);
             DB::afterCommit(fn () => Storage::disk('exports')->delete(array_map(fn ($name) => "$name.zip", $files)));
             foreach ($domains as $domain) {
-                CloseOutside::dispatch($domain->outside_id, $domain->host)->afterCommit();
+                CloseOutside::soon($domain->outside_id, $domain->host);
             }
         }));
     }

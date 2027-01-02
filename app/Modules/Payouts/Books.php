@@ -4,6 +4,7 @@ namespace App\Modules\Payouts;
 
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * What our own books say about parcels with a courier. The match of a file, the dues and
@@ -85,6 +86,78 @@ final class Books
      */
     public function open(?string $courier = null): array
     {
+        return $this->uneven($courier, '');
+    }
+
+    /**
+     * Those of them that a closed payout or a person of the shop has touched. They are few, and only Known
+     * can say what is left. All others are in untouched().
+     *
+     * @return array<int, Known>
+     */
+    public function touched(?string $courier = null): array
+    {
+        return $this->uneven($courier, ' and k.id in (select l.parcel_id from payout_lines l where l.shop_id = current_shop() union select a.parcel_id from payout_accepts a where a.shop_id = current_shop()) and (k.lines > 0 or exists (select 1 from payout_accepts a where a.shop_id = current_shop() and a.parcel_id = k.id))');
+    }
+
+    /**
+     * Delivered or come back, and nobody has paid or said anything yet. A shop that never enters its payouts
+     * has all its parcels here, so the database adds them up: what was to be taken, less what was agreed.
+     *
+     * @return list<array{courier: string, owed: int, parcels: int, take_off: int, unsaid: int, oldest: int|null, late: int, rows: int}>
+     */
+    public function untouched(?string $courier = null): array
+    {
+        $today = now()->setTimezone('Asia/Dhaka')->toDateString();
+        [$from, $values] = $this->nobody($courier);
+
+        return array_map(fn (stdClass $row) => [
+            'courier' => (string) $row->courier, 'owed' => (int) $row->owed, 'parcels' => (int) $row->parcels, 'take_off' => (int) $row->take_off,
+            'unsaid' => (int) $row->unsaid, 'oldest' => $row->oldest === null ? null : (int) $row->oldest, 'late' => (int) $row->late, 'rows' => (int) $row->rows,
+        ], array_values(DB::select(<<<SQL
+            select min(courier) as courier, count(*) as rows, sum(owed) as owed, count(*) filter (where reached and owed > 0) as parcels,
+                   coalesce(-sum(owed) filter (where not reached), 0) as take_off, count(*) filter (where agreed is null) as unsaid,
+                   max(days) filter (where reached and owed > 0) as oldest, coalesce(sum(owed) filter (where reached and owed > 0 and days > 7), 0) as late
+              from (select n.*, ?::date - (n.delivered_at at time zone 'Asia/Dhaka')::date as days from ($from) n) x
+             group by lower(courier)
+            SQL, [$today, ...$values])));
+    }
+
+    /**
+     * The first of them, the longest waiting before the others.
+     *
+     * @return array<int, Known>
+     */
+    public function firstUntouched(string $courier, int $most): array
+    {
+        [$from, $values] = $this->nobody($courier);
+        $ids = array_map(fn (stdClass $row) => (int) $row->id, array_values(DB::select("select id from ($from) n order by coalesce(delivered_at, ended_at), id limit ?", [...$values, $most])));
+
+        return $ids === [] ? [] : $this->ask('and k.id in ('.implode(',', array_fill(0, count($ids), '?')).')', $ids);
+    }
+
+    /** @return array{string, list<mixed>} */
+    private function nobody(?string $courier): array
+    {
+        $shop = $this->tenant->requireShopId();
+
+        return [<<<'SQL'
+            select * from (
+            select p.id, p.courier, o.delivered_at, o.ended_at, o.delivered_at is not null as reached, coalesce(c.amount, p.charge) as agreed,
+                   case when o.delivered_at is not null then coalesce(o.took, p.collect) else 0 end - coalesce(c.amount, p.charge, 0) as owed
+              from parcels p
+              join orders o on o.id = p.order_id and o.shop_id = p.shop_id
+              left join order_costs c on c.shop_id = p.shop_id and c.order_id = p.order_id and c.source = 'person'
+             where p.shop_id = ? and p.state = 'booked' and o.state in ('delivered','returned')
+               and not exists (select 1 from payout_lines l join payouts w on w.id = l.payout_id and w.state = 'closed' where l.shop_id = p.shop_id and l.parcel_id = p.id)
+               and not exists (select 1 from payout_accepts a where a.shop_id = p.shop_id and a.parcel_id = p.id)
+            ) m where (m.owed <> 0 or m.agreed is null)
+            SQL.($courier === null ? '' : ' and lower(m.courier) = lower(?)'), $courier === null ? [$shop] : [$shop, $courier]];
+    }
+
+    /** @return array<int, Known> */
+    private function uneven(?string $courier, string $only): array
+    {
         // Most parcels are long even: all was collected and paid, for no more than was agreed. The database
         // leaves those out, so a shop with years of parcels opens as fast as a new one. The rest is for Known.
         $open = <<<'SQL'
@@ -93,6 +166,7 @@ final class Books
                      and k.collected = case when k.reached then k.collect else 0 end
                      and (k.agreed is null or k.charge + k.fee <= k.agreed or k.charge <= k.agreed and k.fee <= 100 * ceil(k.collected * ? / 10000.0)))
             SQL;
+        $open .= $only;
         $values = [config()->integer('poshora.payouts.cash_fee')];
         if ($courier !== null) {
             $open .= ' and lower(k.courier) = lower(?)';

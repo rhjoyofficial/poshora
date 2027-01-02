@@ -18,12 +18,17 @@ final class Dues
     public function all(): array
     {
         $by = [];
-        foreach ($this->books->open() as $one) {
-            $by[mb_strtolower($one->courier)][] = $one;
+        foreach ($this->books->untouched() as $sum) {
+            $courier = mb_strtolower($sum['courier']);
+            $by[$courier] = [...$sum, 'courier' => $courier, 'label' => Payout::named($sum['courier'])];
+            unset($by[$courier]['rows']);
         }
-        $rows = [];
-        foreach ($by as $courier => $some) {
-            $row = ['courier' => (string) $courier, 'label' => Payout::named($some[0]->courier), 'owed' => 0, 'parcels' => 0, 'take_off' => 0, 'unsaid' => 0, 'oldest' => null, 'late' => 0];
+        $touched = [];
+        foreach ($this->books->touched() as $one) {
+            $touched[mb_strtolower($one->courier)][] = $one;
+        }
+        foreach ($touched as $courier => $some) {
+            $row = $by[$courier] ?? ['courier' => (string) $courier, 'label' => Payout::named($some[0]->courier), 'owed' => 0, 'parcels' => 0, 'take_off' => 0, 'unsaid' => 0, 'oldest' => null, 'late' => 0];
             foreach ($some as $one) {
                 $owed = $one->owed();
                 $row['owed'] += $owed;
@@ -36,8 +41,9 @@ final class Dues
                     $row['late'] += $days > 7 ? $owed : 0;
                 }
             }
-            $rows[] = $row;
+            $by[$courier] = $row;
         }
+        $rows = array_values($by);
         usort($rows, fn (array $a, array $b) => $b['owed'] <=> $a['owed']);
 
         return $rows;

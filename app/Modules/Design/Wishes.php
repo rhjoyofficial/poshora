@@ -14,6 +14,7 @@ use App\Modules\Writing\Writer;
 use App\Modules\Writing\WriterFailed;
 use App\Support\Tenancy\Tenant;
 use App\Support\Words;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -26,6 +27,9 @@ use Throwable;
 final class Wishes
 {
     public const LONG = 500;
+
+    /** Wishes that brought nothing cost nothing, until there are this many in a day. */
+    public const EMPTY_A_DAY = 20;
 
     public function __construct(
         private readonly Tenant $tenant, private readonly Writer $writer, private readonly DayBook $book, private readonly Credits $credits,
@@ -131,7 +135,7 @@ final class Wishes
             $changed = $design->sign() !== $before->sign();
             $now->update([
                 'state' => 'done', 'ended_at' => now(), 'answer' => $answer,
-                'draft' => $changed ? $design->kept() : null, 'used' => $this->credits->settle($turn->id, $done),
+                'draft' => $changed ? $design->kept() : null, 'used' => $this->credits->settle($turn->id, $done === 0 && $this->credits->emptyToday() >= self::EMPTY_A_DAY ? 1 : $done),
             ]);
 
             return $turn->photo !== null && ! in_array(true, array_column($adds, 'with_photo'), true) && ! str_contains((string) json_encode($design->kept()), $turn->photo['path']);
@@ -142,13 +146,31 @@ final class Wishes
     /** Nothing has changed and nothing is paid. False when it was over already. */
     public function fail(int $id, string $why): bool
     {
-        $turn = DB::transaction(function () use ($id, $why): ?Turn {
+        return $this->giveUp($id, $why, fn (Turn $turn): int => 0);
+    }
+
+    /**
+     * The person does not want to wait. What the company outside has begun we have to pay, so it is not for nothing:
+     * one credit for a wish, all of them for a drawing.
+     */
+    public function stop(int $id): bool
+    {
+        return $this->giveUp($id, 'stopped', fn (Turn $turn): int => match (true) {
+            $turn->state === 'waiting' => 0,
+            $turn->way === 'chat' => 1,
+            default => PHP_INT_MAX,
+        });
+    }
+
+    /** @param Closure(Turn): int $cost */
+    private function giveUp(int $id, string $why, Closure $cost): bool
+    {
+        $turn = DB::transaction(function () use ($id, $why, $cost): ?Turn {
             $turn = Turn::query()->lockForUpdate()->find($id);
             if ($turn === null || ! in_array($turn->state, ['waiting', 'working'], true)) {
                 return null;
             }
-            $this->credits->settle($id, 0);
-            $turn->update(['state' => 'failed', 'ended_at' => now(), 'answer' => [['say' => "failed.$why"]]]);
+            $turn->update(['state' => 'failed', 'ended_at' => now(), 'answer' => [['say' => "failed.$why"]], 'used' => $this->credits->settle($id, $cost($turn))]);
 
             return $turn;
         });

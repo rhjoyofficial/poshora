@@ -52,6 +52,7 @@ return [
     'invite_as' => 'Role: :role',
     'invite_yes' => 'Join',
     'invite_no' => 'No',
+    'invite_report' => 'I do not know this shop. Report it',
     'shops' => ['title' => 'Your shops', 'change' => 'Change the shop', 'not_open' => 'Not open yet', 'another' => 'Another shop', 'another_hint' => 'A second shop has its own goods, orders, staff and accounts. Your free orders are for all your shops together. With a paid plan a shop counts alone.'],
     'new_shop' => 'Open a new shop',
 
@@ -1979,6 +1980,7 @@ return [
         'all_in' => 'Every plan has everything: products, staff, couriers, accounts. We take nothing from your orders.',
         'used' => ':used orders this month, the plan has :most',
         'together' => 'These orders are counted together for: :shops. With a paid plan a shop counts alone.',
+        'what_counts' => 'Orders from your shop page and from WooCommerce count when you confirm them. Cancelled orders do not count.',
         'used_free' => ':used orders this month',
         'until' => 'Paid until :day',
         'ended' => 'Ended on :day. The free plan counts now.',
@@ -2149,6 +2151,7 @@ return [
         'supplier.changed' => ':by changed a supplier',
         'courier.keys_saved' => ':by entered courier keys',
         'courier.place_chosen' => ':by changed the pickup place',
+        'courier.usual' => ':by changed the usual courier account',
         'courier.keys_removed' => ':by deleted courier keys',
         'support.let_in' => ':by let Poshora look into the shop',
         'support.ended' => ':by ended the look of Poshora',

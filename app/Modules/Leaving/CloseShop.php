@@ -44,6 +44,8 @@ final class CloseShop
             if ($now->status !== 'closed') {
                 return;
             }
+            // A deletion that broke off may have put it there already.
+            Gone::drop($now);
             $now->update(['status' => 'paused']);
             $this->audit->write('shop.came_back', $now, ['status' => 'closed'], ['status' => 'paused']);
         });

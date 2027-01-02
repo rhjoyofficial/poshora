@@ -10,6 +10,7 @@ use App\Modules\Couriers\CourierDesk;
 use App\Modules\Couriers\CourierFailed;
 use App\Modules\Couriers\Enums\CourierName;
 use App\Modules\Couriers\Enums\Phase;
+use App\Modules\Couriers\Jobs\TellOfAccount;
 use App\Modules\Couriers\Models\CourierAccount;
 use App\Modules\Couriers\Models\Parcel;
 use App\Modules\Couriers\Said;
@@ -122,6 +123,7 @@ final class CourierPagesTest extends TestCase
 
     public function test_keys_are_checked_then_kept_and_never_shown_again(): void
     {
+        $this->withSession(['proved_at' => now()->getTimestamp()]);
         $this->get(self::AT.'/couriers/accounts')->assertOk()->assertInertia(fn (Page $page) => $page->component('couriers/accounts')->has('couriers', 3)->where('couriers.0.account', null));
 
         $this->from(self::AT.'/couriers/accounts')->post(self::AT.'/couriers/accounts/steadfast', ['keys' => ['api_key' => 'wrong', 'secret_key' => 'typed-secret']])
@@ -141,8 +143,40 @@ final class CourierPagesTest extends TestCase
         $this->get(self::AT.'/staff')->assertInertia(fn (Page $page) => $page->where('history.0.action', 'courier.keys_saved'));
     }
 
+    public function test_the_owner_hears_when_the_money_of_parcels_goes_elsewhere(): void
+    {
+        $keys = ['keys' => ['api_key' => 'abcd-9876', 'secret_key' => 'typed-secret']];
+        // An open computer is not enough.
+        $this->withSession(['proved_at' => now()->subMinutes(11)->getTimestamp()]);
+        $this->post(self::AT.'/couriers/accounts/steadfast', $keys)->assertRedirect('/prove');
+        $this->assertSame(0, $this->inShop(fn () => CourierAccount::query()->count()));
+        $this->withSession(['proved_at' => now()->getTimestamp()]);
+        $this->post(self::AT.'/couriers/accounts/steadfast', $keys)->assertSessionHasNoErrors();
+        Queue::assertPushed(TellOfAccount::class, 1);
+
+        $this->account(CourierName::Redx);
+        foreach ([1, 2] as $ignored) {
+            $this->post(self::AT.'/couriers/accounts/redx/usual')->assertSessionHasNoErrors();
+        }
+        // The second press changes nothing, so nobody hears of it.
+        Queue::assertPushed(TellOfAccount::class, 2);
+        $this->assertSame('redx', $this->inShop(fn () => CourierAccount::query()->where('usual', true)->sole()->courier->value));
+        $this->get(self::AT.'/staff')->assertInertia(fn (Page $page) => $page->where('history.0.action', 'courier.usual'));
+
+        $job = Queue::pushed(TellOfAccount::class)->last();
+        $this->assertInstanceOf(TellOfAccount::class, $job);
+        app()->call([$job, 'handle']);
+        $sent = end($this->sms->sent) ?: ['phone' => '', 'text' => ''];
+        $this->assertSame($this->owner->phone, $sent['phone']);
+        $this->assertStringContainsString('cret', $sent['text']);
+
+        $this->withSession(['proved_at' => now()->subMinutes(11)->getTimestamp()]);
+        $this->post(self::AT.'/couriers/accounts/steadfast/usual')->assertRedirect('/prove');
+    }
+
     public function test_a_pickup_place_comes_from_the_list_of_the_courier(): void
     {
+        $this->withSession(['proved_at' => now()->getTimestamp()]);
         $this->post(self::AT.'/couriers/accounts/pathao', ['keys' => ['client_id' => 'id12', 'client_secret' => 's', 'username' => 'u', 'password' => 'p']])->assertSessionHas('places');
         $account = $this->inShop(fn () => CourierAccount::query()->firstOrFail());
         $order = $this->order();

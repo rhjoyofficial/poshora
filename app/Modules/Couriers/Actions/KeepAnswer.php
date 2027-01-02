@@ -15,6 +15,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\OrderRefused;
 use App\Modules\Payouts\Books;
 use App\Modules\Payouts\Charges;
+use App\Modules\Watching\Outside;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,7 @@ final class KeepAnswer
                 return;
             }
 
+            Outside::worked((string) $parcel->getRawOriginal('courier'));
             $isNew = $parcel->state !== 'booked';
             // Whatever follows "partly delivered" is said of the rest. A person says what stayed.
             $phase = $parcel->state === 'booked' && $parcel->phase === Phase::Part ? Phase::Part : $said->phase;
@@ -64,6 +66,7 @@ final class KeepAnswer
     public function failed(int $parcelId, CourierFailed $e): void
     {
         $this->with($parcelId, function (Parcel $parcel, Order $order) use ($e): void {
+            in_array($e->why, ['away', 'unsure'], true) ? Outside::failed((string) $parcel->getRawOriginal('courier')) : Outside::worked((string) $parcel->getRawOriginal('courier'));
             if ($e->why === 'keys') {
                 // Not one more call with these keys: some couriers lock the door after ten.
                 CourierAccount::query()->whereKey($parcel->account_id)->update(['state' => 'refused']);

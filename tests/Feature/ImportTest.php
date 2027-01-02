@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Catalogue\Models\Variant;
+use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Import\Actions\BringRow;
 use App\Modules\Import\Actions\KeepRows;
 use App\Modules\Import\Found;
@@ -19,14 +20,17 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\SiteFailed;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Page;
 use OpenSpout\Common\Entity\Row;
@@ -310,6 +314,23 @@ final class ImportTest extends TestCase
         $this->inShop(fn () => Import::query()->update(['moved_at' => now()->subDays(31)]));
         DB::select('select forget_imports()');
         $this->assertSame([0, 0], $this->inShop(fn () => [Import::query()->count(), ImportRow::query()->count()]));
+    }
+
+    public function test_when_all_places_for_photos_are_taken_the_row_waits_for_another_turn(): void
+    {
+        $this->site(['/product/1' => self::page(['name' => 'Honey', 'image' => 'https://cdn.example/1.jpg', 'offers' => self::offer(990)])]);
+        $this->start();
+        Sleep::fake(syncWithCarbon: true);
+        $locks = array_map(fn (int $i) => Cache::lock("photos-open$i", 600), range(1, PhotoStore::OPEN_AT_ONCE));
+        array_map(fn (Lock $lock) => $lock->get(), $locks);
+        $this->bring();
+        $this->assertSame(['bringing', null, 'waiting', 0], [$this->import()->state, $this->import()->turn_at, $this->row('Honey')->state, $this->inShop(fn () => Product::query()->count())]);
+        Queue::assertPushed(fn (BringRows $job) => $job->delay === 60);
+
+        array_map(fn (Lock $lock) => $lock->release(), $locks);
+        $seat = $this->inShop(fn () => Member::query()->firstOrFail());
+        app()->call([new BringRows($this->mine->id, $this->import()->id, $seat->id), 'handle']);
+        $this->assertSame(['done', 0], [$this->import()->state, $this->row('Honey')->photos_missed]);
     }
 
     public function test_a_long_queue_loses_no_work(): void

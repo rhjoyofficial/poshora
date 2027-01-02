@@ -1,0 +1,18 @@
+# Names without www (see Caddyfile.bare). For a small server of its own:
+#   ASK_NAME=https://app.example.com/up/name docker compose -f server/compose.bare.yaml up -d
+# Its address goes into DOMAIN_BARE_IP.
+name: poshora-bare
+services:
+  bare:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    environment: { ASK_NAME: "${ASK_NAME:?the address of the app that knows the names}" }
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile.bare:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+    mem_limit: 256m
+volumes:
+  certificates:

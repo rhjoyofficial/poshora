@@ -12,6 +12,8 @@ return [
     'shop_closed' => 'Poshora: :shop is closed. Until :day you can open it again. After that everything is deleted.',
     'shop_closing' => 'Poshora: all data of :shop is deleted on :day. Open Poshora to keep the shop or take your data.',
     'pay_number' => 'Poshora: buyers of :shop now send :how money to the number ending in :end. Not you? Sign in, switch it off and change your key.',
+    'courier_account' => 'Poshora: the money of parcels of :shop can now go to the :courier account ending in :end. Not you? Sign in and look at Settings, Couriers.',
+    'many_warnings' => 'Poshora: many changes at :shop today. This is the last SMS about them today. Not you? Sign in and change your key.',
     'booking' => 'Poshora: somebody asks for a call from :shop. Number :phone. The list is under Bookings.',
     'booking_when' => 'Poshora: a request at :shop for :when. Number :phone. The list is under Bookings.',
     'booking_many' => 'Poshora: more requests have come at :shop. See the list under Bookings.',

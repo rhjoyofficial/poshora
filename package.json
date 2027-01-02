@@ -4,7 +4,8 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "check": "tsc --noEmit && oxlint --deny-warnings resources/js"
+        "check": "tsc --noEmit && oxlint --deny-warnings resources/js",
+        "test:browser": "node tests/browser/paths.mjs"
     },
     "dependencies": {
         "@fontsource-variable/anek-bangla": "^6.0.0",
@@ -22,8 +23,10 @@
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.4.0",
+        "axe-core": "4.14.1",
         "laravel-vite-plugin": "^3.2.2",
         "oxlint": "^1.100.0",
+        "playwright-core": "1.66.1",
         "tailwindcss": "^4.3.5",
         "typescript": "^7.1.2",
         "vite": "^8.4.6"

@@ -48,5 +48,5 @@ return [
     'sign_odd' => 'Something went wrong on our side. No credits were taken.',
     'sign_refused' => 'This could not be drawn, and no credits were taken. Try other words.',
     'sign_no_right' => 'The owner has not opened this to you. No credits were taken.',
-    'sign_stopped' => 'Stopped. No credits were taken.',
+    'sign_stopped' => 'Stopped. If the drawing had begun, its credits are used.',
 ];

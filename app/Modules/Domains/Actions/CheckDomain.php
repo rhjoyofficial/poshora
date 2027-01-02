@@ -160,7 +160,7 @@ final class CheckDomain
 
         if (! $kept) {
             // Removed by the owner while we were asking.
-            CloseOutside::dispatch($id, $domain->host);
+            CloseOutside::soon($id, $domain->host);
 
             return null;
         }
@@ -212,7 +212,7 @@ final class CheckDomain
                 $this->audit->write('domain.lost', $domain, before: ['host' => $domain->host]);
             }
             if ($saved && ($outside !== null || $domain->went_outside)) {
-                CloseOutside::dispatch($outside, $domain->host)->afterCommit();
+                CloseOutside::soon($outside, $domain->host);
             }
         });
     }

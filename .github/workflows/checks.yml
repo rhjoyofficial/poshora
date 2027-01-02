@@ -1,0 +1,158 @@
+# Runs on each push. A branch goes to main only when "everything" is green.
+name: Checks
+
+on:
+  push:
+  # A fault in a package is often found long after the last push.
+  schedule:
+    - cron: "40 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  POSTGRES: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # 18.7
+  GITLEAKS: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f # 8.30.1
+  EXTENSIONS: pdo_pgsql, redis, gd, exif, intl, pcntl, bcmath, zip
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with: { php-version: "8.5", extensions: "${{ env.EXTENSIONS }}", coverage: none, tools: composer }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.cache/composer, key: "composer-${{ hashFiles('composer.lock') }}", restore-keys: composer- }
+      - run: composer validate --strict
+      - run: composer install --no-interaction --no-progress
+      - name: Known faults in packages
+        run: composer audit --locked
+      - name: Format
+        run: vendor/bin/pint --test
+      - name: Static check
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=2G
+
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: Known faults in packages
+        run: npm audit
+      - name: Types and lint
+        run: npm run check
+      - run: npm run build
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    env: { DB_HOST: 127.0.0.1 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # The same version and the same two roles as on the server. Without the rules between shops a test would prove nothing.
+      - name: Database
+        run: >
+          docker run -d --name postgres -p 127.0.0.1:5432:5432 -v "$PWD/docker/postgres:/docker-entrypoint-initdb.d:ro"
+          -e POSTGRES_PASSWORD=local_only -e DB_OWNER_PASSWORD=local_only -e DB_APP_PASSWORD=local_only
+          "$POSTGRES" -c fsync=off -c synchronous_commit=off
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.5"
+          extensions: ${{ env.EXTENSIONS }}
+          coverage: none
+          tools: composer
+          ini-values: memory_limit=512M, upload_max_filesize=12M, post_max_size=40M
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.cache/composer, key: "composer-${{ hashFiles('composer.lock') }}", restore-keys: composer- }
+      - run: composer install --no-interaction --no-progress
+      - name: Tables
+        run: |
+          for i in $(seq 60); do docker exec postgres psql -h 127.0.0.1 -U postgres -d poshora_test -qc 'select 1' > /dev/null 2>&1 && break; sleep 1; done
+          php artisan migrate:fresh --database=owner --env=testing --force --quiet
+      - name: Tests
+        run: |
+          names=$(find tests -name '*Test.php' | LC_ALL=C sort | awk -v part=${{ matrix.part }} 'NR % 6 == part % 6' | xargs -n1 basename -s .php | paste -sd '|')
+          test -n "$names"
+          php artisan test --filter="\\\\($names)::"
+
+  # A buyer orders, the shop packs, the owner pays: in a real browser, and every page read by axe.
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PASSWORD: local_only
+      DB_OWNER_PASSWORD: local_only
+      APP_ENV: local
+      APP_URL: http://localhost:8000
+      SHOP_DOMAIN: poshora.localhost
+      DOMAIN_TARGET: go.poshora.localhost
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      PAY_DRIVER: practice
+      COURIER_DRIVER: practice
+      PHP_CLI_SERVER_WORKERS: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Database
+        run: >
+          docker run -d --name postgres -p 127.0.0.1:5432:5432 -v "$PWD/docker/postgres:/docker-entrypoint-initdb.d:ro"
+          -e POSTGRES_PASSWORD=local_only -e DB_OWNER_PASSWORD=local_only -e DB_APP_PASSWORD=local_only
+          "$POSTGRES" -c fsync=off -c synchronous_commit=off
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with: { php-version: "8.5", extensions: "${{ env.EXTENSIONS }}", coverage: none, tools: composer }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.cache/composer, key: "composer-${{ hashFiles('composer.lock') }}", restore-keys: composer- }
+      - run: composer install --no-interaction --no-progress
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Sample shop
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force --quiet
+          for i in $(seq 60); do docker exec postgres psql -h 127.0.0.1 -U postgres -d poshora -qc 'select 1' > /dev/null 2>&1 && break; sleep 1; done
+          php artisan migrate:fresh --seed --database=owner --force --quiet
+      - name: Ways through the app
+        run: |
+          php artisan serve --port=8000 --no-reload > serve.log 2>&1 &
+          for i in $(seq 30); do curl -sf http://localhost:8000/sign-in > /dev/null && break; sleep 1; done
+          mkdir -p pictures
+          PICTURES=pictures npm run test:browser || { tail -n 40 serve.log storage/logs/laravel*.log 2>/dev/null; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: pictures, path: pictures, retention-days: 5 }
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS" git /repo --config /repo/.gitleaks.toml --redact --no-banner
+
+  everything:
+    if: always()
+    needs: [code, pages, tests, browser, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false

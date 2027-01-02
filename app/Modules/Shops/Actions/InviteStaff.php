@@ -5,6 +5,8 @@ namespace App\Modules\Shops\Actions;
 use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Member;
 use App\Support\Audit\AuditLog;
+use App\Support\Counter;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -12,11 +14,20 @@ final class InviteStaff
 {
     private const DAYS_AFTER_NO = 30;
 
-    public function __construct(private readonly AuditLog $audit) {}
+    private const A_DAY = 30;
+
+    public function __construct(private readonly AuditLog $audit, private readonly Tenant $tenant) {}
 
     public function __invoke(string $name, string $phone, Role $role): Member
     {
         abort_if($role === Role::Owner, 403);
+        // Three people who do not know this shop are no mistake any more.
+        if (DB::scalar('select count(*) from reported_shops() where shop_id = current_shop()') > 0) {
+            throw ValidationException::withMessages(['phone' => __('staff.reported')]);
+        }
+        if (Counter::hit('invites:'.$this->tenant->requireShopId(), 86400) > self::A_DAY) {
+            throw ValidationException::withMessages(['phone' => __('staff.too_many')]);
+        }
 
         return DB::transaction(function () use ($name, $phone, $role): Member {
             $member = Member::query()->where('phone', $phone)->lockForUpdate()->first();

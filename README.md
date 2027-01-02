@@ -2,7 +2,7 @@
 
 A shop builder and back office for people who sell online in Bangladesh. One system holds many shops: each seller gets a shop page, orders, stock, courier work and a clear answer to "what was left today?".
 
-**Status:** in development. Not ready for use.
+**Status:** built, not open yet. Payments, SMS, messages, ads and calls were tried against stand-ins, not against the real companies.
 
 ## What works now
 - Sign in with a phone code, or with Google once its keys are set
@@ -16,6 +16,9 @@ A shop builder and back office for people who sell online in Bangladesh. One sys
 - Purchases, costs and what was really left, returns, and matching the payments of couriers
 - Payment in advance: through bKash, or to the seller's own number with a TrxID that somebody checks. A small Android app (`phone/`) can do the checking
 - The look of the shop by hand or in the seller's own words, as a draft first
+- Own names for shops, messages and calls in one place, bookings, offers, and a link with a WooCommerce shop
+- Plans, a balance, and leaving with all data
+- Files of the live server with release, way back, backup and practice: [server/README.md](server/README.md). What to do when something breaks: [server/TROUBLE.md](server/TROUBLE.md). All settings: [server/live.env.example](server/live.env.example)
 - Bangla first, with an English switch
 
 ## Built with

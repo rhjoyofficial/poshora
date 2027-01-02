@@ -13,6 +13,7 @@ use App\Modules\Design\Design;
 use App\Modules\Design\DesignRefused;
 use App\Modules\Design\Jobs\WorkOnWish;
 use App\Modules\Design\LiveDesign;
+use App\Modules\Design\Models\CreditMove;
 use App\Modules\Design\Models\Offer;
 use App\Modules\Design\Models\Turn;
 use App\Modules\Design\Steps;
@@ -442,24 +443,24 @@ final class ChatTest extends TestCase
         $this->assertSame(['done', ['colour']], [$turn->state, $this->lines($turn)]);
     }
 
-    public function test_a_stop_costs_nothing_and_what_comes_later_is_thrown_away(): void
+    public function test_a_stop_costs_one_credit_once_it_has_begun_and_what_comes_later_is_thrown_away(): void
     {
         $this->writer(function (): Written {
-            $this->inShop(fn () => $this->assertTrue(app(Wishes::class)->fail(Turn::query()->firstOrFail()->id, 'stopped')));
+            $this->inShop(fn () => $this->assertTrue(app(Wishes::class)->stop(Turn::query()->firstOrFail()->id)));
             app(Tenant::class)->enter($this->mine);
 
             return new Written(['steps' => [['do' => 'colour', 'colour' => '#1f6b3b']]]);
         });
         $this->post('/s/rongdhonu/look/say', ['seen' => 0, 'said' => 'green'])->assertSessionHasNoErrors();
         $turn = $this->work();
-        $this->assertSame(['failed', ['failed.stopped'], 300, 0], [$turn->state, $this->lines($turn), $this->left(), $this->seen()]);
+        $this->assertSame(['failed', ['failed.stopped'], 1, 299, 0], [$turn->state, $this->lines($turn), $turn->used, $this->left(), $this->seen()]);
 
         // Before the worker has begun, with the button.
         $this->post('/s/rongdhonu/look/say', ['seen' => 0, 'said' => 'green'])->assertSessionHasNoErrors();
         $id = $this->inShop(fn () => Turn::query()->orderByDesc('id')->firstOrFail()->id);
         $this->post("/s/rongdhonu/look/stop/$id")->assertSessionHasNoErrors();
         $this->work();
-        $this->assertSame([300, 1], [$this->left(), $this->inShop(fn () => Writing::query()->count())]);
+        $this->assertSame([299, 1], [$this->left(), $this->inShop(fn () => Writing::query()->count())]);
         $this->get('/s/rongdhonu/look')->assertInertia(fn (Page $page) => $page->where('draft.busy', false)->where('chat.turns.1.state', 'stopped'));
         $this->post("/s/rongdhonu/look/stop/$id")->assertSessionHasErrors(['said' => __('design.refused.too_late', locale: 'bn')]);
 
@@ -468,7 +469,23 @@ final class ChatTest extends TestCase
         $other = $this->person('+8801712000009', 'Keya');
         $this->shop($other, 'keya');
         $this->actingAs($other)->post('/s/keya/look/stop/'.($id + 1))->assertSessionHasErrors('said');
-        $this->assertSame(294, $this->left());
+        $this->assertSame(293, $this->left());
+    }
+
+    public function test_wishes_that_bring_nothing_are_free_only_so_often(): void
+    {
+        $this->say('hm', []);
+        $this->assertSame(300, $this->left());
+        $this->inShop(function (): void {
+            $one = Turn::query()->firstOrFail();
+            foreach (range(2, Wishes::EMPTY_A_DAY) as $ignored) {
+                $more = Turn::query()->create(['user_id' => $one->user_id, 'by_name' => 'x', 'way' => 'chat', 'said' => 'hm', 'state' => 'done', 'base' => $one->base, 'answer' => [], 'ended_at' => now(), 'closed_at' => now()]);
+                CreditMove::query()->create(['turn_id' => $more->id, 'kind' => 'held', 'amount' => -1]);
+                CreditMove::query()->create(['turn_id' => $more->id, 'kind' => 'back', 'amount' => 1]);
+            }
+        });
+        $turn = $this->say('hm', []);
+        $this->assertSame([1, 299], [$turn->used, $this->left()]);
     }
 
     public function test_a_crash_gives_the_credits_back_at_once(): void

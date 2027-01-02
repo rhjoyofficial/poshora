@@ -4,6 +4,8 @@ namespace App\Modules\Help;
 
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Returns\ReturnRefused;
+use App\Support\Counter;
+use App\Support\Tenancy\Tenant;
 use App\Support\Typed;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -48,6 +50,8 @@ final class Talk
         ];
     }
 
+    private const PHOTOS_A_DAY = 30;
+
     public function say(Request $request, bool $asUs, ?string $name): void
     {
         $data = $request->validate([
@@ -55,6 +59,10 @@ final class Talk
             'photo' => ['nullable', 'file', 'max:12288'],
         ], ['body.required_without' => __('help.empty')], ['body' => __('ui.help.write'), 'photo' => __('ui.help.photo')]);
         $photo = $data['photo'] ?? null;
+        // Each one is kept for a year.
+        if ($photo instanceof UploadedFile && ! $asUs && Counter::hit('help-photos:'.app(Tenant::class)->requireShopId(), 86400) > self::PHOTOS_A_DAY) {
+            throw ValidationException::withMessages(['photo' => __('help.many_photos')]);
+        }
 
         try {
             $this->photos->keep($photo instanceof UploadedFile ? [$photo] : [], fn (array $names) => HelpMessage::query()->create([

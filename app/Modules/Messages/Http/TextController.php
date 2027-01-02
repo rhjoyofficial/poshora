@@ -102,7 +102,7 @@ final class TextController extends Controller
         foreach (News::cases() as $news) {
             $names["words.$news->value"] = __("ui.sms.news.$news->value");
         }
-        $typed = $request->validate(['words' => ['required', 'array'], ...array_fill_keys(array_keys($names), ['nullable', 'string', 'max:'.Wording::LONGEST])], attributes: $names)['words'];
+        $typed = $request->validate(['words' => ['required', 'array'], ...array_fill_keys(array_keys($names), ['nullable', 'string', 'max:'.Wording::LONGEST])], attributes: $names)['words'] ?? [];
 
         $words = [];
         foreach (News::cases() as $news) {
@@ -154,6 +154,7 @@ final class TextController extends Controller
         return match ($why) {
             'place' => __('messages.wrong.place', ['places' => implode(' ', array_map(fn (string $place) => '{'.$place.'}', $news->places()))]),
             'link' => __('messages.wrong.link'),
+            'claim' => __('messages.wrong.claim'),
             default => __("messages.why.$why"),
         };
     }

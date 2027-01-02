@@ -1,0 +1,204 @@
+# The front server. It stands behind the tunnel of Cloudflare and has no door to the internet of its own.
+{
+	admin off
+	auto_https off
+	persist_config off
+
+	# Its own troubles. What a visitor sent is left out, for an address can hold the key to an order.
+	log default {
+		output stdout
+		level WARN
+		format filter {
+			request>uri regexp "(^/(?:o|hooks|woo|draft)/)[^?]*(?:\?.*)?|(/)[0-9A-Za-z]{20,}|\?.*" "${1}${2}"
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+		}
+	}
+
+	servers {
+		protocols h1
+		# Only the tunnel may say who the visitor is.
+		trusted_proxies static {$EDGE_NET}
+		client_ip_headers Cf-Connecting-Ip
+		max_header_size 32KB
+		timeouts {
+			read_header 10s
+			read_body 2m
+			write 2m
+			idle 2m
+		}
+	}
+}
+
+(to_app) {
+	# While a release switches over, a visitor waits a moment and sees no error.
+	lb_try_duration 20s
+	lb_try_interval 250ms
+	header_up X-Forwarded-For {client_ip}
+	header_up X-Forwarded-Proto https
+	header_up -X-Forwarded-Host
+	header_up -X-Forwarded-Port
+	header_up -X-Forwarded-Prefix
+	header_up -Forwarded
+	header_up -Proxy
+	header_down -X-Powered-By
+	transport fastcgi {
+		root /app/public
+		# Who it is, in a word that no header can become. The app takes only this one (KnowVisitor).
+		env VISITOR_IP {client_ip}
+		split .php
+		dial_timeout 3s
+		read_timeout 95s
+	}
+}
+
+:8080 {
+	root * /srv/public
+
+	# Visits, two weeks. Nothing after the question mark, and no keys: LiveTest compares this line with the addresses of the app.
+	log {
+		output file /var/log/visits/visits.log {
+			mode 0600
+			roll_size 50MiB
+			roll_interval 24h
+			roll_keep 60
+			roll_keep_for 336h
+		}
+		format filter {
+			request>uri regexp "(^/(?:o|hooks|woo|draft)/)[^?]*(?:\?.*)?|(/)[0-9A-Za-z]{20,}|\?.*" "${1}${2}"
+			request>headers delete
+			request>remote_ip delete
+			request>remote_port delete
+			request>tls delete
+			resp_headers delete
+			user_id delete
+		}
+	}
+
+	# Cloudflare tells how the visitor came. Nobody stays on an open line.
+	@open header X-Forwarded-Proto http
+	redir @open https://{host}{uri} 308
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-Via
+	}
+
+	# A stranger sends words, not files. Files come from sellers who show a visit, and never at another name.
+	@files {
+		host {$APP_HOST}
+		path /s/*
+		header_regexp Content-Type (?i)^multipart/form-data
+		header Cookie *__Host-poshora=*
+	}
+	@doors {
+		host {$APP_HOST}
+		path /hooks/*
+	}
+	@words {
+		not {
+			host {$APP_HOST}
+			path /s/*
+			header_regexp Content-Type (?i)^multipart/form-data
+			header Cookie *__Host-poshora=*
+		}
+		not {
+			host {$APP_HOST}
+			path /hooks/*
+		}
+	}
+	# A buyer types an order. Only a photo for a return or a review needs more room.
+	@typed {
+		not host {$APP_HOST}
+		not header_regexp Content-Type (?i)^multipart/form-data
+	}
+	# All but the files is kept in memory here until it is whole, so it is small and does not take long.
+	request_body @files {
+		max_size 41MB
+	}
+	request_body @doors {
+		max_size 3MB
+	}
+	request_body @words {
+		max_size 1MB
+	}
+	request_body @typed {
+		max_size 128KB
+	}
+	# Whoever falls silent is cut off. For files the second number is a least speed, in bytes a second: it stops those who
+	# send one letter now and then, and a phone may lose its mast for a moment. It is no good for the others, because it
+	# counts like savings: whoever sent a lot quickly may then be silent for minutes. What those hold is memory here.
+	# The cut comes after the time below and the 20 seconds in which to_app tries again. In all nobody has more than read_body.
+	timeouts @files {
+		read_timeout 30s 4096
+	}
+	timeouts @doors {
+		read_timeout 10s
+	}
+	timeouts @words {
+		read_timeout 10s
+	}
+
+	@hidden path */.* *.php
+	handle @hidden {
+		respond 404
+	}
+
+	# Names of these files change with what is in them, so they can be kept for good.
+	handle /build/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		header Access-Control-Allow-Origin "*"
+		encode zstd gzip
+		file_server
+	}
+	handle /photos/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		header Content-Security-Policy "default-src 'none'; sandbox"
+		file_server
+	}
+	@ready {
+		file {path}
+		not path */
+	}
+	handle @ready {
+		header Cache-Control "public, max-age=86400"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+
+	# Files of sellers come slowly and take long. They have helpers of their own, so they never take those of the buyers.
+	# The same rule as for the size above: what goes to the others is never longer than what is read here first.
+	handle @files {
+		rewrite * /index.php
+		reverse_proxy app:9001 {
+			import to_app
+		}
+	}
+	handle {
+		encode zstd gzip
+		rewrite * /index.php
+		reverse_proxy app:9000 {
+			# Read here to its end first. Somebody who sends one letter a second then keeps nobody in the app busy.
+			request_buffers 3MB
+			import to_app
+		}
+	}
+
+	handle_errors {
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control no-store
+		@large expression {err.status_code} == 413
+		respond @large "ফাইলটা বেশি বড়। ছোট করে আবার দিন।
+
+This is too large. Please send something smaller." 413
+		@away expression {err.status_code} >= 500
+		respond @away "একটু পরে আবার চেষ্টা করুন।
+
+Please try again in a moment." {err.status_code}
+		respond {err.status_code}
+	}
+}

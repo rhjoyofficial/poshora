@@ -507,4 +507,20 @@ final class SellerShopTest extends TestCase
         }
         $this->assertSame('loom', $this->front()->look);
     }
+
+    public function test_the_texts_are_sent_once_and_again_in_another_language(): void
+    {
+        $this->actingAs($this->owner);
+        $inside = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) $this->get('/s/rongdhonu/settings')->assertOk()->inertiaPage()['version']];
+        $first = $this->get('/s/rongdhonu/settings', $inside)->assertOk();
+        $this->assertArrayHasKey('save', $first->json('props.texts'));
+        $inside['X-Inertia-Except-Once-Props'] = implode(',', array_keys($first->json('onceProps')));
+
+        $next = $this->get('/s/rongdhonu/settings', $inside)->assertOk();
+        $this->assertArrayNotHasKey('texts', $next->json('props'));
+        $this->assertLessThan(20000, strlen((string) $next->getContent()));
+
+        $this->owner->forceFill(['locale' => $this->owner->locale === 'en' ? 'bn' : 'en'])->save();
+        $this->assertArrayHasKey('save', $this->get('/s/rongdhonu/settings', $inside)->assertOk()->json('props.texts'));
+    }
 }

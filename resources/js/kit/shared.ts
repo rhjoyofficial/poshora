@@ -21,6 +21,12 @@ export type Shared = {
 
 export const useShared = () => usePage().props as unknown as Shared;
 
+/** Words to look for, sent beside the address and not in it. */
+export const saying = (words: string) => ({ 'X-Words': encodeURIComponent(words) });
+
+/** What was looked for, as it may stand in an address. */
+export const useAsked = () => new URLSearchParams(usePage().url.split('?')[1] ?? '').get('q') ?? '';
+
 /** Finds a text by its path, such as `role.owner`, and fills in `:name` parts. */
 export function useText() {
     const { texts } = useShared();

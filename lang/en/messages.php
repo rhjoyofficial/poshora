@@ -29,6 +29,7 @@ return [
     'buyer_said_no' => 'The buyer switched it off. Only they can switch it on again.',
     'wrong' => [
         'place' => 'Only these can be filled in here: :places',
+        'claim' => 'An SMS about an order cannot say that something heals, is guaranteed or was approved.',
         'link' => 'No other link can stand here. Use {link} for the link to the order. Leave a space after a full stop.',
     ],
 ];

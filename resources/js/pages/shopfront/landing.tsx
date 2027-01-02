@@ -1,13 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import { useId } from 'react';
 import { ToBin } from '@/kit/bin';
+import { Promises } from '@/kit/claims';
 import { Area, Button, Field, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
 import { Editor } from '@/kit/shell';
 
 type Page = { id: number; product_id: number; slug: string; headline: string; body: string; live: boolean; seen: string };
 
-export default function LandingPage({ page, products, start }: { page: Page | null; products: { id: number; name: string }[]; start: string }) {
+export default function LandingPage({ page, products, start, claims }: { page: Page | null; claims: string[]; products: { id: number; name: string }[]; start: string }) {
     const { shop } = useShared();
     const t = useText();
     const id = useId();
@@ -27,6 +28,7 @@ export default function LandingPage({ page, products, start }: { page: Page | nu
                 <Button busy={form.processing} className="flex-1 lg:flex-none">{t('save')}</Button>
             )}
         >
+            <Promises words={claims} />
             <div>
                 <label htmlFor={id} className="mb-1.5 block text-small font-semibold">{t('col_product')}</label>
                 <select id={id} aria-invalid={!!errors.product_id} aria-describedby={`${id}-note`} value={data.product_id} onChange={(event) => setData('product_id', event.target.value)} className={`min-h-12 w-full rounded-box border bg-surface px-3 outline-none focus:border-ink focus:ring-1 focus:ring-ink ${errors.product_id ? 'border-bad' : 'border-line'}`}>

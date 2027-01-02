@@ -32,8 +32,6 @@ final class SecurityController extends Controller
                 'secret' => $secret,
                 'link' => 'otpauth://totp/'.rawurlencode('Poshora:'.Phone::local($user->phone)).'?'.http_build_query(['secret' => $secret, 'issuer' => 'Poshora']),
             ],
-            // Shown once. The next page load no longer has them.
-            'codes' => $request->session()->get('recovery_codes'),
             'onward' => is_string($onward) ? $onward : route('shops'),
         ]);
     }
@@ -49,16 +47,19 @@ final class SecurityController extends Controller
     {
         $typed = $request->validate(['code' => ['required', 'string', 'max:30']])['code'];
         $user = $this->user($request);
-        $codes = $this->second->confirm($user, $typed);
+        // Shown once, and not kept in the history of the browser.
+        Inertia::flash('recovery_codes', $this->second->confirm($user, $typed));
         // Who was signed in somewhere with the phone alone has to come through both doors.
         $this->second->signOutOthers($user, $request);
 
-        return to_route('security')->with('recovery_codes', $codes);
+        return to_route('security');
     }
 
     public function codes(Request $request): RedirectResponse
     {
-        return to_route('security')->with('recovery_codes', $this->second->newCodes($this->user($request)));
+        Inertia::flash('recovery_codes', $this->second->newCodes($this->user($request)));
+
+        return to_route('security');
     }
 
     public function off(Request $request): RedirectResponse

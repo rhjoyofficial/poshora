@@ -12,6 +12,7 @@ use App\Modules\Calls\SoundStore;
 use App\Modules\Catalogue\PhotoStore;
 use App\Modules\Couriers\Jobs\AskParcel;
 use App\Modules\Domains\Jobs\CheckOneDomain;
+use App\Modules\Domains\Jobs\CloseOutside;
 use App\Modules\Leaving\Jobs\ForgetShop;
 use App\Modules\Leaving\Jobs\TellOwner;
 use App\Modules\Messages\Enums\News;
@@ -25,6 +26,11 @@ use App\Modules\Plans\Jobs\WarnOfPlan;
 use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Watching\Alarm;
+use App\Modules\Watching\Live;
+use App\Modules\Watching\Look;
+use App\Modules\Watching\Sweep;
+use App\Modules\Watching\Watch;
 use App\Modules\Woo\Jobs\ReadWoo;
 use App\Modules\Woo\Models\WooShop;
 use App\Support\Day;
@@ -33,8 +39,12 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
+
+// First, and without a lock: this is what tells when something else hangs.
+Schedule::call(fn (Watch $watch) => $watch->round())->name('watch')->everyMinute()->when(Watch::isOn(...));
 
 Schedule::call(fn () => DB::select('select wake_imports()'))->name('wake-imports')->everyFiveMinutes()->onOneServer();
 
@@ -347,6 +357,7 @@ Artisan::command('help:person {phone} {--off : take the right away}', function (
 
     $people = DB::connection('owner')->table('support_people');
     $this->option('off') ? $people->where('user_id', $id)->delete() : $people->insertOrIgnore(['user_id' => $id]);
+    $this->option('off') || Log::alert('Somebody was given the right to answer sellers.');
     $this->line($this->option('off') ? 'This person no longer answers sellers.' : 'This person can answer sellers at /help-desk.');
 
     return 0;
@@ -377,3 +388,47 @@ Artisan::command('calls:look', function (): int {
 
     return 0;
 })->purpose('Calls whose end was never told. The shop has its money back. Look for them on the bill of the telephone company');
+
+Schedule::command('queue:prune-failed --hours=720')->dailyAt('04:30')->onOneServer();
+Schedule::call(fn () => DB::select('select forget_old_photos()'))->name('forget-old-photos')->dailyAt('04:15')->onOneServer();
+
+// What six tries did not close.
+Schedule::call(function (): void {
+    foreach (DB::table('names_to_close')->where('since', '<', now()->subDay())->limit(100)->get() as $one) {
+        CloseOutside::dispatch($one->outside_id, $one->host);
+    }
+})->name('close-names')->dailyAt('04:25')->onOneServer();
+
+// In the background, because it reads every table.
+Schedule::command('files:sweep --delete')->weeklyOn(6, '02:10')->timezone('Asia/Dhaka')->runInBackground()->onOneServer();
+
+Artisan::command('files:sweep {--delete : not only count} {--sure : also when it is a great part of all}', function (Sweep $sweep): int {
+    $rows = array_map(fn (string $disk) => [$disk, ...array_values(array_map(fn (int|bool $one) => is_bool($one) ? ($one ? 'yes' : 'no') : $one, $sweep->disk($disk, (bool) $this->option('delete'), (bool) $this->option('sure'))))], Sweep::DISKS);
+    $this->table(['where', 'older than a week', 'of no use', 'files deleted', 'stopped'], $rows);
+
+    return in_array('yes', array_column($rows, 4), true) ? 1 : 0;
+})->purpose('Photos and sounds that no row speaks of. Only counts them without --delete');
+
+Artisan::command('watch:look', function (Look $look): int {
+    $this->table(['what', 'text', 'also at night'], array_map(fn ($one) => [$one->name, $one->text, $one->urgent ? 'yes' : 'no'], $look->all()));
+    Watch::isOn() || $this->warn('The watch is off here (WATCH), so nobody is told.');
+
+    return 0;
+})->purpose('What is wrong just now, or waits for one of us');
+
+// After each change of a phone or a server: an alarm that was never heard is only a hope.
+// The release asks this before it switches over.
+Artisan::command('live:check', function (): int {
+    array_map(fn (string $note) => $this->line("To know: $note."), Live::notes());
+    array_map(fn (string $fault) => $this->error("Put right: $fault."), $faults = Live::faults());
+    $faults === [] && $this->info('The settings are fit for a live server.');
+
+    return $faults === [] ? 0 : 1;
+})->purpose('Look at the settings of a live server');
+
+Artisan::command('watch:try', function (Alarm $alarm): int {
+    $done = $alarm->send('This is only a try of the alarm.');
+    $this->line($done ? 'Sent. Look whether it came to every phone and to the mail.' : 'It could not be sent to anybody. See WATCH_PHONES, WATCH_MAIL and the log.');
+
+    return $done ? 0 : 1;
+})->purpose('Send a try alarm to all of our people');

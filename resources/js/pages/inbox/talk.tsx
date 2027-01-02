@@ -47,6 +47,7 @@ export function Talk({ chat, talk, base, tail, maySet }: { chat: About; talk: Ta
             <header className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-x-2 border-b border-line bg-bg px-2 py-2 lg:mx-0 lg:px-0">
                 <Link href={`${base}${tail}`} aria-label={t('inbox/back')} className="grid size-12 shrink-0 place-items-center rounded-box hover:bg-sunken lg:hidden"><ArrowLeftIcon size={24} aria-hidden /></Link>
                 <div className="min-w-0 grow">
+                    <h1 className="sr-only lg:hidden">{t('inbox/title')}</h1>
                     <h2 className="truncate text-h3 font-semibold">{chat.name || t('inbox/buyer')}</h2>
                     <p className="truncate text-small text-muted">{[place, chat.line, chat.phone !== chat.name && chat.phone].filter(Boolean).join(', ')}</p>
                 </div>

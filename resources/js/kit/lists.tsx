@@ -1,7 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { ImageSquareIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useText } from './shared';
+import { saying, useText } from './shared';
 
 const tones = {
     good: 'bg-good-soft text-good', warn: 'bg-warn-soft text-warn', bad: 'bg-bad-soft text-bad', quiet: 'bg-sunken text-muted',
@@ -27,7 +27,9 @@ export function Search({ value, label, hint, keep = {} }: { value: string; label
         if (text.trim() === sent.current) return;
         const timer = setTimeout(() => {
             sent.current = text.trim();
-            router.get(window.location.pathname, { ...keep, ...(sent.current ? { q: sent.current } : {}) }, { preserveState: true, preserveScroll: true, replace: true });
+            // A phone number never stands in an address. The server seals it.
+            const quiet = /\p{Nd}{5}/u.test(sent.current.replace(/[\s+-]/g, ''));
+            router.get(window.location.pathname, { ...keep, ...(sent.current && !quiet ? { q: sent.current } : {}) }, { preserveState: true, preserveScroll: true, replace: true, headers: quiet ? saying(sent.current) : {} });
         }, 300);
 
         return () => clearTimeout(timer);

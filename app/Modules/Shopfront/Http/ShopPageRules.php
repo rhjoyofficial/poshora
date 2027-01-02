@@ -45,7 +45,8 @@ final class ShopPageRules
         }
 
         $photos = parse_url((string) config('filesystems.disks.photos.url'), PHP_URL_HOST);
-        $images = "'self'".(is_string($photos) ? " https://$photos" : '');
+        // "data:" is for the empty icon of a shop without a logo.
+        $images = "'self' data:".(is_string($photos) ? " https://$photos" : '');
         $rules = [
             'default-src' => ["'none'"], 'img-src' => [$images], 'style-src' => ["'self'"], 'script-src' => ["'self'"], 'font-src' => ["'self'"],
             'connect-src' => ["'self'"], 'form-action' => ["'self'"], 'base-uri' => ["'none'"], 'frame-ancestors' => ["'none'"],

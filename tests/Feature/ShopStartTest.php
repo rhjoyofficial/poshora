@@ -55,6 +55,17 @@ final class ShopStartTest extends TestCase
         }
         $this->assertSame(1, Shop::query()->count());
         $this->assertFalse(SuggestAddresses::isAllowed("abc\n"));
+
+        // Nobody can look like us or like a company that holds money.
+        foreach (['poshora-login', 'my-poshora', 'bkash-payment', 'nagad-pay', 'rocket-refund', 'bkashpay', 'mybkash', 'b-kash', 'my-b-kash', 'nagadhelp', 'poshorasupport', 'rocketpay', 'rocket24', 'upaylogin', 'verify', 'sign-in', 'mta-sts'] as $slug) {
+            $this->assertFalse(SuggestAddresses::isAllowed($slug), $slug);
+        }
+        foreach (['rocketeer-toys', 'rupayan-fashion', 'club-kashmir', 'kashmiri-shawl'] as $slug) {
+            $this->assertTrue(SuggestAddresses::isAllowed($slug), $slug);
+        }
+        $ideas = app(SuggestAddresses::class)('Poshora Support');
+        $this->assertCount(3, $ideas);
+        $this->assertStringNotContainsString('poshora', implode(' ', $ideas));
     }
 
     public function test_one_person_cannot_collect_addresses(): void

@@ -84,7 +84,7 @@ final class DetailsTest extends TestCase
 
     public function test_name_line_and_places_show_on_the_shop_and_nothing_shows_before(): void
     {
-        $this->get(self::AT.'/')->assertOk()->assertDontSee('facebook.com')->assertDontSee('rel="icon"', false);
+        $this->get(self::AT.'/')->assertOk()->assertDontSee('facebook.com')->assertSee('<link rel="icon" href="data:,">', false);
 
         $this->post($this->home.'/rongdhonu/settings/shop', $this->typed([
             'name' => 'তাঁতঘর', 'motto' => 'ঢাকার তাঁতের গামছা', 'map' => 'https://maps.app.goo.gl/Ab12Cd34',

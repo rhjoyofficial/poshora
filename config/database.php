@@ -97,6 +97,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Kept open from one page to the next, only on the live website. See KeptConnector.
+            'options' => [PDO::ATTR_PERSISTENT => (bool) env('DB_KEEP', false)],
         ],
 
         // Migrations only. The website itself never uses this connection.
@@ -180,6 +182,15 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+        ],
+
+        // Visits of people who are not signed in (App\Support\Visits). On the live server they have a memory of their own.
+        'strangers' => [
+            'host' => env('REDIS_STRANGERS_HOST', env('REDIS_HOST', '127.0.0.1')),
+            'username' => env('REDIS_USERNAME'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_DB', '0'),
         ],
 
         'cache' => [

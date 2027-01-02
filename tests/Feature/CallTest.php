@@ -122,6 +122,7 @@ final class CallTest extends PlanCase
         $this->assertSame(['unsure', $before], [$this->one($call)->state, $this->left()]);
         Artisan::call('calls:look');
         $this->assertStringContainsString($this->one($call)->key, Artisan::output());
+        $this->assertSame(1, DB::scalar('select calls from waits_for_us()'));
 
         // It comes out in the end. What was given back is not taken again.
         $this->tell($call, 'done', 120);

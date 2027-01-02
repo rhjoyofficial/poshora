@@ -11,6 +11,7 @@ final readonly class Known
     /**
      * @param  bool  $off  it was taken off the order, and another parcel may have gone instead
      * @param  int  $collect  what the rider was to take at the door
+     * @param  Carbon|null  $endedAt  when it reached the buyer, or else came back
      * @param  bool  $reached  the buyer has got it, also when it came back afterwards
      * @param  bool  $refused  it came back, or was taken off, and never reached the buyer
      * @param  int|null  $agreed  what the courier was going to take; null when nobody has said
@@ -20,7 +21,7 @@ final readonly class Known
      */
     public function __construct(
         public int $id, public ?string $code, public ?string $outsideId, public string $ref, public string $courier, public bool $off,
-        public int $orderId, public int $number, public string $name, public ?Carbon $deliveredAt,
+        public int $orderId, public int $number, public string $name, public ?Carbon $deliveredAt, public ?Carbon $endedAt,
         public int $collect, public bool $reached, public bool $refused, public ?int $agreed, public bool $whole,
         public int $lines, public bool $charged, public int $collected, public int $charge, public int $fee, public int $paid, public int $letGo,
     ) {}
@@ -30,6 +31,7 @@ final readonly class Known
         return new self(
             (int) $row->id, $row->code, $row->outside_id, (string) $row->ref, (string) $row->courier, $row->parcel_state === 'cancelled',
             (int) $row->order_id, (int) $row->number, (string) $row->name, $row->delivered_at === null ? null : Carbon::parse($row->delivered_at),
+            $row->delivered_at === null && $row->ended_at === null ? null : Carbon::parse($row->delivered_at ?? $row->ended_at),
             (int) $row->collect, (bool) $row->reached, (bool) $row->refused, $row->agreed === null ? null : (int) $row->agreed, (bool) $row->whole,
             (int) $row->lines, (bool) $row->charged, (int) $row->collected, (int) $row->charge, (int) $row->fee, (int) $row->paid, (int) $row->let_go,
         );
@@ -45,7 +47,7 @@ final readonly class Known
         $sum = fn (string $of): int => array_sum(array_map(fn (Row $row): int => (int) $row->$of, $rows));
 
         return new self(
-            $this->id, $this->code, $this->outsideId, $this->ref, $this->courier, $this->off, $this->orderId, $this->number, $this->name, $this->deliveredAt,
+            $this->id, $this->code, $this->outsideId, $this->ref, $this->courier, $this->off, $this->orderId, $this->number, $this->name, $this->deliveredAt, $this->endedAt,
             $this->collect, $this->reached, $this->refused, $this->agreed, $this->whole,
             $this->lines + count($rows), $this->charged || array_filter($rows, fn (Row $row) => $row->charge !== 0) !== [],
             $this->collected + $sum('collected'), $this->charge + $sum('charge'), $this->fee + $sum('fee'), $this->paid + $sum('paid'), $this->letGo,

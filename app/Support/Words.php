@@ -28,7 +28,10 @@ final class Words
             ? preg_replace(['/\r\n?|[\x{85}\x{2028}\x{2029}]/u', '/\t/', '/\n{3,}/'], ["\n", ' ', "\n\n"], $text) ?? ''
             : preg_replace('/[\t\r\n\x{85}\x{2028}\x{2029}]+/u', ' ', $text) ?? '';
 
-        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x{9F}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text) ?? '';
+        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x{9F}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text) ?? '';
+
+        // A name that nobody can see is no name. Three of these count as letters, and one as a picture.
+        return preg_match('/[^\p{C}\p{Z}\p{M}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]/u', $text) === 1 ? $text : '';
     }
 
     /** What a reader of a web page would see, without its code. */

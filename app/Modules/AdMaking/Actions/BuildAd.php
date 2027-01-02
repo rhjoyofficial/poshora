@@ -137,7 +137,7 @@ final class BuildAd
         $tell = $on === [] ? 'off' : 'on';
         // What the owner heard last has to be true.
         if ($ad->was_on && $ad->told !== $tell && $ad->told_times < self::TELL) {
-            $this->sms->send($shop, "ad_was_$tell", ['shop' => $shop->name]);
+            $this->sms->send($shop, "ad_was_$tell", ['shop' => $shop->name], warning: true);
             $ad->update(['told' => $tell, 'told_times' => $ad->told_times + 1]);
         }
         $ad->update(['seen_off' => $on === []]);

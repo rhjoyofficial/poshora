@@ -16,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Throwable;
 
 /** Makes one product of one row. The row and the product are written together or not at all. */
@@ -29,17 +30,20 @@ final class BringRow
         private readonly StrangerSite $site,
     ) {}
 
-    public function __invoke(Import $import, int $id, Member $by): void
+    /** @return bool no when too many photos are open just now. The row then still waits. */
+    public function __invoke(Import $import, int $id, Member $by): bool
     {
         $row = ImportRow::query()->find($id);
         if ($row === null) {
-            return;
+            return true;
         }
         // Slow work first, so nobody waits on a lock for a stranger's site.
         $photos = $this->photos($row->about['photos']);
 
         try {
             DB::transaction(function () use ($import, $id, $by, $row, $photos): void {
+                // Each photo may wait for a place, and meanwhile the database hears nothing of us.
+                DB::statement("set local idle_in_transaction_session_timeout = '10min'");
                 $now = ImportRow::query()->lockForUpdate()->find($id);
                 if ($now === null || $now->state !== 'waiting' || $now->skip || $now->ask !== null) {
                     return;
@@ -56,6 +60,8 @@ final class BringRow
             });
         } catch (ValidationException $e) {
             $this->failed($id, mb_substr((string) collect($e->errors())->flatten()->first(), 0, 200));
+        } catch (ServiceUnavailableHttpException) {
+            return false;
         } catch (Throwable $e) {
             Log::error('A row could not become a product', ['row' => $id, 'fault' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
             $this->failed($id, __('import.row_failed'));
@@ -64,6 +70,8 @@ final class BringRow
                 @unlink($photo->getPathname());
             }
         }
+
+        return true;
     }
 
     private function failed(int $id, string $why): void

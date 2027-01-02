@@ -51,7 +51,13 @@ final class ShopController extends Controller
 
     public function answer(Request $request, string $seat): RedirectResponse
     {
-        $yes = (bool) $request->validate(['yes' => ['required', 'boolean']])['yes'];
+        $said = $request->validate(['yes' => ['required', 'boolean'], 'report' => ['nullable', 'boolean']]);
+        $yes = (bool) $said['yes'];
+        if (! $yes && ($said['report'] ?? false)) {
+            DB::select('select report_invite(?)', [(int) $seat]);
+
+            return to_route('shops');
+        }
         $slug = DB::scalar('select answer_invite(?, ?)', [(int) $seat, $yes ? 'true' : 'false']);
 
         // A no to an invitation that is gone has nothing left to do.

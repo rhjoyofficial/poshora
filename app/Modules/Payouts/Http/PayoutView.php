@@ -63,15 +63,20 @@ final class PayoutView
     }
 
     /**
-     * @param  list<Known>  $some
-     * @return array{owed: int, rows: list<array<string, mixed>>, more: int}
+     * Sums of all, and the longest waiting ones one by one.
+     *
+     * @return array<string, mixed>
      */
-    public static function owed(array $some, Request $request): array
+    public static function owed(Books $books, string $courier, Request $request): array
     {
         $opens = self::opens($request);
+        $touched = $books->touched($courier);
+        $sum = $books->untouched($courier)[0] ?? ['owed' => 0, 'rows' => 0];
+        $some = [...array_values($touched), ...array_values($books->firstUntouched($courier, self::MOST))];
+        usort($some, fn (Known $a, Known $b) => [$a->endedAt?->getTimestamp(), $a->id] <=> [$b->endedAt?->getTimestamp(), $b->id]);
 
         return [
-            'owed' => array_sum(array_map(fn (Known $one) => $one->owed(), $some)), 'more' => max(0, count($some) - self::MOST),
+            'owed' => $sum['owed'] + array_sum(array_map(fn (Known $one) => $one->owed(), $touched)), 'more' => max(0, $sum['rows'] + count($touched) - self::MOST),
             'rows' => array_map(fn (Known $one) => [...self::parcel($one, $opens), 'owed' => $one->owed(), 'collect' => $one->collect, 'charge' => self::charge($one), 'paid' => $one->paid, 'refused' => $one->refused, 'days' => $one->reached ? Dues::days($one) : null], array_slice($some, 0, self::MOST)),
         ];
     }

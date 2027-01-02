@@ -7,6 +7,7 @@ use App\Modules\Accounts\Models\RecoveryCode;
 use App\Modules\Accounts\Models\User;
 use App\Modules\Accounts\Models\UserKey;
 use App\Support\Audit\AuditLog;
+use App\Support\Counter;
 use App\Support\Phone;
 use App\Support\Totp;
 use Carbon\CarbonImmutable;
@@ -14,7 +15,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -277,20 +277,27 @@ final class SecondStep
     private function slowDown(User $user, string $way): void
     {
         foreach ([[self::TRIES, 900, 'soon'], [self::TRIES_A_DAY, 86400, 'day']] as [$most, $seconds, $name]) {
-            if (RateLimiter::hit($key = "second:$name:$way:$user->id", $seconds) > $most) {
-                throw ValidationException::withMessages(['code' => __('auth.second_slow', ['minutes' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60))])]);
+            /** @var object{tries: int, ends_at: string} $count */
+            $count = DB::selectOne('
+                insert into second_tries as t (user_id, way, span, tries, ends_at) values (?, ?, ?, 1, ?)
+                on conflict (user_id, way, span) do update set
+                    tries = case when t.ends_at <= ? then 1 else t.tries + 1 end, ends_at = case when t.ends_at <= ? then excluded.ends_at else t.ends_at end
+                returning tries, ends_at', [$user->id, $way, $name, now()->addSeconds($seconds)->toIso8601String(), $now = now()->toIso8601String(), $now]);
+            if ($count->tries > $most) {
+                throw ValidationException::withMessages(['code' => __('auth.second_slow', ['minutes' => max(1, (int) ceil(now()->diffInSeconds(CarbonImmutable::parse($count->ends_at)) / 60))])]);
             }
         }
     }
 
     private function forgiveTries(User $user, string $way): void
     {
-        RateLimiter::clear("second:soon:$way:$user->id");
-        RateLimiter::clear("second:day:$way:$user->id");
+        DB::table('second_tries')->where('user_id', $user->id)->where('way', $way)->delete();
     }
 
     private function wrong(): never
     {
+        Counter::hit('watch:wrong-codes', 3600);
+
         throw ValidationException::withMessages(['code' => __('auth.second_wrong')]);
     }
 }

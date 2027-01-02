@@ -1,0 +1,31 @@
+# Names without www. Sellers of names cannot point example.com at another name, only at an address.
+# So it comes here and is sent on to www.example.com, which goes through Cloudflare.
+# This one has open ports. Best on a small server of its own, so that the address of the real one stays unknown.
+{
+	admin off
+	persist_config off
+	on_demand_tls {
+		ask {$ASK_NAME}
+	}
+	log default {
+		output stdout
+		level WARN
+		format filter {
+			request>uri regexp "\?.*" ""
+			request>headers delete
+		}
+	}
+}
+
+http:// {
+	header Cache-Control "private, max-age=3600"
+	redir https://www.{host}{uri} 301
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	header Cache-Control "private, max-age=3600"
+	redir https://www.{host}{uri} 301
+}

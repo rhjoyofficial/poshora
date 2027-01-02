@@ -14,7 +14,7 @@ export default function Choose({ shops, invites }: Props) {
     const t = useText();
     const title = t(shops.length > 0 ? 'choose_title' : 'invite_title');
     const [busy, setBusy] = useState(false);
-    const answer = (id: number, yes: boolean) => router.post(`/invites/${id}`, { yes }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    const answer = (id: number, yes: boolean, report = false) => router.post(`/invites/${id}`, { yes, report }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) });
 
     return (
         <Step actions={<Link href="/start" className={buttonClass('plain')}>{t('new_shop')}</Link>}>
@@ -31,6 +31,7 @@ export default function Choose({ shops, invites }: Props) {
                         <Button type="button" busy={busy} look="plain" onClick={() => answer(invite.id, false)}>{t('invite_no')}</Button>
                         <Button type="button" busy={busy} onClick={() => answer(invite.id, true)}>{t('invite_yes')}</Button>
                     </div>
+                    <button type="button" disabled={busy} onClick={() => answer(invite.id, false, true)} className="mt-1 min-h-11 text-small text-muted underline underline-offset-4">{t('invite_report')}</button>
                 </section>
             ))}
             <ul>

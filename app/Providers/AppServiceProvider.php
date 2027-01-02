@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\QuietWords;
 use App\Modules\AdMaking\AdMaker;
 use App\Modules\AdMaking\Outside\MetaMaker;
 use App\Modules\AdMaking\Outside\NoMaker;
@@ -39,29 +40,50 @@ use App\Modules\Signs\NoSigns;
 use App\Modules\Signs\PracticeSigns;
 use App\Modules\Signs\RealSigns;
 use App\Modules\Signs\SignMaker;
+use App\Modules\Watching\LogCount;
 use App\Modules\Writing\NoWriter;
 use App\Modules\Writing\PracticeWriter;
 use App\Modules\Writing\RealWriter;
 use App\Modules\Writing\Writer;
+use App\Support\FailedJobs;
+use App\Support\KeptConnector;
 use App\Support\Network;
+use App\Support\QuietJobs;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
+use App\Support\Visits;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Cache\RedisStore;
+use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Horizon\Contracts\JobRepository;
+use Laravel\Horizon\Horizon;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind('db.connector.pgsql', KeptConnector::class);
         $this->app->scoped(Tenant::class);
+        $this->app->extend('queue.failer', fn (object $usual, Application $app) => $usual instanceof DatabaseUuidFailedJobProvider ? new FailedJobs($app->make('db'), config('queue.failed.database'), (string) config('queue.failed.table')) : $usual);
+
+        $this->app->singleton(JobRepository::class, QuietJobs::class);
 
         $this->app->bind(SmsSender::class, fn () => match (true) {
             config('poshora.sms') === 'log' && ! $this->app->isProduction() => new LogSmsSender,
@@ -130,6 +152,20 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        QuietWords::forPages();
+        // As the framework makes its own, with our keeper in it.
+        Session::extend('redis', function (Application $app): Visits {
+            $on = function (string $connection): Repository {
+                $cache = clone Cache::store('redis');
+                $store = $cache->getStore();
+                $store instanceof RedisStore && $store->setConnection($connection);
+
+                return $cache;
+            };
+
+            return new Visits($on((string) config('session.connection', 'default')), (int) config('session.lifetime'), $on('strangers'));
+        });
+        Horizon::auth(fn (): bool => false);
         Model::shouldBeStrict(! $this->app->isProduction());
 
         // What a payment has said about a courier's charge has to follow the order.
@@ -144,6 +180,13 @@ class AppServiceProvider extends ServiceProvider
         if (filled(config('poshora.trusted_proxies'))) {
             TrustProxies::at((string) config('poshora.trusted_proxies'));
         }
+
+        Event::listen(MessageLogged::class, LogCount::note(...));
+        // "/up" says no when the database or the memory of the server is gone.
+        Event::listen(DiagnosingHealth::class, function (): void {
+            DB::select('select 1');
+            Cache::get('watch:beat:clock');
+        });
 
         // A worker lives for hours. The last job's shop must never leak into the next.
         Queue::before(fn () => $this->app->make(Tenant::class)->forget());
@@ -170,6 +213,6 @@ class AppServiceProvider extends ServiceProvider
         // Small questions a form asks while somebody types.
         RateLimiter::for('typing', fn (Request $request) => Limit::perMinute(120)->by((string) $request->user()?->getAuthIdentifier()));
         RateLimiter::for('help', fn (Request $request) => Limit::perMinute(30)->by((string) $request->user()?->getAuthIdentifier()));
-        RateLimiter::for('writes', fn (Request $request) => Limit::perMinute(60)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        RateLimiter::for('writes', fn (Request $request) => Limit::perMinute(60)->by((string) ($request->user()?->getAuthIdentifier() ?? Network::of((string) $request->ip()))));
     }
 }

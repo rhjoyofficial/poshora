@@ -14,6 +14,7 @@ use App\Modules\Shops\Enums\Role;
 use App\Modules\Shops\Models\Shop;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Page;
@@ -38,7 +39,10 @@ final class PlanTest extends PlanCase
         $this->orders(1, '2027-03-14');
         $this->assertSame(['near', null], [Room::now()->state(), Room::now()->stopsAt()]);
         $fourth = $this->fromThePage();
-        $this->at($fourth, '2027-03-14');
+        // Anybody can send one from the page. It takes its place when the seller says yes.
+        $this->assertSame([3, 'near'], [Room::now()->used, Room::now()->state()]);
+        $fourth = app(MoveOrder::class)($fourth->id, OrderState::Confirmed, $fourth->refresh()->version);
+        $this->stamp($fourth, '2027-03-14 10:00+06');
         $room = Room::now();
         $this->assertSame(['over', 4, 3, '2027-03-21T04:00:00+00:00'], [$room->state(), $room->used, $room->most, $room->stopsAt()?->utc()->toIso8601String()]);
         $this->assertNull($this->refusal($this->fromThePage(...)));
@@ -51,12 +55,67 @@ final class PlanTest extends PlanCase
             $this->assertSame('plan', $this->refusal(fn () => $this->written($source)));
         }
         // What is there goes on.
-        $this->assertSame(OrderState::Confirmed, app(MoveOrder::class)($fourth->id, OrderState::Confirmed, $fourth->refresh()->version)->state);
+        $this->assertSame(OrderState::Packed, app(MoveOrder::class)($fourth->id, OrderState::Packed, $fourth->refresh()->version)->state);
 
         // The next month begins with nothing.
         Carbon::setTestNow('2027-03-31 18:00:00');
         $this->assertSame([0, 'fine'], [Room::now()->used, Room::now()->state()]);
         $this->assertNull($this->refusal($this->written(...)));
+    }
+
+    public function test_a_stranger_cannot_fill_the_plan(): void
+    {
+        // With the clock of the database, because it writes the moment down itself.
+        Carbon::setTestNow();
+        $all = array_map(function (): Order {
+            // The stranger has many phones and many networks.
+            Cache::flush();
+
+            return $this->fromThePage();
+        }, range(1, 8));
+        $this->assertSame([0, 'fine', null], [Room::now()->used, Room::now()->state(), Room::now()->stopsAt()]);
+        $this->assertSame([], DB::select('select shops_to_warn()'));
+
+        foreach (array_slice($all, 0, 4) as $order) {
+            app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->refresh()->version);
+        }
+        $room = Room::now();
+        $this->assertSame([4, 'over', 7], [$room->used, $room->state(), (int) round(now()->diffInDays($room->stopsAt()))]);
+        $this->assertCount(1, DB::select('select shops_to_warn()'));
+        $this->assertNotNull($all[0]->refresh()->getAttribute('counts_from'));
+        $this->assertNull($all[7]->refresh()->getAttribute('counts_from'));
+
+        // An order that was opened again begins no second week when it gets its yes.
+        DB::table('plan_warnings')->insert(['shop_id' => $this->shop->id, 'kind' => 'crossed', 'about' => now('Asia/Dhaka')->format('Y-m').' start', 'created_at' => now()->subDays(8)]);
+        foreach ([OrderState::Cancelled, OrderState::New] as $to) {
+            app(MoveOrder::class)($all[0]->id, $to, $all[0]->refresh()->version);
+        }
+        $this->assertSame([3, 'near'], [Room::now()->used, Room::now()->state()]);
+        app(MoveOrder::class)($all[0]->id, OrderState::Confirmed, $all[0]->refresh()->version);
+        $this->assertSame('stopped', Room::now()->state());
+    }
+
+    public function test_a_yes_in_the_next_month_takes_a_place_there(): void
+    {
+        $order = $this->fromThePage();
+        $this->at($order, '2026-12-20');
+        $this->stamp($order, '2026-12-21 10:00+06');
+        app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->refresh()->version);
+        // The database stamps with its own clock.
+        $this->assertTrue(Carbon::parse((string) DB::table('orders')->where('id', $order->id)->value('counts_from'))->isAfter('2026-12-31 18:00:00'));
+    }
+
+    /** Whoever orders in the other shop of the seller is just as much a stranger. */
+    public function test_an_order_from_woocommerce_counts_after_the_yes_too(): void
+    {
+        Carbon::setTestNow();
+        $order = $this->fromThePage();
+        DB::connection('owner')->table('orders')->where('id', $order->id)->update(['source' => 'woo']);
+        $this->assertSame(0, Room::now()->used);
+        $this->assertSame([], DB::select('select shops_to_warn()'));
+        app(MoveOrder::class)($order->id, OrderState::Confirmed, $order->refresh()->version);
+        $this->assertSame(1, Room::now()->used);
+        $this->assertNotNull($order->refresh()->getAttribute('counts_from'));
     }
 
     public function test_what_does_not_count(): void

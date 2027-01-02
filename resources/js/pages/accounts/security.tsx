@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { encode } from 'uqr';
 import { CodeBoxes } from '@/kit/code';
 import { Button, buttonClass, Copy, Logo, Step } from '@/kit/parts';
@@ -6,7 +6,7 @@ import { useText } from '@/kit/shared';
 import { Losing } from '@/kit/losing';
 import { Note } from '@/kit/shell';
 
-type Props = { on: boolean; left: number; way: { secret: string; link: string } | null; codes: string[] | null; onward: string };
+type Props = { on: boolean; left: number; way: { secret: string; link: string } | null; onward: string };
 
 /** Drawn here, so the key goes to no other site. White on every screen: a camera needs that. */
 function Square({ link, label }: { link: string; label: string }) {
@@ -16,7 +16,9 @@ function Square({ link, label }: { link: string; label: string }) {
     return <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" className="w-52 max-w-full rounded-box border border-line bg-white"><path d={path} fill="#111" /></svg>;
 }
 
-export default function Security({ on, left, way: key, codes, onward }: Props) {
+export default function Security({ on, left, way: key, onward }: Props) {
+    const said = usePage().flash.recovery_codes;
+    const codes = Array.isArray(said) ? (said as string[]) : null;
     const t = useText();
     const form = useForm({ code: '' });
     const post = (what: string) => router.post(`/me/security/${what}`, {}, { preserveScroll: true });

@@ -36,7 +36,7 @@ final class TellOfBooking implements ShouldQueue
         }
         $fill = ['shop' => $shop->slug];
         if ($this->bookingId === null) {
-            $owner->send($shop, 'booking_many', $fill);
+            $owner->send($shop, 'booking_many', $fill, byStranger: true);
 
             return;
         }
@@ -54,7 +54,7 @@ final class TellOfBooking implements ShouldQueue
 
         $told = Counter::hit("bookings-told:$shop->id:".$now->format('Y-m-d'), 86400);
         if ($told > self::A_DAY) {
-            $told > self::A_DAY + 1 ?: $owner->send($shop, 'booking_many', $fill);
+            $told > self::A_DAY + 1 ?: $owner->send($shop, 'booking_many', $fill, byStranger: true);
 
             return;
         }
@@ -62,7 +62,7 @@ final class TellOfBooking implements ShouldQueue
         if ($one !== null) {
             // Never the name or the message: a stranger has typed them.
             $when = trim(($one->day === null ? '' : Carbon::parse($one->day)->format('d/m/Y')).' '.($one->at_time === null ? '' : Carbon::parse($one->at_time)->format('g:i A')));
-            $owner->send($shop, $when === '' ? 'booking' : 'booking_when', $fill + ['phone' => Phone::local($one->phone), 'when' => $when]);
+            $owner->send($shop, $when === '' ? 'booking' : 'booking_when', $fill + ['phone' => Phone::local($one->phone), 'when' => $when], byStranger: true);
         }
     }
 }

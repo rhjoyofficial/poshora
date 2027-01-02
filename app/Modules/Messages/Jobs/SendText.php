@@ -8,6 +8,7 @@ use App\Modules\Messages\Models\SentMessage;
 use App\Modules\Messages\SmsRefused;
 use App\Modules\Orders\Actions\History;
 use App\Modules\Shops\Models\Shop;
+use App\Modules\Watching\Outside;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -64,12 +65,15 @@ final class SendText implements ShouldQueue
         } catch (Throwable $e) {
             // No text of the error: it can hold the phone.
             Log::error('An order message was not sent', ['message' => $message->id, 'fault' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
+            // A "no" counts as well: with nothing left on our account there they refuse every one.
+            Outside::failed('sms');
             // A silent sender may have taken it. Then the buyer has it, and it counts for the day.
             $message->become($e instanceof SmsRefused ? 'failed' : 'unsure');
 
             return;
         }
 
+        Outside::worked('sms');
         $message->become('sent');
         History::add($message->order, 'sms_'.$message->news->value);
     }

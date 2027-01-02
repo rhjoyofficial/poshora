@@ -1,0 +1,214 @@
+# The live server. Started by server/release.sh, never by hand, because that knows which release belongs here.
+# No container has a port open to the internet. Visitors come through the tunnel, which is opened from the inside.
+
+x-log: &log
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+x-safe: &safe
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: *log
+
+x-app: &app
+  <<: *safe
+  image: poshora-app:${RELEASE:?start this with server/release.sh}
+  env_file: [{ path: "${SECRETS:-/etc/poshora}/app.env", format: raw }]
+  environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-12}", REDIS_STRANGERS_HOST: visitors }
+  # Nothing inside can be changed but these places.
+  read_only: true
+  tmpfs:
+    - /tmp:size=1g,mode=1777,noexec,nosuid
+    - /app/bootstrap/cache:size=32m,uid=33,gid=33,mode=0750
+    - /app/storage/framework:size=64m,uid=33,gid=33,mode=0750
+  volumes: ["files:/app/storage/app", "logs:/app/storage/logs", "photos:/app/public/photos", "reports:/app/storage/reports:ro"]
+  networks: [inside, data]
+  depends_on:
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+    visitors: { condition: service_healthy }
+
+services:
+  # Opened from here to Cloudflare, so no port has to be open. Every name ends at the front server, and the website
+  # finds the shop by the name.
+  tunnel:
+    <<: *safe
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:2000 run --credentials-file /etc/cloudflared/tunnel.json --url http://front:8080 ${TUNNEL_ID:-none}
+    read_only: true
+    volumes: ["${SECRETS:-/etc/poshora}/tunnel.json:/etc/cloudflared/tunnel.json:ro"]
+    networks: [edge]
+    mem_limit: 256m
+
+  front:
+    <<: *safe
+    build: { context: .., dockerfile: server/front.Dockerfile }
+    image: poshora-front:${FRONT:?}
+    environment: { APP_HOST: "${APP_HOST:?}", EDGE_NET: 172.31.250.0/28 }
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777", "/config:size=1m,uid=1000", "/data:size=1m,uid=1000"]
+    volumes: ["public:/srv/public:ro", "photos:/srv/public/photos:ro", "visits:/var/log/visits"]
+    networks: [edge, inside]
+    healthcheck: { test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/favicon.svg"], interval: 5s, timeout: 3s, retries: 12 }
+    mem_limit: 1g
+
+  app:
+    <<: *app
+    build: { context: .., dockerfile: server/Dockerfile, target: app }
+    # A visitor does not wait longer than this for one question to the database. The workers may.
+    environment: { PHP_CHILDREN: "${PHP_CHILDREN:-20}", PHP_FILE_CHILDREN: "${PHP_FILE_CHILDREN:-12}", PGOPTIONS: "-c statement_timeout=30s", DB_KEEP: "true", REDIS_STRANGERS_HOST: visitors }
+    stop_grace_period: 35s
+    healthcheck: { test: ["CMD", "php", "-n", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"], interval: 3s, timeout: 3s, retries: 30 }
+    mem_limit: ${APP_MEMORY:-3g}
+
+  horizon:
+    <<: *app
+    command: php artisan horizon
+    stop_signal: SIGTERM
+    # The longest job may take five minutes, and it is finished before a release goes on.
+    stop_grace_period: 330s
+    mem_limit: ${HORIZON_MEMORY:-2g}
+
+  slow-worker:
+    <<: *app
+    command: php artisan queue:work slow --queue=imports --tries=1 --timeout=1000 --max-time=3600
+    stop_signal: SIGTERM
+    stop_grace_period: 330s
+    mem_limit: 768m
+
+  clock:
+    <<: *app
+    command: php artisan schedule:work
+    stop_signal: SIGTERM
+    init: true
+    mem_limit: 512m
+
+  # For us: changes of the tables and the commands that need their owner. Only this one knows that password.
+  tools:
+    <<: *app
+    profiles: [tools]
+    restart: "no"
+    volumes: ["files:/app/storage/app", "logs:/app/storage/logs", "photos:/app/public/photos", "reports:/app/storage/reports:ro", "public:/app/shared"]
+    env_file:
+      - { path: "${SECRETS:-/etc/poshora}/app.env", format: raw }
+      - { path: "${SECRETS:-/etc/poshora}/owner.env", format: raw }
+
+  postgres:
+    <<: *safe
+    build: { context: .., dockerfile: server/db.Dockerfile }
+    image: poshora-db:${DB:?}
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    env_file: [{ path: "${SECRETS:-/etc/poshora}/db.env", format: raw }]
+    environment: { DATABASES: poshora }
+    # Errors are written down without the row they were about.
+    command: >-
+      postgres -c shared_buffers=${PG_SHARED:-1GB} -c effective_cache_size=${PG_CACHE:-3GB} -c work_mem=16MB
+      -c maintenance_work_mem=256MB -c random_page_cost=1.1 -c max_connections=120 -c wal_compression=on
+      -c idle_in_transaction_session_timeout=60s -c log_error_verbosity=terse -c log_min_error_statement=panic
+      -c log_min_duration_statement=-1 -c log_lock_waits=on -c archive_mode=on -c archive_timeout=300
+      -c archive_command='pgbackrest --stanza=poshora archive-push %p'
+    shm_size: 256m
+    volumes: ["pg:/var/lib/postgresql", "backup:/backup", "socket:/var/run/postgresql"]
+    networks: [data]
+    stop_grace_period: 60s
+    healthcheck: { test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d poshora -c 'select 1' || exit 1"], interval: 3s, timeout: 3s, retries: 40 }
+    mem_limit: ${PG_MEMORY:-3g}
+
+  # Change log, files and photos to a place outside, every five minutes. It has no password of the website and no way in.
+  backup: &backup
+    <<: *safe
+    build: { context: .., dockerfile: server/backup.Dockerfile, args: { DB_IMAGE: "poshora-db:${DB}" } }
+    image: poshora-backup:${BACKUP:?}
+    init: true
+    env_file: [{ path: "${SECRETS:-/etc/poshora}/backup.env", format: raw }]
+    environment: { BACKUP_EVERY: "${BACKUP_EVERY:-300}" }
+    # It reads the files of others and then works as the user of the database.
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER, SETGID, SETUID]
+    volumes: ["pg:/var/lib/postgresql:ro", "backup:/backup", "files:/files:ro", "photos:/photos:ro", "socket:/var/run/postgresql", "reports:/reports", "restic:/cache", "practice:/practice"]
+    networks: [out]
+    depends_on: { postgres: { condition: service_healthy } }
+    stop_grace_period: 120s
+    mem_limit: 1g
+
+  # Only for server/restore.sh: the same, and it may write.
+  restore:
+    <<: *backup
+    profiles: [restore]
+    restart: "no"
+    depends_on: {}
+    volumes: ["pg:/var/lib/postgresql", "backup:/backup", "files:/files", "photos:/photos", "socket:/var/run/postgresql", "reports:/reports", "restic:/cache"]
+
+  valkey:
+    <<: *safe
+    image: valkey/valkey:9.2.2
+    user: valkey
+    env_file: [{ path: "${SECRETS:-/etc/poshora}/valkey.env", format: raw }]
+    # Jobs that wait and people who are signed in are still there after a restart. When it is full, only
+    # things with an end date make room, and a waiting job has none.
+    command:
+      - sh
+      - -c
+      - |
+        exec valkey-server - <<END
+        requirepass $$REDIS_PASSWORD
+        dir /data
+        appendonly yes
+        appendfsync everysec
+        save ""
+        maxmemory ${VALKEY_MEMORY:-512mb}
+        maxmemory-policy volatile-lru
+        END
+    read_only: true
+    volumes: ["valkey:/data"]
+    networks: [data]
+    healthcheck: { test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD valkey-cli ping | grep -q PONG"], interval: 3s, timeout: 3s, retries: 20 }
+    mem_limit: ${VALKEY_LIMIT:-1g}
+
+  # Visits of people who are not signed in, and nothing else. When it is full the oldest go, so endless empty visits
+  # harm nobody. After a restart whoever was just signing in begins again.
+  visitors:
+    <<: *safe
+    image: valkey/valkey:9.2.2
+    user: valkey
+    env_file: [{ path: "${SECRETS:-/etc/poshora}/valkey.env", format: raw }]
+    command:
+      - sh
+      - -c
+      - |
+        exec valkey-server - <<END
+        requirepass $$REDIS_PASSWORD
+        appendonly no
+        save ""
+        maxmemory 128mb
+        maxmemory-policy allkeys-lru
+        END
+    read_only: true
+    tmpfs: ["/data:size=1m"]
+    networks: [data]
+    healthcheck: { test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD valkey-cli ping | grep -q PONG"], interval: 3s, timeout: 3s, retries: 20 }
+    mem_limit: 256m
+
+volumes:
+  pg:
+  valkey:
+  files:
+  logs:
+  photos:
+  public:
+  visits:
+  backup:
+  socket:
+  reports:
+  restic:
+  practice:
+
+networks:
+  # The tunnel and the front server. The app believes this network, and nobody else, who a visitor is.
+  edge: { ipam: { config: [{ subnet: 172.31.250.0/28 }] } }
+  inside:
+  # Only out, for the backup.
+  out:
+  # No way out to the internet from here.
+  data: { internal: true }

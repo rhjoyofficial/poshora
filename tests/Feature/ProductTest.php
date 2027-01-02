@@ -17,8 +17,10 @@ use App\Modules\Stock\StockBook;
 use App\Support\Tenancy\Tenant;
 use App\Support\Words;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Page;
 use Tests\TestCase;
 
@@ -356,6 +358,103 @@ final class ProductTest extends TestCase
         $this->assertSame($second, $now->last()?->id);
         $this->assertNotContains($first, $now->modelKeys());
         $this->assertCount(2 * count(PhotoStore::SIZES), Storage::disk('photos')->allFiles());
+    }
+
+    public function test_a_picture_that_lies_about_its_size_is_not_opened(): void
+    {
+        $sheet = imagecreate(5200, 5200);
+        $this->assertNotFalse($sheet);
+        imagecolorallocate($sheet, 20, 90, 60);
+        ob_start();
+        imagepng($sheet);
+        $png = (string) ob_get_clean();
+        // A part that nobody knows stands before the real head, and says 10 x 10.
+        $part = 'zzZz'.pack('NN', 10, 10)."\x08\x06\x00\x00\x00";
+        $liar = substr($png, 0, 8).pack('N', 13).$part.pack('N', crc32($part)).substr($png, 8);
+        $this->assertSame([10, 10], array_slice((array) getimagesizefromstring($liar), 0, 2));
+
+        $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0'], 'files' => [UploadedFile::fake()->createWithContent('a.png', $liar)]]))->assertSessionHasErrors('files');
+        $this->assertSame([], Storage::disk('photos')->allFiles());
+    }
+
+    public function test_a_jpeg_shows_everybody_the_same_size(): void
+    {
+        $jpeg = function (int $side): string {
+            $sheet = imagecreatetruecolor(max(1, $side), max(1, $side));
+            ob_start();
+            imagejpeg($sheet, null, 10);
+
+            return (string) ob_get_clean();
+        };
+        $real = $jpeg(5200);
+        $small = "\xFF\xC0\x00\x11\x08\x00\x0a\x00\x0a\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01";
+        $liars = [
+            // A mark without a length. Whoever reads one there jumps into another part of the file.
+            "\xFF\x01".pack('n', 2).$small, "\xFF\xD0".pack('n', 2).$small, "\xFF\x00".pack('n', 2).$small, "\xFF\xF0".pack('n', 2).$small,
+            // Two sizes.
+            $small,
+        ];
+        foreach ($liars as $i => $liar) {
+            $file = UploadedFile::fake()->createWithContent('a.jpg', substr($real, 0, 2).$liar.substr($real, 2));
+            $this->assertFalse(PhotoStore::isPhoto((string) $file->getRealPath()), "liar $i");
+        }
+        // A picture in steps is read anew for each of them, and a thousand empty ones cost a few bytes each.
+        $steps = function (int $many): bool {
+            $picture = imagecreatetruecolor(900, 900);
+            imageinterlace($picture, true);
+            ob_start();
+            imagejpeg($picture);
+            $bytes = (string) ob_get_clean();
+            $file = UploadedFile::fake()->createWithContent('a.jpg', substr($bytes, 0, -2).str_repeat("\xFF\xDA\x00\x08\x01\x01\x00\x01\x01\x00\x00", $many)."\xFF\xD9");
+
+            return PhotoStore::isPhoto((string) $file->getRealPath());
+        };
+        $this->assertSame([true, false], [$steps(0), $steps(1000)]);
+        // The file is there only as long as the variable.
+        $giant = UploadedFile::fake()->createWithContent('a.jpg', $real);
+        $good = UploadedFile::fake()->createWithContent('a.jpg', $jpeg(900));
+        $this->assertSame([false, true], [PhotoStore::isPhoto((string) $giant->getRealPath()), PhotoStore::isPhoto((string) $good->getRealPath())]);
+    }
+
+    public function test_one_shop_does_not_take_all_the_places_for_photos(): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $shop = app(Tenant::class)->run($this->mine, fn () => $this->mine->id);
+        foreach (range(1, PhotoStore::OPEN_OF_ONE) as $i) {
+            $this->assertTrue(Cache::lock("photos-open:$shop:$i", 600)->get());
+        }
+        $send = fn (string $slug) => $this->post("/s/$slug/products", $this->form(['photos' => ['new0'], 'files' => [$this->photo()]]));
+        $send('rongdhonu')->assertStatus(503);
+        $other = $this->person('+8801712000077', 'Keya');
+        $this->shop($other, 'keya');
+        $this->actingAs($other);
+        $send('keya')->assertSessionHasNoErrors();
+    }
+
+    public function test_only_a_few_photos_are_open_at_once_over_all_shops(): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $locks = array_map(fn (int $i) => Cache::lock("photos-open$i", 600), range(1, PhotoStore::OPEN_AT_ONCE));
+        foreach ($locks as $lock) {
+            $this->assertTrue($lock->get());
+        }
+        $send = fn () => $this->post('/s/rongdhonu/products', $this->form(['photos' => ['new0'], 'files' => [$this->photo()]]));
+        // Whoever keeps a helper of the pages busy waits two seconds, and one of the files ten.
+        $waits = function (array $server) use ($send): int {
+            $from = now()->getTimestamp();
+            $this->withServerVariables($server);
+            $send()->assertStatus(503);
+
+            return (int) (now()->getTimestamp() - $from);
+        };
+        $this->assertLessThan(5, $waits([]));
+        $this->assertGreaterThan(8, $waits(['POOL' => 'files']));
+        $this->assertSame([], Storage::disk('photos')->allFiles());
+
+        $locks[2]->release();
+        $send()->assertSessionHasNoErrors();
+        // And the place is free again for the next one.
+        $this->assertTrue(Cache::lock('photos-open'.'3', 10)->get());
     }
 
     public function test_things_that_are_not_photos_are_refused_and_nothing_is_left_behind(): void

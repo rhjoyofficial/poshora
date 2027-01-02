@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { type Kept, PhotoPick } from '@/design/photo';
+import { Promises } from '@/kit/claims';
 import { Ask } from '@/kit/ask';
 import { Area, Button, buttonClass, Field, SwitchLine } from '@/kit/parts';
 import { useFirstError, useShared, useText } from '@/kit/shared';
@@ -49,7 +50,7 @@ export default function EditPost({ post, today, claims }: { post: Post | null; t
                 )}
             >
                 <Note />
-                {claims.length > 0 && <p className="rounded-box bg-warn-soft px-3.5 py-3 text-small"><b className="block font-semibold text-warn">{t('claims/found', { words: claims.join(', ') })}</b>{t('news/claims')}</p>}
+                <Promises words={claims} />
                 <Field label={t('news/headline')} error={errors.title} maxLength={120} value={data.title} onChange={(event) => setData('title', event.target.value)} />
                 <div>
                     <p className="mb-1.5 text-small font-semibold">{t('photo')}</p>

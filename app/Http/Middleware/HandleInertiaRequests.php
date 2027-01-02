@@ -22,6 +22,7 @@ use App\Modules\Shops\Models\Shop;
 use App\Support\Hosts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 final class HandleInertiaRequests extends Middleware
@@ -34,7 +35,8 @@ final class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'locale' => app()->getLocale(),
-            'texts' => fn () => trans('ui'),
+            // All texts of the seller side are big, so a browser gets them once, and again when the language changes.
+            'texts' => Inertia::once(fn () => trans('ui'))->as('texts-'.app()->getLocale()),
             'note' => fn () => $request->session()->get('note'),
             'person' => fn () => $this->person($request->user()),
             // Read late: the shop is opened after this middleware has started.

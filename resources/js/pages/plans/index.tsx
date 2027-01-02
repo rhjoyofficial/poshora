@@ -40,6 +40,7 @@ export default function Plans({ now, together, plans, terms, ready, open, bills 
                     <h2 className="text-h2 font-semibold">{t(`plan/name/${now.plan}`)}</h2>
                     <p>{now.most === null ? t('plan/used_free', { used: count(now.used) }) : t('plan/used', { used: count(now.used), most: count(now.most) })}</p>
                     {now.most !== null && <div aria-hidden className="mt-2 h-2 max-w-md overflow-hidden rounded-box bg-sunken"><div className={`h-full ${now.used > now.most ? 'bg-bad' : 'bg-ink'}`} style={{ width: `${Math.min(100, Math.round((now.used / now.most) * 100))}%` }} /></div>}
+                    <p className="mt-2 max-w-prose text-small text-muted">{t('plan/what_counts')}</p>
                     {together.length > 0 && <p className="mt-2 max-w-prose">{t('plan/together', { shops: together.join(', ') })}</p>}
                     {now.until && <p className="mt-1 text-small text-muted">{t(running ? 'plan/until' : 'plan/ended', { day: day(now.until, locale) })}</p>}
                 </section>
