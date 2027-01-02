@@ -388,6 +388,7 @@ Artisan::command('calls:look', function (): int {
     return 0;
 })->purpose('Calls whose end was never told. The shop has its money back. Look for them on the bill of the telephone company');
 
+Schedule::command('queue:prune-failed --hours=720')->dailyAt('04:30')->onOneServer();
 Schedule::call(fn () => DB::select('select forget_old_photos()'))->name('forget-old-photos')->dailyAt('04:15')->onOneServer();
 
 // What six tries did not close.

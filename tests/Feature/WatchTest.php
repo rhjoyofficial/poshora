@@ -226,6 +226,15 @@ class WatchTest extends PlanCase
         $this->assertStringEndsWith('fault 99 This is the last SMS of this day.', $this->told());
     }
 
+    public function test_also_what_fails_has_an_end(): void
+    {
+        $this->ours->broken = true;
+        for ($i = 0; $i < 300; $i++) {
+            app(Alarm::class)->send("fault $i");
+        }
+        $this->assertSame(Alarm::TRIES_A_DAY, $this->ours->tried);
+    }
+
     public function test_a_fault_that_comes_and_goes_does_not_use_up_the_alarms_of_others(): void
     {
         config(['poshora.watch.errors' => 1]);

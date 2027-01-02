@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { GearIcon } from '@phosphor-icons/react';
 import { Nothing, Pages, Search } from '@/kit/lists';
-import { useShared, useText, shortly } from '@/kit/shared';
+import { useAsked, useShared, useText, shortly } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count } from '@/kit/shop';
 import { type About, Talk, type TalkOf } from './talk';
@@ -13,7 +13,8 @@ export default function Inbox({ tab, q, connected, maySet, chats, before, after,
     const { shop, locale } = useShared();
     const t = useText();
     const base = `/s/${shop?.slug}/inbox`;
-    const keep = new URLSearchParams({ ...(tab === 'waits' ? { tab } : {}), ...(q ? { q } : {}) }).toString();
+    const asked = useAsked();
+    const keep = new URLSearchParams({ ...(tab === 'waits' ? { tab } : {}), ...(q ? { q: asked } : {}) }).toString();
     const tail = keep ? `?${keep}` : '';
     const action = maySet && <Link href={`${base}/lines`} aria-label={t('inbox/lines/title')} title={t('inbox/lines/title')} className="grid size-12 place-items-center rounded-box hover:bg-sunken"><GearIcon size={24} aria-hidden /></Link>;
 

@@ -40,6 +40,10 @@ final class Look
             $found[] = new Fault('jobs', "$jobs jobs broke within an hour (queue:failed)", $jobs >= 20);
         }
 
+        $shops = DB::select('select shop_id from reported_shops()');
+        if ($shops !== []) {
+            $found[] = new Fault('reports', count($shops).' shops invite people who do not know them, number '.implode(', ', array_slice(array_column($shops, 'shop_id'), 0, 5)), false);
+        }
         $names = DB::table('names_to_close')->where('since', '<', now()->subDays(3))->count();
         if ($names > 0) {
             $found[] = new Fault('names', "$names names could not be closed outside for days (names_to_close)", false);

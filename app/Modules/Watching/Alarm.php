@@ -22,6 +22,9 @@ final class Alarm
      */
     public const SMS_A_DAY = 200;
 
+    /** With those that ended in an error. Such a one may have gone out and cost money all the same. */
+    public const TRIES_A_DAY = 500;
+
     /** @return bool whether at least one way took it */
     public function send(string $text): bool
     {
@@ -29,7 +32,7 @@ final class Alarm
         $reached = false;
         foreach (self::phones() as $phone) {
             $left = self::SMS_A_DAY - Counter::now('watch:sms');
-            if ($left <= 0) {
+            if ($left <= 0 || Counter::hit('watch:sms-tries', 86400) > self::TRIES_A_DAY) {
                 break;
             }
             $last = $left <= count(self::phones()) ? ' This is the last SMS of this day.' : '';

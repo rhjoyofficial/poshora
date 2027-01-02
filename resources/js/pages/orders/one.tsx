@@ -140,7 +140,7 @@ function Others({ order, base }: { order: Order; base: string }) {
                     </li>
                 ))}
             </ul>
-            {order.around_more && <Link href={`${base}?q=${order.phone}`} className={`${quiet} mb-2`}>{t('order/around_all')}</Link>}
+            {order.around_more && <Link href={`${base}?q=${order.around_more}`} className={`${quiet} mb-2`}>{t('order/around_all')}</Link>}
         </details>
     );
 }

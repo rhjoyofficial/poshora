@@ -21,9 +21,6 @@ final class Watch
     /** So often in a day one fault is told, also if it comes and goes. So none uses up the alarms of the others. */
     private const TIMES = 6;
 
-    /** And so often all that came from the log as critical, together. */
-    private const TIMES_CRITICAL = 20;
-
     /** Minutes without the fault until it counts as over. One that comes and goes is one fault. */
     private const QUIET = 10;
 
@@ -73,18 +70,13 @@ final class Watch
         }
         if ($this->alarm->send($rows->pluck('text')->implode('. ').'.')) {
             DB::table('watch_faults')->whereIn('name', $rows->pluck('name'))->update(['reached' => true]);
-            $rows->each(fn ($row) => Counter::hit(self::share($row->name), 86400));
+            $rows->each(fn ($row) => Counter::hit("watch:told:$row->name", 86400));
         }
     }
 
     private static function hasShare(string $name): bool
     {
-        return Counter::now(self::share($name)) < (str_starts_with($name, Look::CRITICAL) ? self::TIMES_CRITICAL : self::TIMES);
-    }
-
-    private static function share(string $name): string
-    {
-        return 'watch:told:'.(str_starts_with($name, Look::CRITICAL) ? Look::CRITICAL : $name);
+        return Counter::now("watch:told:$name") < self::TIMES;
     }
 
     private function over(): void

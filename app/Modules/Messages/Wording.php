@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messages;
 
+use App\Modules\Catalogue\Claims;
 use App\Modules\Messages\Enums\News;
 use App\Modules\Messages\Models\MessageText;
 use App\Modules\Orders\Models\Order;
@@ -49,6 +50,8 @@ final class Wording
             array_diff($found[0], array_map(fn (string $place) => '{'.$place.'}', $news->places())) !== [] => 'place',
             // Buyers trust these messages. The only link in them is the one to their own order.
             self::links($text) => 'link',
+            // An SMS about an order has no room for a proof.
+            Claims::in($text) !== [] => 'claim',
             default => null,
         };
     }

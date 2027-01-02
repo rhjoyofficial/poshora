@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Http;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\QuietWords;
 use App\Modules\Calls\CallBox;
 use App\Modules\Catalogue\Http\ProductController;
 use App\Modules\Couriers\Http\ParcelView;
@@ -149,7 +150,7 @@ final class OrderController extends Controller
         $mark = $view->all() ? Mark::tryFrom(Typed::text($request, 'mark')) : null;
         // A tag is looked for like a word: in every state.
         $page = $list->page($search === '' && $tag === null ? [$tab] : $states, $search, $mark, $tag?->id);
-        $keep = array_filter(['tab' => $tab->value, 'q' => $search, 'mark' => $mark?->value, 'tag' => $tag?->id, 'page' => $page->currentPage() > 1 ? $page->currentPage() : null]);
+        $keep = array_filter(['tab' => $tab->value, 'q' => QuietWords::asked($request, $search), 'mark' => $mark?->value, 'tag' => $tag?->id, 'page' => $page->currentPage() > 1 ? $page->currentPage() : null]);
         $page->setPath(route('orders', $shop, false))->appends(array_diff_key($keep, ['page' => 0]));
 
         // One that was switched off still finds the orders that have it.

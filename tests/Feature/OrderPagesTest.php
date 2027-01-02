@@ -696,9 +696,11 @@ final class OrderPagesTest extends TestCase
         });
         $this->postJson(self::AT.'/orders/message', ['body' => 'address House 1, '.str_repeat('sari x, ', 240)])->assertOk();
         $started = microtime(true);
-        foreach (['address '.str_repeat('house ', 300), str_repeat('0 1 ', 500), str_repeat('নাম', 600), str_repeat("\u{09BC}", 2000), str_repeat('01712345678', 180), str_repeat(', ,', 660), str_repeat('ঠিকানা ', 280), str_repeat("নাম: \n", 330), str_repeat('phone no: ', 200), str_repeat('5টা ', 500), str_repeat('88 0 ', 400), str_repeat('House 1, ', 220)] as $body) {
+        foreach (['address '.str_repeat('house ', 300), str_repeat('0 1 ', 500), str_repeat('নাম', 600), str_repeat('01712345678', 180), str_repeat(', ,', 660), str_repeat('ঠিকানা ', 280), str_repeat("নাম: \n", 330), str_repeat('phone no: ', 200), str_repeat('5টা ', 500), str_repeat('88 0 ', 400), str_repeat('House 1, ', 220)] as $body) {
             $this->postJson(self::AT.'/orders/message', ['body' => $body])->assertOk();
         }
+        // Marks without a letter are no message.
+        $this->postJson(self::AT.'/orders/message', ['body' => str_repeat("\u{09BC}", 2000)])->assertStatus(422);
         $this->postJson(self::AT.'/orders/message', ['body' => str_repeat('x', 2001)])->assertStatus(422);
         $this->assertLessThan(12, microtime(true) - $started);
     }

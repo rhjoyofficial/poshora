@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { BinLink } from '@/kit/bin';
 import { Badge, Nothing, Pages, Search } from '@/kit/lists';
 import { buttonClass } from '@/kit/parts';
-import { shortly, useShared, useText } from '@/kit/shared';
+import { shortly, useAsked, useShared, useText } from '@/kit/shared';
 import { Shell } from '@/kit/shell';
 import { count, taka } from '@/kit/shop';
 import type { Box } from '../couriers/parcel';
@@ -30,6 +30,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
     const tells = writes && !wide && tab in newsOf && rows.length > 0;
     const prints = !wide && (tab === 'confirmed' || tab === 'packed') && rows.length > 0;
 
+    const sought = useAsked();
     const actions = (
         <>
             <Search key={tab} value={search} label={t('search')} hint={t('order/search_hint')} keep={{ tab, ...(mark ? { mark } : {}), ...(tag ? { tag: String(tag) } : {}) }} />
@@ -49,7 +50,7 @@ export default function Orders({ tab, search, keep, counts, unfinished, rows, be
             </div>
             <div className="lg:grid lg:grid-cols-[minmax(20rem,5fr)_7fr]">
                 <section aria-label={t('orders')} className={`min-w-0 lg:border-r lg:border-line ${order ? 'hidden lg:block' : ''}`}>
-                    {marks.length + tags.length > 0 && <Only marks={marks} tags={tags} chosen={mark ? `mark=${mark}` : tag ? `tag=${tag}` : ''} here={`${base}?tab=${tab}${search ? `&q=${encodeURIComponent(search)}` : ''}`} />}
+                    {marks.length + tags.length > 0 && <Only marks={marks} tags={tags} chosen={mark ? `mark=${mark}` : tag ? `tag=${tag}` : ''} here={`${base}?tab=${tab}${search ? `&q=${encodeURIComponent(sought)}` : ''}`} />}
                     {rows.length === 0 && (search || mark || tag
                         ? <Nothing title={t('order/none_found')} />
                         : <Nothing title={t(ever ? 'order/none' : 'order/none_ever')} {...(ever ? {} : { hint: t('order/none_ever_hint') })} />)}

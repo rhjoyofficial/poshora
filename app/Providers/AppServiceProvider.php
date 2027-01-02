@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\QuietWords;
 use App\Modules\AdMaking\AdMaker;
 use App\Modules\AdMaking\Outside\MetaMaker;
 use App\Modules\AdMaking\Outside\NoMaker;
@@ -44,16 +45,19 @@ use App\Modules\Writing\NoWriter;
 use App\Modules\Writing\PracticeWriter;
 use App\Modules\Writing\RealWriter;
 use App\Modules\Writing\Writer;
+use App\Support\FailedJobs;
 use App\Support\Network;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -68,6 +72,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(Tenant::class);
+        $this->app->extend('queue.failer', fn (object $usual, Application $app) => $usual instanceof DatabaseUuidFailedJobProvider ? new FailedJobs($app->make('db'), config('queue.failed.database'), (string) config('queue.failed.table')) : $usual);
 
         $this->app->bind(SmsSender::class, fn () => match (true) {
             config('poshora.sms') === 'log' && ! $this->app->isProduction() => new LogSmsSender,
@@ -136,6 +141,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        QuietWords::forPages();
         Model::shouldBeStrict(! $this->app->isProduction());
 
         // What a payment has said about a courier's charge has to follow the order.

@@ -52,6 +52,7 @@ return [
     'invite_as' => 'Role: :role',
     'invite_yes' => 'Join',
     'invite_no' => 'No',
+    'invite_report' => 'I do not know this shop. Report it',
     'shops' => ['title' => 'Your shops', 'change' => 'Change the shop', 'not_open' => 'Not open yet', 'another' => 'Another shop', 'another_hint' => 'A second shop has its own goods, orders, staff and accounts. Your free orders are for all your shops together. With a paid plan a shop counts alone.'],
     'new_shop' => 'Open a new shop',
 

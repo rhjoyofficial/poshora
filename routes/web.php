@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\QuietWords;
 use App\Modules\Accounts\Http\GoogleController;
 use App\Modules\Accounts\Http\LanguageController;
 use App\Modules\Accounts\Http\SecondStepController;
@@ -136,7 +137,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{shop}/done', [DeskController::class, 'done'])->middleware('throttle:writes')->name('desk.done');
     });
 
-    Route::prefix('/s/{shop}')->middleware('in.shop')->group(function () {
+    Route::prefix('/s/{shop}')->middleware([QuietWords::class, 'in.shop'])->group(function () {
         Route::get('/', [ShopController::class, 'today'])->name('today');
 
         Route::pattern('order', '[0-9]{1,18}');

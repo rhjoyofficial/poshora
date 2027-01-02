@@ -446,11 +446,11 @@ final class DailyTest extends TestCase
         $last = $this->order();
         $seen = $this->shown("/orders/$last->id")['order'];
         $this->assertCount(20, $seen['around']);
-        $this->assertTrue($seen['around_more']);
+        $this->assertStringStartsWith('~', $seen['around_more']);
         $this->inShop(fn () => Order::query()->orderBy('id')->limit(1)->update(['binned_at' => now(), 'state' => 'cancelled']));
         $seen = $this->shown("/orders/$last->id")['order'];
         $this->assertCount(20, $seen['around']);
-        $this->assertFalse($seen['around_more']);
+        $this->assertNull($seen['around_more']);
     }
 
     public function test_letters_that_the_database_sees_as_the_same_are_one_tag(): void

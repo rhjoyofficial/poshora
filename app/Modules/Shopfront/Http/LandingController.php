@@ -3,6 +3,7 @@
 namespace App\Modules\Shopfront\Http;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Catalogue\Claims;
 use App\Modules\Catalogue\Models\Product;
 use App\Modules\Shopfront\Models\LandingPage;
 use App\Modules\Shops\Models\Shop;
@@ -30,7 +31,7 @@ final class LandingController extends Controller
 
     public function edit(Shop $shop, int $landing): Response
     {
-        return $this->form($shop, LandingPage::query()->with('product:id,name')->findOrFail($landing));
+        return $this->form($shop, LandingPage::query()->with('product:id,name,papers')->findOrFail($landing));
     }
 
     public function store(Request $request, Shop $shop, AuditLog $audit): RedirectResponse
@@ -73,6 +74,7 @@ final class LandingController extends Controller
         return Inertia::render('shopfront/landing', [
             'products' => $products->map(fn (Product $product) => ['id' => $product->id, 'name' => $product->name])->values(),
             'start' => $shop->address().'/offer/',
+            'claims' => $page === null ? [] : Claims::flat(array_diff_key(Claims::in($page->headline, $page->body), array_flip($page->product->papers ?? []))),
             'page' => $page === null ? null : [
                 'id' => $page->id, 'product_id' => $page->product_id, 'slug' => $page->slug, 'headline' => $page->headline,
                 'body' => $page->body ?? '', 'live' => $page->live, 'seen' => Stamp::of($page, self::FIELDS),

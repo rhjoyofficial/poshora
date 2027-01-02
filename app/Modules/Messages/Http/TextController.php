@@ -154,6 +154,7 @@ final class TextController extends Controller
         return match ($why) {
             'place' => __('messages.wrong.place', ['places' => implode(' ', array_map(fn (string $place) => '{'.$place.'}', $news->places()))]),
             'link' => __('messages.wrong.link'),
+            'claim' => __('messages.wrong.claim'),
             default => __("messages.why.$why"),
         };
     }

@@ -3,7 +3,7 @@ import { MagnifyingGlassIcon, TagIcon } from '@phosphor-icons/react';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Badge } from './lists';
 import { Field } from './parts';
-import { useRefused, useShared, useText, when } from './shared';
+import { saying, useRefused, useShared, useText, when } from './shared';
 import { taka } from './shop';
 
 type State = 'new' | 'confirmed' | 'packed' | 'sent' | 'delivered' | 'returned' | 'cancelled';
@@ -36,7 +36,8 @@ export function FindOrder({ box }: { box: RefObject<HTMLDialogElement | null> })
         setLost('');
         if (words === '') { setFound(null); return; }
         timer.current = setTimeout(() => {
-            http.get(`${base}/find?q=${encodeURIComponent(words)}`, {
+            http.get(`${base}/find`, {
+                headers: saying(words),
                 onSuccess: (answer) => {
                     if (wanted.current !== words) return;
                     shown.current = words;
