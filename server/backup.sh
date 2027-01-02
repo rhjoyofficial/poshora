@@ -90,6 +90,7 @@ practice() {
       result=0
       mark practiced
       printf '%s  %s  %s s\n' "$(date '+%F %T')" "$back" $(($(date +%s) - begun)) >> /reports/practices
+      chmod 0644 /reports/practices
     fi
     gosu postgres pg_ctl -D "$to" -m fast -w stop > /dev/null
   fi
