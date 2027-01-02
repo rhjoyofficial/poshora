@@ -21,6 +21,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,6 +38,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
             // For a watcher outside: the clock goes and the queues move. Nothing more is said.
             Route::get('/up/work', fn () => Beats::works() ? response('ok') : response('no', 503));
+
+            // Our small server for names without www asks here before it gets a certificate for one.
+            Route::get('/up/name', fn (Request $request) => is_string($name = $request->query('domain')) && strlen($name) <= 253
+                && DB::selectOne('select host from shop_for_host(?)', [strtolower($name)])?->host === 'www.'.strtolower($name) ? response('ok') : response('no', 404));
 
             // Services write here. No session and no cookie, so it stands before the pages.
             Route::middleware('throttle:hooks')->domain($admin)->group(base_path('routes/hooks.php'));

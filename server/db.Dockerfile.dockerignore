@@ -1,0 +1,3 @@
+*
+!server/pgbackrest.conf
+!docker/postgres/01-roles.sh

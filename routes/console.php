@@ -27,6 +27,7 @@ use App\Modules\Plans\Ours;
 use App\Modules\Returns\PrivatePhotos;
 use App\Modules\Shops\Models\Shop;
 use App\Modules\Watching\Alarm;
+use App\Modules\Watching\Live;
 use App\Modules\Watching\Look;
 use App\Modules\Watching\Sweep;
 use App\Modules\Watching\Watch;
@@ -416,6 +417,15 @@ Artisan::command('watch:look', function (Look $look): int {
 })->purpose('What is wrong just now, or waits for one of us');
 
 // After each change of a phone or a server: an alarm that was never heard is only a hope.
+// The release asks this before it switches over.
+Artisan::command('live:check', function (): int {
+    array_map(fn (string $note) => $this->line("To know: $note."), Live::notes());
+    array_map(fn (string $fault) => $this->error("Put right: $fault."), $faults = Live::faults());
+    $faults === [] && $this->info('The settings are fit for a live server.');
+
+    return $faults === [] ? 0 : 1;
+})->purpose('Look at the settings of a live server');
+
 Artisan::command('watch:try', function (Alarm $alarm): int {
     $done = $alarm->send('This is only a try of the alarm.');
     $this->line($done ? 'Sent. Look whether it came to every phone and to the mail.' : 'It could not be sent to anybody. See WATCH_PHONES, WATCH_MAIL and the log.');

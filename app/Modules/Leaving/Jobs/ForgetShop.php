@@ -31,13 +31,18 @@ final class ForgetShop implements ShouldQueue
         if ($shop === null) {
             return;
         }
-        $tenant->run($shop, fn () => DB::transaction(function (): void {
+        $tenant->run($shop, fn () => DB::transaction(function () use ($shop): void {
             $files = DB::table('exports')->whereNotNull('name')->pluck('name')->all();
             $domains = Domain::query()->where('went_outside', true)->get(['outside_id', 'host']);
             if (DB::scalar('select forget_shop(?)', [$this->shopId]) !== true) {
                 return;
             }
-            DB::afterCommit(fn () => Storage::disk('exports')->delete(array_map(fn ($name) => "$name.zip", $files)));
+            DB::afterCommit(function () use ($files, $shop): void {
+                Storage::disk('exports')->delete(array_map(fn ($name) => "$name.zip", $files));
+                // An old backup still holds this shop. This list is no part of the database, so server/restore.sh can
+                // delete the shop again. The time goes with the number, for after a restore numbers are given anew.
+                Storage::disk('local')->put("gone/$this->shopId-".$shop->created_at?->getTimestamp(), '');
+            });
             foreach ($domains as $domain) {
                 CloseOutside::soon($domain->outside_id, $domain->host);
             }

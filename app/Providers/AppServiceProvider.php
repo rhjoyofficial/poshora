@@ -47,6 +47,7 @@ use App\Modules\Writing\RealWriter;
 use App\Modules\Writing\Writer;
 use App\Support\FailedJobs;
 use App\Support\Network;
+use App\Support\QuietJobs;
 use App\Support\StrangerSite;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -65,6 +66,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Horizon\Contracts\JobRepository;
+use Laravel\Horizon\Horizon;
 use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
@@ -73,6 +76,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(Tenant::class);
         $this->app->extend('queue.failer', fn (object $usual, Application $app) => $usual instanceof DatabaseUuidFailedJobProvider ? new FailedJobs($app->make('db'), config('queue.failed.database'), (string) config('queue.failed.table')) : $usual);
+
+        $this->app->singleton(JobRepository::class, QuietJobs::class);
 
         $this->app->bind(SmsSender::class, fn () => match (true) {
             config('poshora.sms') === 'log' && ! $this->app->isProduction() => new LogSmsSender,
@@ -142,6 +147,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         QuietWords::forPages();
+        Horizon::auth(fn (): bool => false);
         Model::shouldBeStrict(! $this->app->isProduction());
 
         // What a payment has said about a courier's charge has to follow the order.

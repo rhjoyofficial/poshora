@@ -12,6 +12,8 @@ return [
         'mail' => env('WATCH_MAIL', ''),
         // Asked every minute. A service outside calls us when that stops, because a dead server can not.
         'beat' => env('WATCH_BEAT', ''),
+        // The folder in which server/backup.sh writes down what it has done. Empty: there is no backup here.
+        'backup' => env('WATCH_BACKUP', ''),
         // From so many on it is a fault: errors within ten minutes, wrong sign-in codes of all people within an hour, percent of the disk.
         'errors' => (int) env('WATCH_ERRORS', 20),
         'wrong_codes' => (int) env('WATCH_WRONG_CODES', 200),

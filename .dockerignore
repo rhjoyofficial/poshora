@@ -1,0 +1,25 @@
+# Only what the release needs. Everything else stays out, and so does every file with a password in it.
+*
+!app
+!artisan
+!bootstrap
+!composer.json
+!composer.lock
+!config
+!database
+!lang
+!package.json
+!package-lock.json
+!public
+!resources
+!routes
+!server
+!tsconfig.json
+!vite.config.js
+bootstrap/cache/*
+database/*.sqlite
+public/build
+public/hot
+public/photos
+public/storage
+server/*.env

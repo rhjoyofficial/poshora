@@ -23,6 +23,7 @@ final class Look
         foreach (Outside::down() as $who) {
             $found[] = new Fault("outside.$who", Outside::WHO[$who].' does not work just now');
         }
+        array_push($found, ...Backups::late());
         foreach (LogCount::critical() as $sign => $said) {
             $found[] = new Fault(self::CRITICAL.$sign, $said);
         }
