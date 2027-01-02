@@ -65,8 +65,11 @@ final class VisitsTest extends TestCase
         $this->assertCount(OwnerSms::A_DAY + OwnerSms::WARNINGS_A_DAY, $this->sms->sent);
         $last = end($this->sms->sent) ?: ['text' => ''];
         $this->assertSame(trans('sms.many_warnings', ['shop' => 'keya'], $owner->locale), $last['text']);
+        // Another kind of warning still comes through.
+        app(OwnerSms::class)->send($shop, 'data_asked', ['shop' => $shop->slug], warning: true);
+        $this->assertStringContainsString($shop->slug, (end($this->sms->sent) ?: ['text' => ''])['text']);
         $this->travel(1)->days();
         $send(0, false);
-        $this->assertCount(OwnerSms::A_DAY + OwnerSms::WARNINGS_A_DAY + 1, $this->sms->sent);
+        $this->assertCount(OwnerSms::A_DAY + OwnerSms::WARNINGS_A_DAY + 2, $this->sms->sent);
     }
 }

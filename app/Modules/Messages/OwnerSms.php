@@ -17,8 +17,8 @@ final class OwnerSms
     public const A_DAY = 40;
 
     /**
-     * Warnings that somebody at an open computer may be changing where the money goes have places of their own, so
-     * nobody can use them up with other messages first. The last of the day says that there were many.
+     * Warnings that somebody at an open computer may be changing where the money goes have places of their own, each kind
+     * for itself, so nobody can use them up with other messages first. The last of the day says that there were many.
      */
     public const WARNINGS_A_DAY = 10;
 
@@ -32,7 +32,7 @@ final class OwnerSms
             return;
         }
         $most = $warning ? self::WARNINGS_A_DAY : self::A_DAY;
-        $many = Counter::hit('owner-sms:'.($warning ? 'warning' : 'usual').":$owner:".now('Asia/Dhaka')->format('Y-m-d'), 86400);
+        $many = Counter::hit('owner-sms:'.($warning ? $text : 'usual').":$owner:".now('Asia/Dhaka')->format('Y-m-d'), 86400);
         if ($many > $most) {
             return;
         }

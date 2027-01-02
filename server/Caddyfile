@@ -86,11 +86,12 @@
 		-Via
 	}
 
-	# A stranger sends words, not files. Files come from sellers who are signed in, and never at another name.
+	# A stranger sends words, not files. Files come from sellers who show a visit, and never at another name.
 	@files {
 		host {$APP_HOST}
 		path /s/*
 		header Content-Type multipart/form-data*
+		header Cookie *__Host-poshora=*
 	}
 	@doors path /hooks/*
 	@words {
@@ -98,6 +99,7 @@
 			host {$APP_HOST}
 			path /s/*
 			header Content-Type multipart/form-data*
+			header Cookie *__Host-poshora=*
 		}
 		not path /hooks/*
 	}
@@ -141,14 +143,8 @@
 	}
 
 	# Files of sellers come slowly and take long. They have helpers of their own, so they never take those of the buyers.
-	# Whoever shows no visit at all is no seller and gets none of these.
-	@senders {
-		host {$APP_HOST}
-		path /s/*
-		header Content-Type multipart/form-data*
-		header Cookie *__Host-poshora=*
-	}
-	handle @senders {
+	# The same rule as for the size above: what goes to the others is never longer than what is read here first.
+	handle @files {
 		rewrite * /index.php
 		reverse_proxy app:9001 {
 			import to_app
